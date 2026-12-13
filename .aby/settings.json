@@ -1,0 +1,42 @@
+{
+  "implementation": {
+    "models": {
+      "claude": {
+        "trivial": { "model": "claude-haiku-5-5", "effort": "medium" },
+        "cheap": { "model": "claude-sonnet-5-5", "effort": "medium" },
+        "standard": { "model": "claude-opus-5-5", "effort": "medium" },
+        "capable": { "model": "claude-fable-5-2", "effort": "medium" }
+      },
+      "codex": {
+        "trivial": "gpt-6-luna",
+        "cheap": "gpt-6.1-terra",
+        "standard": "gpt-6.1-sol",
+        "capable": "gpt-6-astra"
+      }
+    }
+  },
+  "review": {
+    "agents": ["claude", "codex"],
+    "timeout": { "min_minutes": 10, "estimate_factor": 3 },
+    "plan_light": { "max_tasks": 1, "max_files": 5 },
+    "spec_light": { "max_criteria": 3, "max_lines": 80 },
+    "max_fix_cycles": 3,
+    "claude_api": false,
+    "models": {
+      "claude": {
+        "spec": "claude-opus-5-5",
+        "plan": "claude-opus-5-5",
+        "code": "claude-opus-5-5",
+        "code-task": "claude-opus-5-5"
+      },
+      "codex": {
+        "spec": { "model": "gpt-6.2-sol", "effort": "low" },
+        "plan": { "model": "gpt-6.2-sol", "effort": "low" },
+        "code": "gpt-6-sol",
+        "code-task": "gpt-6-sol"
+      }
+    }
+  },
+  "backlog": { "ready_limit": 15, "refill_below": 5 },
+  "rules": { "root": "~/projects/rules" }
+}
