@@ -14,3 +14,14 @@ dependencies.lock
 
 # OS
 .DS_Store
+
+# aby — worktree i artefakty runtime
+.worktrees/
+.aby/reviews/
+.aby/implementation/
+.aby/settings.local.json
+.aby/herdr-panel/
+.aby/sessions/
+.aby/task/
+.aby/planning/
+.aby/doctor.json
