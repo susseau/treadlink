@@ -37,6 +37,7 @@
       }
     }
   },
+  "gates": { "check": "pio run" },
   "backlog": { "ready_limit": 15, "refill_below": 5 },
   "rules": { "root": "~/projects/rules" }
 }
