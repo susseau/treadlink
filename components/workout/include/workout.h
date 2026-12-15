@@ -53,6 +53,7 @@ typedef struct {
     workout_plan_t plan;
     workout_limits_t limits;      // copied at start: locked until the workout ends
     uint32_t running_since_ms;
+    uint16_t first_elapsed_s;     // first telemetry after start: the belt runs once it is exceeded
     bool has_previous_elapsed;
     uint16_t previous_elapsed_s;
     uint32_t last_elapsed_rise_ms;

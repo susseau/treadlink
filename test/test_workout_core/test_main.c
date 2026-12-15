@@ -205,6 +205,26 @@ static void test_armed_waits_while_belt_stands(void)
     TEST_ASSERT_EQUAL_INT(0, speed_command_count);
 }
 
+static void test_armed_waits_until_elapsed_exceeds_first_telemetry(void)
+{
+    elapsed_s = 500;
+    start_workout(&TEN_MINUTE_PLAN);
+    feed_standing(3.0f, 0);
+
+    // The treadmill resets its elapsed time: 500 -> 0 -> 1
+    elapsed_s = 0;
+    feed_standing(3.0f, 0);
+    feed_moving(3.0f, 0);
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_ARMED, status().state);
+    TEST_ASSERT_EQUAL_INT(0, speed_command_count);
+
+    elapsed_s = 500;
+    feed_moving(3.0f, 0);
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, status().state);
+}
+
 // KA-17
 static void test_belt_start_runs_and_sends_min(void)
 {
@@ -321,13 +341,16 @@ static void test_disconnect_while_running_logs_error(void)
     workout_on_disconnect(&workout);
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, status().state);
+    TEST_ASSERT_EQUAL_INT(1, log_count);
     assert_last_log('E', belt_may_run);
 
     run_until_finished();
+    int logs_before = log_count;
 
     workout_on_disconnect(&workout);
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, status().state);
+    TEST_ASSERT_EQUAL_INT(logs_before + 1, log_count);
     assert_last_log('E', belt_may_run);
 }
 
@@ -345,6 +368,8 @@ static void test_disconnect_while_armed_logs_info(void)
 static void test_belt_stopped_for_10s_ends_workout(void)
 {
     run_with_confirmed_target(6.0f);
+    // Fresh samples below the range: a regulator stepping at speed 0 would speed up
+    feed_moving(6.0f, 90);
     int commands_before = speed_command_count;
     int logs_before = log_count;
 
@@ -407,6 +432,8 @@ static void test_console_below_min_is_not_raised(void)
     float first_raise_kmh = speed_commands[commands_before].speed_kmh;
     TEST_ASSERT_GREATER_THAN_FLOAT(1.2f, first_raise_kmh);
     TEST_ASSERT_LESS_OR_EQUAL_FLOAT(1.7f, first_raise_kmh);
+    // A floor left at speed_min_kmh would lift the first command to 1.6
+    TEST_ASSERT_LESS_THAN_FLOAT(1.6f, first_raise_kmh);
 }
 
 static void test_idle_status_has_no_target(void)
@@ -425,6 +452,7 @@ int main(void)
     RUN_TEST(test_start_without_control_is_refused);
     RUN_TEST(test_start_while_active_is_refused);
     RUN_TEST(test_armed_waits_while_belt_stands);
+    RUN_TEST(test_armed_waits_until_elapsed_exceeds_first_telemetry);
     RUN_TEST(test_belt_start_runs_and_sends_min);
     RUN_TEST(test_belt_start_at_min_sends_nothing);
     RUN_TEST(test_lagging_telemetry_after_regulator_command_is_not_manual);

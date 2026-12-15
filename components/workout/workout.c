@@ -16,7 +16,7 @@
 #define LOG_TEXT_SIZE 64
 
 static bool is_plan_valid(const workout_plan_t *plan, const workout_limits_t *limits);
-static bool note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
+static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
 static void enter_running(workout_t *w, uint32_t now_ms);
 static void command_min_speed(workout_t *w);
 static void set_target(workout_t *w, float speed_kmh);
@@ -71,10 +71,10 @@ void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t n
 {
     if (w->state == WORKOUT_IDLE) return;
 
-    bool elapsed_rose = note_elapsed(w, t, now_ms);
+    note_elapsed(w, t, now_ms);
     w->telemetry_kmh = t->speed_kmh;
     if (w->state == WORKOUT_ARMED) {
-        if (elapsed_rose) enter_running(w, now_ms);
+        if (t->has_elapsed && t->elapsed_s > w->first_elapsed_s) enter_running(w, now_ms);
         return;
     }
     if (t->speed_kmh <= STOPPED_SPEED_KMH) {
@@ -85,21 +85,24 @@ void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t n
     if (w->state == WORKOUT_RUNNING) on_moving_belt_telemetry(w, t, now_ms);
 }
 
-static bool note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms)
+static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms)
 {
-    if (!t->has_elapsed) return false;
+    if (!t->has_elapsed) return;
 
-    bool rose = w->has_previous_elapsed && t->elapsed_s > w->previous_elapsed_s;
+    if (!w->has_previous_elapsed) {
+        w->first_elapsed_s = t->elapsed_s;
+    } else if (t->elapsed_s > w->previous_elapsed_s) {
+        w->last_elapsed_rise_ms = now_ms;
+    }
     w->has_previous_elapsed = true;
     w->previous_elapsed_s = t->elapsed_s;
-    if (rose) w->last_elapsed_rise_ms = now_ms;
-    return rose;
 }
 
 static void enter_running(workout_t *w, uint32_t now_ms)
 {
     w->state = WORKOUT_RUNNING;
     w->running_since_ms = now_ms;
+    w->last_elapsed_rise_ms = now_ms;
     w->last_hr_packet_ms = now_ms;
     command_min_speed(w);
 }
