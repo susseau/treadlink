@@ -2,7 +2,8 @@
 
 [![BuyMeCoffee][buymecoffeebadge]][buymecoffee]
 
-ESP32-S3 firmware that bridges a BLE treadmill (FTMS) to a Garmin watch by presenting as a Running Speed and Cadence (RSC) footpod sensor.
+ESP32-S3 firmware that bridges a BLE treadmill (FTMS) to a Garmin watch by
+presenting as a Running Speed and Cadence (RSC) footpod sensor.
 
 Built for the [Seeed Studio XIAO ESP32-S3](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html).
 
@@ -10,15 +11,17 @@ Built for the [Seeed Studio XIAO ESP32-S3](https://www.seeedstudio.com/XIAO-ESP3
 
 Flash directly from your browser — no tools required:
 
-**[Install TreadLink](https://nathanmarlor.github.io/treadlink/)** (Chrome/Edge, USB-C cable)
+**[Install TreadLink](https://nathanmarlor.github.io/treadlink/)**
+(Chrome/Edge, USB-C cable)
 
 Or download the binaries from the [latest release](https://github.com/nathanmarlor/treadlink/releases/latest).
 
 ## What it does
 
-Most Garmin watches don't natively support BLE treadmill data (FTMS). TreadLink sits between your treadmill and watch:
+Most Garmin watches don't natively support BLE treadmill data (FTMS).
+TreadLink sits between your treadmill and watch:
 
-```
+```text
 Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
                             │
                         WiFi Web UI
@@ -33,12 +36,15 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 
 - **Dual-role BLE** — simultaneous GATT client (treadmill) and GATT server (Garmin)
 - **Auto-reconnect** — reconnects to saved treadmill with exponential backoff
-- **Treadmill control** — set speed, incline, start/stop via FTMS Control Point from the web UI
-- **WiFi web UI** — responsive single-page interface for configuration and live data
+- **Treadmill control** — set speed, incline, start/stop via FTMS Control
+  Point from the web UI
+- **WiFi web UI** — responsive single-page interface for configuration and
+  live data
 - **Speed unit support** — km/h and mph throughout
 - **Simulated data** — diagnostics mode to test Garmin integration without a treadmill
 - **Status LED** — blink patterns indicate connection state
-- **Persistent config** — NVS storage for treadmill address, WiFi credentials, cadence settings
+- **Persistent config** — NVS storage for treadmill address, WiFi
+  credentials, cadence settings
 
 ## Hardware
 
@@ -69,14 +75,16 @@ pio device monitor
 
 ## Setup
 
-1. Flash firmware via the [web installer](https://nathanmarlor.github.io/treadlink/) or PlatformIO
+1. Flash firmware via the
+   [web installer](https://nathanmarlor.github.io/treadlink/) or PlatformIO
 2. Connect to the **TreadLink** WiFi AP (password: `treadlink`)
 3. Browse to `192.168.4.1`
 4. Scan for your treadmill and connect
 5. On your Garmin watch: Settings > Sensors > Add > search for "TreadLink"
 6. Start a treadmill run on Garmin — speed and cadence data will flow automatically
 
-To use your home WiFi instead of AP mode, configure WiFi STA credentials in the web UI settings.
+To use your home WiFi instead of AP mode, configure WiFi STA credentials in
+the web UI settings.
 
 ## Web UI
 
@@ -113,7 +121,7 @@ The web interface provides:
 
 ## Architecture
 
-```
+```text
 components/
 ├── ble_common/          # Shared NimBLE stack init
 ├── ble_ftms_client/     # GATT client — connects to treadmill
