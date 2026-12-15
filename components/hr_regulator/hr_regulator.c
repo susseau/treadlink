@@ -61,15 +61,16 @@ bool hr_reg_step(hr_reg_t *reg, const hr_reg_input_t *in, float *target_kmh)
     }
 
     float step_kmh = limited_step(reg, error_bpm, in->now_ms);
-    float clamped_kmh = clampf(in->current_kmh + step_kmh, in->floor_kmh, in->max_kmh);
-    float rounded_kmh = roundf(clamped_kmh * 10.0f) / 10.0f;
-    if (fabsf(rounded_kmh - in->current_kmh) < MIN_CHANGE_KMH) {
+    float rounded_kmh = roundf((in->current_kmh + step_kmh) * 10.0f) / 10.0f;
+    // Clamp last: rounding a clamped value could cross a limit that is not a multiple of 0.1 km/h
+    float limited_kmh = clampf(rounded_kmh, in->floor_kmh, in->max_kmh);
+    if (fabsf(limited_kmh - in->current_kmh) < MIN_CHANGE_KMH) {
         return false;
     }
 
     reg->has_changed_speed = true;
     reg->last_change_ms = in->now_ms;
-    *target_kmh = rounded_kmh;
+    *target_kmh = limited_kmh;
     return true;
 }
 

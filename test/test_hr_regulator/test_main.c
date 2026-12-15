@@ -40,6 +40,14 @@ static bool step_with_floor(hr_reg_t *reg, uint32_t now_ms, float current_kmh, f
     return hr_reg_step(reg, &input, target_kmh);
 }
 
+static bool step_with_max(hr_reg_t *reg, uint32_t now_ms, float current_kmh, float max_kmh, float *target_kmh)
+{
+    hr_reg_input_t input = {
+        .now_ms = now_ms, .current_kmh = current_kmh, .floor_kmh = FLOOR_KMH, .max_kmh = max_kmh,
+    };
+    return hr_reg_step(reg, &input, target_kmh);
+}
+
 static bool step_at(hr_reg_t *reg, uint32_t now_ms, float current_kmh, float *target_kmh)
 {
     return step_with_floor(reg, now_ms, current_kmh, FLOOR_KMH, target_kmh);
@@ -175,6 +183,26 @@ void test_output_rounded_to_tenth(void)
     TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, roundf(tenths), tenths);
 }
 
+void test_rounding_never_exceeds_max(void)
+{
+    feed_constant(&regulator, 60);
+    float target_kmh = 0.0f;
+
+    TEST_ASSERT_TRUE(step_with_max(&regulator, WARMUP_MS, 10.9f, 11.06f, &target_kmh));
+    TEST_ASSERT_TRUE(target_kmh > 10.9f);
+    TEST_ASSERT_TRUE(target_kmh <= 11.06f);
+}
+
+void test_rounding_never_goes_below_floor(void)
+{
+    feed_constant(&regulator, 180);
+    float target_kmh = 0.0f;
+
+    TEST_ASSERT_TRUE(step_with_floor(&regulator, WARMUP_MS, 1.8f, 1.64f, &target_kmh));
+    TEST_ASSERT_TRUE(target_kmh < 1.8f);
+    TEST_ASSERT_TRUE(target_kmh >= 1.64f);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -190,5 +218,7 @@ int main(void)
     RUN_TEST(test_rise_limited_per_minute);
     RUN_TEST(test_no_samples_no_change);
     RUN_TEST(test_output_rounded_to_tenth);
+    RUN_TEST(test_rounding_never_exceeds_max);
+    RUN_TEST(test_rounding_never_goes_below_floor);
     return UNITY_END();
 }
