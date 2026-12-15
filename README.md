@@ -88,14 +88,28 @@ The web interface provides:
 - **Configuration** — WiFi mode, speed units, cadence estimation parameters
 - **Simulate** — test Garmin integration without a treadmill
 - **Log viewer** — real-time event log for debugging
-- **Heart-rate workout** — set a heart-rate range and a duration, then start the belt from the treadmill console; TreadLink adjusts the speed to keep your heart rate in range. Without a fresh heart rate for 15 s it slows to the minimum speed and waits; above the maximum heart rate it slows to the minimum speed and stops the belt if the heart rate stays too high
+- **Heart-rate workout** — set a heart-rate range and a duration, then start
+  the belt from the treadmill console; TreadLink adjusts the speed to keep your
+  heart rate in range. Without a fresh heart rate for 15 s it slows to the
+  minimum speed and waits; above the maximum heart rate it slows to the minimum
+  speed and stops the belt if the heart rate stays too high
 
 ## Workout safety
 
-- **Limits in settings** — maximum speed (2–16 km/h, default 11), minimum speed (1.6–8 km/h, default 1.6) and maximum heart rate (120–220 bpm, default 175). No speed command sent by TreadLink exceeds the maximum, including manual control; a console speed above the maximum is cut back right away. The limits cannot be changed during a workout.
-- **Heart rate above the limit** — TreadLink drops to the minimum speed; if the heart rate is still above the maximum 60 s later, it stops the belt.
-- **Losing the treadmill does not stop the belt** — when the Bluetooth connection to the treadmill drops, TreadLink can no longer send commands and the belt keeps running. Always clip on the treadmill safety key during a heart-rate workout: only the key stops the belt then.
-- **Downgrading firmware** — once settings are saved by this firmware, going back to an older version resets the configuration (WiFi AP mode, no saved treadmill).
+- **Limits in settings** — maximum speed (2–16 km/h, default 11), minimum
+  speed (1.6–8 km/h, default 1.6) and maximum heart rate (120–220 bpm,
+  default 175). No speed command sent by TreadLink exceeds the maximum,
+  including manual control; a console speed above the maximum is cut back
+  right away. The limits cannot be changed during a workout.
+- **Heart rate above the limit** — TreadLink drops to the minimum speed; if the
+  heart rate is still above the maximum 60 s later, it stops the belt.
+- **Losing the treadmill does not stop the belt** — when the Bluetooth
+  connection to the treadmill drops, TreadLink can no longer send commands and
+  the belt keeps running. Always clip on the treadmill safety key during a
+  heart-rate workout: only the key stops the belt then.
+- **Downgrading firmware** — once settings are saved by this firmware, going
+  back to an older version resets the configuration (WiFi AP mode, no saved
+  treadmill).
 
 ## Architecture
 
@@ -105,13 +119,13 @@ components/
 ├── ble_ftms_client/     # GATT client — connects to treadmill
 ├── ble_rsc_server/      # GATT server — advertises as footpod
 ├── data_bridge/         # FTMS → RSC unit conversion + cadence estimation
-├── ftms_parse/          # FTMS Treadmill Data parser (speed, distance, heart rate, elapsed time)
+├── ftms_parse/          # FTMS Treadmill Data parser incl. heart rate
 ├── config_model/        # Config layout, defaults, limit validation and blob migration
 ├── speed_limits/        # Clamps every speed command to the configured limits
-├── cmd_queue/           # Control Point command queue with safety priority and telemetry confirmation
+├── cmd_queue/           # Control Point queue, safety first, confirmed
 ├── hr_regulator/        # Heart rate → speed regulator
 ├── workout/             # Workout state machine and safety reactions
-├── workout_service/     # Firmware adapter: drives the workout from telemetry and a 1 s tick
+├── workout_service/     # Runs the workout on telemetry and a 1 s tick
 ├── config_store/        # NVS persistent configuration
 ├── wifi_manager/        # WiFi AP/STA management
 ├── web_server/          # HTTP REST API + embedded HTML UI
@@ -124,7 +138,7 @@ test/                    # Native PC tests: pio test -e native
 ## LED Status
 
 | Pattern | Meaning |
-|---------|---------|
+| ------- | ------- |
 | Slow blink (1s) | No connection |
 | Fast blink (100ms) | Scanning / connecting |
 | Double blink | Treadmill connected, waiting for Garmin |
