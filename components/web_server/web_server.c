@@ -272,27 +272,67 @@ static esp_err_t handler_config_get(httpd_req_t *req)
     web_log_json_escape(name_esc, sizeof(name_esc), config.treadmill_name);
     web_log_json_escape(ssid_esc, sizeof(ssid_esc), config.wifi_ssid);
 
-    char buf[320];
+    char buf[512];
     int len = snprintf(buf, sizeof(buf),
         "{\"treadmill_addr\":\"%s\",\"treadmill_name\":\"%s\","
         "\"auto_connect\":%s,\"cadence_factor\":%.2f,"
         "\"cadence_offset\":%.1f,\"speed_is_mph\":%s,"
-        "\"wifi_mode\":%u,\"wifi_ssid\":\"%s\"}",
+        "\"wifi_mode\":%u,\"wifi_ssid\":\"%s\","
+        "\"speed_max_kmh\":%.1f,\"speed_min_kmh\":%.1f,\"hr_max_bpm\":%u}",
         config.treadmill_addr, name_esc,
         config.auto_connect ? "true" : "false",
         (double)config.cadence_factor,
         (double)config.cadence_offset,
         config.speed_is_mph ? "true" : "false",
-        (unsigned)config.wifi_mode, ssid_esc);
+        (unsigned)config.wifi_mode, ssid_esc,
+        (double)config.speed_max_kmh,
+        (double)config.speed_min_kmh,
+        (unsigned)config.hr_max_bpm);
 
     httpd_resp_set_type(req, "application/json");
+    if (len < 0 || len >= (int)sizeof(buf)) {
+        httpd_resp_set_status(req, "500 Internal Server Error");
+        httpd_resp_sendstr(req, "{\"error\":\"config_overflow\"}");
+        return ESP_OK;
+    }
     httpd_resp_send(req, buf, len);
     return ESP_OK;
 }
 
+typedef struct {
+    float speed_max_kmh;
+    float speed_min_kmh;
+    int hr_max_bpm;
+} posted_limits_t;
+
+// Starts from the stored limits; false when a posted limit is not a number
+// or hr_max_bpm is not an integer.
+static bool read_posted_limits(const cJSON *json, const treadlink_config_t *stored, posted_limits_t *limits)
+{
+    limits->speed_max_kmh = stored->speed_max_kmh;
+    limits->speed_min_kmh = stored->speed_min_kmh;
+    limits->hr_max_bpm = stored->hr_max_bpm;
+
+    const cJSON *item;
+    if ((item = cJSON_GetObjectItem(json, "speed_max_kmh"))) {
+        if (!cJSON_IsNumber(item)) return false;
+        limits->speed_max_kmh = (float)item->valuedouble;
+    }
+    if ((item = cJSON_GetObjectItem(json, "speed_min_kmh"))) {
+        if (!cJSON_IsNumber(item)) return false;
+        limits->speed_min_kmh = (float)item->valuedouble;
+    }
+    if ((item = cJSON_GetObjectItem(json, "hr_max_bpm"))) {
+        // cJSON saturates valueint, so a fraction or an out-of-int value differs from valuedouble
+        if (!cJSON_IsNumber(item) || (double)item->valueint != item->valuedouble) return false;
+        limits->hr_max_bpm = item->valueint;
+    }
+    return true;
+}
+
 static esp_err_t handler_config_post(httpd_req_t *req)
 {
-    char buf[256];
+    char buf[512];
     int len = httpd_req_recv(req, buf, sizeof(buf) - 1);
     if (len <= 0) {
         httpd_resp_set_status(req, "400 Bad Request");
@@ -317,6 +357,20 @@ static esp_err_t handler_config_post(httpd_req_t *req)
     char old_ssid[33], old_pass[65];
     strncpy(old_ssid, config.wifi_ssid, sizeof(old_ssid));
     strncpy(old_pass, config.wifi_pass, sizeof(old_pass));
+
+    // Limits are validated before anything is merged, so a rejected request saves nothing
+    posted_limits_t limits;
+    if (!read_posted_limits(json, &config, &limits) ||
+        !config_model_limits_valid(limits.speed_max_kmh, limits.speed_min_kmh, limits.hr_max_bpm)) {
+        cJSON_Delete(json);
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_sendstr(req, "{\"error\":\"invalid_limits\"}");
+        return ESP_OK;
+    }
+    config.speed_max_kmh = limits.speed_max_kmh;
+    config.speed_min_kmh = limits.speed_min_kmh;
+    config.hr_max_bpm = (uint8_t)limits.hr_max_bpm;
 
     const cJSON *item;
     if ((item = cJSON_GetObjectItem(json, "cadence_factor")) && cJSON_IsNumber(item))

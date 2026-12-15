@@ -1,0 +1,74 @@
+#include "config_model.h"
+#include <math.h>
+#include <string.h>
+
+#define DEFAULT_CADENCE_FACTOR 1.4f
+#define DEFAULT_CADENCE_OFFSET 120.0f
+#define DEFAULT_SPEED_MAX_KMH 11.0f
+#define DEFAULT_SPEED_MIN_KMH 1.6f
+#define DEFAULT_HR_MAX_BPM 175
+#define SPEED_EQUAL_TOLERANCE_KMH 0.05f
+
+// Size of the blob stored in NVS by firmware before tl-z8m.1 (same on xtensa and x86-64)
+_Static_assert(sizeof(treadlink_config_v1_t) == 160, "v1 config layout must not change");
+// The v1 fields are a prefix of the current layout, so a v1 blob is copied in one piece
+_Static_assert(offsetof(treadlink_config_t, wifi_pass) == offsetof(treadlink_config_v1_t, wifi_pass),
+               "current config must start with the v1 fields");
+_Static_assert(offsetof(treadlink_config_t, speed_max_kmh) >= sizeof(treadlink_config_v1_t),
+               "limits must lie behind the v1 fields");
+
+static void sanitize(treadlink_config_t *config);
+
+void config_model_defaults(treadlink_config_t *config)
+{
+    memset(config, 0, sizeof(*config));
+    config->auto_connect = true;
+    config->cadence_factor = DEFAULT_CADENCE_FACTOR;
+    config->cadence_offset = DEFAULT_CADENCE_OFFSET;
+    config->wifi_mode = 0; // AP
+    config->speed_max_kmh = DEFAULT_SPEED_MAX_KMH;
+    config->speed_min_kmh = DEFAULT_SPEED_MIN_KMH;
+    config->hr_max_bpm = DEFAULT_HR_MAX_BPM;
+}
+
+bool config_model_from_blob(const void *blob, size_t blob_len, treadlink_config_t *config)
+{
+    config_model_defaults(config);
+    if (blob_len != sizeof(treadlink_config_t) && blob_len != sizeof(treadlink_config_v1_t)) {
+        return false;
+    }
+
+    memcpy(config, blob, blob_len);
+    sanitize(config);
+    return true;
+}
+
+static void sanitize(treadlink_config_t *config)
+{
+    if (!isfinite(config->cadence_factor) || config->cadence_factor < 0.0f || config->cadence_factor > 10.0f)
+        config->cadence_factor = DEFAULT_CADENCE_FACTOR;
+    if (!isfinite(config->cadence_offset) || config->cadence_offset < 0.0f || config->cadence_offset > 250.0f)
+        config->cadence_offset = DEFAULT_CADENCE_OFFSET;
+
+    if (!config_model_limits_valid(config->speed_max_kmh, config->speed_min_kmh, config->hr_max_bpm)) {
+        config->speed_max_kmh = DEFAULT_SPEED_MAX_KMH;
+        config->speed_min_kmh = DEFAULT_SPEED_MIN_KMH;
+        config->hr_max_bpm = DEFAULT_HR_MAX_BPM;
+    }
+}
+
+// Comparisons are written so that NaN fails every range check
+bool config_model_limits_valid(float speed_max_kmh, float speed_min_kmh, int hr_max_bpm)
+{
+    bool speed_max_in_range = speed_max_kmh >= 2.0f && speed_max_kmh <= 16.0f;
+    bool speed_min_in_range = speed_min_kmh >= 1.6f && speed_min_kmh <= 8.0f;
+    bool hr_max_in_range = hr_max_bpm >= 120 && hr_max_bpm <= 220;
+    return speed_max_in_range && speed_min_in_range && hr_max_in_range && speed_min_kmh < speed_max_kmh;
+}
+
+bool config_model_limits_equal(const treadlink_config_t *a, const treadlink_config_t *b)
+{
+    return fabsf(a->speed_max_kmh - b->speed_max_kmh) <= SPEED_EQUAL_TOLERANCE_KMH
+        && fabsf(a->speed_min_kmh - b->speed_min_kmh) <= SPEED_EQUAL_TOLERANCE_KMH
+        && a->hr_max_bpm == b->hr_max_bpm;
+}

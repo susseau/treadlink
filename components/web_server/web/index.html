@@ -271,6 +271,20 @@ input:focus,select:focus{border-color:var(--accent)}
         </div>
       </div>
 
+      <div class="section-label">Limity treningu</div>
+      <div class="form-row">
+        <div>
+          <div class="form-label">Maks. prędkość (km/h)</div>
+          <input type="number" id="cfg-speed-max" step="0.1" min="2" max="16" placeholder="11.0">
+        </div>
+        <div>
+          <div class="form-label">Min. prędkość (km/h)</div>
+          <input type="number" id="cfg-speed-min" step="0.1" min="1.6" max="8" placeholder="1.6">
+        </div>
+      </div>
+      <div class="form-label" style="margin-top:8px">Maks. tętno (bpm)</div>
+      <input type="number" id="cfg-hr-max" step="1" min="120" max="220" placeholder="175">
+
       <div class="section-label">Network</div>
       <select id="cfg-wifi-mode">
         <option value="0">WiFi Access Point</option>
@@ -560,6 +574,9 @@ async function loadConfig() {
     const c = await r.json();
     $('cfg-factor').value = c.cadence_factor;
     $('cfg-offset').value = c.cadence_offset;
+    $('cfg-speed-max').value = c.speed_max_kmh.toFixed(1);
+    $('cfg-speed-min').value = c.speed_min_kmh.toFixed(1);
+    $('cfg-hr-max').value = c.hr_max_bpm;
     $('cfg-wifi-mode').value = c.wifi_mode;
     $('cfg-ssid').value = c.wifi_ssid || '';
     $('cfg-pass').value = '';
@@ -573,6 +590,9 @@ async function saveConfig() {
   const body = {
     cadence_factor: parseFloat($('cfg-factor').value),
     cadence_offset: parseFloat($('cfg-offset').value),
+    speed_max_kmh: parseFloat($('cfg-speed-max').value),
+    speed_min_kmh: parseFloat($('cfg-speed-min').value),
+    hr_max_bpm: parseFloat($('cfg-hr-max').value),
     wifi_mode: parseInt($('cfg-wifi-mode').value),
     wifi_ssid: $('cfg-ssid').value,
     wifi_pass: $('cfg-pass').value,
@@ -587,6 +607,10 @@ async function saveConfig() {
     const d = await r.json();
     if (d.restart) {
       showToast('Settings saved, restarting...', true);
+    } else if (d.error === 'invalid_limits') {
+      showToast('Nieprawidłowe limity', false);
+    } else if (d.error === 'workout_active') {
+      showToast('Trening trwa — limity zablokowane', false);
     } else {
       showToast(r.ok ? 'Settings saved' : 'Save failed', r.ok);
     }

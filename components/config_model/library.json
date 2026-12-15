@@ -1,0 +1,5 @@
+{
+  "name": "config_model",
+  "version": "0.0.0",
+  "build": { "srcDir": ".", "includeDir": "include", "srcFilter": ["+<*.c>"] }
+}
