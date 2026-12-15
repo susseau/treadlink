@@ -26,6 +26,8 @@ static struct {
     uint8_t cadence_spm;
     uint32_t distance_m;
     float incline_pct;
+    uint8_t hr_bpm;
+    uint16_t elapsed_s;
     bool treadmill_connected;
     bool garmin_connected;
     char treadmill_name[32];
@@ -45,7 +47,7 @@ static esp_err_t handler_index(httpd_req_t *req)
 
 static esp_err_t handler_status(httpd_req_t *req)
 {
-    char buf[384];
+    char buf[512];
     ftms_state_t ftms_state = ftms_client_get_state();
     bool reconnecting = (ftms_state == FTMS_STATE_RECONNECTING);
     uint16_t recon_attempts = ftms_client_get_reconnect_attempts();
@@ -56,10 +58,12 @@ static esp_err_t handler_status(httpd_req_t *req)
     uint8_t cadence = s_live_data.treadmill_connected ? s_live_data.cadence_spm : 0;
     uint32_t distance = s_live_data.treadmill_connected ? s_live_data.distance_m : 0;
     float incline = s_live_data.treadmill_connected ? s_live_data.incline_pct : 0;
+    uint8_t hr_bpm = s_live_data.treadmill_connected ? s_live_data.hr_bpm : 0;
+    uint16_t elapsed_s = s_live_data.treadmill_connected ? s_live_data.elapsed_s : 0;
     int len = snprintf(buf, sizeof(buf),
         "{\"treadmill_connected\":%s,\"garmin_connected\":%s,"
         "\"speed_kmh\":%.2f,\"cadence_spm\":%u,\"distance_m\":%lu,"
-        "\"incline_pct\":%.1f,\"speed_is_mph\":%s,"
+        "\"incline_pct\":%.1f,\"hr_bpm\":%u,\"elapsed_s\":%u,\"speed_is_mph\":%s,"
         "\"treadmill_name\":\"%s\",\"treadmill_addr\":\"%s\","
         "\"has_control\":%s,\"reconnecting\":%s,\"reconnect_attempts\":%u}",
         s_live_data.treadmill_connected ? "true" : "false",
@@ -68,6 +72,8 @@ static esp_err_t handler_status(httpd_req_t *req)
         (unsigned)cadence,
         (unsigned long)distance,
         (double)incline,
+        (unsigned)hr_bpm,
+        (unsigned)elapsed_s,
         data_bridge_is_mph_mode() ? "true" : "false",
         s_live_data.treadmill_name,
         s_live_data.treadmill_addr,
@@ -77,6 +83,12 @@ static esp_err_t handler_status(httpd_req_t *req)
     xSemaphoreGive(s_mutex);
 
     httpd_resp_set_type(req, "application/json");
+    // A truncated status would be invalid JSON, so report it as an error instead
+    if (len < 0 || len >= (int)sizeof(buf)) {
+        httpd_resp_set_status(req, "500 Internal Server Error");
+        httpd_resp_sendstr(req, "{\"error\":\"status_overflow\"}");
+        return ESP_OK;
+    }
     httpd_resp_send(req, buf, len);
     return ESP_OK;
 }
@@ -581,6 +593,8 @@ void web_server_update_data(const ftms_treadmill_data_t *ftms, const rsc_data_t 
     s_live_data.cadence_spm = rsc->cadence_spm;
     s_live_data.distance_m = rsc->total_distance_dm / 10;
     s_live_data.incline_pct = ftms->has_incline ? ftms->incline_01pct / 10.0f : 0.0f;
+    s_live_data.hr_bpm = ftms->has_hr ? ftms->hr_bpm : 0;
+    s_live_data.elapsed_s = ftms->has_elapsed ? ftms->elapsed_s : 0;
     s_live_data.treadmill_connected = treadmill_connected;
     s_live_data.garmin_connected = garmin_connected;
     xSemaphoreGive(s_mutex);
@@ -594,6 +608,8 @@ void web_server_set_connection_status(bool treadmill_connected, bool garmin_conn
         s_live_data.speed_kmh = 0;
         s_live_data.cadence_spm = 0;
         s_live_data.incline_pct = 0;
+        s_live_data.hr_bpm = 0;
+        s_live_data.elapsed_s = 0;
     }
     s_live_data.treadmill_connected = treadmill_connected;
     s_live_data.garmin_connected = garmin_connected;

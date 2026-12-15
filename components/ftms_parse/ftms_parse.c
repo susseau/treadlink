@@ -1,9 +1,27 @@
 #include "ftms_parse.h"
 #include <string.h>
 
-#define FLAG_AVERAGE_SPEED   (1 << 1)
-#define FLAG_TOTAL_DISTANCE  (1 << 2)
-#define FLAG_INCLINATION     (1 << 3)
+#define BIT_TOTAL_DISTANCE  2
+#define BIT_INCLINATION     3
+#define BIT_HEART_RATE      8
+#define BIT_ELAPSED_TIME    10
+
+// Byte length of each optional field by its flag bit (FTMS spec, 0x2ACD).
+// Fields after Elapsed Time are never read, so the table stops there.
+static const uint8_t FIELD_SIZE_BY_BIT[BIT_ELAPSED_TIME + 1] = {
+    [1] = 2,  // Average Speed
+    [2] = 3,  // Total Distance
+    [3] = 4,  // Inclination + Ramp Angle
+    [4] = 4,  // Elevation Gain
+    [5] = 1,  // Instantaneous Pace
+    [6] = 1,  // Average Pace
+    [7] = 5,  // Expended Energy
+    [8] = 1,  // Heart Rate
+    [9] = 1,  // Metabolic Equivalent
+    [10] = 2, // Elapsed Time
+};
+
+static void read_field(int bit, const uint8_t *field, ftms_treadmill_data_t *out);
 
 bool ftms_parse_treadmill_data(const uint8_t *data, uint16_t len,
                                ftms_treadmill_data_t *out)
@@ -11,36 +29,42 @@ bool ftms_parse_treadmill_data(const uint8_t *data, uint16_t len,
     memset(out, 0, sizeof(*out));
     if (len < 4) return false;
 
-    uint16_t offset = 0;
-
-    uint16_t flags = data[offset] | (data[offset + 1] << 8);
-    offset += 2;
-
+    uint16_t flags = data[0] | (data[1] << 8);
     // Instantaneous Speed is ALWAYS present (0.01 km/h)
-    out->speed_001kmh = data[offset] | (data[offset + 1] << 8);
-    offset += 2;
+    out->speed_001kmh = data[2] | (data[3] << 8);
 
-    // Average Speed (bit 1)
-    if (flags & FLAG_AVERAGE_SPEED) {
-        if (offset + 2 > len) return false;
-        offset += 2;
+    uint16_t offset = 4;
+    for (int bit = 1; bit <= BIT_ELAPSED_TIME; bit++) {
+        if (!(flags & (1 << bit))) continue;
+        uint8_t size = FIELD_SIZE_BY_BIT[bit];
+        // A field cut by the packet end is treated as absent, along with the rest
+        if (offset + size > len) break;
+        read_field(bit, &data[offset], out);
+        offset += size;
     }
-
-    // Total Distance (bit 2) - 3 bytes uint24
-    if (flags & FLAG_TOTAL_DISTANCE) {
-        if (offset + 3 > len) return false;
-        out->total_distance_m = data[offset] | (data[offset + 1] << 8) | (data[offset + 2] << 16);
-        out->has_distance = true;
-        offset += 3;
-    }
-
-    // Inclination + Ramp Angle (bit 3) - sint16 + sint16
-    if (flags & FLAG_INCLINATION) {
-        if (offset + 4 > len) return false;
-        out->incline_01pct = (int16_t)(data[offset] | (data[offset + 1] << 8));
-        out->has_incline = true;
-        offset += 4;
-    }
-
     return true;
+}
+
+static void read_field(int bit, const uint8_t *field, ftms_treadmill_data_t *out)
+{
+    switch (bit) {
+    case BIT_TOTAL_DISTANCE:
+        out->total_distance_m = field[0] | (field[1] << 8) | (field[2] << 16);
+        out->has_distance = true;
+        break;
+    case BIT_INCLINATION:
+        out->incline_01pct = (int16_t)(field[0] | (field[1] << 8));
+        out->has_incline = true;
+        break;
+    case BIT_HEART_RATE:
+        out->hr_bpm = field[0];
+        out->has_hr = true;
+        break;
+    case BIT_ELAPSED_TIME:
+        out->elapsed_s = field[0] | (field[1] << 8);
+        out->has_elapsed = true;
+        break;
+    default:
+        break;
+    }
 }
