@@ -136,6 +136,12 @@ void app_main(void)
     // Web server
     ESP_ERROR_CHECK(web_server_init());
     web_server_set_simulate_callback(on_treadmill_data);
+    // HTTP handlers call workout_service, and its stop clears the ftms_cmd queue,
+    // so both must exist before the server accepts requests
+    ESP_ERROR_CHECK(ftms_cmd_init());
+    ftms_cmd_set_log_cb(web_log);
+    ESP_ERROR_CHECK(workout_service_init());
+    workout_service_set_log_cb(web_log);
     ESP_ERROR_CHECK(web_server_start());
 
     // BLE: configure stack, register all services, then start host
@@ -144,10 +150,6 @@ void app_main(void)
     ESP_ERROR_CHECK(rsc_server_init(on_garmin_connection, rsc_log_handler));
     ESP_ERROR_CHECK(ftms_client_init(on_ble_treadmill_data, on_treadmill_connection));
     ftms_client_set_log_cb(web_log);
-    ESP_ERROR_CHECK(ftms_cmd_init());
-    ftms_cmd_set_log_cb(web_log);
-    ESP_ERROR_CHECK(workout_service_init());
-    workout_service_set_log_cb(web_log);
     ble_common_start();
     vTaskDelay(pdMS_TO_TICKS(200)); // wait for NimBLE host sync
     rsc_server_start_advertising();
