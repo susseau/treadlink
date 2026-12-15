@@ -147,16 +147,14 @@ static cJSON *receive_json(httpd_req_t *req, char *buf, size_t buf_size)
 {
     int len = httpd_req_recv(req, buf, buf_size - 1);
     if (len <= 0) {
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"no_body\"}");
+        http_json_send(req, "400 Bad Request", "{\"error\":\"no_body\"}");
         return NULL;
     }
     buf[len] = '\0';
 
     cJSON *json = cJSON_Parse(buf);
     if (!json) {
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"invalid_json\"}");
+        http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_json\"}");
     }
     return json;
 }
