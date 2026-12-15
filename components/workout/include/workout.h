@@ -65,6 +65,10 @@ typedef struct {
     bool target_confirmed;
     bool belt_standing;
     uint32_t belt_standing_since_ms;
+    bool over_max_latched;        // console speed above the maximum already answered with a command
+    bool stop_timer_running;      // heart rate protection counts down to Stop
+    uint32_t stop_timer_since_ms;
+    uint32_t stopped_remaining_s; // remaining time frozen at Stop
 } workout_t;
 
 void workout_init(workout_t *w, const workout_io_t *io, const hr_reg_params_t *params);
