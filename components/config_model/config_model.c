@@ -8,6 +8,8 @@
 #define DEFAULT_SPEED_MIN_KMH 1.6f
 #define DEFAULT_HR_MAX_BPM 175
 #define SPEED_EQUAL_TOLERANCE_KMH 0.05f
+#define MAX_CADENCE_FACTOR 10.0f
+#define MAX_CADENCE_OFFSET 250.0f
 
 // Size of the blob stored in NVS by firmware before tl-z8m.1 (same on xtensa and x86-64)
 _Static_assert(sizeof(treadlink_config_v1_t) == 160, "v1 config layout must not change");
@@ -16,8 +18,6 @@ _Static_assert(offsetof(treadlink_config_t, wifi_pass) == offsetof(treadlink_con
                "current config must start with the v1 fields");
 _Static_assert(offsetof(treadlink_config_t, speed_max_kmh) >= sizeof(treadlink_config_v1_t),
                "limits must lie behind the v1 fields");
-
-static void sanitize(treadlink_config_t *config);
 
 void config_model_defaults(treadlink_config_t *config)
 {
@@ -39,15 +39,15 @@ bool config_model_from_blob(const void *blob, size_t blob_len, treadlink_config_
     }
 
     memcpy(config, blob, blob_len);
-    sanitize(config);
+    config_model_sanitize(config);
     return true;
 }
 
-static void sanitize(treadlink_config_t *config)
+void config_model_sanitize(treadlink_config_t *config)
 {
-    if (!isfinite(config->cadence_factor) || config->cadence_factor < 0.0f || config->cadence_factor > 10.0f)
+    if (!isfinite(config->cadence_factor) || config->cadence_factor < 0.0f || config->cadence_factor > MAX_CADENCE_FACTOR)
         config->cadence_factor = DEFAULT_CADENCE_FACTOR;
-    if (!isfinite(config->cadence_offset) || config->cadence_offset < 0.0f || config->cadence_offset > 250.0f)
+    if (!isfinite(config->cadence_offset) || config->cadence_offset < 0.0f || config->cadence_offset > MAX_CADENCE_OFFSET)
         config->cadence_offset = DEFAULT_CADENCE_OFFSET;
 
     if (!config_model_limits_valid(config->speed_max_kmh, config->speed_min_kmh, config->hr_max_bpm)) {

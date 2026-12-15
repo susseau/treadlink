@@ -9,6 +9,7 @@
 
 #define TICK_PERIOD_MS 1000
 #define TICK_TASK_STACK 4096
+#define TICK_TASK_PRIORITY 5
 
 static SemaphoreHandle_t s_mutex;
 static workout_t s_workout;
@@ -57,7 +58,7 @@ esp_err_t workout_service_init(void)
     };
     workout_init(&s_workout, &io, &HR_REG_DEFAULT_PARAMS);
 
-    if (xTaskCreate(tick_task, "workout", TICK_TASK_STACK, NULL, 5, NULL) != pdPASS) {
+    if (xTaskCreate(tick_task, "workout", TICK_TASK_STACK, NULL, TICK_TASK_PRIORITY, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;

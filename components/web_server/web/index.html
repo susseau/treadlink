@@ -391,7 +391,7 @@ function formatElapsed(totalSec) {
   return Math.floor(totalSec / 60) + ':' + (secs < 10 ? '0' : '') + secs;
 }
 
-function setDataSource(prefix, label) {
+function setDataSource(label) {
   const ids = ['speed','pace','cadence','distance','incline','stride','hr','elapsed'];
   ids.forEach(id => {
     const el = $('src-' + id);
@@ -400,64 +400,64 @@ function setDataSource(prefix, label) {
 }
 
 function updateDataGrid(d, source) {
-  const active = source !== 'none';
-  const srcLabel = source === 'sim' ? 'SIM' : '';
-
-  if (active) {
-    if (isMph) {
-      setVal('val-speed', (d.speed_kmh / 1.60934).toFixed(1), true);
-      $('unit-speed').textContent = 'mph';
-      const mi = (d.distance_m / 1609.344);
-      setVal('val-distance', mi < 10 ? mi.toFixed(2) : mi.toFixed(1), true);
-      $('unit-distance').textContent = 'miles';
-    } else {
-      setVal('val-speed', d.speed_kmh.toFixed(1), true);
-      $('unit-speed').textContent = 'km/h';
-      const km = d.distance_m / 1000;
-      if (d.distance_m < 1000) {
-        setVal('val-distance', d.distance_m, true);
-        $('unit-distance').textContent = 'metres';
-      } else {
-        setVal('val-distance', km.toFixed(2), true);
-        $('unit-distance').textContent = 'km';
-      }
-    }
-    setVal('val-pace', speedToPace(d.speed_kmh), true);
-    $('unit-pace').textContent = isMph ? 'min/mi' : 'min/km';
-    setVal('val-cadence', d.cadence_spm, true);
-    setVal('val-incline', d.incline_pct.toFixed(1), true);
-    // Estimate stride from speed and cadence
-    if (d.cadence_spm > 0 && d.speed_kmh > 0.5) {
-      const speedMps = d.speed_kmh / 3.6;
-      const strideCm = Math.round(speedMps / (d.cadence_spm / 60) * 100);
-      setVal('val-stride', strideCm, true);
-    } else {
-      setVal('val-stride', '--', false);
-    }
-    if (d.hr_bpm > 0) {
-      setVal('val-hr', d.hr_bpm, true);
-    } else {
-      setVal('val-hr', '--', false);
-    }
-    if (d.elapsed_s > 0) {
-      setVal('val-elapsed', formatElapsed(d.elapsed_s), true);
-    } else {
-      setVal('val-elapsed', '--', false);
-    }
+  if (source === 'none') {
+    clearDataGrid();
   } else {
-    setVal('val-speed', '--', false);
-    setVal('val-pace', '--', false);
-    setVal('val-cadence', '--', false);
-    setVal('val-distance', '--', false);
-    setVal('val-incline', '--', false);
-    setVal('val-stride', '--', false);
-    setVal('val-hr', '--', false);
-    setVal('val-elapsed', '--', false);
-    $('unit-speed').textContent = isMph ? 'mph' : 'km/h';
-    $('unit-pace').textContent = isMph ? 'min/mi' : 'min/km';
-    $('unit-distance').textContent = isMph ? 'miles' : 'metres';
+    renderSpeedAndDistance(d);
+    renderEffort(d);
   }
-  setDataSource('data', srcLabel);
+  setDataSource(source === 'sim' ? 'SIM' : '');
+}
+
+function renderSpeedAndDistance(d) {
+  if (isMph) {
+    setVal('val-speed', (d.speed_kmh / MPH_TO_KMH).toFixed(1), true);
+    $('unit-speed').textContent = 'mph';
+    const mi = (d.distance_m / 1609.344);
+    setVal('val-distance', mi < 10 ? mi.toFixed(2) : mi.toFixed(1), true);
+    $('unit-distance').textContent = 'miles';
+  } else {
+    setVal('val-speed', d.speed_kmh.toFixed(1), true);
+    $('unit-speed').textContent = 'km/h';
+    if (d.distance_m < 1000) {
+      setVal('val-distance', d.distance_m, true);
+      $('unit-distance').textContent = 'metres';
+    } else {
+      setVal('val-distance', (d.distance_m / 1000).toFixed(2), true);
+      $('unit-distance').textContent = 'km';
+    }
+  }
+  setVal('val-pace', speedToPace(d.speed_kmh), true);
+  $('unit-pace').textContent = isMph ? 'min/mi' : 'min/km';
+}
+
+function renderEffort(d) {
+  setVal('val-cadence', d.cadence_spm, true);
+  setVal('val-incline', d.incline_pct.toFixed(1), true);
+  setOptionalVal('val-stride', d.cadence_spm > 0 && d.speed_kmh > 0.5, () => estimateStrideCm(d));
+  setOptionalVal('val-hr', d.hr_bpm > 0, () => d.hr_bpm);
+  setOptionalVal('val-elapsed', d.elapsed_s > 0, () => formatElapsed(d.elapsed_s));
+}
+
+function setOptionalVal(id, present, value) {
+  if (present) {
+    setVal(id, value(), true);
+  } else {
+    setVal(id, '--', false);
+  }
+}
+
+function estimateStrideCm(d) {
+  const speedMps = d.speed_kmh / 3.6;
+  return Math.round(speedMps / (d.cadence_spm / 60) * 100);
+}
+
+function clearDataGrid() {
+  ['val-speed','val-pace','val-cadence','val-distance','val-incline','val-stride','val-hr','val-elapsed']
+    .forEach(id => setVal(id, '--', false));
+  $('unit-speed').textContent = isMph ? 'mph' : 'km/h';
+  $('unit-pace').textContent = isMph ? 'min/mi' : 'min/km';
+  $('unit-distance').textContent = isMph ? 'miles' : 'metres';
 }
 
 const WORKOUT_VIEWS = {
@@ -521,7 +521,13 @@ function updateStatus(d) {
   isMph = d.speed_is_mph;
   workoutState = d.workout.state;
   renderWorkout(d.workout, d.hr_bpm, d.speed_kmh);
+  renderConnectionStatus(d);
+  renderTreadmillCard(d);
+  renderControlCard(d);
+  renderDataGridSource(d);
+}
 
+function renderConnectionStatus(d) {
   $('dot-tm').className = 'conn-dot ' + (d.treadmill_connected ? 'on' : 'off');
   if (d.treadmill_connected) {
     $('st-tm').textContent = 'Connected';
@@ -536,8 +542,9 @@ function updateStatus(d) {
   }
   $('dot-gm').className = 'conn-dot ' + (d.garmin_connected ? 'on' : 'off');
   $('st-gm').textContent = d.garmin_connected ? 'Connected' : 'Disconnected';
+}
 
-  // Treadmill card: swap views
+function renderTreadmillCard(d) {
   $('tm-disconnected').style.display = d.treadmill_connected ? 'none' : (d.reconnecting ? 'none' : '');
   $('tm-connected').style.display = d.treadmill_connected ? '' : 'none';
   $('tm-reconnecting').style.display = (!d.treadmill_connected && d.reconnecting) ? '' : 'none';
@@ -553,8 +560,10 @@ function updateStatus(d) {
       ? 'Attempt ' + d.reconnect_attempts + '\u2026'
       : 'Reconnecting\u2026';
   }
+}
 
-  // Show control panel when treadmill supports it
+// The control panel shows only when the treadmill supports it
+function renderControlCard(d) {
   const showCtrl = d.treadmill_connected && d.has_control;
   $('control-card').style.display = showCtrl ? '' : 'none';
   if (showCtrl) {
@@ -565,12 +574,13 @@ function updateStatus(d) {
     $('ctrl-start-btn').textContent = 'Start';
     $('ctrl-start-btn').style.background = '';
   }
+}
 
-  // Data grid: treadmill data > sim data > inactive
+// Treadmill data first, then simulated data, else an inactive grid
+function renderDataGridSource(d) {
   if (d.treadmill_connected) {
     updateDataGrid(d, 'live');
   } else if (simActive) {
-    // Show simulated values in grid
     const simData = {
       speed_kmh: simDisplayKmh(),
       cadence_spm: simEstCadence(),

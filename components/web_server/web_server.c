@@ -18,15 +18,19 @@
 
 static const char *TAG = "web_server";
 
+#define STATUS_BUF_SIZE 768
+// Lets the "restarting" response reach the browser before the reboot
+#define RESTART_RESPONSE_DELAY_MS 1500
+#define MIN_INCLINE_PCT -5.0
+#define MAX_INCLINE_PCT 15.0
+
 extern const uint8_t index_html_gz_start[] asm("_binary_index_html_gz_start");
 extern const uint8_t index_html_gz_end[] asm("_binary_index_html_gz_end");
 
 // Simulate callback
 static web_simulate_cb_t s_simulate_cb;
 
-// Shared state protected by mutex
-static SemaphoreHandle_t s_mutex;
-static struct {
+typedef struct {
     float speed_kmh;
     uint8_t cadence_spm;
     uint32_t distance_m;
@@ -37,7 +41,11 @@ static struct {
     bool garmin_connected;
     char treadmill_name[32];
     char treadmill_addr[18];
-} s_live_data;
+} live_data_t;
+
+// Shared state protected by mutex
+static SemaphoreHandle_t s_mutex;
+static live_data_t s_live_data;
 
 // --- Handlers ---
 
@@ -50,61 +58,113 @@ static esp_err_t handler_index(httpd_req_t *req)
     return ESP_OK;
 }
 
+static int render_status_json(char *buf, size_t size);
+static int render_live_fields(char *buf, size_t size);
+static live_data_t snapshot_visible_live_data(void);
+
 static esp_err_t handler_status(httpd_req_t *req)
 {
-    char buf[768];
-    ftms_state_t ftms_state = ftms_client_get_state();
-    bool reconnecting = (ftms_state == FTMS_STATE_RECONNECTING);
-    uint16_t recon_attempts = ftms_client_get_reconnect_attempts();
+    char buf[STATUS_BUF_SIZE];
+    int len = render_status_json(buf, sizeof(buf));
 
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
-    // Return zeroed data fields when treadmill not connected (avoids stale sim data)
-    float speed = s_live_data.treadmill_connected ? s_live_data.speed_kmh : 0;
-    uint8_t cadence = s_live_data.treadmill_connected ? s_live_data.cadence_spm : 0;
-    uint32_t distance = s_live_data.treadmill_connected ? s_live_data.distance_m : 0;
-    float incline = s_live_data.treadmill_connected ? s_live_data.incline_pct : 0;
-    uint8_t hr_bpm = s_live_data.treadmill_connected ? s_live_data.hr_bpm : 0;
-    uint16_t elapsed_s = s_live_data.treadmill_connected ? s_live_data.elapsed_s : 0;
-    int len = snprintf(buf, sizeof(buf),
+    httpd_resp_set_type(req, "application/json");
+    // A truncated status would be invalid JSON, so report it as an error instead
+    if (len < 0) {
+        httpd_resp_set_status(req, "500 Internal Server Error");
+        httpd_resp_sendstr(req, "{\"error\":\"status_overflow\"}");
+        return ESP_OK;
+    }
+    httpd_resp_send(req, buf, len);
+    return ESP_OK;
+}
+
+// Returns the JSON length, or -1 when the status does not fit in buf
+static int render_status_json(char *buf, size_t size)
+{
+    int len = render_live_fields(buf, size);
+    if (len < 0 || len >= (int)size) return -1;
+
+    // The closing brace needs one more byte after the workout object
+    int room = (int)size - len - 1;
+    int workout_len = workout_api_status_json(buf + len, (size_t)room);
+    if (workout_len < 0 || workout_len >= room) return -1;
+
+    len += workout_len;
+    buf[len++] = '}';
+    return len;
+}
+
+// Writes the status object up to the "workout" key, without the closing brace
+static int render_live_fields(char *buf, size_t size)
+{
+    bool reconnecting = ftms_client_get_state() == FTMS_STATE_RECONNECTING;
+    uint16_t recon_attempts = ftms_client_get_reconnect_attempts();
+    live_data_t live = snapshot_visible_live_data();
+
+    return snprintf(buf, size,
         "{\"treadmill_connected\":%s,\"garmin_connected\":%s,"
         "\"speed_kmh\":%.2f,\"cadence_spm\":%u,\"distance_m\":%lu,"
         "\"incline_pct\":%.1f,\"hr_bpm\":%u,\"elapsed_s\":%u,\"speed_is_mph\":%s,"
         "\"treadmill_name\":\"%s\",\"treadmill_addr\":\"%s\","
         "\"has_control\":%s,\"reconnecting\":%s,\"reconnect_attempts\":%u,\"workout\":",
-        s_live_data.treadmill_connected ? "true" : "false",
-        s_live_data.garmin_connected ? "true" : "false",
-        (double)speed,
-        (unsigned)cadence,
-        (unsigned long)distance,
-        (double)incline,
-        (unsigned)hr_bpm,
-        (unsigned)elapsed_s,
+        live.treadmill_connected ? "true" : "false",
+        live.garmin_connected ? "true" : "false",
+        (double)live.speed_kmh,
+        (unsigned)live.cadence_spm,
+        (unsigned long)live.distance_m,
+        (double)live.incline_pct,
+        (unsigned)live.hr_bpm,
+        (unsigned)live.elapsed_s,
         data_bridge_is_mph_mode() ? "true" : "false",
-        s_live_data.treadmill_name,
-        s_live_data.treadmill_addr,
+        live.treadmill_name,
+        live.treadmill_addr,
         ftms_client_has_control() ? "true" : "false",
         reconnecting ? "true" : "false",
         (unsigned)recon_attempts);
+}
+
+// Measurements read as zero while the treadmill is not connected (avoids stale sim data)
+static live_data_t snapshot_visible_live_data(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    live_data_t live = s_live_data;
     xSemaphoreGive(s_mutex);
 
-    bool truncated = len < 0 || len >= (int)sizeof(buf);
-    if (!truncated) {
-        // The closing brace needs one more byte after the workout object
-        int room = (int)sizeof(buf) - len - 1;
-        int workout_len = workout_api_status_json(buf + len, (size_t)room);
-        truncated = workout_len < 0 || workout_len >= room;
-        len += workout_len;
+    if (!live.treadmill_connected) {
+        live.speed_kmh = 0;
+        live.cadence_spm = 0;
+        live.distance_m = 0;
+        live.incline_pct = 0;
+        live.hr_bpm = 0;
+        live.elapsed_s = 0;
     }
+    return live;
+}
 
-    httpd_resp_set_type(req, "application/json");
-    // A truncated status would be invalid JSON, so report it as an error instead
-    if (truncated) {
-        httpd_resp_set_status(req, "500 Internal Server Error");
-        httpd_resp_sendstr(req, "{\"error\":\"status_overflow\"}");
-        return ESP_OK;
+// Reads a JSON request body; on failure answers 400 itself and returns NULL
+static cJSON *receive_json(httpd_req_t *req, char *buf, size_t buf_size)
+{
+    int len = httpd_req_recv(req, buf, buf_size - 1);
+    if (len <= 0) {
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_sendstr(req, "{\"error\":\"no_body\"}");
+        return NULL;
     }
-    buf[len++] = '}';
-    httpd_resp_send(req, buf, len);
+    buf[len] = '\0';
+
+    cJSON *json = cJSON_Parse(buf);
+    if (!json) {
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_sendstr(req, "{\"error\":\"invalid_json\"}");
+    }
+    return json;
+}
+
+static esp_err_t send_json_error(httpd_req_t *req, const char *status, const char *body)
+{
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_status(req, status);
+    httpd_resp_sendstr(req, body);
     return ESP_OK;
 }
 
@@ -196,20 +256,8 @@ static bool parse_addr(const char *str, uint8_t addr[6])
 static esp_err_t handler_connect(httpd_req_t *req)
 {
     char buf[256];
-    int len = httpd_req_recv(req, buf, sizeof(buf) - 1);
-    if (len <= 0) {
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"no_body\"}");
-        return ESP_OK;
-    }
-    buf[len] = '\0';
-
-    cJSON *json = cJSON_Parse(buf);
-    if (!json) {
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"invalid_json\"}");
-        return ESP_OK;
-    }
+    cJSON *json = receive_json(req, buf, sizeof(buf));
+    if (!json) return ESP_OK;
 
     const cJSON *addr_item = cJSON_GetObjectItem(json, "addr");
     const cJSON *type_item = cJSON_GetObjectItem(json, "addr_type");
@@ -344,125 +392,113 @@ static bool read_posted_limits(const cJSON *json, const treadlink_config_t *stor
     return true;
 }
 
+static bool merge_posted_limits(const cJSON *json, treadlink_config_t *config);
+static void merge_posted_settings(const cJSON *json, treadlink_config_t *config);
+static bool is_wifi_changed(const treadlink_config_t *stored, const treadlink_config_t *config);
+static esp_err_t save_config(httpd_req_t *req, const treadlink_config_t *config, bool wifi_changed);
+
 static esp_err_t handler_config_post(httpd_req_t *req)
 {
     char buf[512];
-    int len = httpd_req_recv(req, buf, sizeof(buf) - 1);
-    if (len <= 0) {
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"no_body\"}");
-        return ESP_OK;
-    }
-    buf[len] = '\0';
+    cJSON *json = receive_json(req, buf, sizeof(buf));
+    if (!json) return ESP_OK;
 
-    cJSON *json = cJSON_Parse(buf);
-    if (!json) {
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"invalid_json\"}");
-        return ESP_OK;
-    }
-
-    // Single NVS load — use as both old (for diff) and base (for merge)
+    // Single NVS load: the stored copy is the base of the merge and the old values for diffs
     treadlink_config_t config;
     config_store_load(&config);
-
-    // Snapshot WiFi fields before merge for change detection
-    uint8_t old_wifi_mode = config.wifi_mode;
-    char old_ssid[33], old_pass[65];
-    strncpy(old_ssid, config.wifi_ssid, sizeof(old_ssid));
-    strncpy(old_pass, config.wifi_pass, sizeof(old_pass));
+    const treadlink_config_t stored = config;
 
     // Limits are validated before anything is merged, so a rejected request saves nothing
-    posted_limits_t limits;
-    if (!read_posted_limits(json, &config, &limits) ||
-        !config_model_limits_valid(limits.speed_max_kmh, limits.speed_min_kmh, limits.hr_max_bpm)) {
+    if (!merge_posted_limits(json, &config)) {
         cJSON_Delete(json);
-        httpd_resp_set_type(req, "application/json");
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"invalid_limits\"}");
-        return ESP_OK;
+        return send_json_error(req, "400 Bad Request", "{\"error\":\"invalid_limits\"}");
     }
-    treadlink_config_t stored = config;
-    config.speed_max_kmh = limits.speed_max_kmh;
-    config.speed_min_kmh = limits.speed_min_kmh;
-    config.hr_max_bpm = (uint8_t)limits.hr_max_bpm;
-
     // A running workout keeps the limits it started with
     if (!config_model_limits_equal(&stored, &config) && !workout_service_is_idle()) {
         cJSON_Delete(json);
-        httpd_resp_set_type(req, "application/json");
-        httpd_resp_set_status(req, "409 Conflict");
-        httpd_resp_sendstr(req, "{\"error\":\"workout_active\"}");
-        return ESP_OK;
+        return send_json_error(req, "409 Conflict", "{\"error\":\"workout_active\"}");
     }
+    merge_posted_settings(json, &config);
+    cJSON_Delete(json);
+    config_model_sanitize(&config);
 
+    return save_config(req, &config, is_wifi_changed(&stored, &config));
+}
+
+// false when a posted limit is malformed or the merged limits are out of range
+static bool merge_posted_limits(const cJSON *json, treadlink_config_t *config)
+{
+    posted_limits_t limits;
+    if (!read_posted_limits(json, config, &limits) ||
+        !config_model_limits_valid(limits.speed_max_kmh, limits.speed_min_kmh, limits.hr_max_bpm)) {
+        return false;
+    }
+    config->speed_max_kmh = limits.speed_max_kmh;
+    config->speed_min_kmh = limits.speed_min_kmh;
+    config->hr_max_bpm = (uint8_t)limits.hr_max_bpm;
+    return true;
+}
+
+// Fields with a wrong type are ignored; an empty wifi_pass keeps the stored one
+static void merge_posted_settings(const cJSON *json, treadlink_config_t *config)
+{
     const cJSON *item;
     if ((item = cJSON_GetObjectItem(json, "cadence_factor")) && cJSON_IsNumber(item))
-        config.cadence_factor = (float)item->valuedouble;
+        config->cadence_factor = (float)item->valuedouble;
     if ((item = cJSON_GetObjectItem(json, "cadence_offset")) && cJSON_IsNumber(item))
-        config.cadence_offset = (float)item->valuedouble;
+        config->cadence_offset = (float)item->valuedouble;
     if ((item = cJSON_GetObjectItem(json, "wifi_mode")) && cJSON_IsNumber(item))
-        config.wifi_mode = (uint8_t)item->valuedouble;
+        config->wifi_mode = (uint8_t)item->valuedouble;
     if ((item = cJSON_GetObjectItem(json, "wifi_ssid")) && cJSON_IsString(item))
-        strncpy(config.wifi_ssid, item->valuestring, sizeof(config.wifi_ssid) - 1);
+        strncpy(config->wifi_ssid, item->valuestring, sizeof(config->wifi_ssid) - 1);
     if ((item = cJSON_GetObjectItem(json, "wifi_pass")) && cJSON_IsString(item) && strlen(item->valuestring) > 0)
-        strncpy(config.wifi_pass, item->valuestring, sizeof(config.wifi_pass) - 1);
+        strncpy(config->wifi_pass, item->valuestring, sizeof(config->wifi_pass) - 1);
     if ((item = cJSON_GetObjectItem(json, "auto_connect")) && cJSON_IsBool(item))
-        config.auto_connect = cJSON_IsTrue(item);
+        config->auto_connect = cJSON_IsTrue(item);
     if ((item = cJSON_GetObjectItem(json, "speed_is_mph")) && cJSON_IsBool(item))
-        config.speed_is_mph = cJSON_IsTrue(item);
+        config->speed_is_mph = cJSON_IsTrue(item);
+}
 
-    cJSON_Delete(json);
+static bool is_wifi_changed(const treadlink_config_t *stored, const treadlink_config_t *config)
+{
+    return stored->wifi_mode != config->wifi_mode ||
+           strcmp(stored->wifi_ssid, config->wifi_ssid) != 0 ||
+           strcmp(stored->wifi_pass, config->wifi_pass) != 0;
+}
 
-    // Validate config bounds
-    if (config.cadence_factor < 0.0f || config.cadence_factor > 10.0f) config.cadence_factor = 1.4f;
-    if (config.cadence_offset < 0.0f || config.cadence_offset > 250.0f) config.cadence_offset = 120.0f;
-
-    bool wifi_changed = (old_wifi_mode != config.wifi_mode ||
-                         strcmp(old_ssid, config.wifi_ssid) != 0 ||
-                         strcmp(old_pass, config.wifi_pass) != 0);
-
-    esp_err_t err = config_store_save(&config);
-    httpd_resp_set_type(req, "application/json");
-    if (err == ESP_OK) {
-        data_bridge_update_config(&config);
-
-        if (wifi_changed) {
-            web_log('I', "WiFi config changed, restarting...");
-            httpd_resp_set_hdr(req, "Connection", "close");
-            httpd_resp_sendstr(req, "{\"status\":\"saved\",\"restart\":true}");
-            vTaskDelay(pdMS_TO_TICKS(1500));
-            esp_restart();
-        } else {
-            web_log('I', "Config saved");
-            httpd_resp_sendstr(req, "{\"status\":\"saved\"}");
-        }
-    } else {
-        httpd_resp_set_status(req, "500 Internal Server Error");
-        httpd_resp_sendstr(req, "{\"error\":\"save_failed\"}");
+// A WiFi change takes effect only after a restart, so the device reboots after the response
+static esp_err_t save_config(httpd_req_t *req, const treadlink_config_t *config, bool wifi_changed)
+{
+    if (config_store_save(config) != ESP_OK) {
+        return send_json_error(req, "500 Internal Server Error", "{\"error\":\"save_failed\"}");
     }
+    data_bridge_update_config(config);
+    httpd_resp_set_type(req, "application/json");
+
+    if (!wifi_changed) {
+        web_log('I', "Config saved");
+        httpd_resp_sendstr(req, "{\"status\":\"saved\"}");
+        return ESP_OK;
+    }
+    web_log('I', "WiFi config changed, restarting...");
+    httpd_resp_set_hdr(req, "Connection", "close");
+    httpd_resp_sendstr(req, "{\"status\":\"saved\",\"restart\":true}");
+    vTaskDelay(pdMS_TO_TICKS(RESTART_RESPONSE_DELAY_MS));
+    esp_restart();
     return ESP_OK;
 }
 
 // --- Treadmill Control ---
 
+static esp_err_t run_control_action(const cJSON *json);
+static esp_err_t set_limited_speed(double requested_kmh);
+static esp_err_t set_limited_incline(double requested_pct);
+
 static esp_err_t handler_control(httpd_req_t *req)
 {
     char buf[128];
-    int len = httpd_req_recv(req, buf, sizeof(buf) - 1);
-    if (len <= 0) {
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"no_body\"}");
-        return ESP_OK;
-    }
-    buf[len] = '\0';
-
-    cJSON *json = cJSON_Parse(buf);
-    if (!json) {
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"invalid_json\"}");
-        return ESP_OK;
-    }
+    cJSON *json = receive_json(req, buf, sizeof(buf));
+    if (!json) return ESP_OK;
 
     if (!ftms_client_has_control()) {
         cJSON_Delete(json);
@@ -471,35 +507,7 @@ static esp_err_t handler_control(httpd_req_t *req)
         return ESP_OK;
     }
 
-    const cJSON *action = cJSON_GetObjectItem(json, "action");
-    esp_err_t err = ESP_OK;
-
-    if (cJSON_IsString(action)) {
-        if (strcmp(action->valuestring, "set_speed") == 0) {
-            const cJSON *val = cJSON_GetObjectItem(json, "speed_kmh");
-            if (cJSON_IsNumber(val)) {
-                treadlink_config_t cfg;
-                config_store_load(&cfg);
-                float clamped = speed_limits_clamp_kmh((float)val->valuedouble,
-                                                       cfg.speed_min_kmh, cfg.speed_max_kmh);
-                err = ftms_cmd_set_speed(clamped, CMDQ_NORMAL);
-            }
-        } else if (strcmp(action->valuestring, "set_incline") == 0) {
-            const cJSON *val = cJSON_GetObjectItem(json, "incline_pct");
-            if (cJSON_IsNumber(val)) {
-                double clamped = val->valuedouble < -5.0 ? -5.0 : (val->valuedouble > 15.0 ? 15.0 : val->valuedouble);
-                int16_t incline = (int16_t)(clamped * 10.0);
-                err = ftms_cmd_set_incline(incline);
-            }
-        } else if (strcmp(action->valuestring, "start") == 0) {
-            err = ftms_cmd_start();
-            web_log('I', "Treadmill start");
-        } else if (strcmp(action->valuestring, "stop") == 0) {
-            err = ftms_cmd_stop();
-            web_log('I', "Treadmill stop");
-        }
-    }
-
+    esp_err_t err = run_control_action(json);
     cJSON_Delete(json);
     httpd_resp_set_type(req, "application/json");
     if (err == ESP_OK) {
@@ -508,6 +516,48 @@ static esp_err_t handler_control(httpd_req_t *req)
         httpd_resp_sendstr(req, "{\"error\":\"command_failed\"}");
     }
     return ESP_OK;
+}
+
+// An unknown action or a missing value does nothing and counts as success
+static esp_err_t run_control_action(const cJSON *json)
+{
+    const cJSON *action = cJSON_GetObjectItem(json, "action");
+    if (!cJSON_IsString(action)) return ESP_OK;
+
+    if (strcmp(action->valuestring, "set_speed") == 0) {
+        const cJSON *val = cJSON_GetObjectItem(json, "speed_kmh");
+        return cJSON_IsNumber(val) ? set_limited_speed(val->valuedouble) : ESP_OK;
+    }
+    if (strcmp(action->valuestring, "set_incline") == 0) {
+        const cJSON *val = cJSON_GetObjectItem(json, "incline_pct");
+        return cJSON_IsNumber(val) ? set_limited_incline(val->valuedouble) : ESP_OK;
+    }
+    if (strcmp(action->valuestring, "start") == 0) {
+        esp_err_t err = ftms_cmd_start();
+        web_log('I', "Treadmill start");
+        return err;
+    }
+    if (strcmp(action->valuestring, "stop") == 0) {
+        esp_err_t err = ftms_cmd_stop();
+        web_log('I', "Treadmill stop");
+        return err;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t set_limited_speed(double requested_kmh)
+{
+    treadlink_config_t cfg;
+    config_store_load(&cfg);
+    float clamped = speed_limits_clamp_kmh((float)requested_kmh, cfg.speed_min_kmh, cfg.speed_max_kmh);
+    return ftms_cmd_set_speed(clamped, CMDQ_NORMAL);
+}
+
+static esp_err_t set_limited_incline(double requested_pct)
+{
+    double clamped = requested_pct < MIN_INCLINE_PCT ? MIN_INCLINE_PCT
+                   : (requested_pct > MAX_INCLINE_PCT ? MAX_INCLINE_PCT : requested_pct);
+    return ftms_cmd_set_incline((int16_t)(clamped * 10.0));
 }
 
 static esp_err_t handler_control_status(httpd_req_t *req)
@@ -532,20 +582,8 @@ void web_server_set_simulate_callback(web_simulate_cb_t cb)
 static esp_err_t handler_simulate(httpd_req_t *req)
 {
     char buf[128];
-    int len = httpd_req_recv(req, buf, sizeof(buf) - 1);
-    if (len <= 0) {
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"no_body\"}");
-        return ESP_OK;
-    }
-    buf[len] = '\0';
-
-    cJSON *json = cJSON_Parse(buf);
-    if (!json) {
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"invalid_json\"}");
-        return ESP_OK;
-    }
+    cJSON *json = receive_json(req, buf, sizeof(buf));
+    if (!json) return ESP_OK;
 
     if (!s_simulate_cb) {
         cJSON_Delete(json);

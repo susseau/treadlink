@@ -8,7 +8,8 @@
 // command goes through one queue (see cmd_queue.h). Commands return
 // ESP_ERR_INVALID_STATE without queueing when TreadLink has no treadmill control.
 
-// Call after ftms_client_init
+// Call before the HTTP server starts; ftms_client_init may come later, since
+// commands are refused until the treadmill grants control anyway
 esp_err_t ftms_cmd_init(void);
 void ftms_cmd_set_log_cb(void (*fn)(char, const char *, ...));
 esp_err_t ftms_cmd_set_speed(float speed_kmh, cmdq_priority_t priority);

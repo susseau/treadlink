@@ -1,6 +1,9 @@
 #include "step_regulator.h"
 #include <string.h>
 
+// The sample ring buffer and average_hr are copied from hr_regulator.c, the source.
+// The copy is intended: the baseline must not change when the regulator under test does.
+
 #define DECISION_PERIOD_MS 10000
 #define AVERAGE_WINDOW_MS 20000
 #define STEP_KMH 0.2f

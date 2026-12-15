@@ -8,6 +8,7 @@
 
 #define TICK_PERIOD_MS 500
 #define TICK_TASK_STACK 3072
+#define TICK_TASK_PRIORITY 5
 
 static SemaphoreHandle_t s_mutex;
 static cmdq_t s_queue;
@@ -75,7 +76,7 @@ esp_err_t ftms_cmd_init(void)
     cmdq_init(&s_queue, &io);
     ftms_client_set_cmd_write_cb(on_write_done);
 
-    if (xTaskCreate(tick_task, "ftms_cmd", TICK_TASK_STACK, NULL, 5, &s_tick_task_handle) != pdPASS) {
+    if (xTaskCreate(tick_task, "ftms_cmd", TICK_TASK_STACK, NULL, TICK_TASK_PRIORITY, &s_tick_task_handle) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     s_tick_timer = xTimerCreate("ftms_cmd", pdMS_TO_TICKS(TICK_PERIOD_MS),
