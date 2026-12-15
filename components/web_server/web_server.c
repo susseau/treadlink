@@ -1,4 +1,5 @@
 #include "web_server.h"
+#include "web_log.h"
 #include "config_store.h"
 #include "data_bridge.h"
 #include "ble_ftms_client.h"
@@ -10,25 +11,10 @@
 #include "freertos/semphr.h"
 #include <string.h>
 #include <stdio.h>
-#include <stdarg.h>
 
 static const char *TAG = "web_server";
 
 #include "index_html.h"
-
-// --- Log ring buffer ---
-#define LOG_MAX_ENTRIES 50
-#define LOG_MAX_LEN 128
-
-typedef struct {
-    uint32_t id;
-    char level;
-    char text[LOG_MAX_LEN];
-} log_entry_t;
-
-static log_entry_t s_log_ring[LOG_MAX_ENTRIES];
-static uint32_t s_log_write_idx;
-static uint32_t s_log_next_id = 1;
 
 // Simulate callback
 static web_simulate_cb_t s_simulate_cb;
@@ -45,26 +31,6 @@ static struct {
     char treadmill_name[32];
     char treadmill_addr[18];
 } s_live_data;
-
-// --- Log API ---
-
-void web_log(char level, const char *fmt, ...)
-{
-    if (!s_mutex) return;
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
-
-    log_entry_t *e = &s_log_ring[s_log_write_idx % LOG_MAX_ENTRIES];
-    e->id = s_log_next_id++;
-    e->level = level;
-
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(e->text, LOG_MAX_LEN, fmt, args);
-    va_end(args);
-
-    s_log_write_idx++;
-    xSemaphoreGive(s_mutex);
-}
 
 // --- Handlers ---
 
@@ -115,21 +81,6 @@ static esp_err_t handler_status(httpd_req_t *req)
     return ESP_OK;
 }
 
-static void json_escape(char *dst, size_t dst_sz, const char *src)
-{
-    size_t j = 0;
-    for (size_t i = 0; src[i] && j + 6 < dst_sz; i++) {
-        char c = src[i];
-        if (c == '"')       { dst[j++] = '\\'; dst[j++] = '"'; }
-        else if (c == '\\') { dst[j++] = '\\'; dst[j++] = '\\'; }
-        else if (c == '\n') { dst[j++] = '\\'; dst[j++] = 'n'; }
-        else if (c == '\r') { dst[j++] = '\\'; dst[j++] = 'r'; }
-        else if (c == '\t') { dst[j++] = '\\'; dst[j++] = 't'; }
-        else                { dst[j++] = c; }
-    }
-    dst[j] = '\0';
-}
-
 static esp_err_t handler_log(httpd_req_t *req)
 {
     uint32_t after_id = 0;
@@ -141,37 +92,14 @@ static esp_err_t handler_log(httpd_req_t *req)
         }
     }
 
-    // Max per entry: {"id":99999,"level":"W","text":"..."} ≈ 180 bytes
-    // 50 entries * 180 + brackets + commas ≈ 9200 bytes
-    char *buf = malloc(LOG_MAX_ENTRIES * 180 + 64);
+    char *buf = malloc(WEB_LOG_JSON_BUF_SIZE);
     if (!buf) {
         httpd_resp_set_status(req, "500 Internal Server Error");
         httpd_resp_sendstr(req, "{\"error\":\"oom\"}");
         return ESP_OK;
     }
 
-    int pos = 0;
-    buf[pos++] = '[';
-
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
-    uint32_t start = s_log_write_idx < LOG_MAX_ENTRIES ? 0 : s_log_write_idx - LOG_MAX_ENTRIES;
-    bool first = true;
-    for (uint32_t i = start; i < s_log_write_idx; i++) {
-        const log_entry_t *e = &s_log_ring[i % LOG_MAX_ENTRIES];
-        if (e->id > after_id) {
-            char escaped[LOG_MAX_LEN * 2];
-            json_escape(escaped, sizeof(escaped), e->text);
-            pos += snprintf(buf + pos, LOG_MAX_ENTRIES * 180 + 64 - pos,
-                "%s{\"id\":%lu,\"level\":\"%c\",\"text\":\"%s\"}",
-                first ? "" : ",",
-                (unsigned long)e->id, e->level, escaped);
-            first = false;
-        }
-    }
-    xSemaphoreGive(s_mutex);
-
-    buf[pos++] = ']';
-    buf[pos] = '\0';
+    int pos = web_log_render_json(after_id, buf, WEB_LOG_JSON_BUF_SIZE);
 
     httpd_resp_set_type(req, "application/json");
     httpd_resp_send(req, buf, pos);
@@ -207,7 +135,7 @@ static esp_err_t handler_scan_results(httpd_req_t *req)
 
     for (int i = 0; i < count; i++) {
         char name_esc[64];
-        json_escape(name_esc, sizeof(name_esc), results[i].name);
+        web_log_json_escape(name_esc, sizeof(name_esc), results[i].name);
         pos += snprintf(buf + pos, sizeof(buf) - pos,
             "%s{\"addr\":\"%02X:%02X:%02X:%02X:%02X:%02X\","
             "\"addr_type\":%u,\"name\":\"%s\",\"rssi\":%d}",
@@ -328,8 +256,8 @@ static esp_err_t handler_config_get(httpd_req_t *req)
     config_store_load(&config);
 
     char name_esc[64], ssid_esc[68];
-    json_escape(name_esc, sizeof(name_esc), config.treadmill_name);
-    json_escape(ssid_esc, sizeof(ssid_esc), config.wifi_ssid);
+    web_log_json_escape(name_esc, sizeof(name_esc), config.treadmill_name);
+    web_log_json_escape(ssid_esc, sizeof(ssid_esc), config.wifi_ssid);
 
     char buf[320];
     int len = snprintf(buf, sizeof(buf),
@@ -598,10 +526,11 @@ esp_err_t web_server_init(void)
     if (s_mutex == NULL) {
         return ESP_ERR_NO_MEM;
     }
+    esp_err_t err = web_log_init();
+    if (err != ESP_OK) {
+        return err;
+    }
     memset(&s_live_data, 0, sizeof(s_live_data));
-    memset(s_log_ring, 0, sizeof(s_log_ring));
-    s_log_write_idx = 0;
-    s_log_next_id = 1;
 
     // Pre-load cached treadmill info from NVS
     treadlink_config_t cfg;

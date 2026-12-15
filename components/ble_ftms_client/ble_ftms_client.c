@@ -1,4 +1,5 @@
 #include "ble_ftms_client.h"
+#include "ftms_parse.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_gap.h"
@@ -83,48 +84,6 @@ static void set_state(ftms_state_t new_state)
     }
 }
 
-// Parse FTMS Treadmill Data characteristic (0x2ACD)
-static void parse_treadmill_data(const uint8_t *data, uint16_t len)
-{
-    if (len < 4) return;
-
-    ftms_treadmill_data_t td = {0};
-    uint16_t offset = 0;
-
-    uint16_t flags = data[offset] | (data[offset + 1] << 8);
-    offset += 2;
-
-    // Instantaneous Speed is ALWAYS present (0.01 km/h)
-    td.speed_001kmh = data[offset] | (data[offset + 1] << 8);
-    offset += 2;
-
-    // Average Speed (bit 1)
-    if (flags & (1 << 1)) {
-        if (offset + 2 > len) return;
-        offset += 2;
-    }
-
-    // Total Distance (bit 2) - 3 bytes uint24
-    if (flags & (1 << 2)) {
-        if (offset + 3 > len) return;
-        td.total_distance_m = data[offset] | (data[offset + 1] << 8) | (data[offset + 2] << 16);
-        td.has_distance = true;
-        offset += 3;
-    }
-
-    // Inclination + Ramp Angle (bit 3) - sint16 + sint16
-    if (flags & (1 << 3)) {
-        if (offset + 4 > len) return;
-        td.incline_01pct = (int16_t)(data[offset] | (data[offset + 1] << 8));
-        td.has_incline = true;
-        offset += 4;
-    }
-
-    if (s_data_cb) {
-        s_data_cb(&td);
-    }
-}
-
 // GATT notification callback
 static int ftms_on_notify(uint16_t conn_handle, uint16_t attr_handle,
                           struct os_mbuf *om, void *arg)
@@ -134,8 +93,11 @@ static int ftms_on_notify(uint16_t conn_handle, uint16_t attr_handle,
     if (len > sizeof(buf)) len = sizeof(buf);
 
     int rc = ble_hs_mbuf_to_flat(om, buf, len, NULL);
-    if (rc == 0) {
-        parse_treadmill_data(buf, len);
+    if (rc != 0) return 0;
+
+    ftms_treadmill_data_t td;
+    if (ftms_parse_treadmill_data(buf, len, &td) && s_data_cb) {
+        s_data_cb(&td);
     }
     return 0;
 }
