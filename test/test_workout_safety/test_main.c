@@ -443,6 +443,18 @@ static void test_time_up_in_hr_lost_finishes(void)
     TEST_ASSERT_EQUAL_UINT32(0, status().remaining_s);
 }
 
+// KA-11: a normal command would replace the safety one in the queue and end its retries
+static void test_time_up_with_hr_lost_keeps_safety_command(void)
+{
+    start_running(&ONE_MINUTE_PLAN, 6.0f);
+    feed_moving_for(45, 6.0f, 125);
+
+    feed_moving_for(15, 6.0f, 0);
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_FINISHED, status().state);
+    assert_speed_command(speed_command_count - 1, 1.6f, true);
+}
+
 // KA-11
 static void test_time_up_in_hr_high_keeps_stop_timer(void)
 {
@@ -692,6 +704,7 @@ int main(void)
     RUN_TEST(test_hr_lost_in_hr_high_cancels_stop);
     RUN_TEST(test_countdown_runs_in_hr_lost_and_hr_high);
     RUN_TEST(test_time_up_in_hr_lost_finishes);
+    RUN_TEST(test_time_up_with_hr_lost_keeps_safety_command);
     RUN_TEST(test_time_up_in_hr_high_keeps_stop_timer);
     RUN_TEST(test_leaving_hr_high_after_time_up_finishes);
     RUN_TEST(test_console_speed_over_max_clamped);

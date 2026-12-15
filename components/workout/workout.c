@@ -323,10 +323,17 @@ static bool is_time_up(const workout_t *w, uint32_t now_ms)
     return running_ms(w, now_ms) >= w->plan.duration_s * MS_PER_S;
 }
 
+// A normal command would replace the safety command of hr_lost or hr_high still
+// waiting in the queue and end its retries
 static void finish(workout_t *w)
 {
+    bool slowed_for_safety = w->state == WORKOUT_HR_LOST || w->state == WORKOUT_HR_HIGH;
     w->state = WORKOUT_FINISHED;
-    command_min_speed(w);
+    if (slowed_for_safety) {
+        command_safety_min_speed(w);
+    } else {
+        command_min_speed(w);
+    }
 }
 
 static void stop_belt(workout_t *w, uint32_t now_ms)
