@@ -141,6 +141,8 @@ components/
 main/
 └── main.c               # Orchestration + callbacks
 test/                    # Native PC tests: pio test -e native
+tools/
+└── panel_gzip.py        # Gzips the web UI before every pio run build
 ```
 
 ## LED Status
