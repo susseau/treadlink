@@ -1,0 +1,144 @@
+#include <string.h>
+#include <unity.h>
+#include "config_model.h"
+
+#define FLOAT_TOLERANCE 0.001f
+
+void setUp(void) {}
+void tearDown(void) {}
+
+static void fill_with_garbage(treadlink_config_t *config)
+{
+    memset(config, 0xa5, sizeof(*config));
+}
+
+static void assert_limits(float speed_max_kmh, float speed_min_kmh, uint8_t hr_max_bpm,
+                          const treadlink_config_t *config)
+{
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, speed_max_kmh, config->speed_max_kmh);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, speed_min_kmh, config->speed_min_kmh);
+    TEST_ASSERT_EQUAL_UINT8(hr_max_bpm, config->hr_max_bpm);
+}
+
+// KA-2: a blob written by firmware before tl-z8m.1 keeps every field
+static void test_v1_blob_keeps_fields_and_gets_default_limits(void)
+{
+    treadlink_config_v1_t blob;
+    memset(&blob, 0, sizeof(blob));
+    strcpy(blob.treadmill_addr, "AA:BB:CC:DD:EE:FF");
+    blob.treadmill_addr_type = 1;
+    strcpy(blob.treadmill_name, "CENTR-T3");
+    blob.auto_connect = true;
+    blob.cadence_factor = 1.5f;
+    blob.cadence_offset = 115.0f;
+    blob.speed_is_mph = true;
+    blob.wifi_mode = 1;
+    strcpy(blob.wifi_ssid, "dom");
+    strcpy(blob.wifi_pass, "haslo123");
+    treadlink_config_t config;
+    fill_with_garbage(&config);
+
+    TEST_ASSERT_TRUE(config_model_from_blob(&blob, sizeof(blob), &config));
+
+    TEST_ASSERT_EQUAL_STRING("AA:BB:CC:DD:EE:FF", config.treadmill_addr);
+    TEST_ASSERT_EQUAL_UINT8(1, config.treadmill_addr_type);
+    TEST_ASSERT_EQUAL_STRING("CENTR-T3", config.treadmill_name);
+    TEST_ASSERT_TRUE(config.auto_connect);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 1.5f, config.cadence_factor);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 115.0f, config.cadence_offset);
+    TEST_ASSERT_TRUE(config.speed_is_mph);
+    TEST_ASSERT_EQUAL_UINT8(1, config.wifi_mode);
+    TEST_ASSERT_EQUAL_STRING("dom", config.wifi_ssid);
+    TEST_ASSERT_EQUAL_STRING("haslo123", config.wifi_pass);
+    assert_limits(11.0f, 1.6f, 175, &config);
+}
+
+static void test_current_blob_round_trips_limits(void)
+{
+    treadlink_config_t blob;
+    config_model_defaults(&blob);
+    blob.speed_max_kmh = 12.5f;
+    blob.speed_min_kmh = 2.0f;
+    blob.hr_max_bpm = 180;
+    treadlink_config_t config;
+    fill_with_garbage(&config);
+
+    TEST_ASSERT_TRUE(config_model_from_blob(&blob, sizeof(blob), &config));
+
+    assert_limits(12.5f, 2.0f, 180, &config);
+}
+
+static void test_unknown_blob_size_gives_defaults(void)
+{
+    const uint8_t blob[100] = {0};
+    treadlink_config_t defaults;
+    config_model_defaults(&defaults);
+    treadlink_config_t config;
+    fill_with_garbage(&config);
+
+    TEST_ASSERT_FALSE(config_model_from_blob(blob, sizeof(blob), &config));
+
+    TEST_ASSERT_EQUAL_MEMORY(&defaults, &config, sizeof(config));
+}
+
+static void test_stored_invalid_limits_fall_back_to_defaults(void)
+{
+    treadlink_config_t blob;
+    config_model_defaults(&blob);
+    strcpy(blob.treadmill_addr, "AA:BB:CC:DD:EE:FF");
+    blob.speed_max_kmh = 30.0f;
+    treadlink_config_t config;
+    fill_with_garbage(&config);
+
+    config_model_from_blob(&blob, sizeof(blob), &config);
+
+    assert_limits(11.0f, 1.6f, 175, &config);
+    TEST_ASSERT_EQUAL_STRING("AA:BB:CC:DD:EE:FF", config.treadmill_addr);
+}
+
+static void test_limits_valid_accepts_defaults_and_edges(void)
+{
+    TEST_ASSERT_TRUE(config_model_limits_valid(11.0f, 1.6f, 175));
+    TEST_ASSERT_TRUE(config_model_limits_valid(16.0f, 8.0f, 220));
+}
+
+static void test_limits_valid_rejects_out_of_range(void)
+{
+    TEST_ASSERT_FALSE(config_model_limits_valid(16.1f, 1.6f, 175));
+    TEST_ASSERT_FALSE(config_model_limits_valid(11.0f, 1.5f, 175));
+    TEST_ASSERT_FALSE(config_model_limits_valid(11.0f, 8.1f, 175));
+    TEST_ASSERT_FALSE(config_model_limits_valid(11.0f, 1.6f, 119));
+    TEST_ASSERT_FALSE(config_model_limits_valid(11.0f, 1.6f, 221));
+}
+
+static void test_limits_valid_rejects_min_not_below_max(void)
+{
+    TEST_ASSERT_FALSE(config_model_limits_valid(2.0f, 2.0f, 175));
+}
+
+static void test_limits_equal_detects_hr_change(void)
+{
+    treadlink_config_t base;
+    config_model_defaults(&base);
+    treadlink_config_t other_hr = base;
+    other_hr.hr_max_bpm = 176;
+    treadlink_config_t close_speed = base;
+    close_speed.speed_max_kmh = 11.04f;
+
+    TEST_ASSERT_FALSE(config_model_limits_equal(&base, &other_hr));
+    TEST_ASSERT_TRUE(config_model_limits_equal(&base, &close_speed));
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_v1_blob_keeps_fields_and_gets_default_limits);
+    RUN_TEST(test_current_blob_round_trips_limits);
+    RUN_TEST(test_unknown_blob_size_gives_defaults);
+    RUN_TEST(test_stored_invalid_limits_fall_back_to_defaults);
+    RUN_TEST(test_limits_valid_accepts_defaults_and_edges);
+    RUN_TEST(test_limits_valid_rejects_out_of_range);
+    RUN_TEST(test_limits_valid_rejects_min_not_below_max);
+    RUN_TEST(test_limits_equal_detects_hr_change);
+    return UNITY_END();
+}
