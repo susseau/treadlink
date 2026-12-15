@@ -3,6 +3,7 @@
 #include "config_store.h"
 #include "data_bridge.h"
 #include "ble_ftms_client.h"
+#include "ftms_cmd.h"
 #include "speed_limits.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -459,20 +460,20 @@ static esp_err_t handler_control(httpd_req_t *req)
                 config_store_load(&cfg);
                 float clamped = speed_limits_clamp_kmh((float)val->valuedouble,
                                                        cfg.speed_min_kmh, cfg.speed_max_kmh);
-                err = ftms_client_set_target_speed(clamped);
+                err = ftms_cmd_set_speed(clamped, CMDQ_NORMAL);
             }
         } else if (strcmp(action->valuestring, "set_incline") == 0) {
             const cJSON *val = cJSON_GetObjectItem(json, "incline_pct");
             if (cJSON_IsNumber(val)) {
                 double clamped = val->valuedouble < -5.0 ? -5.0 : (val->valuedouble > 15.0 ? 15.0 : val->valuedouble);
                 int16_t incline = (int16_t)(clamped * 10.0);
-                err = ftms_client_set_target_incline(incline);
+                err = ftms_cmd_set_incline(incline);
             }
         } else if (strcmp(action->valuestring, "start") == 0) {
-            err = ftms_client_start_treadmill();
+            err = ftms_cmd_start();
             web_log('I', "Treadmill start");
         } else if (strcmp(action->valuestring, "stop") == 0) {
-            err = ftms_client_stop_treadmill();
+            err = ftms_cmd_stop();
             web_log('I', "Treadmill stop");
         }
     }

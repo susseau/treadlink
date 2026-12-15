@@ -43,6 +43,14 @@ void ftms_client_set_log_cb(void (*fn)(char, const char *, ...))
     s_web_log_fn = fn;
 }
 
+// Called after a speed/incline/start/stop Control Point write finishes
+static void (*s_cmd_write_cb)(void);
+
+void ftms_client_set_cmd_write_cb(void (*cb)(void))
+{
+    s_cmd_write_cb = cb;
+}
+
 // Connection
 static uint16_t s_conn_handle;
 static uint16_t s_treadmill_data_val_handle;
@@ -165,6 +173,16 @@ static int ftms_on_cp_write(uint16_t conn_handle, const struct ble_gatt_error *e
         ESP_LOGI(TAG, "FTMS Control Point write OK");
     } else {
         ESP_LOGW(TAG, "FTMS Control Point write failed: %d", error->status);
+    }
+    return 0;
+}
+
+static int ftms_on_cmd_write(uint16_t conn_handle, const struct ble_gatt_error *error,
+                             struct ble_gatt_attr *attr, void *arg)
+{
+    ftms_on_cp_write(conn_handle, error, attr, arg);
+    if (s_cmd_write_cb) {
+        s_cmd_write_cb();
     }
     return 0;
 }
@@ -412,6 +430,9 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
                         s_control_acquired = true;
                         ESP_LOGI(TAG, "Treadmill control acquired");
                     }
+                } else if (req_opcode == FTMS_CP_SET_TARGET_SPEED) {
+                    // Some treadmills answer with an error code and still change speed
+                    ESP_LOGI(TAG, "CP response op=0x02 result=0x%02X (telemetry confirms)", result);
                 } else {
                     ESP_LOGW(TAG, "CP response: op=0x%02X result=0x%02X", req_opcode, result);
                 }
@@ -592,7 +613,7 @@ esp_err_t ftms_client_set_target_speed(float speed_kmh)
     cmd[2] = (speed_units >> 8) & 0xFF;
 
     int rc = ble_gattc_write_flat(s_conn_handle, s_control_point_val_handle,
-                                  cmd, sizeof(cmd), ftms_on_cp_write, NULL);
+                                  cmd, sizeof(cmd), ftms_on_cmd_write, NULL);
     if (rc != 0) {
         ESP_LOGE(TAG, "Set target speed write failed: %d", rc);
         return ESP_FAIL;
@@ -614,7 +635,7 @@ esp_err_t ftms_client_set_target_incline(int16_t incline_01pct)
     cmd[2] = (incline_01pct >> 8) & 0xFF;
 
     int rc = ble_gattc_write_flat(s_conn_handle, s_control_point_val_handle,
-                                  cmd, sizeof(cmd), ftms_on_cp_write, NULL);
+                                  cmd, sizeof(cmd), ftms_on_cmd_write, NULL);
     if (rc != 0) {
         ESP_LOGE(TAG, "Set target incline write failed: %d", rc);
         return ESP_FAIL;
@@ -630,7 +651,7 @@ esp_err_t ftms_client_start_treadmill(void)
     }
     uint8_t cmd = FTMS_CP_START_RESUME;
     int rc = ble_gattc_write_flat(s_conn_handle, s_control_point_val_handle,
-                                  &cmd, 1, ftms_on_cp_write, NULL);
+                                  &cmd, 1, ftms_on_cmd_write, NULL);
     return rc == 0 ? ESP_OK : ESP_FAIL;
 }
 
@@ -641,6 +662,6 @@ esp_err_t ftms_client_stop_treadmill(void)
     }
     uint8_t cmd[2] = {FTMS_CP_STOP_PAUSE, 0x01}; // 0x01 = Stop
     int rc = ble_gattc_write_flat(s_conn_handle, s_control_point_val_handle,
-                                  cmd, sizeof(cmd), ftms_on_cp_write, NULL);
+                                  cmd, sizeof(cmd), ftms_on_cmd_write, NULL);
     return rc == 0 ? ESP_OK : ESP_FAIL;
 }

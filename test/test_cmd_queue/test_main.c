@@ -228,6 +228,20 @@ static void test_incline_write_keeps_safety_retry(void)
     assert_speed_write(2, 1.6f);
 }
 
+// A late write_done must not let the retry of a normal command follow the safety command
+static void test_normal_retry_is_dropped_while_safety_waits(void)
+{
+    cmdq_push(&queue, speed_command(5.0f, CMDQ_NORMAL), 0);
+    cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 100);
+    cmdq_tick(&queue, 6000);
+    cmdq_on_write_done(&queue, 6100);
+    cmdq_on_write_done(&queue, 6200);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_speed_write(0, 5.0f);
+    assert_speed_write(1, 1.6f);
+}
+
 static void test_reset_drops_pending_and_tracking(void)
 {
     cmdq_push(&queue, speed_command(5.0f, CMDQ_NORMAL), 0);
@@ -252,6 +266,7 @@ int main(void)
     RUN_TEST(test_failed_write_start_is_retried_on_tick);
     RUN_TEST(test_incline_waits_behind_speed);
     RUN_TEST(test_incline_write_keeps_safety_retry);
+    RUN_TEST(test_normal_retry_is_dropped_while_safety_waits);
     RUN_TEST(test_reset_drops_pending_and_tracking);
     return UNITY_END();
 }

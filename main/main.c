@@ -8,6 +8,7 @@
 #include "led_status.h"
 #include "ble_common.h"
 #include "ble_ftms_client.h"
+#include "ftms_cmd.h"
 #include "ble_rsc_server.h"
 #include "data_bridge.h"
 #include "wifi_manager.h"
@@ -52,6 +53,13 @@ static void on_treadmill_data(const ftms_treadmill_data_t *ftms)
                            rsc_server_is_connected());
 }
 
+// Only real treadmill packets confirm commands; /api/simulate uses on_treadmill_data
+static void on_ble_treadmill_data(const ftms_treadmill_data_t *ftms)
+{
+    on_treadmill_data(ftms);
+    ftms_cmd_on_telemetry(data_bridge_get_display_speed_kmh(), ftms->elapsed_s);
+}
+
 static void restart_rsc_adv_if_needed(void)
 {
     // FTMS operations (scan, connect, reconnect) stop BLE advertising.
@@ -69,6 +77,9 @@ static void on_treadmill_connection(bool connected)
 {
     ESP_LOGI(TAG, "Treadmill %s", connected ? "connected" : "disconnected");
     web_log(connected ? 'I' : 'W', "Treadmill %s", connected ? "connected" : "disconnected");
+    if (!connected) {
+        ftms_cmd_on_disconnect();
+    }
     update_led_state();
     web_server_set_connection_status(ftms_client_is_connected(), rsc_server_is_connected());
     restart_rsc_adv_if_needed();
@@ -128,8 +139,10 @@ void app_main(void)
     ESP_ERROR_CHECK(ble_common_init());
     data_bridge_init(&s_config);
     ESP_ERROR_CHECK(rsc_server_init(on_garmin_connection, rsc_log_handler));
-    ESP_ERROR_CHECK(ftms_client_init(on_treadmill_data, on_treadmill_connection));
+    ESP_ERROR_CHECK(ftms_client_init(on_ble_treadmill_data, on_treadmill_connection));
     ftms_client_set_log_cb(web_log);
+    ESP_ERROR_CHECK(ftms_cmd_init());
+    ftms_cmd_set_log_cb(web_log);
     ble_common_start();
     vTaskDelay(pdMS_TO_TICKS(200)); // wait for NimBLE host sync
     rsc_server_start_advertising();

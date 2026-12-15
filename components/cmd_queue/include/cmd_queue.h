@@ -1,0 +1,54 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+// Queue of treadmill Control Point commands: one write at a time, safety
+// commands first, speed and stop confirmed by telemetry and retried when the
+// treadmill does not follow. No ESP-IDF dependency; the caller passes time in ms.
+
+typedef enum { CMDQ_NORMAL = 0, CMDQ_SAFETY = 1 } cmdq_priority_t;
+typedef enum { CMDQ_SET_SPEED, CMDQ_STOP, CMDQ_SET_INCLINE, CMDQ_START } cmdq_kind_t;
+
+typedef struct {
+    cmdq_kind_t kind;
+    cmdq_priority_t priority;
+    float speed_kmh;        // CMDQ_SET_SPEED
+    int16_t incline_01pct;  // CMDQ_SET_INCLINE
+} cmdq_command_t;
+
+typedef struct {
+    bool (*write)(const cmdq_command_t *cmd, void *ctx);  // starts one CP write; false = not started
+    void (*log)(char level, const char *text, void *ctx);
+    void *ctx;
+} cmdq_io_t;
+
+typedef struct {
+    bool waiting;
+    cmdq_command_t cmd;
+    uint8_t attempts_made;
+} cmdq_slot_t;
+
+// Fields are private to cmd_queue.c; the type is public only for static allocation.
+typedef struct {
+    cmdq_io_t io;
+    cmdq_slot_t safety_slot;
+    cmdq_slot_t speed_slot;
+    cmdq_slot_t other_slot;
+    bool write_in_progress;
+    bool tracking;
+    cmdq_command_t tracked;
+    uint8_t tracked_attempts;
+    uint32_t tracked_deadline_ms;
+    bool has_previous_elapsed;
+    uint16_t previous_elapsed_s;
+} cmdq_t;
+
+void cmdq_init(cmdq_t *q, const cmdq_io_t *io);
+void cmdq_push(cmdq_t *q, cmdq_command_t cmd, uint32_t now_ms);
+// The write started by io.write finished (with any result)
+void cmdq_on_write_done(cmdq_t *q, uint32_t now_ms);
+void cmdq_on_telemetry(cmdq_t *q, float speed_kmh, uint16_t elapsed_s, uint32_t now_ms);
+void cmdq_tick(cmdq_t *q, uint32_t now_ms);
+// Drops waiting commands, the write in progress and the retry of the last sent command
+void cmdq_reset(cmdq_t *q);

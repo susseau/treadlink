@@ -44,6 +44,10 @@ uint16_t ftms_client_get_reconnect_attempts(void);
 
 // FTMS Control Point — treadmill control
 bool ftms_client_has_control(void);
+// Called after a speed/incline/start/stop Control Point write finishes
+void ftms_client_set_cmd_write_cb(void (*cb)(void));
+// The four writes below are called only by ftms_cmd.c; everything else sends
+// treadmill commands through ftms_cmd.h.
 // Takes km/h; converts to treadmill units (mph mode) right before the Control Point write
 esp_err_t ftms_client_set_target_speed(float speed_kmh);
 esp_err_t ftms_client_set_target_incline(int16_t incline_01pct);
