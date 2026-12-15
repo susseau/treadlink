@@ -584,12 +584,20 @@ function updateStatus(d) {
 }
 
 async function poll() {
+  let status;
   try {
     const r = await fetch('/api/status');
     if (!r.ok) throw new Error('status HTTP ' + r.status);
-    updateStatus(await r.json());
+    status = await r.json();
   } catch(e) {
     if (workoutState !== 'idle') showToast('Brak połączenia z urządzeniem', false);
+    return;
+  }
+  // A rendering bug is not a lost connection, so it must not show the connection toast
+  try {
+    updateStatus(status);
+  } catch(e) {
+    console.error('Status render failed', e);
   }
 }
 
