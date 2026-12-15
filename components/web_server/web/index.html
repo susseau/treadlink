@@ -76,6 +76,18 @@ input:focus,select:focus{border-color:var(--accent)}
 .sim-banner{padding:8px 12px;border-radius:6px;font-size:0.78em;font-weight:600;text-align:center;margin-bottom:12px}
 .sim-banner.active{background:rgba(102,187,106,0.12);color:var(--green);border:1px solid rgba(102,187,106,0.25)}
 .sim-banner.inactive{background:var(--bg);color:var(--text-sec);border:1px solid var(--card-border)}
+.card-title{font-size:0.75em;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-sec);margin-bottom:12px}
+/* The console overlay covers the top and bottom 20% of the tablet screen, so the live view keeps everything in the middle 60% */
+.workout-live{position:fixed;inset:0;background:var(--bg);z-index:5;display:none}
+.workout-live.show{display:block}
+.wk-band{position:absolute;top:20vh;height:60vh;left:0;right:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5vh;text-align:center}
+.wk-state{font-size:5vh;font-weight:700;line-height:1.1}
+.wk-state.normal{color:var(--text)}.wk-state.warn{color:var(--yellow)}.wk-state.alarm{color:var(--red)}
+.wk-hr{font-size:20vh;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.wk-range{font-size:3.5vh;color:var(--text-sec);line-height:1.1}
+.wk-row{display:flex;gap:8vh;font-size:7vh;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.wk-unit{font-size:0.45em;color:var(--text-sec);font-weight:500;margin-left:4px}
+.wk-stop{width:auto;padding:1.8vh 8vh;font-size:3.5vh;margin-top:1vh}
 </style>
 </head>
 <body>
@@ -85,6 +97,36 @@ input:focus,select:focus{border-color:var(--accent)}
   <h1>TreadLink</h1>
 </div>
 <div class="version">v1.0.0</div>
+
+<div class="card" id="workout-card">
+  <div class="card-title">Trening</div>
+  <div class="form-row">
+    <div>
+      <div class="form-label">Tętno od</div>
+      <input type="number" id="wk-hr-low" step="1" min="40" max="220" value="117">
+    </div>
+    <div>
+      <div class="form-label">Tętno do</div>
+      <input type="number" id="wk-hr-high" step="1" min="40" max="220" value="137">
+    </div>
+  </div>
+  <div class="form-label" style="margin-top:8px">Czas (min)</div>
+  <input type="number" id="wk-minutes" step="1" min="1" max="120" value="10">
+  <button class="btn btn-accent" onclick="startWorkout()" style="margin-top:14px">Rozpocznij</button>
+</div>
+
+<div class="workout-live" id="workout-live">
+  <div class="wk-band">
+    <div class="wk-state" id="wk-state"></div>
+    <div class="wk-hr" id="wk-hr">--</div>
+    <div class="wk-range" id="wk-range"></div>
+    <div class="wk-row">
+      <div><span id="wk-speed">--</span><span class="wk-unit">km/h</span></div>
+      <div><span id="wk-remaining">--</span><span class="wk-unit">zostało</span></div>
+    </div>
+    <button class="btn btn-danger wk-stop" onclick="stopWorkout()">Zakończ</button>
+  </div>
+</div>
 
 <div class="card">
   <div class="conn-row">
@@ -130,6 +172,16 @@ input:focus,select:focus{border-color:var(--accent)}
       <div class="data-val inactive" id="val-stride">--</div>
       <div class="data-unit">stride cm</div>
       <div class="data-source" id="src-stride"></div>
+    </div>
+    <div class="data-cell">
+      <div class="data-val inactive" id="val-hr">--</div>
+      <div class="data-unit">tętno (bpm)</div>
+      <div class="data-source" id="src-hr"></div>
+    </div>
+    <div class="data-cell">
+      <div class="data-val inactive" id="val-elapsed">--</div>
+      <div class="data-unit">czas biegu</div>
+      <div class="data-source" id="src-elapsed"></div>
     </div>
   </div>
 </div>
@@ -261,6 +313,20 @@ input:focus,select:focus{border-color:var(--accent)}
         </div>
       </div>
 
+      <div class="section-label">Limity treningu</div>
+      <div class="form-row">
+        <div>
+          <div class="form-label">Maks. prędkość (km/h)</div>
+          <input type="number" id="cfg-speed-max" step="0.1" min="2" max="16" placeholder="11.0">
+        </div>
+        <div>
+          <div class="form-label">Min. prędkość (km/h)</div>
+          <input type="number" id="cfg-speed-min" step="0.1" min="1.6" max="8" placeholder="1.6">
+        </div>
+      </div>
+      <div class="form-label" style="margin-top:8px">Maks. tętno (bpm)</div>
+      <input type="number" id="cfg-hr-max" step="1" min="120" max="220" placeholder="175">
+
       <div class="section-label">Network</div>
       <select id="cfg-wifi-mode">
         <option value="0">WiFi Access Point</option>
@@ -297,6 +363,7 @@ const $ = id => document.getElementById(id);
 let lastLogId = 0;
 let isMph = false;
 let tmConnected = false;
+let workoutState = 'idle';
 
 function rssiIcon(rssi) {
   const bars = rssi > -50 ? 4 : rssi > -65 ? 3 : rssi > -80 ? 2 : 1;
@@ -319,8 +386,13 @@ function speedToPace(kmh) {
   return mins + ':' + (secs < 10 ? '0' : '') + secs;
 }
 
-function setDataSource(prefix, label) {
-  const ids = ['speed','pace','cadence','distance','incline','stride'];
+function formatElapsed(totalSec) {
+  const secs = totalSec % 60;
+  return Math.floor(totalSec / 60) + ':' + (secs < 10 ? '0' : '') + secs;
+}
+
+function setDataSource(label) {
+  const ids = ['speed','pace','cadence','distance','incline','stride','hr','elapsed'];
   ids.forEach(id => {
     const el = $('src-' + id);
     if (el) el.textContent = label;
@@ -328,58 +400,134 @@ function setDataSource(prefix, label) {
 }
 
 function updateDataGrid(d, source) {
-  const active = source !== 'none';
-  const srcLabel = source === 'sim' ? 'SIM' : '';
-
-  if (active) {
-    if (isMph) {
-      setVal('val-speed', (d.speed_kmh / 1.60934).toFixed(1), true);
-      $('unit-speed').textContent = 'mph';
-      const mi = (d.distance_m / 1609.344);
-      setVal('val-distance', mi < 10 ? mi.toFixed(2) : mi.toFixed(1), true);
-      $('unit-distance').textContent = 'miles';
-    } else {
-      setVal('val-speed', d.speed_kmh.toFixed(1), true);
-      $('unit-speed').textContent = 'km/h';
-      const km = d.distance_m / 1000;
-      if (d.distance_m < 1000) {
-        setVal('val-distance', d.distance_m, true);
-        $('unit-distance').textContent = 'metres';
-      } else {
-        setVal('val-distance', km.toFixed(2), true);
-        $('unit-distance').textContent = 'km';
-      }
-    }
-    setVal('val-pace', speedToPace(d.speed_kmh), true);
-    $('unit-pace').textContent = isMph ? 'min/mi' : 'min/km';
-    setVal('val-cadence', d.cadence_spm, true);
-    setVal('val-incline', d.incline_pct.toFixed(1), true);
-    // Estimate stride from speed and cadence
-    if (d.cadence_spm > 0 && d.speed_kmh > 0.5) {
-      const speedMps = d.speed_kmh / 3.6;
-      const strideCm = Math.round(speedMps / (d.cadence_spm / 60) * 100);
-      setVal('val-stride', strideCm, true);
-    } else {
-      setVal('val-stride', '--', false);
-    }
+  if (source === 'none') {
+    clearDataGrid();
   } else {
-    setVal('val-speed', '--', false);
-    setVal('val-pace', '--', false);
-    setVal('val-cadence', '--', false);
-    setVal('val-distance', '--', false);
-    setVal('val-incline', '--', false);
-    setVal('val-stride', '--', false);
-    $('unit-speed').textContent = isMph ? 'mph' : 'km/h';
-    $('unit-pace').textContent = isMph ? 'min/mi' : 'min/km';
-    $('unit-distance').textContent = isMph ? 'miles' : 'metres';
+    renderSpeedAndDistance(d);
+    renderEffort(d);
   }
-  setDataSource('data', srcLabel);
+  setDataSource(source === 'sim' ? 'SIM' : '');
+}
+
+function renderSpeedAndDistance(d) {
+  if (isMph) {
+    setVal('val-speed', (d.speed_kmh / MPH_TO_KMH).toFixed(1), true);
+    $('unit-speed').textContent = 'mph';
+    const mi = (d.distance_m / 1609.344);
+    setVal('val-distance', mi < 10 ? mi.toFixed(2) : mi.toFixed(1), true);
+    $('unit-distance').textContent = 'miles';
+  } else {
+    setVal('val-speed', d.speed_kmh.toFixed(1), true);
+    $('unit-speed').textContent = 'km/h';
+    if (d.distance_m < 1000) {
+      setVal('val-distance', d.distance_m, true);
+      $('unit-distance').textContent = 'metres';
+    } else {
+      setVal('val-distance', (d.distance_m / 1000).toFixed(2), true);
+      $('unit-distance').textContent = 'km';
+    }
+  }
+  setVal('val-pace', speedToPace(d.speed_kmh), true);
+  $('unit-pace').textContent = isMph ? 'min/mi' : 'min/km';
+}
+
+function renderEffort(d) {
+  setVal('val-cadence', d.cadence_spm, true);
+  setVal('val-incline', d.incline_pct.toFixed(1), true);
+  setOptionalVal('val-stride', d.cadence_spm > 0 && d.speed_kmh > 0.5, () => estimateStrideCm(d));
+  setOptionalVal('val-hr', d.hr_bpm > 0, () => d.hr_bpm);
+  setOptionalVal('val-elapsed', d.elapsed_s > 0, () => formatElapsed(d.elapsed_s));
+}
+
+function setOptionalVal(id, present, value) {
+  if (present) {
+    setVal(id, value(), true);
+  } else {
+    setVal(id, '--', false);
+  }
+}
+
+function estimateStrideCm(d) {
+  const speedMps = d.speed_kmh / 3.6;
+  return Math.round(speedMps / (d.cadence_spm / 60) * 100);
+}
+
+function clearDataGrid() {
+  ['val-speed','val-pace','val-cadence','val-distance','val-incline','val-stride','val-hr','val-elapsed']
+    .forEach(id => setVal(id, '--', false));
+  $('unit-speed').textContent = isMph ? 'mph' : 'km/h';
+  $('unit-pace').textContent = isMph ? 'min/mi' : 'min/km';
+  $('unit-distance').textContent = isMph ? 'miles' : 'metres';
+}
+
+const WORKOUT_VIEWS = {
+  armed:    {label: 'Czekam na start pasa', tone: 'normal'},
+  running:  {label: 'Reguluję',             tone: 'normal'},
+  hr_lost:  {label: 'Brak tętna',           tone: 'warn'},
+  hr_high:  {label: 'Tętno za wysokie',     tone: 'warn'},
+  stopped:  {label: 'Zatrzymano: tętno',    tone: 'alarm'},
+  finished: {label: 'Koniec',               tone: 'normal'}
+};
+
+const WORKOUT_START_ERRORS = {
+  invalid_workout: 'Nieprawidłowy zakres albo czas',
+  no_control: 'Brak sterowania bieżnią',
+  workout_active: 'Trening już trwa'
+};
+
+function renderWorkout(w, liveHr, liveSpeedKmh) {
+  const active = w.state !== 'idle';
+  $('workout-live').classList.toggle('show', active);
+  if (!active) return;
+
+  const view = WORKOUT_VIEWS[w.state];
+  $('wk-state').textContent = view.label;
+  $('wk-state').className = 'wk-state ' + view.tone;
+  $('wk-hr').textContent = liveHr > 0 ? liveHr : '--';
+  $('wk-range').textContent = w.hr_low + '–' + w.hr_high;
+  $('wk-speed').textContent = liveSpeedKmh.toFixed(1);
+  $('wk-remaining').textContent = formatElapsed(w.remaining_s);
+}
+
+async function startWorkout() {
+  const body = {
+    hr_low: parseInt($('wk-hr-low').value),
+    hr_high: parseInt($('wk-hr-high').value),
+    duration_s: parseInt($('wk-minutes').value) * 60
+  };
+  try {
+    const r = await fetch('/api/workout/start', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    });
+    const d = await r.json();
+    if (d.error) {
+      showToast(WORKOUT_START_ERRORS[d.error] || 'Nie udało się rozpocząć treningu', false);
+      return;
+    }
+    poll();
+  } catch(e) { showToast('Brak połączenia z urządzeniem', false); }
+}
+
+async function stopWorkout() {
+  try {
+    await fetch('/api/workout/stop', {method:'POST'});
+    poll();
+  } catch(e) { showToast('Brak połączenia z urządzeniem', false); }
 }
 
 function updateStatus(d) {
   tmConnected = d.treadmill_connected;
   isMph = d.speed_is_mph;
+  workoutState = d.workout.state;
+  renderWorkout(d.workout, d.hr_bpm, d.speed_kmh);
+  renderConnectionStatus(d);
+  renderTreadmillCard(d);
+  renderControlCard(d);
+  renderDataGridSource(d);
+}
 
+function renderConnectionStatus(d) {
   $('dot-tm').className = 'conn-dot ' + (d.treadmill_connected ? 'on' : 'off');
   if (d.treadmill_connected) {
     $('st-tm').textContent = 'Connected';
@@ -394,8 +542,9 @@ function updateStatus(d) {
   }
   $('dot-gm').className = 'conn-dot ' + (d.garmin_connected ? 'on' : 'off');
   $('st-gm').textContent = d.garmin_connected ? 'Connected' : 'Disconnected';
+}
 
-  // Treadmill card: swap views
+function renderTreadmillCard(d) {
   $('tm-disconnected').style.display = d.treadmill_connected ? 'none' : (d.reconnecting ? 'none' : '');
   $('tm-connected').style.display = d.treadmill_connected ? '' : 'none';
   $('tm-reconnecting').style.display = (!d.treadmill_connected && d.reconnecting) ? '' : 'none';
@@ -411,8 +560,10 @@ function updateStatus(d) {
       ? 'Attempt ' + d.reconnect_attempts + '\u2026'
       : 'Reconnecting\u2026';
   }
+}
 
-  // Show control panel when treadmill supports it
+// The control panel shows only when the treadmill supports it
+function renderControlCard(d) {
   const showCtrl = d.treadmill_connected && d.has_control;
   $('control-card').style.display = showCtrl ? '' : 'none';
   if (showCtrl) {
@@ -423,12 +574,13 @@ function updateStatus(d) {
     $('ctrl-start-btn').textContent = 'Start';
     $('ctrl-start-btn').style.background = '';
   }
+}
 
-  // Data grid: treadmill data > sim data > inactive
+// Treadmill data first, then simulated data, else an inactive grid
+function renderDataGridSource(d) {
   if (d.treadmill_connected) {
     updateDataGrid(d, 'live');
   } else if (simActive) {
-    // Show simulated values in grid
     const simData = {
       speed_kmh: simDisplayKmh(),
       cadence_spm: simEstCadence(),
@@ -442,7 +594,21 @@ function updateStatus(d) {
 }
 
 async function poll() {
-  try { const r = await fetch('/api/status'); if (r.ok) updateStatus(await r.json()); } catch(e) {}
+  let status;
+  try {
+    const r = await fetch('/api/status');
+    if (!r.ok) throw new Error('status HTTP ' + r.status);
+    status = await r.json();
+  } catch(e) {
+    if (workoutState !== 'idle') showToast('Brak połączenia z urządzeniem', false);
+    return;
+  }
+  // A rendering bug is not a lost connection, so it must not show the connection toast
+  try {
+    updateStatus(status);
+  } catch(e) {
+    console.error('Status render failed', e);
+  }
 }
 
 async function pollLog() {
@@ -533,6 +699,9 @@ async function loadConfig() {
     const c = await r.json();
     $('cfg-factor').value = c.cadence_factor;
     $('cfg-offset').value = c.cadence_offset;
+    $('cfg-speed-max').value = c.speed_max_kmh.toFixed(1);
+    $('cfg-speed-min').value = c.speed_min_kmh.toFixed(1);
+    $('cfg-hr-max').value = c.hr_max_bpm;
     $('cfg-wifi-mode').value = c.wifi_mode;
     $('cfg-ssid').value = c.wifi_ssid || '';
     $('cfg-pass').value = '';
@@ -546,6 +715,9 @@ async function saveConfig() {
   const body = {
     cadence_factor: parseFloat($('cfg-factor').value),
     cadence_offset: parseFloat($('cfg-offset').value),
+    speed_max_kmh: parseFloat($('cfg-speed-max').value),
+    speed_min_kmh: parseFloat($('cfg-speed-min').value),
+    hr_max_bpm: parseFloat($('cfg-hr-max').value),
     wifi_mode: parseInt($('cfg-wifi-mode').value),
     wifi_ssid: $('cfg-ssid').value,
     wifi_pass: $('cfg-pass').value,
@@ -560,6 +732,10 @@ async function saveConfig() {
     const d = await r.json();
     if (d.restart) {
       showToast('Settings saved, restarting...', true);
+    } else if (d.error === 'invalid_limits') {
+      showToast('Nieprawidłowe limity', false);
+    } else if (d.error === 'workout_active') {
+      showToast('Trening trwa — limity zablokowane', false);
     } else {
       showToast(r.ok ? 'Settings saved' : 'Save failed', r.ok);
     }
@@ -632,7 +808,7 @@ function buildPresets() {
     btn.textContent = p.label + ' ' + (isMph ? displayVal.toFixed(1) : displayVal.toFixed(0));
     btn.addEventListener('click', function() {
       setCtrlSpeed(p.kmh);
-      sendControl({action:'set_speed', speed_kmh: ctrlDisplaySpeed(p.kmh)});
+      sendControl({action:'set_speed', speed_kmh: p.kmh});
     });
     c.appendChild(btn);
   });
@@ -661,7 +837,7 @@ function ctrlAdj(type, delta) {
     const newDisplay = Math.max(0, Math.min(ctrlMaxSpeed(), curDisplay + delta));
     const newKmh = ctrlToKmh(newDisplay);
     setCtrlSpeed(newKmh);
-    sendControl({action:'set_speed', speed_kmh: ctrlDisplaySpeed(newKmh)});
+    sendControl({action:'set_speed', speed_kmh: newKmh});
   } else {
     const v = Math.max(-5, Math.min(15, ctrlIncline + delta));
     setCtrlIncline(v);
@@ -680,7 +856,7 @@ $('ctrl-speed').addEventListener('input', function() {
 });
 $('ctrl-speed').addEventListener('change', function() {
   ctrlUserDragging = false;
-  sendControl({action:'set_speed', speed_kmh: ctrlDisplaySpeed(ctrlSpeedKmh)});
+  sendControl({action:'set_speed', speed_kmh: ctrlSpeedKmh});
 });
 
 $('ctrl-incline').addEventListener('input', function() {
@@ -709,8 +885,7 @@ async function sendControl(body) {
     } else {
       // Show what was sent
       if (body.action === 'set_speed') {
-        const display = isMph ? (body.speed_kmh).toFixed(1) + ' mph' : (body.speed_kmh).toFixed(1) + ' km/h';
-        st.textContent = 'Speed \u2192 ' + display;
+        st.textContent = 'Speed \u2192 ' + ctrlDisplaySpeed(body.speed_kmh).toFixed(1) + ' ' + ctrlSpeedUnit();
       } else if (body.action === 'set_incline') {
         st.textContent = 'Incline \u2192 ' + body.incline_pct.toFixed(1) + '%';
       } else if (body.action === 'start') {
@@ -736,7 +911,6 @@ function ctrlStart() {
 let ctrlStopPending = false;
 function ctrlStop() {
   sendControl({action:'stop'});
-  sendControl({action:'set_speed', speed_kmh: 0});
   setCtrlSpeed(0);
   $('ctrl-start-btn').textContent = 'Start';
   $('ctrl-start-btn').style.background = '';

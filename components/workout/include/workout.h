@@ -1,0 +1,83 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "hr_regulator.h"
+
+// One-step heart rate workout: waits for the belt to start, then lets the
+// regulator pick the speed that keeps the heart rate inside the planned range
+// until the time is up. All speeds in km/h.
+// No ESP-IDF dependency; the caller passes time in ms.
+
+typedef enum {
+    WORKOUT_IDLE, WORKOUT_ARMED, WORKOUT_RUNNING, WORKOUT_HR_LOST,
+    WORKOUT_HR_HIGH, WORKOUT_STOPPED, WORKOUT_FINISHED,
+} workout_state_t;
+
+typedef struct { uint8_t hr_low; uint8_t hr_high; uint32_t duration_s; } workout_plan_t;
+typedef struct { float speed_max_kmh; float speed_min_kmh; uint8_t hr_max_bpm; } workout_limits_t;
+
+typedef enum {
+    WORKOUT_START_OK, WORKOUT_START_INVALID, WORKOUT_START_NO_CONTROL, WORKOUT_START_ACTIVE,
+} workout_start_result_t;
+
+typedef struct {
+    float speed_kmh;      // telemetry, already in km/h
+    uint8_t hr_bpm;       // 0 = none
+    uint16_t elapsed_s;
+    bool has_elapsed;
+} workout_telemetry_t;
+
+typedef struct {
+    void (*set_speed)(float speed_kmh, bool safety, void *ctx);
+    void (*stop)(void *ctx);
+    void (*log)(char level, const char *text, void *ctx);
+    void *ctx;
+} workout_io_t;
+
+typedef struct {
+    workout_state_t state;
+    uint8_t hr_low;
+    uint8_t hr_high;
+    uint32_t remaining_s;
+    float target_kmh;
+    bool has_target;      // true after the first set_speed or adopted manual change
+} workout_status_t;
+
+// Fields are private to workout.c; the type is public only for static allocation.
+typedef struct {
+    workout_io_t io;
+    hr_reg_params_t params;
+    hr_reg_t regulator;
+    workout_state_t state;
+    workout_plan_t plan;
+    workout_limits_t limits;      // copied at start: locked until the workout ends
+    uint32_t running_since_ms;
+    uint16_t first_elapsed_s;     // first telemetry after start: the belt runs once it is exceeded
+    bool has_previous_elapsed;
+    uint16_t previous_elapsed_s;
+    uint32_t last_elapsed_rise_ms;
+    uint32_t last_hr_packet_ms;
+    float telemetry_kmh;
+    float floor_kmh;              // speed_min_kmh, or console speed below it
+    float target_kmh;
+    bool has_target;
+    bool target_confirmed;
+    bool belt_standing;
+    uint32_t belt_standing_since_ms;
+    bool over_max_latched;        // console speed above the maximum already answered with a command
+    bool stop_timer_running;      // heart rate protection counts down to Stop
+    uint32_t stop_timer_since_ms;
+    uint32_t stopped_remaining_s; // remaining time frozen at Stop
+} workout_t;
+
+void workout_init(workout_t *w, const workout_io_t *io, const hr_reg_params_t *params);
+workout_start_result_t workout_start(workout_t *w, const workout_plan_t *plan,
+                                     const workout_limits_t *limits, bool has_control,
+                                     uint32_t now_ms);
+void workout_stop(workout_t *w);
+void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
+void workout_on_disconnect(workout_t *w);
+void workout_tick(workout_t *w, uint32_t now_ms);   // called every ~1 s
+workout_status_t workout_get_status(const workout_t *w, uint32_t now_ms);
+const char *workout_state_name(workout_state_t state);  // "idle", "armed", "running", "hr_lost", "hr_high", "stopped", "finished"

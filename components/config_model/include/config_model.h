@@ -1,0 +1,43 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    char treadmill_addr[18];    // "AA:BB:CC:DD:EE:FF"
+    uint8_t treadmill_addr_type;
+    char treadmill_name[32];
+    bool auto_connect;
+    float cadence_factor;       // speed-to-cadence multiplier
+    float cadence_offset;       // cadence base offset
+    bool speed_is_mph;          // treadmill reports mph instead of km/h
+    uint8_t wifi_mode;          // 0=AP, 1=STA
+    char wifi_ssid[33];
+    char wifi_pass[65];
+} treadlink_config_v1_t;   // layout written by firmware before tl-z8m.1; never change
+
+typedef struct {
+    char treadmill_addr[18];    // "AA:BB:CC:DD:EE:FF"
+    uint8_t treadmill_addr_type;
+    char treadmill_name[32];
+    bool auto_connect;
+    float cadence_factor;       // speed-to-cadence multiplier
+    float cadence_offset;       // cadence base offset
+    bool speed_is_mph;          // treadmill reports mph instead of km/h
+    uint8_t wifi_mode;          // 0=AP, 1=STA
+    char wifi_ssid[33];
+    char wifi_pass[65];
+    float speed_max_kmh;   // default 11.0, range 2.0-16.0
+    float speed_min_kmh;   // default 1.6, range 1.6-8.0, below speed_max_kmh
+    uint8_t hr_max_bpm;    // default 175, range 120-220
+} treadlink_config_t;
+
+void config_model_defaults(treadlink_config_t *config);
+// false: unknown blob size, *config gets defaults
+bool config_model_from_blob(const void *blob, size_t blob_len, treadlink_config_t *config);
+// Out-of-range cadence values and invalid limits fall back to their defaults
+void config_model_sanitize(treadlink_config_t *config);
+bool config_model_limits_valid(float speed_max_kmh, float speed_min_kmh, int hr_max_bpm);
+// limits equal within 0.05 km/h and exactly for hr_max_bpm
+bool config_model_limits_equal(const treadlink_config_t *a, const treadlink_config_t *b);

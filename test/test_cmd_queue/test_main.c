@@ -1,0 +1,290 @@
+#include <stdio.h>
+#include <string.h>
+#include <unity.h>
+#include "cmd_queue.h"
+
+#define FLOAT_TOLERANCE 0.001f
+#define MAX_RECORDED 8
+#define LOG_TEXT_SIZE 96
+
+static cmdq_t queue;
+static cmdq_command_t writes[MAX_RECORDED];
+static int write_count;
+static int failing_writes_left;
+static char log_levels[MAX_RECORDED];
+static char log_texts[MAX_RECORDED][LOG_TEXT_SIZE];
+static int log_count;
+
+static bool fake_write(const cmdq_command_t *cmd, void *ctx)
+{
+    (void)ctx;
+    if (write_count < MAX_RECORDED) {
+        writes[write_count] = *cmd;
+    }
+    write_count++;
+    if (failing_writes_left > 0) {
+        failing_writes_left--;
+        return false;
+    }
+    return true;
+}
+
+static void fake_log(char level, const char *text, void *ctx)
+{
+    (void)ctx;
+    if (log_count < MAX_RECORDED) {
+        log_levels[log_count] = level;
+        snprintf(log_texts[log_count], LOG_TEXT_SIZE, "%s", text);
+    }
+    log_count++;
+}
+
+static const cmdq_io_t fake_io = { .write = fake_write, .log = fake_log, .ctx = NULL };
+
+void setUp(void)
+{
+    memset(writes, 0, sizeof(writes));
+    write_count = 0;
+    failing_writes_left = 0;
+    log_count = 0;
+    cmdq_init(&queue, &fake_io);
+}
+
+void tearDown(void) {}
+
+static cmdq_command_t speed_command(float speed_kmh, cmdq_priority_t priority)
+{
+    return (cmdq_command_t){ .kind = CMDQ_SET_SPEED, .priority = priority, .speed_kmh = speed_kmh };
+}
+
+static cmdq_command_t stop_command(void)
+{
+    return (cmdq_command_t){ .kind = CMDQ_STOP, .priority = CMDQ_SAFETY };
+}
+
+static cmdq_command_t incline_command(int16_t incline_01pct)
+{
+    return (cmdq_command_t){ .kind = CMDQ_SET_INCLINE, .priority = CMDQ_NORMAL,
+                             .incline_01pct = incline_01pct };
+}
+
+static void assert_speed_write(int index, float speed_kmh)
+{
+    TEST_ASSERT_EQUAL_INT(CMDQ_SET_SPEED, writes[index].kind);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, speed_kmh, writes[index].speed_kmh);
+}
+
+// KA-5: telemetry alone confirms a speed command, whatever the CP response code was
+static void test_speed_confirmed_by_telemetry_without_warning(void)
+{
+    cmdq_push(&queue, speed_command(8.0f, CMDQ_NORMAL), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_on_telemetry(&queue, 8.05f, 3, 3000);
+    cmdq_tick(&queue, 7000);
+    cmdq_tick(&queue, 13000);
+
+    TEST_ASSERT_EQUAL_INT(1, write_count);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+}
+
+// KA-6: a safety command is sent before waiting normal ones and drops them
+static void test_safety_goes_before_waiting_normal(void)
+{
+    cmdq_push(&queue, speed_command(5.0f, CMDQ_NORMAL), 0);
+    cmdq_push(&queue, speed_command(6.0f, CMDQ_NORMAL), 100);
+    cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 200);
+    cmdq_on_write_done(&queue, 300);
+    cmdq_on_write_done(&queue, 350);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_speed_write(0, 5.0f);
+    assert_speed_write(1, 1.6f);
+}
+
+// KA-6: an unconfirmed safety command is repeated every 6 s until telemetry confirms it
+static void test_safety_retried_every_6s_until_confirmed(void)
+{
+    cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_tick(&queue, 6000);
+    cmdq_on_write_done(&queue, 6050);
+    cmdq_tick(&queue, 12000);
+    cmdq_on_write_done(&queue, 12050);
+    cmdq_on_telemetry(&queue, 1.6f, 13, 13000);
+    cmdq_tick(&queue, 19000);
+    cmdq_tick(&queue, 25000);
+
+    TEST_ASSERT_EQUAL_INT(3, write_count);
+    assert_speed_write(0, 1.6f);
+    assert_speed_write(1, 1.6f);
+    assert_speed_write(2, 1.6f);
+}
+
+// KA-25: an unconfirmed normal speed command is repeated once, then a warning is logged
+static void test_normal_retried_once_then_warns(void)
+{
+    cmdq_push(&queue, speed_command(9.0f, CMDQ_NORMAL), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_tick(&queue, 6000);
+    cmdq_on_write_done(&queue, 6050);
+    cmdq_tick(&queue, 12000);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_speed_write(0, 9.0f);
+    assert_speed_write(1, 9.0f);
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    TEST_ASSERT_EQUAL_CHAR('W', log_levels[0]);
+    TEST_ASSERT_EQUAL_STRING("Bieżnia nie przyjęła prędkości 9.0 km/h", log_texts[0]);
+}
+
+static void test_newer_speed_replaces_waiting_normal(void)
+{
+    cmdq_push(&queue, speed_command(5.0f, CMDQ_NORMAL), 0);
+    cmdq_push(&queue, speed_command(6.0f, CMDQ_NORMAL), 100);
+    cmdq_push(&queue, speed_command(7.0f, CMDQ_NORMAL), 200);
+    cmdq_on_write_done(&queue, 300);
+    cmdq_on_write_done(&queue, 350);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_speed_write(0, 5.0f);
+    assert_speed_write(1, 7.0f);
+}
+
+static void test_new_safety_replaces_waiting_safety(void)
+{
+    cmdq_push(&queue, speed_command(5.0f, CMDQ_NORMAL), 0);
+    cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 100);
+    cmdq_push(&queue, stop_command(), 200);
+    cmdq_on_write_done(&queue, 300);
+    cmdq_on_write_done(&queue, 350);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_speed_write(0, 5.0f);
+    TEST_ASSERT_EQUAL_INT(CMDQ_STOP, writes[1].kind);
+}
+
+static void test_normal_after_safety_is_accepted(void)
+{
+    cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_push(&queue, speed_command(2.0f, CMDQ_NORMAL), 100);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_speed_write(0, 1.6f);
+    assert_speed_write(1, 2.0f);
+}
+
+static void test_stop_confirmed_when_elapsed_stalls_at_zero_speed(void)
+{
+    cmdq_push(&queue, stop_command(), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_on_telemetry(&queue, 2.0f, 100, 1000);
+    cmdq_on_telemetry(&queue, 0.0f, 101, 2000);
+    cmdq_on_telemetry(&queue, 0.0f, 101, 3000);
+    cmdq_tick(&queue, 7000);
+
+    TEST_ASSERT_EQUAL_INT(1, write_count);
+}
+
+static void test_failed_write_start_is_retried_on_tick(void)
+{
+    failing_writes_left = 1;
+
+    cmdq_push(&queue, speed_command(4.0f, CMDQ_NORMAL), 0);
+    cmdq_tick(&queue, 500);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_speed_write(1, 4.0f);
+}
+
+static void test_incline_waits_behind_speed(void)
+{
+    cmdq_push(&queue, speed_command(5.0f, CMDQ_NORMAL), 0);
+    cmdq_push(&queue, incline_command(20), 100);
+    cmdq_push(&queue, speed_command(6.0f, CMDQ_NORMAL), 200);
+    cmdq_on_write_done(&queue, 300);
+    cmdq_on_write_done(&queue, 400);
+
+    TEST_ASSERT_EQUAL_INT(3, write_count);
+    assert_speed_write(0, 5.0f);
+    assert_speed_write(1, 6.0f);
+    TEST_ASSERT_EQUAL_INT(CMDQ_SET_INCLINE, writes[2].kind);
+    TEST_ASSERT_EQUAL_INT16(20, writes[2].incline_01pct);
+}
+
+// KA-6: an incline write in between does not cancel the safety retry
+static void test_incline_write_keeps_safety_retry(void)
+{
+    cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_push(&queue, incline_command(20), 100);
+    cmdq_on_write_done(&queue, 150);
+    cmdq_tick(&queue, 6000);
+
+    TEST_ASSERT_EQUAL_INT(3, write_count);
+    assert_speed_write(0, 1.6f);
+    TEST_ASSERT_EQUAL_INT(CMDQ_SET_INCLINE, writes[1].kind);
+    TEST_ASSERT_EQUAL_INT16(20, writes[1].incline_01pct);
+    assert_speed_write(2, 1.6f);
+}
+
+// A late write_done must not let the retry of a normal command follow the safety command
+static void test_normal_retry_is_dropped_while_safety_waits(void)
+{
+    cmdq_push(&queue, speed_command(5.0f, CMDQ_NORMAL), 0);
+    cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 100);
+    cmdq_tick(&queue, 6000);
+    cmdq_on_write_done(&queue, 6100);
+    cmdq_on_write_done(&queue, 6200);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_speed_write(0, 5.0f);
+    assert_speed_write(1, 1.6f);
+}
+
+static void test_reset_drops_pending_and_tracking(void)
+{
+    cmdq_push(&queue, speed_command(5.0f, CMDQ_NORMAL), 0);
+    cmdq_push(&queue, speed_command(6.0f, CMDQ_NORMAL), 100);
+    cmdq_reset(&queue);
+    cmdq_tick(&queue, 7000);
+
+    TEST_ASSERT_EQUAL_INT(1, write_count);
+}
+
+// The write in progress still reports write_done, so a new command waits for it
+static void test_cancel_pending_keeps_write_in_progress(void)
+{
+    cmdq_push(&queue, speed_command(5.0f, CMDQ_NORMAL), 0);
+    cmdq_push(&queue, speed_command(6.0f, CMDQ_NORMAL), 100);
+    cmdq_cancel_pending(&queue);
+    cmdq_push(&queue, speed_command(7.0f, CMDQ_NORMAL), 200);
+    TEST_ASSERT_EQUAL_INT(1, write_count);
+
+    cmdq_on_write_done(&queue, 300);
+    cmdq_tick(&queue, 7000);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_speed_write(0, 5.0f);
+    assert_speed_write(1, 7.0f);
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_speed_confirmed_by_telemetry_without_warning);
+    RUN_TEST(test_safety_goes_before_waiting_normal);
+    RUN_TEST(test_safety_retried_every_6s_until_confirmed);
+    RUN_TEST(test_normal_retried_once_then_warns);
+    RUN_TEST(test_newer_speed_replaces_waiting_normal);
+    RUN_TEST(test_new_safety_replaces_waiting_safety);
+    RUN_TEST(test_normal_after_safety_is_accepted);
+    RUN_TEST(test_stop_confirmed_when_elapsed_stalls_at_zero_speed);
+    RUN_TEST(test_failed_write_start_is_retried_on_tick);
+    RUN_TEST(test_incline_waits_behind_speed);
+    RUN_TEST(test_incline_write_keeps_safety_retry);
+    RUN_TEST(test_normal_retry_is_dropped_while_safety_waits);
+    RUN_TEST(test_reset_drops_pending_and_tracking);
+    RUN_TEST(test_cancel_pending_keeps_write_in_progress);
+    return UNITY_END();
+}

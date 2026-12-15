@@ -1,4 +1,7 @@
 #include "ble_ftms_client.h"
+#include "ftms_parse.h"
+#include "speed_limits.h"
+#include "data_bridge.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_gap.h"
@@ -38,6 +41,14 @@ static void (*s_web_log_fn)(char level, const char *fmt, ...);
 void ftms_client_set_log_cb(void (*fn)(char, const char *, ...))
 {
     s_web_log_fn = fn;
+}
+
+// Called after a speed/incline/start/stop Control Point write finishes
+static void (*s_cmd_write_cb)(void);
+
+void ftms_client_set_cmd_write_cb(void (*cb)(void))
+{
+    s_cmd_write_cb = cb;
 }
 
 // Connection
@@ -83,48 +94,6 @@ static void set_state(ftms_state_t new_state)
     }
 }
 
-// Parse FTMS Treadmill Data characteristic (0x2ACD)
-static void parse_treadmill_data(const uint8_t *data, uint16_t len)
-{
-    if (len < 4) return;
-
-    ftms_treadmill_data_t td = {0};
-    uint16_t offset = 0;
-
-    uint16_t flags = data[offset] | (data[offset + 1] << 8);
-    offset += 2;
-
-    // Instantaneous Speed is ALWAYS present (0.01 km/h)
-    td.speed_001kmh = data[offset] | (data[offset + 1] << 8);
-    offset += 2;
-
-    // Average Speed (bit 1)
-    if (flags & (1 << 1)) {
-        if (offset + 2 > len) return;
-        offset += 2;
-    }
-
-    // Total Distance (bit 2) - 3 bytes uint24
-    if (flags & (1 << 2)) {
-        if (offset + 3 > len) return;
-        td.total_distance_m = data[offset] | (data[offset + 1] << 8) | (data[offset + 2] << 16);
-        td.has_distance = true;
-        offset += 3;
-    }
-
-    // Inclination + Ramp Angle (bit 3) - sint16 + sint16
-    if (flags & (1 << 3)) {
-        if (offset + 4 > len) return;
-        td.incline_01pct = (int16_t)(data[offset] | (data[offset + 1] << 8));
-        td.has_incline = true;
-        offset += 4;
-    }
-
-    if (s_data_cb) {
-        s_data_cb(&td);
-    }
-}
-
 // GATT notification callback
 static int ftms_on_notify(uint16_t conn_handle, uint16_t attr_handle,
                           struct os_mbuf *om, void *arg)
@@ -134,8 +103,11 @@ static int ftms_on_notify(uint16_t conn_handle, uint16_t attr_handle,
     if (len > sizeof(buf)) len = sizeof(buf);
 
     int rc = ble_hs_mbuf_to_flat(om, buf, len, NULL);
-    if (rc == 0) {
-        parse_treadmill_data(buf, len);
+    if (rc != 0) return 0;
+
+    ftms_treadmill_data_t td;
+    if (ftms_parse_treadmill_data(buf, len, &td) && s_data_cb) {
+        s_data_cb(&td);
     }
     return 0;
 }
@@ -201,6 +173,16 @@ static int ftms_on_cp_write(uint16_t conn_handle, const struct ble_gatt_error *e
         ESP_LOGI(TAG, "FTMS Control Point write OK");
     } else {
         ESP_LOGW(TAG, "FTMS Control Point write failed: %d", error->status);
+    }
+    return 0;
+}
+
+static int ftms_on_cmd_write(uint16_t conn_handle, const struct ble_gatt_error *error,
+                             struct ble_gatt_attr *attr, void *arg)
+{
+    ftms_on_cp_write(conn_handle, error, attr, arg);
+    if (s_cmd_write_cb) {
+        s_cmd_write_cb();
     }
     return 0;
 }
@@ -448,6 +430,9 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
                         s_control_acquired = true;
                         ESP_LOGI(TAG, "Treadmill control acquired");
                     }
+                } else if (req_opcode == FTMS_CP_SET_TARGET_SPEED) {
+                    // Some treadmills answer with an error code and still change speed
+                    ESP_LOGI(TAG, "CP response op=0x02 result=0x%02X (telemetry confirms)", result);
                 } else {
                     ESP_LOGW(TAG, "CP response: op=0x%02X result=0x%02X", req_opcode, result);
                 }
@@ -614,25 +599,26 @@ bool ftms_client_has_control(void)
     return s_control_acquired;
 }
 
-esp_err_t ftms_client_set_target_speed(uint16_t speed_001kmh)
+esp_err_t ftms_client_set_target_speed(float speed_kmh)
 {
     if (!s_control_acquired || s_control_point_val_handle == 0) {
         ESP_LOGW(TAG, "Cannot set speed: no control");
         return ESP_ERR_INVALID_STATE;
     }
 
+    uint16_t speed_units = speed_limits_to_treadmill_units(speed_kmh, data_bridge_is_mph_mode());
     uint8_t cmd[3];
     cmd[0] = FTMS_CP_SET_TARGET_SPEED;
-    cmd[1] = speed_001kmh & 0xFF;
-    cmd[2] = (speed_001kmh >> 8) & 0xFF;
+    cmd[1] = speed_units & 0xFF;
+    cmd[2] = (speed_units >> 8) & 0xFF;
 
     int rc = ble_gattc_write_flat(s_conn_handle, s_control_point_val_handle,
-                                  cmd, sizeof(cmd), ftms_on_cp_write, NULL);
+                                  cmd, sizeof(cmd), ftms_on_cmd_write, NULL);
     if (rc != 0) {
         ESP_LOGE(TAG, "Set target speed write failed: %d", rc);
         return ESP_FAIL;
     }
-    ESP_LOGI(TAG, "Set target speed: %d (0.01 km/h)", speed_001kmh);
+    ESP_LOGI(TAG, "Set target speed: %.2f km/h (%u units)", speed_kmh, speed_units);
     return ESP_OK;
 }
 
@@ -649,7 +635,7 @@ esp_err_t ftms_client_set_target_incline(int16_t incline_01pct)
     cmd[2] = (incline_01pct >> 8) & 0xFF;
 
     int rc = ble_gattc_write_flat(s_conn_handle, s_control_point_val_handle,
-                                  cmd, sizeof(cmd), ftms_on_cp_write, NULL);
+                                  cmd, sizeof(cmd), ftms_on_cmd_write, NULL);
     if (rc != 0) {
         ESP_LOGE(TAG, "Set target incline write failed: %d", rc);
         return ESP_FAIL;
@@ -665,7 +651,7 @@ esp_err_t ftms_client_start_treadmill(void)
     }
     uint8_t cmd = FTMS_CP_START_RESUME;
     int rc = ble_gattc_write_flat(s_conn_handle, s_control_point_val_handle,
-                                  &cmd, 1, ftms_on_cp_write, NULL);
+                                  &cmd, 1, ftms_on_cmd_write, NULL);
     return rc == 0 ? ESP_OK : ESP_FAIL;
 }
 
@@ -676,6 +662,6 @@ esp_err_t ftms_client_stop_treadmill(void)
     }
     uint8_t cmd[2] = {FTMS_CP_STOP_PAUSE, 0x01}; // 0x01 = Stop
     int rc = ble_gattc_write_flat(s_conn_handle, s_control_point_val_handle,
-                                  cmd, sizeof(cmd), ftms_on_cp_write, NULL);
+                                  cmd, sizeof(cmd), ftms_on_cmd_write, NULL);
     return rc == 0 ? ESP_OK : ESP_FAIL;
 }

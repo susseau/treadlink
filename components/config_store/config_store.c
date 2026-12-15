@@ -2,8 +2,6 @@
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "esp_log.h"
-#include <string.h>
-#include <math.h>
 
 static const char *TAG = "config_store";
 static const char *NVS_NAMESPACE = "treadlink";
@@ -22,39 +20,30 @@ esp_err_t config_store_init(void)
 
 void config_store_defaults(treadlink_config_t *config)
 {
-    memset(config, 0, sizeof(*config));
-    config->auto_connect = true;
-    config->cadence_factor = 1.4f;
-    config->cadence_offset = 120.0f;
-    config->wifi_mode = 0; // AP
+    config_model_defaults(config);
 }
 
 esp_err_t config_store_load(treadlink_config_t *config)
 {
     nvs_handle_t handle;
-    esp_err_t err = nvs_open(NVS_NAMESPACE, NVS_READONLY, &handle);
-    if (err != ESP_OK) {
+    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &handle) != ESP_OK) {
         ESP_LOGW(TAG, "No saved config, using defaults");
         config_store_defaults(config);
         return ESP_OK;
     }
 
-    size_t len = sizeof(*config);
-    err = nvs_get_blob(handle, NVS_KEY, config, &len);
+    // The blob may come from older firmware with a shorter layout, so ask for its size first
+    uint8_t blob[sizeof(treadlink_config_t)];
+    size_t len = 0;
+    bool blob_read = nvs_get_blob(handle, NVS_KEY, NULL, &len) == ESP_OK
+        && len <= sizeof(blob)
+        && nvs_get_blob(handle, NVS_KEY, blob, &len) == ESP_OK;
     nvs_close(handle);
 
-    if (err != ESP_OK || len != sizeof(*config)) {
+    if (!blob_read || !config_model_from_blob(blob, len, config)) {
         ESP_LOGW(TAG, "Config read failed or size mismatch, using defaults");
         config_store_defaults(config);
-        return ESP_OK;
     }
-
-    // Validate loaded float values
-    if (!isfinite(config->cadence_factor) || config->cadence_factor < 0.0f || config->cadence_factor > 10.0f)
-        config->cadence_factor = 1.4f;
-    if (!isfinite(config->cadence_offset) || config->cadence_offset < 0.0f || config->cadence_offset > 250.0f)
-        config->cadence_offset = 120.0f;
-
     return ESP_OK;
 }
 

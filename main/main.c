@@ -8,10 +8,12 @@
 #include "led_status.h"
 #include "ble_common.h"
 #include "ble_ftms_client.h"
+#include "ftms_cmd.h"
 #include "ble_rsc_server.h"
 #include "data_bridge.h"
 #include "wifi_manager.h"
 #include "web_server.h"
+#include "workout_service.h"
 
 static const char *TAG = "treadlink";
 
@@ -52,6 +54,14 @@ static void on_treadmill_data(const ftms_treadmill_data_t *ftms)
                            rsc_server_is_connected());
 }
 
+// Only real treadmill packets confirm commands; /api/simulate uses on_treadmill_data
+static void on_ble_treadmill_data(const ftms_treadmill_data_t *ftms)
+{
+    on_treadmill_data(ftms);
+    ftms_cmd_on_telemetry(data_bridge_get_display_speed_kmh(), ftms->elapsed_s);
+    workout_service_on_telemetry(ftms, data_bridge_get_display_speed_kmh());
+}
+
 static void restart_rsc_adv_if_needed(void)
 {
     // FTMS operations (scan, connect, reconnect) stop BLE advertising.
@@ -69,6 +79,10 @@ static void on_treadmill_connection(bool connected)
 {
     ESP_LOGI(TAG, "Treadmill %s", connected ? "connected" : "disconnected");
     web_log(connected ? 'I' : 'W', "Treadmill %s", connected ? "connected" : "disconnected");
+    if (!connected) {
+        ftms_cmd_on_disconnect();
+        workout_service_on_disconnect();
+    }
     update_led_state();
     web_server_set_connection_status(ftms_client_is_connected(), rsc_server_is_connected());
     restart_rsc_adv_if_needed();
@@ -98,6 +112,33 @@ static void watchdog_task(void *arg)
 
 // --- Main ---
 
+// HTTP handlers call workout_service, and its stop clears the ftms_cmd queue,
+// so both must exist before the server accepts requests
+static void start_web_server(void)
+{
+    ESP_ERROR_CHECK(web_server_init());
+    web_server_set_simulate_callback(on_treadmill_data);
+    ESP_ERROR_CHECK(ftms_cmd_init());
+    ftms_cmd_set_log_cb(web_log);
+    ESP_ERROR_CHECK(workout_service_init());
+    workout_service_set_log_cb(web_log);
+    ESP_ERROR_CHECK(web_server_start());
+}
+
+static void auto_connect_saved_treadmill(void)
+{
+    if (!s_config.auto_connect || s_config.treadmill_addr[0] == '\0') return;
+
+    uint8_t addr[6];
+    unsigned int a[6];
+    if (sscanf(s_config.treadmill_addr, "%02X:%02X:%02X:%02X:%02X:%02X",
+               &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) != 6) return;
+
+    for (int i = 0; i < 6; i++) addr[i] = (uint8_t)a[5 - i];
+    web_log('I', "Auto-connecting to %s", s_config.treadmill_addr);
+    ftms_client_connect(addr, s_config.treadmill_addr_type);
+}
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "TreadLink starting...");
@@ -119,32 +160,19 @@ void app_main(void)
     }
     vTaskDelay(pdMS_TO_TICKS(100)); // brief settle for WiFi AP
 
-    // Web server
-    ESP_ERROR_CHECK(web_server_init());
-    web_server_set_simulate_callback(on_treadmill_data);
-    ESP_ERROR_CHECK(web_server_start());
+    start_web_server();
 
     // BLE: configure stack, register all services, then start host
     ESP_ERROR_CHECK(ble_common_init());
     data_bridge_init(&s_config);
     ESP_ERROR_CHECK(rsc_server_init(on_garmin_connection, rsc_log_handler));
-    ESP_ERROR_CHECK(ftms_client_init(on_treadmill_data, on_treadmill_connection));
+    ESP_ERROR_CHECK(ftms_client_init(on_ble_treadmill_data, on_treadmill_connection));
     ftms_client_set_log_cb(web_log);
     ble_common_start();
     vTaskDelay(pdMS_TO_TICKS(200)); // wait for NimBLE host sync
     rsc_server_start_advertising();
 
-    // Auto-connect to saved treadmill
-    if (s_config.auto_connect && s_config.treadmill_addr[0] != '\0') {
-        uint8_t addr[6];
-        unsigned int a[6];
-        if (sscanf(s_config.treadmill_addr, "%02X:%02X:%02X:%02X:%02X:%02X",
-                   &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 6) {
-            for (int i = 0; i < 6; i++) addr[i] = (uint8_t)a[5 - i];
-            web_log('I', "Auto-connecting to %s", s_config.treadmill_addr);
-            ftms_client_connect(addr, s_config.treadmill_addr_type);
-        }
-    }
+    auto_connect_saved_treadmill();
 
     // Watchdog task — monitors system health
     xTaskCreate(watchdog_task, "watchdog", 2048, NULL, 1, NULL);

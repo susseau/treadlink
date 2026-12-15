@@ -2,7 +2,8 @@
 
 [![BuyMeCoffee][buymecoffeebadge]][buymecoffee]
 
-ESP32-S3 firmware that bridges a BLE treadmill (FTMS) to a Garmin watch by presenting as a Running Speed and Cadence (RSC) footpod sensor.
+ESP32-S3 firmware that bridges a BLE treadmill (FTMS) to a Garmin watch by
+presenting as a Running Speed and Cadence (RSC) footpod sensor.
 
 Built for the [Seeed Studio XIAO ESP32-S3](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html).
 
@@ -10,15 +11,17 @@ Built for the [Seeed Studio XIAO ESP32-S3](https://www.seeedstudio.com/XIAO-ESP3
 
 Flash directly from your browser — no tools required:
 
-**[Install TreadLink](https://nathanmarlor.github.io/treadlink/)** (Chrome/Edge, USB-C cable)
+**[Install TreadLink](https://nathanmarlor.github.io/treadlink/)**
+(Chrome/Edge, USB-C cable)
 
 Or download the binaries from the [latest release](https://github.com/nathanmarlor/treadlink/releases/latest).
 
 ## What it does
 
-Most Garmin watches don't natively support BLE treadmill data (FTMS). TreadLink sits between your treadmill and watch:
+Most Garmin watches don't natively support BLE treadmill data (FTMS).
+TreadLink sits between your treadmill and watch:
 
-```
+```text
 Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
                             │
                         WiFi Web UI
@@ -33,12 +36,15 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 
 - **Dual-role BLE** — simultaneous GATT client (treadmill) and GATT server (Garmin)
 - **Auto-reconnect** — reconnects to saved treadmill with exponential backoff
-- **Treadmill control** — set speed, incline, start/stop via FTMS Control Point from the web UI
-- **WiFi web UI** — responsive single-page interface for configuration and live data
+- **Treadmill control** — set speed, incline, start/stop via FTMS Control
+  Point from the web UI
+- **WiFi web UI** — responsive single-page interface for configuration and
+  live data
 - **Speed unit support** — km/h and mph throughout
 - **Simulated data** — diagnostics mode to test Garmin integration without a treadmill
 - **Status LED** — blink patterns indicate connection state
-- **Persistent config** — NVS storage for treadmill address, WiFi credentials, cadence settings
+- **Persistent config** — NVS storage for treadmill address, WiFi
+  credentials, cadence settings
 
 ## Hardware
 
@@ -69,14 +75,16 @@ pio device monitor
 
 ## Setup
 
-1. Flash firmware via the [web installer](https://nathanmarlor.github.io/treadlink/) or PlatformIO
+1. Flash firmware via the
+   [web installer](https://nathanmarlor.github.io/treadlink/) or PlatformIO
 2. Connect to the **TreadLink** WiFi AP (password: `treadlink`)
 3. Browse to `192.168.4.1`
 4. Scan for your treadmill and connect
 5. On your Garmin watch: Settings > Sensors > Add > search for "TreadLink"
 6. Start a treadmill run on Garmin — speed and cadence data will flow automatically
 
-To use your home WiFi instead of AP mode, configure WiFi STA credentials in the web UI settings.
+To use your home WiFi instead of AP mode, configure WiFi STA credentials in
+the web UI settings.
 
 ## Web UI
 
@@ -88,27 +96,59 @@ The web interface provides:
 - **Configuration** — WiFi mode, speed units, cadence estimation parameters
 - **Simulate** — test Garmin integration without a treadmill
 - **Log viewer** — real-time event log for debugging
+- **Heart-rate workout** — set a heart-rate range and a duration, then start
+  the belt from the treadmill console; TreadLink adjusts the speed to keep your
+  heart rate in range. Without a fresh heart rate for 15 s it slows to the
+  minimum speed and waits; above the maximum heart rate it slows to the minimum
+  speed and stops the belt if the heart rate stays too high
+
+## Workout safety
+
+- **Limits in settings** — maximum speed (2–16 km/h, default 11), minimum
+  speed (1.6–8 km/h, default 1.6) and maximum heart rate (120–220 bpm,
+  default 175). No speed command sent by TreadLink exceeds the maximum,
+  including manual control; a console speed above the maximum is cut back
+  right away. The limits cannot be changed during a workout.
+- **Heart rate above the limit** — TreadLink drops to the minimum speed; if the
+  heart rate is still above the maximum 60 s later, it stops the belt.
+- **Losing the treadmill does not stop the belt** — when the Bluetooth
+  connection to the treadmill drops, TreadLink can no longer send commands and
+  the belt keeps running. Always clip on the treadmill safety key during a
+  heart-rate workout: only the key stops the belt then.
+- **Downgrading firmware** — once settings are saved by this firmware, going
+  back to an older version resets the configuration (WiFi AP mode, no saved
+  treadmill).
 
 ## Architecture
 
-```
+```text
 components/
 ├── ble_common/          # Shared NimBLE stack init
 ├── ble_ftms_client/     # GATT client — connects to treadmill
 ├── ble_rsc_server/      # GATT server — advertises as footpod
 ├── data_bridge/         # FTMS → RSC unit conversion + cadence estimation
+├── ftms_parse/          # FTMS Treadmill Data parser incl. heart rate
+├── config_model/        # Config layout, defaults, limit validation and blob migration
+├── speed_limits/        # Clamps every speed command to the configured limits
+├── cmd_queue/           # Control Point queue, safety first, confirmed
+├── hr_regulator/        # Heart rate → speed regulator
+├── workout/             # Workout state machine and safety reactions
+├── workout_service/     # Runs the workout on telemetry and a 1 s tick
 ├── config_store/        # NVS persistent configuration
 ├── wifi_manager/        # WiFi AP/STA management
 ├── web_server/          # HTTP REST API + embedded HTML UI
 └── led_status/          # Status LED blink patterns
 main/
 └── main.c               # Orchestration + callbacks
+test/                    # Native PC tests: pio test -e native
+tools/
+└── panel_gzip.py        # Gzips the web UI before every pio run build
 ```
 
 ## LED Status
 
 | Pattern | Meaning |
-|---------|---------|
+| ------- | ------- |
 | Slow blink (1s) | No connection |
 | Fast blink (100ms) | Scanning / connecting |
 | Double blink | Treadmill connected, waiting for Garmin |
