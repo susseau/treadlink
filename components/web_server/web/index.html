@@ -131,6 +131,16 @@ input:focus,select:focus{border-color:var(--accent)}
       <div class="data-unit">stride cm</div>
       <div class="data-source" id="src-stride"></div>
     </div>
+    <div class="data-cell">
+      <div class="data-val inactive" id="val-hr">--</div>
+      <div class="data-unit">tętno (bpm)</div>
+      <div class="data-source" id="src-hr"></div>
+    </div>
+    <div class="data-cell">
+      <div class="data-val inactive" id="val-elapsed">--</div>
+      <div class="data-unit">czas biegu</div>
+      <div class="data-source" id="src-elapsed"></div>
+    </div>
   </div>
 </div>
 
@@ -319,8 +329,13 @@ function speedToPace(kmh) {
   return mins + ':' + (secs < 10 ? '0' : '') + secs;
 }
 
+function formatElapsed(totalSec) {
+  const secs = totalSec % 60;
+  return Math.floor(totalSec / 60) + ':' + (secs < 10 ? '0' : '') + secs;
+}
+
 function setDataSource(prefix, label) {
-  const ids = ['speed','pace','cadence','distance','incline','stride'];
+  const ids = ['speed','pace','cadence','distance','incline','stride','hr','elapsed'];
   ids.forEach(id => {
     const el = $('src-' + id);
     if (el) el.textContent = label;
@@ -362,6 +377,16 @@ function updateDataGrid(d, source) {
     } else {
       setVal('val-stride', '--', false);
     }
+    if (d.hr_bpm > 0) {
+      setVal('val-hr', d.hr_bpm, true);
+    } else {
+      setVal('val-hr', '--', false);
+    }
+    if (d.elapsed_s > 0) {
+      setVal('val-elapsed', formatElapsed(d.elapsed_s), true);
+    } else {
+      setVal('val-elapsed', '--', false);
+    }
   } else {
     setVal('val-speed', '--', false);
     setVal('val-pace', '--', false);
@@ -369,6 +394,8 @@ function updateDataGrid(d, source) {
     setVal('val-distance', '--', false);
     setVal('val-incline', '--', false);
     setVal('val-stride', '--', false);
+    setVal('val-hr', '--', false);
+    setVal('val-elapsed', '--', false);
     $('unit-speed').textContent = isMph ? 'mph' : 'km/h';
     $('unit-pace').textContent = isMph ? 'min/mi' : 'min/km';
     $('unit-distance').textContent = isMph ? 'miles' : 'metres';
