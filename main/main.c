@@ -13,6 +13,7 @@
 #include "data_bridge.h"
 #include "wifi_manager.h"
 #include "web_server.h"
+#include "workout_service.h"
 
 static const char *TAG = "treadlink";
 
@@ -58,6 +59,7 @@ static void on_ble_treadmill_data(const ftms_treadmill_data_t *ftms)
 {
     on_treadmill_data(ftms);
     ftms_cmd_on_telemetry(data_bridge_get_display_speed_kmh(), ftms->elapsed_s);
+    workout_service_on_telemetry(ftms, data_bridge_get_display_speed_kmh());
 }
 
 static void restart_rsc_adv_if_needed(void)
@@ -79,6 +81,7 @@ static void on_treadmill_connection(bool connected)
     web_log(connected ? 'I' : 'W', "Treadmill %s", connected ? "connected" : "disconnected");
     if (!connected) {
         ftms_cmd_on_disconnect();
+        workout_service_on_disconnect();
     }
     update_led_state();
     web_server_set_connection_status(ftms_client_is_connected(), rsc_server_is_connected());
@@ -143,6 +146,8 @@ void app_main(void)
     ftms_client_set_log_cb(web_log);
     ESP_ERROR_CHECK(ftms_cmd_init());
     ftms_cmd_set_log_cb(web_log);
+    ESP_ERROR_CHECK(workout_service_init());
+    workout_service_set_log_cb(web_log);
     ble_common_start();
     vTaskDelay(pdMS_TO_TICKS(200)); // wait for NimBLE host sync
     rsc_server_start_advertising();

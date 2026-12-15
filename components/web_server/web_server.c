@@ -1,5 +1,7 @@
 #include "web_server.h"
 #include "web_log.h"
+#include "workout_api.h"
+#include "workout_service.h"
 #include "config_store.h"
 #include "data_bridge.h"
 #include "ble_ftms_client.h"
@@ -50,7 +52,7 @@ static esp_err_t handler_index(httpd_req_t *req)
 
 static esp_err_t handler_status(httpd_req_t *req)
 {
-    char buf[512];
+    char buf[768];
     ftms_state_t ftms_state = ftms_client_get_state();
     bool reconnecting = (ftms_state == FTMS_STATE_RECONNECTING);
     uint16_t recon_attempts = ftms_client_get_reconnect_attempts();
@@ -68,7 +70,7 @@ static esp_err_t handler_status(httpd_req_t *req)
         "\"speed_kmh\":%.2f,\"cadence_spm\":%u,\"distance_m\":%lu,"
         "\"incline_pct\":%.1f,\"hr_bpm\":%u,\"elapsed_s\":%u,\"speed_is_mph\":%s,"
         "\"treadmill_name\":\"%s\",\"treadmill_addr\":\"%s\","
-        "\"has_control\":%s,\"reconnecting\":%s,\"reconnect_attempts\":%u}",
+        "\"has_control\":%s,\"reconnecting\":%s,\"reconnect_attempts\":%u,\"workout\":",
         s_live_data.treadmill_connected ? "true" : "false",
         s_live_data.garmin_connected ? "true" : "false",
         (double)speed,
@@ -85,13 +87,23 @@ static esp_err_t handler_status(httpd_req_t *req)
         (unsigned)recon_attempts);
     xSemaphoreGive(s_mutex);
 
+    bool truncated = len < 0 || len >= (int)sizeof(buf);
+    if (!truncated) {
+        // The closing brace needs one more byte after the workout object
+        int room = (int)sizeof(buf) - len - 1;
+        int workout_len = workout_api_status_json(buf + len, (size_t)room);
+        truncated = workout_len < 0 || workout_len >= room;
+        len += workout_len;
+    }
+
     httpd_resp_set_type(req, "application/json");
     // A truncated status would be invalid JSON, so report it as an error instead
-    if (len < 0 || len >= (int)sizeof(buf)) {
+    if (truncated) {
         httpd_resp_set_status(req, "500 Internal Server Error");
         httpd_resp_sendstr(req, "{\"error\":\"status_overflow\"}");
         return ESP_OK;
     }
+    buf[len++] = '}';
     httpd_resp_send(req, buf, len);
     return ESP_OK;
 }
@@ -370,9 +382,19 @@ static esp_err_t handler_config_post(httpd_req_t *req)
         httpd_resp_sendstr(req, "{\"error\":\"invalid_limits\"}");
         return ESP_OK;
     }
+    treadlink_config_t stored = config;
     config.speed_max_kmh = limits.speed_max_kmh;
     config.speed_min_kmh = limits.speed_min_kmh;
     config.hr_max_bpm = (uint8_t)limits.hr_max_bpm;
+
+    // A running workout keeps the limits it started with
+    if (!config_model_limits_equal(&stored, &config) && !workout_service_is_idle()) {
+        cJSON_Delete(json);
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_sendstr(req, "{\"error\":\"workout_active\"}");
+        return ESP_OK;
+    }
 
     const cJSON *item;
     if ((item = cJSON_GetObjectItem(json, "cadence_factor")) && cJSON_IsNumber(item))
@@ -638,6 +660,11 @@ esp_err_t web_server_start(void)
     httpd_register_uri_handler(server, &uri_control);
     httpd_register_uri_handler(server, &uri_control_status);
     httpd_register_uri_handler(server, &uri_simulate);
+    err = workout_api_register(server);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Workout API registration failed: %s", esp_err_to_name(err));
+        return err;
+    }
 
     ESP_LOGI(TAG, "Web server started");
     web_log('I', "TreadLink started");
