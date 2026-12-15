@@ -3,6 +3,7 @@
 #include "config_store.h"
 #include "data_bridge.h"
 #include "ble_ftms_client.h"
+#include "speed_limits.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -454,9 +455,11 @@ static esp_err_t handler_control(httpd_req_t *req)
         if (strcmp(action->valuestring, "set_speed") == 0) {
             const cJSON *val = cJSON_GetObjectItem(json, "speed_kmh");
             if (cJSON_IsNumber(val)) {
-                double clamped = val->valuedouble < 0 ? 0 : (val->valuedouble > 25.0 ? 25.0 : val->valuedouble);
-                uint16_t speed = (uint16_t)(clamped * 100.0);
-                err = ftms_client_set_target_speed(speed);
+                treadlink_config_t cfg;
+                config_store_load(&cfg);
+                float clamped = speed_limits_clamp_kmh((float)val->valuedouble,
+                                                       cfg.speed_min_kmh, cfg.speed_max_kmh);
+                err = ftms_client_set_target_speed(clamped);
             }
         } else if (strcmp(action->valuestring, "set_incline") == 0) {
             const cJSON *val = cJSON_GetObjectItem(json, "incline_pct");

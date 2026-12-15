@@ -1,5 +1,7 @@
 #include "ble_ftms_client.h"
 #include "ftms_parse.h"
+#include "speed_limits.h"
+#include "data_bridge.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_gap.h"
@@ -576,17 +578,18 @@ bool ftms_client_has_control(void)
     return s_control_acquired;
 }
 
-esp_err_t ftms_client_set_target_speed(uint16_t speed_001kmh)
+esp_err_t ftms_client_set_target_speed(float speed_kmh)
 {
     if (!s_control_acquired || s_control_point_val_handle == 0) {
         ESP_LOGW(TAG, "Cannot set speed: no control");
         return ESP_ERR_INVALID_STATE;
     }
 
+    uint16_t speed_units = speed_limits_to_treadmill_units(speed_kmh, data_bridge_is_mph_mode());
     uint8_t cmd[3];
     cmd[0] = FTMS_CP_SET_TARGET_SPEED;
-    cmd[1] = speed_001kmh & 0xFF;
-    cmd[2] = (speed_001kmh >> 8) & 0xFF;
+    cmd[1] = speed_units & 0xFF;
+    cmd[2] = (speed_units >> 8) & 0xFF;
 
     int rc = ble_gattc_write_flat(s_conn_handle, s_control_point_val_handle,
                                   cmd, sizeof(cmd), ftms_on_cp_write, NULL);
@@ -594,7 +597,7 @@ esp_err_t ftms_client_set_target_speed(uint16_t speed_001kmh)
         ESP_LOGE(TAG, "Set target speed write failed: %d", rc);
         return ESP_FAIL;
     }
-    ESP_LOGI(TAG, "Set target speed: %d (0.01 km/h)", speed_001kmh);
+    ESP_LOGI(TAG, "Set target speed: %.2f km/h (%u units)", speed_kmh, speed_units);
     return ESP_OK;
 }
 
