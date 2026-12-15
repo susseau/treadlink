@@ -20,21 +20,30 @@ static uint32_t now_ms(void)
     return (uint32_t)(esp_timer_get_time() / 1000);
 }
 
-static void send_speed(float speed_kmh, bool safety, void *ctx)
-{
-    ftms_cmd_set_speed(speed_kmh, safety ? CMDQ_SAFETY : CMDQ_NORMAL);
-}
-
-static void send_stop(void *ctx)
-{
-    ftms_cmd_stop();
-}
-
 static void log_to_web(char level, const char *text, void *ctx)
 {
     if (s_web_log_fn) {
         s_web_log_fn(level, "%s", text);
     }
+}
+
+// A refused command (no treadmill control) must not vanish silently, above all a safety one
+static void log_refused(esp_err_t err, bool safety, const char *what)
+{
+    if (err == ESP_OK || s_web_log_fn == NULL) return;
+    s_web_log_fn(safety ? 'E' : 'W', "Bieżnia nie dostała komendy %s: %s",
+                 what, esp_err_to_name(err));
+}
+
+static void send_speed(float speed_kmh, bool safety, void *ctx)
+{
+    log_refused(ftms_cmd_set_speed(speed_kmh, safety ? CMDQ_SAFETY : CMDQ_NORMAL),
+                safety, "prędkości");
+}
+
+static void send_stop(void *ctx)
+{
+    log_refused(ftms_cmd_stop(), true, "Stop");
 }
 
 static void tick_task(void *arg)

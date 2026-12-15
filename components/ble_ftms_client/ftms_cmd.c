@@ -133,20 +133,17 @@ void ftms_cmd_on_telemetry(float speed_kmh, uint16_t elapsed_s)
     xSemaphoreGive(s_mutex);
 }
 
-static void reset_queue(void)
+// The write in progress never reports write_done after a disconnect
+void ftms_cmd_on_disconnect(void)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     cmdq_reset(&s_queue);
     xSemaphoreGive(s_mutex);
 }
 
-// The write in progress never reports write_done after a disconnect
-void ftms_cmd_on_disconnect(void)
-{
-    reset_queue();
-}
-
 void ftms_cmd_cancel_pending(void)
 {
-    reset_queue();
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    cmdq_cancel_pending(&s_queue);
+    xSemaphoreGive(s_mutex);
 }

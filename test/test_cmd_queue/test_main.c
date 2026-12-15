@@ -252,6 +252,23 @@ static void test_reset_drops_pending_and_tracking(void)
     TEST_ASSERT_EQUAL_INT(1, write_count);
 }
 
+// The write in progress still reports write_done, so a new command waits for it
+static void test_cancel_pending_keeps_write_in_progress(void)
+{
+    cmdq_push(&queue, speed_command(5.0f, CMDQ_NORMAL), 0);
+    cmdq_push(&queue, speed_command(6.0f, CMDQ_NORMAL), 100);
+    cmdq_cancel_pending(&queue);
+    cmdq_push(&queue, speed_command(7.0f, CMDQ_NORMAL), 200);
+    TEST_ASSERT_EQUAL_INT(1, write_count);
+
+    cmdq_on_write_done(&queue, 300);
+    cmdq_tick(&queue, 7000);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_speed_write(0, 5.0f);
+    assert_speed_write(1, 7.0f);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -268,5 +285,6 @@ int main(void)
     RUN_TEST(test_incline_write_keeps_safety_retry);
     RUN_TEST(test_normal_retry_is_dropped_while_safety_waits);
     RUN_TEST(test_reset_drops_pending_and_tracking);
+    RUN_TEST(test_cancel_pending_keeps_write_in_progress);
     return UNITY_END();
 }

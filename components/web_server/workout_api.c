@@ -1,26 +1,17 @@
 #include "workout_api.h"
+#include "http_json.h"
 #include "workout_service.h"
-#include "cJSON.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 
 #define START_BODY_SIZE 128
 
-static esp_err_t send_json(httpd_req_t *req, const char *status, const char *body)
-{
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_set_status(req, status);
-    httpd_resp_sendstr(req, body);
-    return ESP_OK;
-}
-
 // false when the field is missing, not an integer or outside min..max
 static bool read_integer(const cJSON *json, const char *name, int min, int max, int *value)
 {
     const cJSON *item = cJSON_GetObjectItem(json, name);
-    // cJSON saturates valueint, so a fraction or an out-of-int value differs from valuedouble
-    if (!cJSON_IsNumber(item) || (double)item->valueint != item->valuedouble) return false;
+    if (!http_json_is_integer(item)) return false;
     if (item->valueint < min || item->valueint > max) return false;
     *value = item->valueint;
     return true;
@@ -49,32 +40,32 @@ static esp_err_t handler_workout_start(httpd_req_t *req)
     char body[START_BODY_SIZE];
     int len = httpd_req_recv(req, body, sizeof(body) - 1);
     if (len <= 0) {
-        return send_json(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
+        return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
     }
     body[len] = '\0';
 
     workout_plan_t plan;
     if (!parse_plan(body, &plan)) {
-        return send_json(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
+        return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
     }
 
     switch (workout_service_start(&plan)) {
     case WORKOUT_START_OK:
-        return send_json(req, "200 OK", "{\"status\":\"armed\"}");
+        return http_json_send(req, "200 OK", "{\"status\":\"armed\"}");
     case WORKOUT_START_NO_CONTROL:
-        return send_json(req, "400 Bad Request", "{\"error\":\"no_control\"}");
+        return http_json_send(req, "400 Bad Request", "{\"error\":\"no_control\"}");
     case WORKOUT_START_ACTIVE:
-        return send_json(req, "409 Conflict", "{\"error\":\"workout_active\"}");
+        return http_json_send(req, "409 Conflict", "{\"error\":\"workout_active\"}");
     case WORKOUT_START_INVALID:
         break;
     }
-    return send_json(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
+    return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
 }
 
 static esp_err_t handler_workout_stop(httpd_req_t *req)
 {
     workout_service_stop();
-    return send_json(req, "200 OK", "{\"status\":\"idle\"}");
+    return http_json_send(req, "200 OK", "{\"status\":\"idle\"}");
 }
 
 static const httpd_uri_t uri_workout_start = {

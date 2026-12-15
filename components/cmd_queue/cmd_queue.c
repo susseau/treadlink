@@ -24,6 +24,13 @@ void cmdq_reset(cmdq_t *q)
     cmdq_init(q, &io);
 }
 
+void cmdq_cancel_pending(cmdq_t *q)
+{
+    bool write_in_progress = q->write_in_progress;
+    cmdq_reset(q);
+    q->write_in_progress = write_in_progress;
+}
+
 static void fill_slot(cmdq_slot_t *slot, cmdq_command_t cmd, uint8_t attempts_made)
 {
     slot->waiting = true;

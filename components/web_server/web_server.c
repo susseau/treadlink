@@ -1,4 +1,5 @@
 #include "web_server.h"
+#include "http_json.h"
 #include "web_log.h"
 #include "workout_api.h"
 #include "workout_service.h"
@@ -158,14 +159,6 @@ static cJSON *receive_json(httpd_req_t *req, char *buf, size_t buf_size)
         httpd_resp_sendstr(req, "{\"error\":\"invalid_json\"}");
     }
     return json;
-}
-
-static esp_err_t send_json_error(httpd_req_t *req, const char *status, const char *body)
-{
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_set_status(req, status);
-    httpd_resp_sendstr(req, body);
-    return ESP_OK;
 }
 
 static esp_err_t handler_log(httpd_req_t *req)
@@ -385,8 +378,7 @@ static bool read_posted_limits(const cJSON *json, const treadlink_config_t *stor
         limits->speed_min_kmh = (float)item->valuedouble;
     }
     if ((item = cJSON_GetObjectItem(json, "hr_max_bpm"))) {
-        // cJSON saturates valueint, so a fraction or an out-of-int value differs from valuedouble
-        if (!cJSON_IsNumber(item) || (double)item->valueint != item->valuedouble) return false;
+        if (!http_json_is_integer(item)) return false;
         limits->hr_max_bpm = item->valueint;
     }
     return true;
@@ -411,12 +403,12 @@ static esp_err_t handler_config_post(httpd_req_t *req)
     // Limits are validated before anything is merged, so a rejected request saves nothing
     if (!merge_posted_limits(json, &config)) {
         cJSON_Delete(json);
-        return send_json_error(req, "400 Bad Request", "{\"error\":\"invalid_limits\"}");
+        return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_limits\"}");
     }
     // A running workout keeps the limits it started with
     if (!config_model_limits_equal(&stored, &config) && !workout_service_is_idle()) {
         cJSON_Delete(json);
-        return send_json_error(req, "409 Conflict", "{\"error\":\"workout_active\"}");
+        return http_json_send(req, "409 Conflict", "{\"error\":\"workout_active\"}");
     }
     merge_posted_settings(json, &config);
     cJSON_Delete(json);
@@ -470,7 +462,7 @@ static bool is_wifi_changed(const treadlink_config_t *stored, const treadlink_co
 static esp_err_t save_config(httpd_req_t *req, const treadlink_config_t *config, bool wifi_changed)
 {
     if (config_store_save(config) != ESP_OK) {
-        return send_json_error(req, "500 Internal Server Error", "{\"error\":\"save_failed\"}");
+        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"save_failed\"}");
     }
     data_bridge_update_config(config);
     httpd_resp_set_type(req, "application/json");

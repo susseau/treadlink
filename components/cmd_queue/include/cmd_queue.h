@@ -50,5 +50,8 @@ void cmdq_push(cmdq_t *q, cmdq_command_t cmd, uint32_t now_ms);
 void cmdq_on_write_done(cmdq_t *q, uint32_t now_ms);
 void cmdq_on_telemetry(cmdq_t *q, float speed_kmh, uint16_t elapsed_s, uint32_t now_ms);
 void cmdq_tick(cmdq_t *q, uint32_t now_ms);
-// Drops waiting commands, the write in progress and the retry of the last sent command
+// Drops waiting commands, the write in progress and the retry of the last sent command;
+// for a lost connection, where the write in progress never reports write_done
 void cmdq_reset(cmdq_t *q);
+// Like cmdq_reset, but the write in progress still blocks sending until its write_done
+void cmdq_cancel_pending(cmdq_t *q);
