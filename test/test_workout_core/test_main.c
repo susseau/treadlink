@@ -3,11 +3,13 @@
 #include <unity.h>
 #include "hr_regulator.h"
 #include "workout.h"
+#include "workout_trace.h"
 
 #define FLOAT_TOLERANCE 0.001f
 #define MAX_RECORDED 16
 #define LOG_TEXT_SIZE 96
 #define FEED_PERIOD_MS 1000
+#define MAX_TRACE_ROWS 160
 
 typedef struct {
     float speed_kmh;
@@ -27,6 +29,10 @@ static int stop_count;
 static char log_levels[MAX_RECORDED];
 static char log_texts[MAX_RECORDED][LOG_TEXT_SIZE];
 static int log_count;
+static workout_trace_row_t trace_rows[MAX_TRACE_ROWS];
+static int trace_row_count;
+static workout_lifecycle_t lifecycle_events[MAX_RECORDED];
+static int lifecycle_event_count;
 
 static void fake_set_speed(float speed_kmh, bool safety, void *ctx)
 {
@@ -53,8 +59,27 @@ static void fake_log(char level, const char *text, void *ctx)
     log_count++;
 }
 
+static void fake_trace(const workout_trace_row_t *row, void *ctx)
+{
+    (void)ctx;
+    if (trace_row_count < MAX_TRACE_ROWS) {
+        trace_rows[trace_row_count] = *row;
+    }
+    trace_row_count++;
+}
+
+static void fake_lifecycle(workout_lifecycle_t event, void *ctx)
+{
+    (void)ctx;
+    if (lifecycle_event_count < MAX_RECORDED) {
+        lifecycle_events[lifecycle_event_count] = event;
+    }
+    lifecycle_event_count++;
+}
+
 static const workout_io_t fake_io = {
-    .set_speed = fake_set_speed, .stop = fake_stop, .log = fake_log, .ctx = NULL,
+    .set_speed = fake_set_speed, .stop = fake_stop, .log = fake_log,
+    .trace = fake_trace, .lifecycle = fake_lifecycle, .ctx = NULL,
 };
 
 void setUp(void)
@@ -63,6 +88,9 @@ void setUp(void)
     speed_command_count = 0;
     stop_count = 0;
     log_count = 0;
+    memset(trace_rows, 0, sizeof(trace_rows));
+    trace_row_count = 0;
+    lifecycle_event_count = 0;
     now_ms = 1000;
     elapsed_s = 0;
     workout_init(&workout, &fake_io, &HR_REG_DEFAULT_PARAMS);
@@ -134,6 +162,32 @@ static void assert_speed_command(int index, float speed_kmh, bool safety)
 {
     TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, speed_kmh, speed_commands[index].speed_kmh);
     TEST_ASSERT_EQUAL_INT(safety, speed_commands[index].safety);
+}
+
+static int count_rows_in_state(const char *state)
+{
+    int count = 0;
+    for (int index = 0; index < trace_row_count && index < MAX_TRACE_ROWS; index++) {
+        if (strcmp(trace_rows[index].state, state) == 0) count++;
+    }
+    return count;
+}
+
+static int count_rows_with_increments_outside_running(void)
+{
+    int count = 0;
+    for (int index = 0; index < trace_row_count && index < MAX_TRACE_ROWS; index++) {
+        bool running = strcmp(trace_rows[index].state, "running") == 0;
+        if (!running && trace_rows[index].has_increments) count++;
+    }
+    return count;
+}
+
+static void assert_lifecycle_started_then_ended(void)
+{
+    TEST_ASSERT_EQUAL_INT(2, lifecycle_event_count);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_LIFECYCLE_STARTED, lifecycle_events[0]);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_LIFECYCLE_ENDED, lifecycle_events[1]);
 }
 
 static void assert_last_log(char level, const char *text)
@@ -472,6 +526,106 @@ static void test_idle_status_has_no_target(void)
     TEST_ASSERT_FALSE(status().has_target);
 }
 
+// KA-10
+static void test_trace_row_every_5_s(void)
+{
+    start_running(&TEN_MINUTE_PLAN, 6.0f);
+
+    for (int second = 0; second < 600; second++) {
+        feed_moving(6.0f, 125);
+    }
+
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(120, trace_row_count);
+    for (int index = 0; index < 120; index++) {
+        TEST_ASSERT_EQUAL_UINT16(5 * (index + 1), trace_rows[index].t_s);
+        TEST_ASSERT_EQUAL_STRING("running", trace_rows[index].state);
+        TEST_ASSERT_EQUAL_UINT16(600, trace_rows[index].speed_001kmh);
+        TEST_ASSERT_EQUAL_UINT8(117, trace_rows[index].hr_low);
+        TEST_ASSERT_EQUAL_UINT8(125, trace_rows[index].hr_bpm);
+    }
+}
+
+static void test_trace_continues_in_hr_lost_and_finished(void)
+{
+    start_running(&ONE_MINUTE_PLAN, 6.0f);
+    for (int second = 0; second < 20; second++) {
+        feed_moving(6.0f, 125);
+    }
+
+    // 20 s without heart rate, then the remaining 20 s of the plan and 10 s after it
+    for (int second = 0; second < 50; second++) {
+        feed_moving(6.0f, 0);
+    }
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_FINISHED, status().state);
+    TEST_ASSERT_GREATER_THAN_INT(0, count_rows_in_state("hr_lost"));
+    TEST_ASSERT_GREATER_THAN_INT(0, count_rows_in_state("finished"));
+    TEST_ASSERT_EQUAL_INT(0, count_rows_with_increments_outside_running());
+}
+
+static void test_no_trace_in_armed_or_idle(void)
+{
+    for (int second = 0; second < 5; second++) {
+        feed_standing(0.0f, 0);
+    }
+    start_workout(&TEN_MINUTE_PLAN);
+
+    for (int second = 0; second < 30; second++) {
+        feed_standing(0.0f, 0);
+    }
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_ARMED, status().state);
+    TEST_ASSERT_EQUAL_INT(0, trace_row_count);
+}
+
+// KA-13
+static void test_lifecycle_started_once_ended_once(void)
+{
+    run_until_finished();
+
+    // 11 packets one second apart: 10 s since the first one with speed 0
+    for (int packet = 0; packet < 11; packet++) {
+        feed_standing(0.0f, 0);
+    }
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, status().state);
+    assert_lifecycle_started_then_ended();
+}
+
+static void test_lifecycle_ended_on_stop_from_running(void)
+{
+    start_running(&TEN_MINUTE_PLAN, 6.0f);
+
+    workout_stop(&workout);
+
+    assert_lifecycle_started_then_ended();
+}
+
+static void test_no_lifecycle_when_stopped_in_armed(void)
+{
+    start_workout(&TEN_MINUTE_PLAN);
+    feed_standing(0.0f, 0);
+
+    workout_stop(&workout);
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, status().state);
+    TEST_ASSERT_EQUAL_INT(0, lifecycle_event_count);
+}
+
+static void test_null_trace_and_lifecycle_are_skipped(void)
+{
+    const workout_io_t io_without_trace = {
+        .set_speed = fake_set_speed, .stop = fake_stop, .log = fake_log, .ctx = NULL,
+    };
+    workout_init(&workout, &io_without_trace, &HR_REG_DEFAULT_PARAMS);
+
+    run_until_finished();
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_FINISHED, status().state);
+    TEST_ASSERT_EQUAL_INT(0, trace_row_count);
+    TEST_ASSERT_EQUAL_INT(0, lifecycle_event_count);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -496,5 +650,12 @@ int main(void)
     RUN_TEST(test_manual_change_resyncs_regulator);
     RUN_TEST(test_console_below_min_is_not_raised);
     RUN_TEST(test_idle_status_has_no_target);
+    RUN_TEST(test_trace_row_every_5_s);
+    RUN_TEST(test_trace_continues_in_hr_lost_and_finished);
+    RUN_TEST(test_no_trace_in_armed_or_idle);
+    RUN_TEST(test_lifecycle_started_once_ended_once);
+    RUN_TEST(test_lifecycle_ended_on_stop_from_running);
+    RUN_TEST(test_no_lifecycle_when_stopped_in_armed);
+    RUN_TEST(test_null_trace_and_lifecycle_are_skipped);
     return UNITY_END();
 }
