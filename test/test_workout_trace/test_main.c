@@ -23,7 +23,7 @@ static void append_rows(uint16_t row_count)
 {
     for (uint16_t i = 1; i <= row_count; i++) {
         workout_trace_row_t row = row_at(i * 5);
-        workout_trace_append(&trace, &row);
+        TEST_ASSERT_TRUE(workout_trace_append(&trace, &row));
     }
 }
 
@@ -76,6 +76,19 @@ void test_append_counts_rows(void)
     TEST_ASSERT_EQUAL_UINT16(15, copied[1].t_s);
 }
 
+void test_copy_limited_to_max_rows(void)
+{
+    workout_trace_row_t copied[3] = {[2] = {.t_s = 999}};
+
+    append_rows(5);
+    uint16_t copied_count = workout_trace_copy(&trace, (workout_trace_slice_t){.first = 1, .max_rows = 2}, copied);
+
+    TEST_ASSERT_EQUAL_UINT16(2, copied_count);
+    TEST_ASSERT_EQUAL_UINT16(10, copied[0].t_s);
+    TEST_ASSERT_EQUAL_UINT16(15, copied[1].t_s);
+    TEST_ASSERT_EQUAL_UINT16(999, copied[2].t_s);
+}
+
 void test_full_buffer_stops_recording(void)
 {
     append_rows(1440);
@@ -106,6 +119,7 @@ int main(void)
     RUN_TEST(test_full_row_format);
     RUN_TEST(test_missing_fields_are_empty);
     RUN_TEST(test_append_counts_rows);
+    RUN_TEST(test_copy_limited_to_max_rows);
     RUN_TEST(test_full_buffer_stops_recording);
     RUN_TEST(test_clear_empties);
     return UNITY_END();
