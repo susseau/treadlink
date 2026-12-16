@@ -34,7 +34,8 @@ do pobrania z panelu ma pozwolić sprawdzić wynik i dostroić regulator.
   do strojenia; partycje zmienia OTA tl-6r7.
 - Parametry regulatora w ustawieniach użytkownika — strojone w kodzie.
 - Kolejność komendy regulatora i komendy bezpieczeństwa w kolejce — tl-aqt.
-- Ponowny bieg na bieżni po wdrożeniu — krok weryfikacji, nie kod.
+- Ponowny bieg na bieżni po wdrożeniu — krok weryfikacji, nie kod; KA-16
+  sprawdza go ręcznie po wydaniu, plan go nie spełnia.
 
 ## Global constraints
 
@@ -92,9 +93,16 @@ Komenda do bieżni idzie, gdy:
 
 Wielkość jednej komendy: najwyżej 0,1 km/h, gdy średnie tętno jest
 w `[hr_low, hr_high]`, najwyżej 0,5 km/h poza zakresem. Wynik zawsze
-w `[dolna granica, speed_max_kmh]`. Gdy krok obcięto limitem wielkości albo
-granicą prędkości, człon całkujący w tym cyklu nie zwiększa przyrostu w stronę
-obcięcia.
+w `[dolna granica, speed_max_kmh]`.
+
+Prędkość zadana między komendami:
+
+- cykle bez komendy (bramka 15 s albo różnica < 0,1 km/h) dokładają swoje
+  przyrosty do prędkości zadanej;
+- prędkość zadana po każdym cyklu mieści się w
+  `[dolna granica, speed_max_kmh]`;
+- po wysłaniu komendy prędkość zadana równa się wartości komendy po obcięciu
+  limitem wielkości; nadmiar przepada, więc obcięty krok nie nabija całki.
 
 Wartości `Kp`, `Ki`, okna średniej i strefy ±2 bpm są stałymi w kodzie,
 strojonymi na symulatorze; nie ma ich w ustawieniach.
@@ -143,8 +151,9 @@ Pusty bufor: sam nagłówek.
 w `idle`). Panel pokazuje przycisk „Pobierz przebieg” w karcie „Trening”, gdy
 `trace_rows` > 0; kliknięcie pobiera plik z `GET /api/workout/trace`.
 
-Na starcie (`armed` → `running`) i na końcu treningu (wyjście do `finished`,
-`stopped` albo `idle`) log `I` „Wolna pamięć: X KB (min Y KB)”.
+Na starcie (`armed` → `running`) i raz na końcu treningu (pierwsze wyjście
+z `running`, `hr_lost` albo `hr_high` do `finished`, `stopped` albo `idle`)
+log `I` „Wolna pamięć: X KB (min Y KB)”.
 
 ### Serwer WWW
 
@@ -217,7 +226,7 @@ prędkości jako dolna granica truchtu, pobieranie przebiegu.
   wolne miejsca.
 - **KA-15:** README opisuje nowe zachowanie regulatora, start od prędkości
   z konsoli i pobieranie przebiegu.
-- **KA-16:** gdy użytkownik biegnie na bieżni trening Baza 36 min 115–138 bez
+- **KA-16:** (ręczna weryfikacja po wdrożeniu, poza planem) gdy użytkownik biegnie na bieżni trening Baza 36 min 115–138 bez
   ręcznej zmiany prędkości, to według pobranego przebiegu tętno wchodzi
   w zakres w ciągu 4 min, potem nie wychodzi z niego na dłużej niż 60 s naraz,
   a komendy w zakresie zmieniają prędkość o 0,1 km/h nie częściej niż co 15 s.
