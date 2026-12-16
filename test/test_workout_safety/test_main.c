@@ -559,6 +559,20 @@ static void test_console_speed_over_max_clamped(void)
     assert_speed_command(commands_before + 1, 11.0f, true);
 }
 
+// After the clamp the regulator steps from the clamped speed, not from its old setpoint
+static void test_regulator_resyncs_after_console_clamp(void)
+{
+    settle_regulator_at_6_kmh();
+    feed_moving(13.0f, 126);
+    int commands_before = speed_command_count;
+
+    feed_moving_for(60, 11.0f, 120);
+
+    for (int i = commands_before; i < speed_command_count; i++) {
+        TEST_ASSERT_TRUE(speed_commands[i].speed_kmh >= 11.0f - FLOAT_TOLERANCE);
+    }
+}
+
 static void test_belt_start_above_max_is_clamped(void)
 {
     start_workout(&TEN_MINUTE_PLAN);
@@ -772,6 +786,7 @@ int main(void)
     RUN_TEST(test_time_up_in_hr_high_keeps_stop_timer);
     RUN_TEST(test_leaving_hr_high_after_time_up_finishes);
     RUN_TEST(test_console_speed_over_max_clamped);
+    RUN_TEST(test_regulator_resyncs_after_console_clamp);
     RUN_TEST(test_belt_start_above_max_is_clamped);
     RUN_TEST(test_console_one_step_over_max_clamped);
     RUN_TEST(test_console_below_min_not_raised_on_safety_entries);

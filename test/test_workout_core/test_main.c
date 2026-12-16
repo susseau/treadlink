@@ -3,7 +3,6 @@
 #include <unity.h>
 #include "hr_regulator.h"
 #include "workout.h"
-#include "workout_trace.h"
 
 #define FLOAT_TOLERANCE 0.001f
 #define MAX_RECORDED 16

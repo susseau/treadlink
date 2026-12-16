@@ -4,6 +4,7 @@
 
 #define MS_PER_S 1000.0f
 #define STEPS_PER_KMH 10.0f  // speeds are commanded in 0.1 km/h steps
+// One 0.1 km/h step, less a margin for float rounding in the comparison
 #define MIN_CHANGE_KMH (0.1f - 0.001f)
 
 // Kp, Ki and the window come from a scan on the runner simulator
@@ -27,6 +28,7 @@ static void advance_setpoint(hr_reg_t *reg, const hr_reg_input_t *in, float aver
 static float error_from_center(const hr_reg_t *reg, float average_bpm);
 static bool is_command_gap_over(const hr_reg_t *reg, uint32_t now_ms);
 static bool limited_command(const hr_reg_t *reg, const hr_reg_input_t *in, float average_bpm, float *command_kmh);
+static void accept_command(hr_reg_t *reg, uint32_t now_ms, float command_kmh);
 static float round_to_step(float speed_kmh);
 static float clampf(float value, float low, float high);
 
@@ -67,13 +69,17 @@ bool hr_reg_step(hr_reg_t *reg, const hr_reg_input_t *in, float *target_kmh)
     if (!is_command_gap_over(reg, in->now_ms) || !limited_command(reg, in, average_bpm, &command_kmh)) {
         return false;
     }
-
-    // The excess beyond the step limit is dropped, so a cut step does not wind up the integral
-    reg->setpoint_kmh = command_kmh;
-    reg->last_command_ms = in->now_ms;
-    reg->has_command = true;
+    accept_command(reg, in->now_ms, command_kmh);
     *target_kmh = command_kmh;
     return true;
+}
+
+// The excess beyond the step limit is dropped, so a cut step does not wind up the integral
+static void accept_command(hr_reg_t *reg, uint32_t now_ms, float command_kmh)
+{
+    reg->setpoint_kmh = command_kmh;
+    reg->last_command_ms = now_ms;
+    reg->has_command = true;
 }
 
 void hr_reg_resync(hr_reg_t *reg)

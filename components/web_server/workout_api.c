@@ -77,26 +77,33 @@ static esp_err_t handler_workout_stop(httpd_req_t *req)
 }
 
 // Copies the next rows (the only step under the workout lock) and formats them
-// into s_trace_text; returns the number of rows, 0 past the last one
-static uint16_t load_trace_chunk(uint16_t first, size_t *text_length)
+// into s_trace_text; *count is 0 past the last row, false when a line does not fit
+static bool load_trace_chunk(uint16_t first, uint16_t *count, size_t *text_length)
 {
-    uint16_t count = workout_service_copy_trace(first, s_trace_rows, TRACE_CHUNK_ROWS);
+    *count = workout_service_copy_trace(first, s_trace_rows, TRACE_CHUNK_ROWS);
 
     size_t length = 0;
-    for (uint16_t i = 0; i < count; i++) {
-        length += (size_t)workout_trace_format_csv(&s_trace_rows[i], s_trace_text + length,
-                                                   sizeof(s_trace_text) - length);
+    for (uint16_t i = 0; i < *count; i++) {
+        size_t space = sizeof(s_trace_text) - length;
+        int written = workout_trace_format_csv(&s_trace_rows[i], s_trace_text + length, space);
+        if (written < 0 || (size_t)written >= space) {
+            return false;
+        }
+        length += (size_t)written;
     }
     *text_length = length;
-    return count;
+    return true;
 }
 
 static esp_err_t send_trace_rows(httpd_req_t *req)
 {
     uint16_t first = 0;
     while (true) {
+        uint16_t count;
         size_t text_length;
-        uint16_t count = load_trace_chunk(first, &text_length);
+        if (!load_trace_chunk(first, &count, &text_length)) {
+            return ESP_FAIL;
+        }
         if (count == 0) {
             return ESP_OK;
         }

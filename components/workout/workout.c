@@ -237,6 +237,8 @@ static void clamp_console_speed(workout_t *w, float speed_kmh)
 
     w->over_max_latched = true;
     command_speed(w, w->limits.speed_max_kmh, true);
+    // The regulator restarts from the clamped speed, not from its setpoint before the excursion
+    hr_reg_resync(&w->regulator);
 
     char text[LOG_TEXT_SIZE];
     snprintf(text, sizeof(text), "Prędkość z konsoli %.1f km/h ponad limitem — ustawiam %.1f km/h",

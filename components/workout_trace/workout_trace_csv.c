@@ -8,12 +8,13 @@ const char WORKOUT_TRACE_CSV_HEADER[] =
 
 typedef struct { char text[DECIMAL_FIELD_SIZE]; } decimal_field_t;
 
+static decimal_field_t decimal(int scaled, int decimals);
 static decimal_field_t optional_decimal(bool present, int scaled, int decimals);
 
 int workout_trace_format_csv(const workout_trace_row_t *row, char *buf, size_t size)
 {
     decimal_field_t hr_avg = optional_decimal(row->has_hr_avg, row->hr_avg_01bpm, 1);
-    decimal_field_t speed = optional_decimal(true, row->speed_001kmh, 2);
+    decimal_field_t speed = decimal(row->speed_001kmh, 2);
     decimal_field_t target = optional_decimal(row->has_target, row->target_001kmh, 2);
     decimal_field_t dv_p = optional_decimal(row->has_increments, row->dv_p_0001kmh, 3);
     decimal_field_t dv_i = optional_decimal(row->has_increments, row->dv_i_0001kmh, 3);
@@ -23,14 +24,20 @@ int workout_trace_format_csv(const workout_trace_row_t *row, char *buf, size_t s
                     target.text, (unsigned)row->hr_low, (unsigned)row->hr_high, dv_p.text, dv_i.text);
 }
 
-// Fixed-point value with `decimals` digits after the point; empty text when absent.
-static decimal_field_t optional_decimal(bool present, int scaled, int decimals)
+// Fixed-point value with `decimals` digits after the point
+static decimal_field_t decimal(int scaled, int decimals)
 {
     static const double divisors[] = {1.0, 10.0, 100.0, 1000.0};
-    decimal_field_t field = {.text = ""};
-    if (!present) {
-        return field;
-    }
+    decimal_field_t field;
     snprintf(field.text, sizeof field.text, "%.*f", decimals, scaled / divisors[decimals]);
     return field;
+}
+
+// As decimal, but empty text when the value is absent
+static decimal_field_t optional_decimal(bool present, int scaled, int decimals)
+{
+    if (!present) {
+        return (decimal_field_t){.text = ""};
+    }
+    return decimal(scaled, decimals);
 }
