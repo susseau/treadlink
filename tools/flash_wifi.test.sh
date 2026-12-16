@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests tools/flash_wifi.sh with fake pio and upload scripts. Run: bash tools/flash_wifi.test.sh
 set -uo pipefail
+# Cases expect the token from the file unless they set the variable themselves
+unset TREADLINK_OTA_TOKEN
 
 SOURCE_DIR="$(cd "$(dirname "$0")" && pwd)"
 WORK="$(mktemp -d)"
