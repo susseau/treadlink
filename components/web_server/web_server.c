@@ -3,6 +3,7 @@
 #include "web_log.h"
 #include "workout_api.h"
 #include "config_api.h"
+#include "ota_api.h"
 #include "config_store.h"
 #include "data_bridge.h"
 #include "ble_ftms_client.h"
@@ -10,6 +11,7 @@
 #include "speed_limits.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_app_desc.h"
 #include "cJSON.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -100,11 +102,12 @@ static int render_live_fields(char *buf, size_t size)
     live_data_t live = snapshot_visible_live_data();
 
     return snprintf(buf, size,
-        "{\"treadmill_connected\":%s,\"garmin_connected\":%s,"
+        "{\"version\":\"%s\",\"treadmill_connected\":%s,\"garmin_connected\":%s,"
         "\"speed_kmh\":%.2f,\"cadence_spm\":%u,\"distance_m\":%lu,"
         "\"incline_pct\":%.1f,\"hr_bpm\":%u,\"elapsed_s\":%u,\"speed_is_mph\":%s,"
         "\"treadmill_name\":\"%s\",\"treadmill_addr\":\"%s\","
         "\"has_control\":%s,\"reconnecting\":%s,\"reconnect_attempts\":%u,\"workout\":",
+        esp_app_get_description()->version,
         live.treadmill_connected ? "true" : "false",
         live.garmin_connected ? "true" : "false",
         (double)live.speed_kmh,
@@ -506,6 +509,11 @@ esp_err_t web_server_start(void)
     err = config_api_register(server);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Config API registration failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    err = ota_api_register(server);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "OTA API registration failed: %s", esp_err_to_name(err));
         return err;
     }
 

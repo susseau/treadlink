@@ -66,12 +66,38 @@ Requires [PlatformIO](https://platformio.org/).
 # Build
 pio run
 
-# Flash
+# Flash over USB
 pio run -t upload
 
 # Monitor serial output
 pio device monitor
 ```
+
+### Updating over Wi-Fi (OTA)
+
+The device keeps two firmware slots and accepts a new image at
+`POST /api/ota`. The first flash of a firmware with this feature must go over
+USB (`pio run -t upload`): it installs the two-slot partition table. Saved
+settings survive it.
+
+After that, build and upload from the repository root:
+
+```bash
+pio run
+tools/ota_upload.sh 192.168.4.1
+```
+
+The script sends `.pio/build/seeed_xiao_esp32s3/firmware.bin` (or the file
+given as the second argument) and waits until `/api/status` reports the
+version stored in the image. A plain request works too:
+
+```bash
+curl --data-binary @.pio/build/seeed_xiao_esp32s3/firmware.bin http://192.168.4.1/api/ota
+```
+
+The web installer writes the firmware to the first slot only. If the device
+runs from the second slot after an OTA update, tick "Erase device" in the
+installer, or flash over USB.
 
 ## Setup
 
