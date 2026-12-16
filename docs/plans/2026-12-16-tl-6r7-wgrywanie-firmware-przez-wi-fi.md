@@ -88,8 +88,11 @@ konfiguracją musi przetrwać wgranie przez USB)
   ustawień w NVS; zależy od: brak
 - `components/config_store/config_store.c` — zapisuje ustawienia w NVS;
   zależy od: `components/config_store/include/config_store.h`
-- `components/ble_ftms_client/ble_ftms_client.c` — łączy się z bieżnią FTMS
-  i odbiera jej dane; zależy od: brak
+- `components/ble_ftms_client/ble_ftms_client.c` — prowadzi sesję BLE
+  z bieżnią FTMS; → jeden moduł: skan, połączenie, odkrywanie GATT
+  i komendy dzielą stan jednego połączenia NimBLE, a interfejs
+  (`ble_ftms_client.h`) jest mniejszy niż implementacja; Task 4 dokłada
+  tylko krok łańcucha odkrywania; zależy od: brak
 - `main/main.c` — składa start urządzenia; zależy od: brak
 - `main/CMakeLists.txt` — rejestruje komponent `main`; zależy od: brak
 - `tools/ota_upload.sh` (nowy) — wysyła firmware na urządzenie i czeka
@@ -1385,7 +1388,7 @@ konfiguracji i dwóch plików C.
 natywnego odpowiednika; build sprawdza konfigurację, a zachowanie sprawdza
 Task 5.
 
-- [ ] **Krok 3: Zaimplementuj blokadę i rollback**
+- [ ] **Krok 1: Zaimplementuj blokadę i rollback**
 
 W `components/web_server/ota_api.c` dopisz `#include "workout_service.h"`
 pod `#include "config_model.h"`, a w `handler_ota` zaraz po bloku
@@ -1452,7 +1455,7 @@ crashes or resets before it finishes starting is rolled back to the previous
 one at the next boot; the script then reports the old version and fails.
 ```
 
-- [ ] **Krok 4: Uruchom, potwierdź build**
+- [ ] **Krok 2: Uruchom, potwierdź build**
 
 ```bash
 pio run && grep -qx 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y' sdkconfig.seeed_xiao_esp32s3
@@ -1463,7 +1466,7 @@ tablicą partycji na 0x8000), exit 0. Jeśli `pio run` dopisał do
 `sdkconfig.seeed_xiao_esp32s3` klucze zależne od rollbacku, dołącz je do
 commita.
 
-- [ ] **Krok 5: Commit**
+- [ ] **Krok 3: Commit**
 
 ```bash
 git add components/web_server/ota_api.c sdkconfig.defaults sdkconfig.seeed_xiao_esp32s3 main/main.c main/CMakeLists.txt README.md && git commit -m "feat: tl-6r7 OTA odrzucane w treningu, rollback niepotwierdzonego obrazu"
@@ -1480,6 +1483,7 @@ git add components/web_server/ota_api.c sdkconfig.defaults sdkconfig.seeed_xiao_
 **Pliki:**
 
 - Zmodyfikuj: `components/ble_ftms_client/ble_ftms_client.c:76-89`
+- Zmodyfikuj: `components/ble_ftms_client/ble_ftms_client.c:255-260`
 - Zmodyfikuj: `components/ble_ftms_client/ble_ftms_client.c:347-373`
 
 **Interfejsy:**
