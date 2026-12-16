@@ -67,7 +67,7 @@ Requires [PlatformIO](https://platformio.org/).
 pio run
 
 # Clean build and flash over USB
-tools/flash_usb.sh
+tools/flash/usb.sh
 
 # Monitor serial output
 pio device monitor
@@ -89,7 +89,7 @@ current token.
 After that, build from scratch and upload from the repository root:
 
 ```bash
-tools/flash_wifi.sh [host]
+tools/flash/wifi.sh [host]
 ```
 
 It reads the host from `~/.config/treadlink/host` when no argument is given,
@@ -101,7 +101,7 @@ project skill `skills/flash-firmware` (linked from `.claude/skills`).
 To upload a ready image, call the upload script directly:
 
 ```bash
-TREADLINK_OTA_TOKEN=<token> tools/ota_upload.sh 192.168.4.1
+TREADLINK_OTA_TOKEN=<token> tools/flash/ota_upload.sh 192.168.4.1
 ```
 
 The script sends `.pio/build/seeed_xiao_esp32s3/firmware.bin` (or the file
@@ -215,6 +215,7 @@ main/
 └── main.c               # Orchestration + callbacks
 test/                    # Native PC tests: pio test -e native
 tools/
+├── flash/               # Build and flash over USB or Wi-Fi (OTA), with tests
 └── panel_gzip.py        # Gzips the web UI before every pio run build
 ```
 

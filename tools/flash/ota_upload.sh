@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Uploads firmware to TreadLink over Wi-Fi and waits until the device runs it.
-# Usage: TREADLINK_OTA_TOKEN=<token> tools/ota_upload.sh <host> [firmware.bin]
+# Usage: TREADLINK_OTA_TOKEN=<token> tools/flash/ota_upload.sh <host> [firmware.bin]
 set -euo pipefail
 
 readonly DEFAULT_FIRMWARE=".pio/build/seeed_xiao_esp32s3/firmware.bin"

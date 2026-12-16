@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Builds the firmware from scratch and uploads it over Wi-Fi (OTA).
-# Usage: tools/flash_wifi.sh [host]
+# Usage: tools/flash/wifi.sh [host]
 # Host defaults to the first line of ~/.config/treadlink/host, the token to
 # TREADLINK_OTA_TOKEN or the first line of ~/.config/treadlink/ota-token.
 set -euo pipefail
 
 readonly CONFIG_DIR="$HOME/.config/treadlink"
+readonly SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 main() {
   [[ $# -le 1 ]] || { echo "Usage: $0 [host]" >&2; exit 2; }
@@ -18,9 +19,9 @@ main() {
   fi
   export TREADLINK_OTA_TOKEN
 
-  cd "$(dirname "$0")/.."
-  tools/clean_build.sh
-  tools/ota_upload.sh "$host"
+  cd "$SCRIPT_DIR/../.."
+  "$SCRIPT_DIR/clean_build.sh"
+  "$SCRIPT_DIR/ota_upload.sh" "$host"
 }
 
 # Prints the first line of a config file without surrounding whitespace (CRLF files included)
