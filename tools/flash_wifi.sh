@@ -5,16 +5,7 @@
 # TREADLINK_OTA_TOKEN or the first line of ~/.config/treadlink/ota-token.
 set -euo pipefail
 
-readonly CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/treadlink"
-
-read_config() {
-  local file="$CONFIG_DIR/$1"
-  if [[ ! -f "$file" ]]; then
-    echo "Missing $file: $2" >&2
-    exit 2
-  fi
-  head -n 1 "$file"
-}
+readonly CONFIG_DIR="$HOME/.config/treadlink"
 
 main() {
   [[ $# -le 1 ]] || { echo "Usage: $0 [host]" >&2; exit 2; }
@@ -28,10 +19,23 @@ main() {
   export TREADLINK_OTA_TOKEN
 
   cd "$(dirname "$0")/.."
-  # A clean build refreshes the version stored in the image (git describe is cached by CMake)
-  pio run -t clean
-  pio run
+  tools/clean_build.sh
   tools/ota_upload.sh "$host"
+}
+
+# Prints the first line of a config file without surrounding whitespace (CRLF files included)
+read_config() {
+  local file="$CONFIG_DIR/$1" value
+  if [[ ! -f "$file" ]]; then
+    echo "Missing $file: $2" >&2
+    exit 2
+  fi
+  value="$(head -n 1 "$file" | tr -d '[:space:]')"
+  if [[ -z "$value" ]]; then
+    echo "Empty $file: $2" >&2
+    exit 2
+  fi
+  echo "$value"
 }
 
 main "$@"

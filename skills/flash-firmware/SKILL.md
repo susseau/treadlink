@@ -1,6 +1,6 @@
 ---
 name: flash-firmware
-description: Use when the TreadLink firmware has to be built and flashed to the device, over Wi-Fi (OTA) or over USB.
+description: Use when the TreadLink firmware has to be built and flashed to the device, over Wi-Fi (OTA) or over USB, e.g. "wgraj firmware", "wrzuć na urządzenie", "zaktualizuj urządzenie", "flash", "OTA".
 ---
 
 # Flash firmware
@@ -18,9 +18,10 @@ Saved settings survive both paths.
 
 Run `tools/flash_wifi.sh [host]` from the repository root. The host comes from
 the argument or `~/.config/treadlink/host`, the token from
-`TREADLINK_OTA_TOKEN` or `~/.config/treadlink/ota-token`. A missing file stops
-the script with exit 2 and names the file: ask the user for the address or the
-token and save it there (`chmod 600` for the token).
+`TREADLINK_OTA_TOKEN` or `~/.config/treadlink/ota-token`. A missing or empty
+file stops the script with exit 2 before the build and names the file: ask the
+user for the address or the token and save it there (`chmod 600` for the
+token).
 
 Read the result:
 
@@ -32,6 +33,8 @@ Read the result:
   device; ask the user for it, or flash over USB.
 - `flash_failed` right after a previous upload: the previous image is still in
   its 30 s trial; wait for `Firmware confirmed` and run again.
+- `invalid_image`, `invalid_size` or `upload_failed`: the image or the transfer
+  broke; run again, and flash over USB if it repeats.
 - `Device does not run <version>`: the image failed to start and the device
   went back to the previous one; read `http://<host>/api/log`.
 

@@ -4,6 +4,5 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-# A clean build refreshes the version stored in the image (git describe is cached by CMake)
-pio run -t clean
+tools/clean_build.sh
 pio run -t upload "$@"
