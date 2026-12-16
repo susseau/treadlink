@@ -1,6 +1,6 @@
 # Ustalenia: tl-nif
 
-Ustalenia specu (`docs/discovery/specs/2026-12-16-tl-nif-ustalenia.md`)
+Ustalenia specu (`docs/archive/discovery/specs/2026-12-16-tl-nif-ustalenia.md`)
 sprawdzone w kodzie; aktualne. Ustalenia planu tl-z8m.1
 (`docs/archive/discovery/plans/2026-12-15-tl-z8m.1-ustalenia.md`) — wskazówka;
 niżej tylko sprawdzone.

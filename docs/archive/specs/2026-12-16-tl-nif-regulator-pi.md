@@ -54,7 +54,7 @@ do pobrania z panelu ma pozwolić sprawdzić wynik i dostroić regulator.
 **Wybrane:** regulator PI w postaci przyrostowej — co cykl do bieżącej
 prędkości z telemetrii dochodzi zmiana z członu proporcjonalnego (zmiana
 uchybu) i całkującego (uchyb × czas); tak sterują bieżnią prace Hunta i Wanga
-(`docs/discovery/specs/2026-12-16-tl-nif-research.md`), a postać przyrostowa
+(`docs/archive/discovery/specs/2026-12-16-tl-nif-research.md`), a postać przyrostowa
 sama przejmuje ręczną zmianę prędkości i powrót po trybach bezpieczeństwa i nie
 nabija całki przy obciętym kroku.
 

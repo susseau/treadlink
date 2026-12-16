@@ -17,7 +17,7 @@ wysyła go porcjami.
 **Stack:** C11, ESP-IDF 5 (PlatformIO `espressif32@6.13.0`), `esp_http_server`,
 Unity na `pio test -e native`, panel HTML/JS.
 
-**Spec:** `docs/specs/2026-12-16-tl-nif-regulator-pi.md`
+**Spec:** `docs/archive/specs/2026-12-16-tl-nif-regulator-pi.md`
 
 **Waga review:** solo — T1: nie (`git grep` `hr_reg_params_t`,
 `HR_REG_DEFAULT_PARAMS`, `workout_io_t`, `command_min_speed`: trafienia tylko
