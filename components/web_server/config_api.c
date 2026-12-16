@@ -49,12 +49,10 @@ static esp_err_t handler_config_get(httpd_req_t *req)
         (unsigned)config.hr_max_bpm,
         ota_token[0] != '\0' ? "true" : "false");
 
-    httpd_resp_set_type(req, "application/json");
     if (len < 0 || len >= (int)sizeof(buf)) {
-        httpd_resp_set_status(req, "500 Internal Server Error");
-        httpd_resp_sendstr(req, "{\"error\":\"config_overflow\"}");
-        return ESP_OK;
+        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"config_overflow\"}");
     }
+    httpd_resp_set_type(req, "application/json");
     httpd_resp_send(req, buf, len);
     return ESP_OK;
 }
