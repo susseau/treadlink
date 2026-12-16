@@ -342,7 +342,11 @@ input:focus,select:focus{border-color:var(--accent)}
       <label class="check-row"><input type="checkbox" id="cfg-auto"><span>Auto-connect on boot</span></label>
 
       <div class="section-label">Aktualizacja przez Wi-Fi</div>
-      <input type="password" id="cfg-ota-token" maxlength="64" autocomplete="off" placeholder="Token OTA nieustawiony — OTA wyłączone">
+      <div id="ota-current-fields" style="display:none">
+        <input type="password" id="cfg-ota-current" maxlength="64" autocomplete="new-password" placeholder="Obecny token — wymagany do zmiany" style="margin-bottom:8px">
+        <label class="check-row"><input type="checkbox" id="cfg-ota-disable"><span>Wyłącz OTA</span></label>
+      </div>
+      <input type="password" id="cfg-ota-token" maxlength="64" autocomplete="new-password" placeholder="Token OTA nieustawiony — OTA wyłączone">
 
       <button class="btn btn-accent" onclick="saveConfig()" style="margin-top:14px">Save Settings</button>
     </div>
@@ -709,8 +713,11 @@ async function loadConfig() {
     $('cfg-ssid').value = c.wifi_ssid || '';
     $('cfg-pass').value = '';
     $('cfg-ota-token').value = '';
+    $('cfg-ota-current').value = '';
+    $('cfg-ota-disable').checked = false;
+    $('ota-current-fields').style.display = c.ota_token_set ? '' : 'none';
     $('cfg-ota-token').placeholder = c.ota_token_set
-      ? 'Token OTA ustawiony — puste pole go zachowa'
+      ? 'Nowy token OTA — puste pole zachowa obecny'
       : 'Token OTA nieustawiony — OTA wyłączone';
     $('cfg-mph').checked = c.speed_is_mph;
     $('cfg-auto').checked = c.auto_connect;
@@ -729,6 +736,8 @@ async function saveConfig() {
     wifi_ssid: $('cfg-ssid').value,
     wifi_pass: $('cfg-pass').value,
     ota_token: $('cfg-ota-token').value,
+    ota_token_current: $('cfg-ota-current').value,
+    ota_disable: $('cfg-ota-disable').checked,
     speed_is_mph: $('cfg-mph').checked,
     auto_connect: $('cfg-auto').checked
   };
@@ -746,6 +755,8 @@ async function saveConfig() {
       showToast('Trening trwa — limity zablokowane', false);
     } else if (d.error === 'invalid_ota_token') {
       showToast('Token OTA: 8–64 znaki bez spacji', false);
+    } else if (d.error === 'invalid_token') {
+      showToast('Zły obecny token OTA', false);
     } else {
       showToast(r.ok ? 'Settings saved' : 'Save failed', r.ok);
       if (r.ok) loadConfig();

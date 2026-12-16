@@ -49,3 +49,16 @@ bool config_model_limits_equal(const treadlink_config_t *a, const treadlink_conf
 bool config_model_ota_token_valid(const char *token);
 // Constant time for a given stored token; an empty stored token (OTA disabled) never matches
 bool config_model_ota_token_matches(const char *stored, const char *given);
+
+typedef enum {
+    OTA_TOKEN_KEEP,          // nothing posted: the stored token stays
+    OTA_TOKEN_SET,
+    OTA_TOKEN_CLEAR,         // OTA turned off
+    OTA_TOKEN_INVALID,       // the posted token breaks the format rule
+    OTA_TOKEN_UNAUTHORIZED,  // a stored token changed without the current one
+} config_model_ota_token_change_t;
+
+// stored: token kept on the device ("" = none); current: the token proving the right to change it;
+// posted: the new token ("" = none); disable: request to turn OTA off
+config_model_ota_token_change_t config_model_ota_token_change(const char *stored, const char *current,
+                                                              const char *posted, bool disable);

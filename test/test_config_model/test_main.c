@@ -163,6 +163,38 @@ static void test_ota_token_empty_stored_never_matches(void)
     TEST_ASSERT_FALSE(config_model_ota_token_matches("", "anything"));
 }
 
+
+static void test_ota_token_change_keeps_token_when_nothing_posted(void)
+{
+    TEST_ASSERT_EQUAL(OTA_TOKEN_KEEP, config_model_ota_token_change("secret-token", "", "", false));
+    TEST_ASSERT_EQUAL(OTA_TOKEN_KEEP, config_model_ota_token_change("", "", "", false));
+}
+
+static void test_ota_token_change_first_token_needs_no_current(void)
+{
+    TEST_ASSERT_EQUAL(OTA_TOKEN_SET, config_model_ota_token_change("", "", "secret-token", false));
+    TEST_ASSERT_EQUAL(OTA_TOKEN_INVALID, config_model_ota_token_change("", "", "short", false));
+}
+
+static void test_ota_token_change_of_stored_token_needs_current(void)
+{
+    TEST_ASSERT_EQUAL(OTA_TOKEN_UNAUTHORIZED,
+                      config_model_ota_token_change("secret-token", "", "other-token", false));
+    TEST_ASSERT_EQUAL(OTA_TOKEN_UNAUTHORIZED,
+                      config_model_ota_token_change("secret-token", "wrong-token", "other-token", false));
+    TEST_ASSERT_EQUAL(OTA_TOKEN_SET,
+                      config_model_ota_token_change("secret-token", "secret-token", "other-token", false));
+    TEST_ASSERT_EQUAL(OTA_TOKEN_INVALID,
+                      config_model_ota_token_change("secret-token", "secret-token", "short", false));
+}
+
+static void test_ota_token_disable_needs_current(void)
+{
+    TEST_ASSERT_EQUAL(OTA_TOKEN_UNAUTHORIZED, config_model_ota_token_change("secret-token", "", "", true));
+    TEST_ASSERT_EQUAL(OTA_TOKEN_CLEAR, config_model_ota_token_change("secret-token", "secret-token", "", true));
+    TEST_ASSERT_EQUAL(OTA_TOKEN_CLEAR, config_model_ota_token_change("", "", "", true));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -178,5 +210,9 @@ int main(void)
     RUN_TEST(test_ota_token_valid_rejects_length_and_characters);
     RUN_TEST(test_ota_token_matches_only_identical_token);
     RUN_TEST(test_ota_token_empty_stored_never_matches);
+    RUN_TEST(test_ota_token_change_keeps_token_when_nothing_posted);
+    RUN_TEST(test_ota_token_change_first_token_needs_no_current);
+    RUN_TEST(test_ota_token_change_of_stored_token_needs_current);
+    RUN_TEST(test_ota_token_disable_needs_current);
     return UNITY_END();
 }

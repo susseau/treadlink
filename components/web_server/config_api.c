@@ -14,12 +14,6 @@
 // Settings JSON from the panel incl. WiFi password and OTA token
 #define SETTINGS_BODY_SIZE 768
 
-typedef enum {
-    OTA_TOKEN_KEEP,     // missing or empty: the stored token stays
-    OTA_TOKEN_SET,
-    OTA_TOKEN_INVALID,
-} posted_ota_token_t;
-
 static esp_err_t handler_config_get(httpd_req_t *req)
 {
     treadlink_config_t config;
@@ -92,18 +86,24 @@ static void merge_posted_settings(const cJSON *json, treadlink_config_t *config)
 static bool is_wifi_changed(const treadlink_config_t *stored, const treadlink_config_t *config);
 static esp_err_t save_config(httpd_req_t *req, const treadlink_config_t *config, bool wifi_changed);
 
-// Copies a posted non-empty token into token; the token is checked before anything is saved
-static posted_ota_token_t read_posted_ota_token(const cJSON *json, char *token, size_t size)
+// "" for a missing or non-string field
+static const char *posted_string(const cJSON *json, const char *key)
 {
-    const cJSON *item = cJSON_GetObjectItem(json, "ota_token");
-    if (!cJSON_IsString(item) || item->valuestring[0] == '\0') {
-        return OTA_TOKEN_KEEP;
-    }
-    if (!config_model_ota_token_valid(item->valuestring)) {
-        return OTA_TOKEN_INVALID;
-    }
-    snprintf(token, size, "%s", item->valuestring);
-    return OTA_TOKEN_SET;
+    const cJSON *item = cJSON_GetObjectItem(json, key);
+    return cJSON_IsString(item) ? item->valuestring : "";
+}
+
+// Copies the token to save into token ("" turns OTA off); checked before anything is saved
+static config_model_ota_token_change_t read_ota_token_change(const cJSON *json, char *token, size_t size)
+{
+    char stored[OTA_TOKEN_MAX_LEN + 1];
+    config_store_load_ota_token(stored, sizeof(stored));
+    const char *posted = posted_string(json, "ota_token");
+    config_model_ota_token_change_t change = config_model_ota_token_change(
+        stored, posted_string(json, "ota_token_current"), posted,
+        cJSON_IsTrue(cJSON_GetObjectItem(json, "ota_disable")));
+    snprintf(token, size, "%s", change == OTA_TOKEN_SET ? posted : "");
+    return change;
 }
 
 static esp_err_t handler_config_post(httpd_req_t *req)
@@ -123,10 +123,14 @@ static esp_err_t handler_config_post(httpd_req_t *req)
         return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_limits\"}");
     }
     char ota_token[OTA_TOKEN_MAX_LEN + 1];
-    posted_ota_token_t token_state = read_posted_ota_token(json, ota_token, sizeof(ota_token));
-    if (token_state == OTA_TOKEN_INVALID) {
+    config_model_ota_token_change_t token_change = read_ota_token_change(json, ota_token, sizeof(ota_token));
+    if (token_change == OTA_TOKEN_INVALID) {
         cJSON_Delete(json);
         return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_ota_token\"}");
+    }
+    if (token_change == OTA_TOKEN_UNAUTHORIZED) {
+        cJSON_Delete(json);
+        return http_json_send(req, "401 Unauthorized", "{\"error\":\"invalid_token\"}");
     }
     // A running workout keeps the limits it started with
     if (!config_model_limits_equal(&stored, &config) && !workout_service_is_idle()) {
@@ -138,7 +142,8 @@ static esp_err_t handler_config_post(httpd_req_t *req)
     config_model_sanitize(&config);
 
     // Saved before the config: a WiFi change restarts the device inside save_config
-    if (token_state == OTA_TOKEN_SET && config_store_save_ota_token(ota_token) != ESP_OK) {
+    bool token_changed = token_change == OTA_TOKEN_SET || token_change == OTA_TOKEN_CLEAR;
+    if (token_changed && config_store_save_ota_token(ota_token) != ESP_OK) {
         return http_json_send(req, "500 Internal Server Error", "{\"error\":\"save_failed\"}");
     }
     return save_config(req, &config, is_wifi_changed(&stored, &config));
