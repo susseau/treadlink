@@ -563,14 +563,13 @@ static void test_console_speed_over_max_clamped(void)
 static void test_regulator_resyncs_after_console_clamp(void)
 {
     settle_regulator_at_6_kmh();
-    feed_moving(13.0f, 126);
     int commands_before = speed_command_count;
+    feed_moving(13.0f, 126);
 
     feed_moving_for(60, 11.0f, 120);
 
-    for (int i = commands_before; i < speed_command_count; i++) {
-        TEST_ASSERT_TRUE(speed_commands[i].speed_kmh >= 11.0f - FLOAT_TOLERANCE);
-    }
+    TEST_ASSERT_EQUAL_INT(commands_before + 1, speed_command_count);
+    assert_speed_command(commands_before, 11.0f, true);
 }
 
 static void test_belt_start_above_max_is_clamped(void)

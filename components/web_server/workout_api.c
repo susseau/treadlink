@@ -3,6 +3,7 @@
 #include "http_routes.h"
 #include "workout_service.h"
 #include "workout_trace.h"
+#include "esp_log.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10,6 +11,8 @@
 #define START_BODY_SIZE 128
 #define TRACE_CHUNK_ROWS 32
 #define TRACE_CSV_LINE_SIZE 96
+
+static const char *TAG = "workout_api";
 
 // Static, not on the 6 KB server stack; the server runs one handler at a time
 static workout_trace_row_t s_trace_rows[TRACE_CHUNK_ROWS];
@@ -102,6 +105,7 @@ static esp_err_t send_trace_rows(httpd_req_t *req)
         uint16_t count;
         size_t text_length;
         if (!load_trace_chunk(first, &count, &text_length)) {
+            ESP_LOGE(TAG, "Trace CSV line does not fit the chunk buffer, rows from %u", (unsigned)first);
             return ESP_FAIL;
         }
         if (count == 0) {
