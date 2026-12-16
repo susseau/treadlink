@@ -1,0 +1,184 @@
+#include "config_api.h"
+#include "http_json.h"
+#include "web_log.h"
+#include "web_server.h"
+#include "workout_service.h"
+#include "config_store.h"
+#include "config_model.h"
+#include "data_bridge.h"
+#include "cJSON.h"
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+
+static esp_err_t handler_config_get(httpd_req_t *req)
+{
+    treadlink_config_t config;
+    config_store_load(&config);
+
+    char name_esc[64], ssid_esc[68];
+    web_log_json_escape(name_esc, sizeof(name_esc), config.treadmill_name);
+    web_log_json_escape(ssid_esc, sizeof(ssid_esc), config.wifi_ssid);
+
+    char buf[512];
+    int len = snprintf(buf, sizeof(buf),
+        "{\"treadmill_addr\":\"%s\",\"treadmill_name\":\"%s\","
+        "\"auto_connect\":%s,\"cadence_factor\":%.2f,"
+        "\"cadence_offset\":%.1f,\"speed_is_mph\":%s,"
+        "\"wifi_mode\":%u,\"wifi_ssid\":\"%s\","
+        "\"speed_max_kmh\":%.1f,\"speed_min_kmh\":%.1f,\"hr_max_bpm\":%u}",
+        config.treadmill_addr, name_esc,
+        config.auto_connect ? "true" : "false",
+        (double)config.cadence_factor,
+        (double)config.cadence_offset,
+        config.speed_is_mph ? "true" : "false",
+        (unsigned)config.wifi_mode, ssid_esc,
+        (double)config.speed_max_kmh,
+        (double)config.speed_min_kmh,
+        (unsigned)config.hr_max_bpm);
+
+    httpd_resp_set_type(req, "application/json");
+    if (len < 0 || len >= (int)sizeof(buf)) {
+        httpd_resp_set_status(req, "500 Internal Server Error");
+        httpd_resp_sendstr(req, "{\"error\":\"config_overflow\"}");
+        return ESP_OK;
+    }
+    httpd_resp_send(req, buf, len);
+    return ESP_OK;
+}
+
+typedef struct {
+    float speed_max_kmh;
+    float speed_min_kmh;
+    int hr_max_bpm;
+} posted_limits_t;
+
+// Starts from the stored limits; false when a posted limit is not a number
+// or hr_max_bpm is not an integer.
+static bool read_posted_limits(const cJSON *json, const treadlink_config_t *stored, posted_limits_t *limits)
+{
+    limits->speed_max_kmh = stored->speed_max_kmh;
+    limits->speed_min_kmh = stored->speed_min_kmh;
+    limits->hr_max_bpm = stored->hr_max_bpm;
+
+    const cJSON *item;
+    if ((item = cJSON_GetObjectItem(json, "speed_max_kmh"))) {
+        if (!cJSON_IsNumber(item)) return false;
+        limits->speed_max_kmh = (float)item->valuedouble;
+    }
+    if ((item = cJSON_GetObjectItem(json, "speed_min_kmh"))) {
+        if (!cJSON_IsNumber(item)) return false;
+        limits->speed_min_kmh = (float)item->valuedouble;
+    }
+    if ((item = cJSON_GetObjectItem(json, "hr_max_bpm"))) {
+        if (!http_json_is_integer(item)) return false;
+        limits->hr_max_bpm = item->valueint;
+    }
+    return true;
+}
+
+static bool merge_posted_limits(const cJSON *json, treadlink_config_t *config);
+static void merge_posted_settings(const cJSON *json, treadlink_config_t *config);
+static bool is_wifi_changed(const treadlink_config_t *stored, const treadlink_config_t *config);
+static esp_err_t save_config(httpd_req_t *req, const treadlink_config_t *config, bool wifi_changed);
+
+static esp_err_t handler_config_post(httpd_req_t *req)
+{
+    char buf[512];
+    cJSON *json = http_json_receive(req, buf, sizeof(buf));
+    if (!json) return ESP_OK;
+
+    // Single NVS load: the stored copy is the base of the merge and the old values for diffs
+    treadlink_config_t config;
+    config_store_load(&config);
+    const treadlink_config_t stored = config;
+
+    // Limits are validated before anything is merged, so a rejected request saves nothing
+    if (!merge_posted_limits(json, &config)) {
+        cJSON_Delete(json);
+        return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_limits\"}");
+    }
+    // A running workout keeps the limits it started with
+    if (!config_model_limits_equal(&stored, &config) && !workout_service_is_idle()) {
+        cJSON_Delete(json);
+        return http_json_send(req, "409 Conflict", "{\"error\":\"workout_active\"}");
+    }
+    merge_posted_settings(json, &config);
+    cJSON_Delete(json);
+    config_model_sanitize(&config);
+
+    return save_config(req, &config, is_wifi_changed(&stored, &config));
+}
+
+// false when a posted limit is malformed or the merged limits are out of range
+static bool merge_posted_limits(const cJSON *json, treadlink_config_t *config)
+{
+    posted_limits_t limits;
+    if (!read_posted_limits(json, config, &limits) ||
+        !config_model_limits_valid(limits.speed_max_kmh, limits.speed_min_kmh, limits.hr_max_bpm)) {
+        return false;
+    }
+    config->speed_max_kmh = limits.speed_max_kmh;
+    config->speed_min_kmh = limits.speed_min_kmh;
+    config->hr_max_bpm = (uint8_t)limits.hr_max_bpm;
+    return true;
+}
+
+// Fields with a wrong type are ignored; an empty wifi_pass keeps the stored one
+static void merge_posted_settings(const cJSON *json, treadlink_config_t *config)
+{
+    const cJSON *item;
+    if ((item = cJSON_GetObjectItem(json, "cadence_factor")) && cJSON_IsNumber(item))
+        config->cadence_factor = (float)item->valuedouble;
+    if ((item = cJSON_GetObjectItem(json, "cadence_offset")) && cJSON_IsNumber(item))
+        config->cadence_offset = (float)item->valuedouble;
+    if ((item = cJSON_GetObjectItem(json, "wifi_mode")) && cJSON_IsNumber(item))
+        config->wifi_mode = (uint8_t)item->valuedouble;
+    if ((item = cJSON_GetObjectItem(json, "wifi_ssid")) && cJSON_IsString(item))
+        strncpy(config->wifi_ssid, item->valuestring, sizeof(config->wifi_ssid) - 1);
+    if ((item = cJSON_GetObjectItem(json, "wifi_pass")) && cJSON_IsString(item) && strlen(item->valuestring) > 0)
+        strncpy(config->wifi_pass, item->valuestring, sizeof(config->wifi_pass) - 1);
+    if ((item = cJSON_GetObjectItem(json, "auto_connect")) && cJSON_IsBool(item))
+        config->auto_connect = cJSON_IsTrue(item);
+    if ((item = cJSON_GetObjectItem(json, "speed_is_mph")) && cJSON_IsBool(item))
+        config->speed_is_mph = cJSON_IsTrue(item);
+}
+
+static bool is_wifi_changed(const treadlink_config_t *stored, const treadlink_config_t *config)
+{
+    return stored->wifi_mode != config->wifi_mode ||
+           strcmp(stored->wifi_ssid, config->wifi_ssid) != 0 ||
+           strcmp(stored->wifi_pass, config->wifi_pass) != 0;
+}
+
+// A WiFi change takes effect only after a restart, so the device reboots after the response
+static esp_err_t save_config(httpd_req_t *req, const treadlink_config_t *config, bool wifi_changed)
+{
+    if (config_store_save(config) != ESP_OK) {
+        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"save_failed\"}");
+    }
+    data_bridge_update_config(config);
+
+    if (!wifi_changed) {
+        web_log('I', "Config saved");
+        return http_json_send(req, "200 OK", "{\"status\":\"saved\"}");
+    }
+    web_log('I', "WiFi config changed, restarting...");
+    return http_json_send_restart(req, "{\"status\":\"saved\",\"restart\":true}");
+}
+
+static const httpd_uri_t uri_config_get = {
+    .uri = "/api/config", .method = HTTP_GET, .handler = handler_config_get
+};
+static const httpd_uri_t uri_config_post = {
+    .uri = "/api/config", .method = HTTP_POST, .handler = handler_config_post
+};
+
+esp_err_t config_api_register(httpd_handle_t server)
+{
+    esp_err_t err = httpd_register_uri_handler(server, &uri_config_get);
+    if (err != ESP_OK) {
+        return err;
+    }
+    return httpd_register_uri_handler(server, &uri_config_post);
+}
