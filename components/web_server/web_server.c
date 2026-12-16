@@ -1,5 +1,6 @@
 #include "web_server.h"
 #include "http_json.h"
+#include "http_routes.h"
 #include "web_log.h"
 #include "workout_api.h"
 #include "config_api.h"
@@ -480,7 +481,7 @@ esp_err_t web_server_init(void)
 esp_err_t web_server_start(void)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.max_uri_handlers = 16;
+    config.max_uri_handlers = 20;
     config.uri_match_fn = httpd_uri_match_wildcard;
     config.stack_size = 6144;
 
@@ -491,16 +492,11 @@ esp_err_t web_server_start(void)
         return err;
     }
 
-    httpd_register_uri_handler(server, &uri_index);
-    httpd_register_uri_handler(server, &uri_status);
-    httpd_register_uri_handler(server, &uri_log);
-    httpd_register_uri_handler(server, &uri_scan);
-    httpd_register_uri_handler(server, &uri_scan_results);
-    httpd_register_uri_handler(server, &uri_connect);
-    httpd_register_uri_handler(server, &uri_disconnect);
-    httpd_register_uri_handler(server, &uri_control);
-    httpd_register_uri_handler(server, &uri_control_status);
-    httpd_register_uri_handler(server, &uri_simulate);
+    static const httpd_uri_t *const routes[] = {
+        &uri_index, &uri_status, &uri_log, &uri_scan, &uri_scan_results, &uri_connect,
+        &uri_disconnect, &uri_control, &uri_control_status, &uri_simulate,
+    };
+    http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
     err = workout_api_register(server);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Workout API registration failed: %s", esp_err_to_name(err));
