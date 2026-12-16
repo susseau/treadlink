@@ -225,20 +225,21 @@ static void test_armed_waits_until_elapsed_exceeds_first_telemetry(void)
     TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, status().state);
 }
 
-// KA-17
-static void test_belt_start_runs_and_sends_min(void)
+// KA-9
+static void test_belt_start_keeps_console_speed(void)
 {
     start_workout(&TEN_MINUTE_PLAN);
-    feed_standing(3.0f, 0);
-    feed_moving(3.0f, 0);
+    feed_standing(6.5f, 0);
+    feed_moving(6.5f, 0);
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, status().state);
-    TEST_ASSERT_EQUAL_INT(1, speed_command_count);
-    assert_speed_command(0, 1.6f, false);
+    TEST_ASSERT_EQUAL_INT(0, speed_command_count);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 6.5f, status().target_kmh);
+    TEST_ASSERT_TRUE(status().has_target);
     TEST_ASSERT_EQUAL_UINT32(600, status().remaining_s);
 
     for (int second = 0; second < 10; second++) {
-        feed_moving(1.6f, 0);
+        feed_moving(6.5f, 0);
     }
 
     TEST_ASSERT_EQUAL_UINT32(590, status().remaining_s);
@@ -252,7 +253,8 @@ static void test_belt_start_at_min_sends_nothing(void)
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, status().state);
     TEST_ASSERT_EQUAL_INT(0, speed_command_count);
-    TEST_ASSERT_FALSE(status().has_target);
+    TEST_ASSERT_TRUE(status().has_target);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 1.6f, status().target_kmh);
 }
 
 static void test_lagging_telemetry_after_regulator_command_is_not_manual(void)
@@ -292,12 +294,12 @@ static void test_regulator_speeds_up_when_hr_below_range(void)
     start_running(&TEN_MINUTE_PLAN, 3.0f);
 
     for (int second = 0; second < 15; second++) {
-        feed_moving(speed_commands[speed_command_count - 1].speed_kmh, 90);
+        feed_moving(speed_command_count == 0 ? 3.0f : speed_commands[speed_command_count - 1].speed_kmh, 90);
     }
 
-    TEST_ASSERT_GREATER_THAN_INT(1, speed_command_count);
-    TEST_ASSERT_GREATER_THAN_FLOAT(1.6f, speed_commands[1].speed_kmh);
-    TEST_ASSERT_FALSE(speed_commands[1].safety);
+    TEST_ASSERT_GREATER_THAN_INT(0, speed_command_count);
+    TEST_ASSERT_GREATER_THAN_FLOAT(3.0f, speed_commands[0].speed_kmh);
+    TEST_ASSERT_FALSE(speed_commands[0].safety);
 }
 
 // KA-11
@@ -306,14 +308,14 @@ static void test_time_up_finishes_with_min(void)
     run_until_finished();
 
     TEST_ASSERT_EQUAL_UINT32(0, status().remaining_s);
-    TEST_ASSERT_EQUAL_INT(2, speed_command_count);
-    assert_speed_command(1, 1.6f, false);
+    TEST_ASSERT_EQUAL_INT(1, speed_command_count);
+    assert_speed_command(0, 1.6f, false);
 
     for (int second = 0; second < 60; second++) {
         feed_moving(5.0f, 90);
     }
 
-    TEST_ASSERT_EQUAL_INT(2, speed_command_count);
+    TEST_ASSERT_EQUAL_INT(1, speed_command_count);
 }
 
 // KA-20
@@ -412,6 +414,26 @@ static void test_manual_speed_change_is_adopted(void)
     TEST_ASSERT_GREATER_THAN_FLOAT(7.0f, speed_commands[commands_before].speed_kmh);
 }
 
+// KA-6: without the resync the regulator would turn back towards the speed before the change
+static void test_manual_change_resyncs_regulator(void)
+{
+    run_with_confirmed_target(6.0f);
+    // In the +-2 bpm zone around the middle 127: the regulator setpoint stays exactly 6.0
+    for (int second = 0; second < 10; second++) {
+        feed_moving(6.0f, 126);
+    }
+    int commands_before = speed_command_count;
+
+    feed_moving(7.0f, 120);
+    for (int second = 0; second < 60; second++) {
+        bool commanded = speed_command_count > commands_before;
+        feed_moving(commanded ? speed_commands[speed_command_count - 1].speed_kmh : 7.0f, 120);
+    }
+
+    TEST_ASSERT_GREATER_THAN_INT(commands_before, speed_command_count);
+    assert_speed_command(commands_before, 7.1f, false);
+}
+
 // KA-29
 static void test_console_below_min_is_not_raised(void)
 {
@@ -461,7 +483,7 @@ int main(void)
     RUN_TEST(test_start_while_active_is_refused);
     RUN_TEST(test_armed_waits_while_belt_stands);
     RUN_TEST(test_armed_waits_until_elapsed_exceeds_first_telemetry);
-    RUN_TEST(test_belt_start_runs_and_sends_min);
+    RUN_TEST(test_belt_start_keeps_console_speed);
     RUN_TEST(test_belt_start_at_min_sends_nothing);
     RUN_TEST(test_lagging_telemetry_after_regulator_command_is_not_manual);
     RUN_TEST(test_regulator_speeds_up_when_hr_below_range);
@@ -471,6 +493,7 @@ int main(void)
     RUN_TEST(test_disconnect_while_armed_logs_info);
     RUN_TEST(test_belt_stopped_for_10s_ends_workout);
     RUN_TEST(test_manual_speed_change_is_adopted);
+    RUN_TEST(test_manual_change_resyncs_regulator);
     RUN_TEST(test_console_below_min_is_not_raised);
     RUN_TEST(test_idle_status_has_no_target);
     return UNITY_END();

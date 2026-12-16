@@ -162,6 +162,26 @@ static void run_at_6_kmh(void)
     feed_moving(6.0f, 125);
 }
 
+// 10 s at 6.0 km/h in the +-2 bpm zone around the middle 127: the regulator setpoint is exactly 6.0
+static void settle_regulator_at_6_kmh(void)
+{
+    run_with_confirmed_target(6.0f);
+    feed_moving_for(10, 6.0f, 125);
+}
+
+// The first regulator command after the return to running, with the console at 4.0 km/h
+static float first_command_back_at_4_kmh(void)
+{
+    int commands_before = speed_command_count;
+
+    feed_moving_for(60, 4.0f, 133);
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, status().state);
+    TEST_ASSERT_GREATER_THAN_INT(commands_before, speed_command_count);
+    TEST_ASSERT_FALSE(speed_commands[commands_before].safety);
+    return speed_commands[commands_before].speed_kmh;
+}
+
 // 19 s into the plan
 static void enter_hr_lost(void)
 {
@@ -285,8 +305,8 @@ static void test_no_hr_since_belt_start_enters_hr_lost(void)
     feed_moving(3.0f, 0);
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_HR_LOST, status().state);
-    TEST_ASSERT_EQUAL_INT(2, speed_command_count);
-    assert_speed_command(1, 1.6f, true);
+    TEST_ASSERT_EQUAL_INT(1, speed_command_count);
+    assert_speed_command(0, 1.6f, true);
 }
 
 // KA-21
@@ -307,6 +327,34 @@ static void test_fresh_hr_returns_from_hr_lost_to_running(void)
     feed_moving(1.6f, 125);
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, status().state);
+}
+
+// KA-7: the old setpoint 6.0 would give a first command above 4.0
+static void test_return_from_hr_lost_starts_from_telemetry(void)
+{
+    settle_regulator_at_6_kmh();
+    int commands_before = speed_command_count;
+    feed_moving_for(15, 6.0f, 0);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_HR_LOST, status().state);
+    assert_speed_command(commands_before, 1.6f, true);
+
+    float first_command_kmh = first_command_back_at_4_kmh();
+
+    TEST_ASSERT_GREATER_OR_EQUAL_FLOAT(3.5f, first_command_kmh);
+    TEST_ASSERT_LESS_THAN_FLOAT(4.0f, first_command_kmh);
+}
+
+// KA-7
+static void test_return_from_hr_high_starts_from_telemetry(void)
+{
+    settle_regulator_at_6_kmh();
+    feed_moving(6.0f, 180);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_HR_HIGH, status().state);
+
+    float first_command_kmh = first_command_back_at_4_kmh();
+
+    TEST_ASSERT_GREATER_OR_EQUAL_FLOAT(3.5f, first_command_kmh);
+    TEST_ASSERT_LESS_THAN_FLOAT(4.0f, first_command_kmh);
 }
 
 static void test_regulation_paused_in_hr_lost(void)
@@ -511,6 +559,20 @@ static void test_console_speed_over_max_clamped(void)
     assert_speed_command(commands_before + 1, 11.0f, true);
 }
 
+static void test_belt_start_above_max_is_clamped(void)
+{
+    start_workout(&TEN_MINUTE_PLAN);
+    feed_standing(13.0f, 0);
+    feed_moving(13.0f, 0);
+
+    feed_moving(13.0f, 0);
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, status().state);
+    TEST_ASSERT_EQUAL_INT(1, speed_command_count);
+    assert_speed_command(0, 11.0f, true);
+    assert_last_log('W', "Prędkość z konsoli 13.0 km/h ponad limitem — ustawiam 11.0 km/h");
+}
+
 static void test_console_one_step_over_max_clamped(void)
 {
     run_with_confirmed_target(11.0f);
@@ -695,6 +757,8 @@ int main(void)
     RUN_TEST(test_no_hr_since_belt_start_enters_hr_lost);
     RUN_TEST(test_disconnect_in_hr_lost_and_hr_high_goes_idle);
     RUN_TEST(test_fresh_hr_returns_from_hr_lost_to_running);
+    RUN_TEST(test_return_from_hr_lost_starts_from_telemetry);
+    RUN_TEST(test_return_from_hr_high_starts_from_telemetry);
     RUN_TEST(test_regulation_paused_in_hr_lost);
     RUN_TEST(test_hr_above_max_slows_to_min_at_once);
     RUN_TEST(test_no_regulator_commands_in_hr_high);
@@ -708,6 +772,7 @@ int main(void)
     RUN_TEST(test_time_up_in_hr_high_keeps_stop_timer);
     RUN_TEST(test_leaving_hr_high_after_time_up_finishes);
     RUN_TEST(test_console_speed_over_max_clamped);
+    RUN_TEST(test_belt_start_above_max_is_clamped);
     RUN_TEST(test_console_one_step_over_max_clamped);
     RUN_TEST(test_console_below_min_not_raised_on_safety_entries);
     RUN_TEST(test_finished_keeps_hr_protection);
