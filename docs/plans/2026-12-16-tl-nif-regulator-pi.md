@@ -36,6 +36,15 @@ w plikach z mapy niżej; `/api/status` dostaje nowy klucz); T1z: nie; T2: nie
   niż na skopiowanie porcji danych.
 - Kod i komentarze po angielsku, teksty panelu i logu po polsku.
 
+## Odstępstwa
+
+- Spec („Zapis przebiegu”): „`target_kmh` — ostatnio zadana prędkość, puste
+  bez komendy”. Plan: kolumna pokazuje cel treningu (`has_target`,
+  `target_kmh`), więc po starcie i po ręcznej zmianie zawiera prędkość
+  z konsoli, choć komenda nie poszła. Powód: od startu z KA-9 cel z konsoli
+  jest punktem, od którego liczy regulator; CSV pokazuje ten punkt (decyzja
+  użytkownika w review planu). Constraint: brak. Taski: 3, 5.
+
 ## File Structure
 
 - `components/hr_regulator/include/hr_regulator.h` — kontrakt regulatora PI;
@@ -93,7 +102,8 @@ w plikach z mapy niżej; `/api/status` dostaje nowy klucz); T1z: nie; T2: nie
   od: brak
 - `components/web_server/workout_api.c` — HTTP API treningu; zależy od:
   `components/workout_service/include/workout_service.h`,
-  `components/workout_trace/include/workout_trace.h`
+  `components/workout_trace/include/workout_trace.h`,
+  `components/web_server/http_routes.h`
 - `components/web_server/web_server.c` — serwer WWW panelu → bez kodu: limit
   `max_uri_handlers` 16 → 20, dwanaście wywołań rejestracji zamienione na
   wywołania `http_routes_register`; zależy od:
@@ -203,8 +213,8 @@ trendu, prognozy i narastania usunięte). Zakres 117–137 (środek 127), floor
   11,0 przez 180 s, potem tętno 133; wynik: komenda < 11,0 najpóźniej 30 s
   po zmianie tętna.
 - `test_resync_takes_telemetry_speed` — tętno 120 przy 6,0, 30 s; potem
-  `hr_reg_resync`, a `current_kmh` 8,0; wynik: następna komenda w
-  [7,9; 8,1].
+  `hr_reg_resync`, a `current_kmh` 8,0, tętno 120; wynik: następna komenda
+  = 8,1 (bez resynchronizacji stara prędkość zadana dałaby 7,9).
 - `test_last_cycle_reports_increments` — tętno 100 przez 10 s; wynik:
   `hr_reg_last_cycle().dv_i_kmh` > 0.
 
@@ -254,6 +264,18 @@ Oczekiwany wynik: kod niezerowy, bo brak `hr_reg_resync`,
   krok przez `step_in_range_kmh` i `step_out_of_range_kmh` = 1,0 oraz
   `command_gap_ms` = 5000) i czasy oczekiwania na komendę regulatora
   (`feed_moving` w pętlach); asercje o kierunku i progach zostają.
+  Wyjątki nazwane:
+  - `test_lagging_telemetry_after_regulator_command_is_not_manual`
+    (`test_workout_core/test_main.c:258-284`): dodatkowo
+    `ki_kmh_per_bpm_s` = 0,005 (jeden cykl przy uchybie 37 daje 0,93,
+    limit tnie do 1,0 > 0,45), a pojedyncze `feed_moving(6.0f, 90)`
+    zastąp pętlą do pierwszej komendy, najwyżej 2 × `cycle_ms`; asercje
+    `commands_before + 1` i `> 0.45` zostają.
+  - `test_console_below_min_is_not_raised` (`:412-437`): przy nowym limicie
+    0,5 poza zakresem pierwsza komenda z 1,2 może dać 1,7 i złamać
+    `< 1.6`; nadpisz `step_out_of_range_kmh` = 0,3, by asercje nie
+    zależały od fazy cyklu, a pętlę z tętnem 90 wydłuż do pierwszej
+    komendy (najwyżej 30 s).
 
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
@@ -290,7 +312,7 @@ git add components/hr_regulator test/test_hr_regulator test/test_workout_core te
 **Interfejsy:**
 
 - Konsumuje: `hr_reg_init`, `hr_reg_set_range`, `hr_reg_add_sample`,
-  `hr_reg_step`, `HR_REG_DEFAULT_PARAMS`
+  `hr_reg_step`, `hr_reg_average_bpm`, `HR_REG_DEFAULT_PARAMS`
   (`components/hr_regulator/include/hr_regulator.h`); `step_reg_*`
   (`test/support/sim/step_regulator.h:27-30`).
 - Produkuje:
@@ -327,9 +349,17 @@ git add components/hr_regulator test/test_hr_regulator test/test_workout_core te
       /* private streak and last-command fields */
   } run_metrics_t;
 
-  void run_metrics_init(run_metrics_t *m, uint8_t hr_low, uint8_t hr_high, uint32_t mean_from_s);
-  void run_metrics_note_second(run_metrics_t *m, uint32_t now_s, uint8_t hr_bpm, float speed_kmh);
-  void run_metrics_note_command(run_metrics_t *m, uint32_t now_s, float from_kmh, float to_kmh);
+  typedef struct { uint8_t hr_low, hr_high; uint32_t mean_from_s; } run_metrics_range_t;
+  typedef struct { uint32_t now_s; uint8_t hr_bpm; float speed_kmh; } run_metrics_second_t;
+  typedef struct {
+      uint32_t now_s;
+      float from_kmh, to_kmh;
+      bool avg_in_range;              // regulator's average HR inside the range, as for its step limit
+  } run_metrics_command_t;
+
+  void run_metrics_init(run_metrics_t *m, run_metrics_range_t range);
+  void run_metrics_note_second(run_metrics_t *m, run_metrics_second_t second);
+  void run_metrics_note_command(run_metrics_t *m, run_metrics_command_t command);
   float run_metrics_mean_hr_bpm(const run_metrics_t *m);
   ```
 
@@ -393,8 +423,10 @@ Oczekiwany wynik: kod niezerowy, bo brak `run_metrics.h` i pól
   minęło ≥ `hr_refresh_ms`, między nimi ta sama wartość.
 - `run_metrics_note_command` liczy zmianę kierunku, gdy znak `to − from`
   różni się od znaku poprzedniej komendy; zmiany i kroki „w zakresie” liczy
-  po pierwszym wejściu, a krok w zakresie, gdy ostatnie tętno z
-  `note_second` jest w `[hr_low, hr_high]`.
+  po pierwszym wejściu, a krok w zakresie, gdy `avg_in_range` — pętla
+  testu bierze je z `hr_reg_average_bpm` w chwili komendy, tak jak
+  regulator wybiera limit 0,1/0,5 (krok KA-2 „w zakresie” = średnia
+  w zakresie).
 - Strojenie: dobierz `kp_kmh_per_bpm`, `ki_kmh_per_bpm_s` i `hr_window_ms`
   (5000–10000) w `HR_REG_DEFAULT_PARAMS`, aż wszystkie przypadki przejdą;
   `cycle_ms`, `center_zone_bpm`, `command_gap_ms` i limity kroku bez zmian.
@@ -468,15 +500,22 @@ wzorcu repo.
 - `test_belt_start_at_min_sends_nothing` — zostaje, z `has_target` = `true`
   i `target_kmh` = 1,6.
 - `test_manual_change_resyncs_regulator` (KA-6) w `test_workout_core` — cel
-  potwierdzony 6,0, tętno 120 (w zakresie 117–137), konsola 7,0, potem 60 s
-  przy prędkości ostatniej komendy; wynik: pierwsza komenda po zmianie
-  w [6,9; 7,1].
+  potwierdzony 6,0, 10 s przy 6,0 z tętnem 120 (w zakresie 117–137, pod
+  środkiem; regulator ma już prędkość zadaną ≈ 6,0, bez komendy), konsola
+  7,0, potem 60 s z tętnem 120 przy prędkości ostatniej komendy; wynik:
+  pierwsza komenda po zmianie = 7,1 (bez resynchronizacji byłoby 6,9 —
+  powrót w stronę prędkości sprzed zmiany).
 - `test_return_from_hr_lost_starts_from_telemetry` (KA-7) w
-  `test_workout_safety` — `enter_hr_lost` (komenda bezpieczeństwa 1,6),
-  potem telemetria 4,0 z tętnem 100 przez 60 s; wynik: pierwsza komenda
-  regulatora po powrocie do `running` w [3,5; 4,5].
-- `test_return_from_hr_high_starts_from_telemetry` (KA-7) — jak wyżej po
-  `enter_hr_high` i tętnie 100.
+  `test_workout_safety` — przed wejściem w `hr_lost` 10 s przy 6,0
+  z tętnem 125 (prędkość zadana regulatora = 6,0; nowy pomocnik zamiast
+  zmiany `run_at_6_kmh`), potem utrata tętna jak w `enter_hr_lost`
+  (komenda bezpieczeństwa 1,6), potem telemetria 4,0 z tętnem 133
+  (w zakresie, nad środkiem) przez 60 s; wynik: pierwsza komenda
+  regulatora po powrocie do `running` w [3,5; 4,0) (bez resynchronizacji
+  stara prędkość zadana 6,0 dałaby > 4,0).
+- `test_return_from_hr_high_starts_from_telemetry` (KA-7) — jak wyżej, ale
+  wejście przez tętno 180 jak w `enter_hr_high`, powrót z tętnem 133;
+  wynik: pierwsza komenda w [3,5; 4,0).
 
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
@@ -484,9 +523,11 @@ wzorcu repo.
 pio test -e native -f test_workout_core -f test_workout_safety
 ```
 
-Oczekiwany wynik: kod niezerowy, bo start wysyła komendę 1,6
-(`test_belt_start_keeps_console_speed`) i regulator nie resynchronizuje się
-(KA-6, KA-7).
+Oczekiwany wynik: kod niezerowy; padają:
+`test_belt_start_keeps_console_speed` (start wysyła 1,6),
+`test_belt_start_at_min_sends_nothing` (`has_target` = `false`),
+`test_manual_change_resyncs_regulator` (6,9 zamiast 7,1) i oba testy KA-7
+(komenda > 4,0 ze starej prędkości zadanej).
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
@@ -549,6 +590,7 @@ git add components/workout/workout.c test/test_workout_core test/test_workout_sa
 - Utwórz: `components/workout_trace/library.json`
 - Test: `test/test_workout_trace/test_main.c`
 - Zmodyfikuj: `platformio.ini:20-27`
+- Zmodyfikuj: `README.md:124-144` (drzewo `## Architecture`)
 
 **Interfejsy:**
 
@@ -576,9 +618,10 @@ git add components/workout/workout.c test/test_workout_core test/test_workout_sa
   void workout_trace_clear(workout_trace_t *trace);
   bool workout_trace_append(workout_trace_t *trace, const workout_trace_row_t *row);  // false when full
   uint16_t workout_trace_count(const workout_trace_t *trace);
-  // Copies up to max_rows rows from index first; returns how many
-  uint16_t workout_trace_copy(const workout_trace_t *trace, uint16_t first,
-                              workout_trace_row_t *out, uint16_t max_rows);
+  typedef struct { uint16_t first; uint16_t max_rows; } workout_trace_slice_t;
+  // Copies up to slice.max_rows rows from index slice.first; returns how many
+  uint16_t workout_trace_copy(const workout_trace_t *trace, workout_trace_slice_t slice,
+                              workout_trace_row_t *out);
 
   extern const char WORKOUT_TRACE_CSV_HEADER[];  // header line with "\n"
   // One CSV line with "\n"; returns the snprintf length
@@ -615,8 +658,8 @@ Plik `test/test_workout_trace/test_main.c`:
   `"5,running,124,123.8,6.52,6.50,115,138,-0.012,0.007\n"`.
 - `test_missing_fields_are_empty` — `"hr_lost"`, tętno 0, flagi `false`,
   prędkość 160; wynik: `"10,hr_lost,0,,1.60,,115,138,,\n"`.
-- `test_append_counts_rows` — 3 × `append`; wynik: `count` 3, `copy(1, 10)`
-  zwraca 2 wiersze z `t_s` 2. i 3. wiersza.
+- `test_append_counts_rows` — 3 × `append`; wynik: `count` 3, `copy` ze
+  `slice` {1, 10} zwraca 2 wiersze z `t_s` 2. i 3. wiersza.
 - `test_full_buffer_stops_recording` (KA-12) — 1441 × `append`; wynik:
   ostatnie `append` = `false`, `count` 1440.
 - `test_clear_empties` — `append`, `clear`; wynik: `count` 0, `copy` 0.
@@ -639,6 +682,8 @@ Oczekiwany wynik: kod niezerowy, bo brak komponentu `workout_trace`
 - CSV: kropka dziesiętna (`snprintf` `%.1f`, `%.2f`, `%.3f` z wartości
   całkowitych podzielonych przez 10, 100, 1000), puste pole przy fladze
   `false`.
+- README, drzewo `## Architecture`, po linii `workout_service/`:
+  `├── workout_trace/       # Workout trace rows in RAM and their CSV format`.
 
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
@@ -651,7 +696,7 @@ Oczekiwany wynik: kod 0, przechodzą przypadki z Kroku 1.
 - [ ] **Krok 5: Commit**
 
 ```bash
-git add components/workout_trace test/test_workout_trace platformio.ini && git commit -m "tl-nif: bufor przebiegu treningu i format CSV"
+git add components/workout_trace test/test_workout_trace platformio.ini README.md && git commit -m "tl-nif: bufor przebiegu treningu i format CSV"
 ```
 
 ## Task 5: Trening oddaje wiersze przebiegu i zdarzenia startu i końca
@@ -708,8 +753,8 @@ wzorcu repo.
 
 - [ ] **Krok 1: Napisz failing test**
 
-W `test/test_workout_core/test_main.c` fałszywe `trace` i `lifecycle`
-zapisują wiersze (`t_s`, `state`, `has_increments`) i zdarzenia:
+W `test/test_workout_core/test_main.c` fałszywe `trace` zapisuje kopie
+całych wierszy (`workout_trace_row_t`), a `lifecycle` zdarzenia:
 
 - `test_trace_row_every_5_s` (KA-10) — plan 10 min, bieg 6,0 z tętnem 125
   przez 600 s; wynik: ≥ 120 wierszy, `t_s` 5, 10, 15, …, każdy kolejny
@@ -746,9 +791,11 @@ i `lifecycle` (błąd kompilacji).
   `finished`: gdy `now_ms` ≥ `next_trace_ms`, buduje wiersz i woła
   `trace`, `next_trace_ms` += 5000.
 - Wiersz: `t_s` = czas od `running_since_ms` w s; `state` =
-  `workout_state_name`; `hr_avg` z `hr_reg_average_bpm`; cel z
-  `target_kmh`, gdy `has_target`; `dv_p`, `dv_i` z `hr_reg_last_cycle`
-  tylko w `running`.
+  `workout_state_name`; `hr_bpm` = `last_hr_bpm`; `hr_low`, `hr_high`
+  z planu; `speed` z `telemetry_kmh`; `hr_avg` z `hr_reg_average_bpm`;
+  cel z `target_kmh`, gdy `has_target` (zob. `## Odstępstwa`); `dv_p`,
+  `dv_i` z `hr_reg_last_cycle` tylko w `running`. Pola skalowane przez
+  `lroundf` (0,1 bpm, 0,01 km/h, 0,001 km/h), nie obcięcie.
 - `lifecycle(ENDED)` raz, gdy stan zmienia się z `running`, `hr_lost` albo
   `hr_high` na `finished`, `stopped` albo `idle` (`finish`, `stop_belt`,
   `end_when_belt_stands_long`, `workout_on_disconnect`, `workout_stop`);
@@ -841,7 +888,8 @@ wysyłka poza blokadą) i wysyłka porcjami bez wzorca w repo.
 pio run
 ```
 
-Oczekiwany wynik: kod 0 (build przed zmianą przechodzi).
+Oczekiwany wynik: kod 0 (build przed zmianą przechodzi); zanotuj linię
+`RAM:` raportu.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
@@ -859,6 +907,13 @@ Oczekiwany wynik: kod 0 (build przed zmianą przechodzi).
   `httpd_resp_send_chunk` na porcję — mutex trzymany tylko w
   `copy_trace`; koniec `httpd_resp_send_chunk(req, NULL, 0)`. Błąd
   wysyłki kończy handler `ESP_FAIL`.
+- `workout_api_status_json`: wszystkie trzy warianty (`idle`, bez celu,
+  z celem) dostają na końcu obiektu `,"trace_rows":%u` z
+  `workout_service_trace_rows()`, wołanego raz przed `snprintf`; liczba
+  i status z dwóch osobnych blokad wystarczą (liczba tylko rośnie albo
+  zeruje się przy starcie).
+- `workout_service_copy_trace` woła `workout_trace_copy` ze `slice`
+  {`first`, `max_rows`}.
 - `http_routes_register`: każdy `httpd_register_uri_handler` z błędem →
   `web_log('E', "Nie zarejestrowano endpointu %s: %s", uri,
   esp_err_to_name(err))`.
@@ -876,7 +931,11 @@ pio run && pio test -e native && grep -q 'max_uri_handlers = 20' components/web_
 ```
 
 Oczekiwany wynik: kod 0 — firmware się buduje, testy native przechodzą,
-limit, nazwa pliku i pole `trace_rows` są w kodzie.
+limit, nazwa pliku i pole `trace_rows` są w kodzie. `grep -c
+'trace_rows' components/web_server/workout_api.c` ≥ 3 (trzy warianty JSON).
+Linia `RAM:` rośnie o ok. 1440 × `sizeof(workout_trace_row_t)` (≈ 35 KB);
+wzrost przed/po dopisz do notatek tl-nif (`bd update tl-nif
+--append-notes`).
 
 - [ ] **Krok 5: Commit**
 
