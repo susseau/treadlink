@@ -7,8 +7,9 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 failures=0
 
-# The fake curl logs its arguments, answers /api/ota with FAKE_OTA_RESPONSE
-# (exit 22 when FAKE_OTA_FAIL=1) and /api/status with FAKE_DEVICE_VERSION.
+# The fake curl logs its arguments, answers /api/ota with a fixed success body
+# ({"error":"invalid_image"} and exit 22 when FAKE_OTA_FAIL=1) and /api/status
+# with FAKE_DEVICE_VERSION.
 mkdir -p "$WORK/bin"
 cat > "$WORK/bin/curl" <<'EOF'
 #!/usr/bin/env bash
@@ -53,7 +54,6 @@ check() {
 exit_code_is() { [[ "$(cat "$WORK/code")" == "$1" ]]; }
 output_has() { grep -qF -- "$1" "$WORK/out"; }
 curl_log_has() { grep -qF -- "$1" "$WORK/curl.log"; }
-status_polled() { grep -q '/api/status' "$WORK/curl.log"; }
 
 test_new_version_running_succeeds() {
   make_firmware "v1.2.3-4-gabc"

@@ -33,6 +33,7 @@ static esp_err_t receive_image(httpd_req_t *req, esp_ota_handle_t handle)
             return err;
         }
         remaining -= (size_t)len;
+        timeouts = 0;
     }
     return ESP_OK;
 }
