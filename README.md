@@ -66,8 +66,8 @@ Requires [PlatformIO](https://platformio.org/).
 # Build
 pio run
 
-# Flash over USB
-pio run -t upload
+# Clean build and flash over USB
+tools/flash_usb.sh
 
 # Monitor serial output
 pio device monitor
@@ -86,10 +86,21 @@ are rejected; the token is never shown again, leaving the field empty keeps
 it. Changing the token or ticking "Wyłącz OTA" (turn OTA off) needs the
 current token.
 
-After that, build and upload from the repository root:
+After that, build from scratch and upload from the repository root:
 
 ```bash
-pio run
+tools/flash_wifi.sh [host]
+```
+
+It reads the host from `~/.config/treadlink/host` when no argument is given,
+and the token from `TREADLINK_OTA_TOKEN` or `~/.config/treadlink/ota-token`
+(keep that file `chmod 600`). The clean build matters: the version stored in
+the image is cached and would not change after a new commit. Agents use the
+project skill `skills/flash-firmware` (linked from `.claude/skills`).
+
+To upload a ready image, call the upload script directly:
+
+```bash
 TREADLINK_OTA_TOKEN=<token> tools/ota_upload.sh 192.168.4.1
 ```
 
