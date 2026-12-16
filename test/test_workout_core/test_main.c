@@ -626,6 +626,98 @@ static void test_null_trace_and_lifecycle_are_skipped(void)
     TEST_ASSERT_EQUAL_INT(0, lifecycle_event_count);
 }
 
+static void test_trace_row_holds_adopted_console_target(void)
+{
+    start_running(&TEN_MINUTE_PLAN, 6.0f);
+
+    for (int second = 0; second < 5; second++) {
+        feed_moving(6.0f, 125);
+    }
+
+    TEST_ASSERT_EQUAL_INT(1, trace_row_count);
+    TEST_ASSERT_TRUE(trace_rows[0].has_target);
+    TEST_ASSERT_EQUAL_UINT16(600, trace_rows[0].target_001kmh);
+}
+
+// 6.237 km/h is 623.7: truncation would give 623
+static void test_trace_row_rounds_speed(void)
+{
+    start_running(&TEN_MINUTE_PLAN, 6.237f);
+
+    for (int second = 0; second < 5; second++) {
+        feed_moving(6.237f, 125);
+    }
+
+    TEST_ASSERT_EQUAL_INT(1, trace_row_count);
+    TEST_ASSERT_EQUAL_UINT16(624, trace_rows[0].speed_001kmh);
+}
+
+static void test_trace_row_holds_hr_average(void)
+{
+    start_running(&TEN_MINUTE_PLAN, 6.0f);
+
+    for (int second = 0; second < 5; second++) {
+        feed_moving(6.0f, 125);
+    }
+
+    TEST_ASSERT_EQUAL_INT(1, trace_row_count);
+    TEST_ASSERT_TRUE(trace_rows[0].has_hr_avg);
+    TEST_ASSERT_EQUAL_UINT16(1250, trace_rows[0].hr_avg_01bpm);
+}
+
+// At a steady 90 bpm the error is 127 - 90 = 37: dv_i = 0.003 x 37 x 5 s = 0.555 km/h,
+// dv_p = 0 because the error does not change between cycles
+static void test_running_trace_row_holds_regulator_increments(void)
+{
+    start_running(&TEN_MINUTE_PLAN, 6.0f);
+
+    for (int second = 0; second < 10; second++) {
+        feed_moving(6.0f, 90);
+    }
+
+    TEST_ASSERT_EQUAL_INT(2, trace_row_count);
+    TEST_ASSERT_EQUAL_STRING("running", trace_rows[1].state);
+    TEST_ASSERT_TRUE(trace_rows[1].has_increments);
+    TEST_ASSERT_EQUAL_INT16(0, trace_rows[1].dv_p_0001kmh);
+    TEST_ASSERT_EQUAL_INT16(555, trace_rows[1].dv_i_0001kmh);
+}
+
+static void test_lifecycle_ended_on_disconnect_while_running(void)
+{
+    start_running(&TEN_MINUTE_PLAN, 6.0f);
+
+    workout_on_disconnect(&workout);
+
+    assert_lifecycle_started_then_ended();
+}
+
+static void test_lifecycle_ended_when_hr_high_stops_belt(void)
+{
+    start_running(&TEN_MINUTE_PLAN, 1.6f);
+
+    // Above hr_max 175 at the minimum speed: the Stop goes after 60 s
+    for (int second = 0; second < 62 && stop_count == 0; second++) {
+        feed_moving(1.6f, 180);
+    }
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_STOPPED, status().state);
+    TEST_ASSERT_EQUAL_INT(1, stop_count);
+    assert_lifecycle_started_then_ended();
+}
+
+static void test_lifecycle_ended_when_belt_stands_long_while_running(void)
+{
+    start_running(&TEN_MINUTE_PLAN, 6.0f);
+
+    // 11 packets one second apart: 10 s since the first one with speed 0
+    for (int packet = 0; packet < 11; packet++) {
+        feed_standing(0.0f, 0);
+    }
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, status().state);
+    assert_lifecycle_started_then_ended();
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -657,5 +749,12 @@ int main(void)
     RUN_TEST(test_lifecycle_ended_on_stop_from_running);
     RUN_TEST(test_no_lifecycle_when_stopped_in_armed);
     RUN_TEST(test_null_trace_and_lifecycle_are_skipped);
+    RUN_TEST(test_trace_row_holds_adopted_console_target);
+    RUN_TEST(test_trace_row_rounds_speed);
+    RUN_TEST(test_trace_row_holds_hr_average);
+    RUN_TEST(test_running_trace_row_holds_regulator_increments);
+    RUN_TEST(test_lifecycle_ended_on_disconnect_while_running);
+    RUN_TEST(test_lifecycle_ended_when_hr_high_stops_belt);
+    RUN_TEST(test_lifecycle_ended_when_belt_stands_long_while_running);
     return UNITY_END();
 }
