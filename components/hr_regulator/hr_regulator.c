@@ -6,12 +6,17 @@
 #define STEPS_PER_KMH 10.0f  // speeds are commanded in 0.1 km/h steps
 #define MIN_CHANGE_KMH (0.1f - 0.001f)
 
+// Kp, Ki and the window come from a scan on the runner simulator
+// (test/test_regulator_sim): Kp 0.005-0.03, Ki 0.0016-0.005, window 5-10 s, runner gain
+// 5-10 bpm per km/h, time constant 40-90 s, 10 noise seeds. Ki below 0.0025 follows a
+// range change slower than the step regulator, Kp from 0.03 up turns the speed back and
+// forth on heart rate noise. The values sit in the middle of the passing region.
 const hr_reg_params_t HR_REG_DEFAULT_PARAMS = {
     .cycle_ms = 5000,
     .hr_window_ms = 8000,
     .center_zone_bpm = 2.0f,
-    .kp_kmh_per_bpm = 0.03f,
-    .ki_kmh_per_bpm_s = 0.0007f,
+    .kp_kmh_per_bpm = 0.015f,
+    .ki_kmh_per_bpm_s = 0.003f,
     .command_gap_ms = 15000,
     .step_in_range_kmh = 0.1f,
     .step_out_of_range_kmh = 0.5f,

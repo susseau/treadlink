@@ -3,7 +3,8 @@
 #include <string.h>
 
 static void settle_hr_until(runner_sim_t *sim, uint32_t until_ms);
-static uint8_t measure_hr(runner_sim_t *sim);
+static bool is_reading_due(const runner_sim_t *sim);
+static void measure_hr(runner_sim_t *sim);
 static float next_noise_bpm(runner_sim_t *sim);
 
 void runner_sim_init(runner_sim_t *sim, const runner_sim_params_t *p, float start_kmh, float start_hr_bpm)
@@ -31,7 +32,9 @@ void runner_sim_advance(runner_sim_t *sim, uint32_t now_ms)
         sim->command_pending = false;
     }
     settle_hr_until(sim, now_ms);
-    sim->measured_hr_bpm = measure_hr(sim);
+    if (is_reading_due(sim)) {
+        measure_hr(sim);
+    }
 }
 
 float runner_sim_speed_kmh(const runner_sim_t *sim)
@@ -49,13 +52,21 @@ static void settle_hr_until(runner_sim_t *sim, uint32_t until_ms)
 {
     float elapsed_s = (float)(until_ms - sim->now_ms) / 1000.0f;
     float steady_hr_bpm = sim->params.hr_rest_bpm + sim->params.hr_per_kmh * sim->speed_kmh;
-    sim->true_hr_bpm += (steady_hr_bpm - sim->true_hr_bpm) * (1.0f - expf(-elapsed_s / sim->params.tau_s));
+    float tau_s = steady_hr_bpm > sim->true_hr_bpm ? sim->params.tau_rise_s : sim->params.tau_fall_s;
+    sim->true_hr_bpm += (steady_hr_bpm - sim->true_hr_bpm) * (1.0f - expf(-elapsed_s / tau_s));
     sim->now_ms = until_ms;
 }
 
-static uint8_t measure_hr(runner_sim_t *sim)
+static bool is_reading_due(const runner_sim_t *sim)
 {
-    return (uint8_t)lroundf(sim->true_hr_bpm + next_noise_bpm(sim));
+    return !sim->has_measurement || sim->now_ms - sim->measured_at_ms >= sim->params.hr_refresh_ms;
+}
+
+static void measure_hr(runner_sim_t *sim)
+{
+    sim->measured_hr_bpm = (uint8_t)lroundf(sim->true_hr_bpm + next_noise_bpm(sim));
+    sim->measured_at_ms = sim->now_ms;
+    sim->has_measurement = true;
 }
 
 // Own linear congruential generator: the same seed gives the same run on every platform
