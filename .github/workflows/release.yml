@@ -30,6 +30,7 @@ jobs:
           cp .pio/build/seeed_xiao_esp32s3/firmware.bin release/treadlink-firmware.bin
           cp .pio/build/seeed_xiao_esp32s3/bootloader.bin release/treadlink-bootloader.bin
           cp .pio/build/seeed_xiao_esp32s3/partitions.bin release/treadlink-partitions.bin
+          cp .pio/build/seeed_xiao_esp32s3/ota_data_initial.bin release/treadlink-otadata.bin
 
       - name: Generate manifest for web flasher
         run: |
@@ -44,7 +45,8 @@ jobs:
                 "parts": [
                   { "path": "treadlink-bootloader.bin", "offset": 0 },
                   { "path": "treadlink-partitions.bin", "offset": 32768 },
-                  { "path": "treadlink-firmware.bin", "offset": 65536 }
+                  { "path": "treadlink-firmware.bin", "offset": 65536 },
+                  { "path": "treadlink-otadata.bin", "offset": 8192000 }
                 ]
               }
             ]
@@ -59,6 +61,7 @@ jobs:
             release/treadlink-firmware.bin
             release/treadlink-bootloader.bin
             release/treadlink-partitions.bin
+            release/treadlink-otadata.bin
             release/manifest.json
 
       - name: Update flash site manifest
@@ -75,7 +78,8 @@ jobs:
                 "parts": [
                   { "path": "${BASE_URL}/treadlink-bootloader.bin", "offset": 0 },
                   { "path": "${BASE_URL}/treadlink-partitions.bin", "offset": 32768 },
-                  { "path": "${BASE_URL}/treadlink-firmware.bin", "offset": 65536 }
+                  { "path": "${BASE_URL}/treadlink-firmware.bin", "offset": 65536 },
+                  { "path": "${BASE_URL}/treadlink-otadata.bin", "offset": 8192000 }
                 ]
               }
             ]
@@ -98,7 +102,8 @@ jobs:
                 "parts": [
                   { "path": "${BASE_URL}/treadlink-bootloader.bin", "offset": 0 },
                   { "path": "${BASE_URL}/treadlink-partitions.bin", "offset": 32768 },
-                  { "path": "${BASE_URL}/treadlink-firmware.bin", "offset": 65536 }
+                  { "path": "${BASE_URL}/treadlink-firmware.bin", "offset": 65536 },
+                  { "path": "${BASE_URL}/treadlink-otadata.bin", "offset": 8192000 }
                 ]
               }
             ]

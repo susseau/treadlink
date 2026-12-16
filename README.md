@@ -83,7 +83,8 @@ settings survive it.
 OTA is off until you set an OTA token (8–64 characters, no spaces) in the
 settings of the web UI. Requests without the matching `X-OTA-Token` header
 are rejected; the token is never shown again, leaving the field empty keeps
-it.
+it. Changing the token or ticking "Wyłącz OTA" (turn OTA off) needs the
+current token.
 
 After that, build and upload from the repository root:
 
@@ -94,7 +95,9 @@ TREADLINK_OTA_TOKEN=<token> tools/ota_upload.sh 192.168.4.1
 
 The script sends `.pio/build/seeed_xiao_esp32s3/firmware.bin` (or the file
 given as the second argument) and waits until `/api/status` reports the
-version stored in the image. A plain request works too:
+version stored in the image. It refuses an image whose version the device
+already runs: after a rollback the result could not be told apart, so commit
+or set the version in `version.txt` first. A plain request works too:
 
 ```bash
 curl -H "X-OTA-Token: <token>" \
@@ -102,13 +105,15 @@ curl -H "X-OTA-Token: <token>" \
   http://192.168.4.1/api/ota
 ```
 
-The web installer writes the firmware to the first slot only. If the device
-runs from the second slot after an OTA update, tick "Erase device" in the
-installer, or flash over USB.
+The web installer writes the firmware to the first slot and switches the
+device back to it, keeping the saved settings.
 
-The upload is refused (409) while a heart-rate workout runs. A new image that
-crashes or resets before it finishes starting is rolled back to the previous
-one at the next boot; the script then reports the old version and fails.
+The upload is refused (409) while a heart-rate workout runs. A new image is
+kept once it has run for 30 seconds with the network up (an IP from the router
+in station mode). One that resets earlier goes back to the previous image; one
+without network after 2 minutes does too. The script then reports the old
+version and fails, unless the reset comes after it saw the new version. The
+next upload is accepted once the image is kept.
 
 ## Setup
 
