@@ -81,6 +81,8 @@ static int ftms_on_chr_discovered(uint16_t conn_handle, const struct ble_gatt_er
                                   const struct ble_gatt_chr *chr, void *arg);
 static int ftms_on_svc_discovered(uint16_t conn_handle, const struct ble_gatt_error *error,
                                   const struct ble_gatt_svc *service, void *arg);
+static int ftms_on_mtu(uint16_t conn_handle, const struct ble_gatt_error *error,
+                       uint16_t mtu, void *arg);
 static int ftms_on_cp_subscribe(uint16_t conn_handle, const struct ble_gatt_error *error,
                                 struct ble_gatt_attr *attr, void *arg);
 static int ftms_on_cp_write(uint16_t conn_handle, const struct ble_gatt_error *error,
@@ -256,6 +258,31 @@ static void reconnect_task(void *arg)
     }
 }
 
+static void start_service_discovery(uint16_t conn_handle)
+{
+    int rc = ble_gattc_disc_svc_by_uuid(conn_handle, &FTMS_SVC_UUID.u,
+                                        ftms_on_svc_discovered, NULL);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "Service discovery failed: %d", rc);
+    }
+}
+
+// At the default MTU of 23 the treadmill cuts Treadmill Data to 16 bytes (no HR, no elapsed
+// time), so the MTU is raised before the 2ACD subscription; discovery goes on even if it fails
+static int ftms_on_mtu(uint16_t conn_handle, const struct ble_gatt_error *error,
+                       uint16_t mtu, void *arg)
+{
+    if (error->status == 0) {
+        ESP_LOGI(TAG, "MTU %d", mtu);
+        if (s_web_log_fn) s_web_log_fn('I', "MTU %d", mtu);
+    } else {
+        ESP_LOGW(TAG, "MTU exchange failed: %d", error->status);
+        if (s_web_log_fn) s_web_log_fn('W', "MTU exchange failed: %d", error->status);
+    }
+    start_service_discovery(conn_handle);
+    return 0;
+}
+
 // Discovery timeout — disconnect if stuck in discovery/subscribe
 static void discovery_timeout_cb(TimerHandle_t timer)
 {
@@ -365,10 +392,10 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
             };
             ble_gap_update_params(s_conn_handle, &conn_params);
 
-            int rc = ble_gattc_disc_svc_by_uuid(s_conn_handle, &FTMS_SVC_UUID.u,
-                                                  ftms_on_svc_discovered, NULL);
+            int rc = ble_gattc_exchange_mtu(s_conn_handle, ftms_on_mtu, NULL);
             if (rc != 0) {
-                ESP_LOGE(TAG, "Service discovery failed: %d", rc);
+                ESP_LOGW(TAG, "MTU exchange not started: %d", rc);
+                start_service_discovery(s_conn_handle);
             }
 
             if (s_conn_cb) s_conn_cb(true);

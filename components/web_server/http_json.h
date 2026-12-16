@@ -9,3 +9,7 @@
 esp_err_t http_json_send(httpd_req_t *req, const char *status, const char *body);
 // true when item is a number with an exact int value
 bool http_json_is_integer(const cJSON *item);
+// Reads a JSON request body into buf; on failure answers 400 itself and returns NULL
+cJSON *http_json_receive(httpd_req_t *req, char *buf, size_t buf_size);
+// Answers 200 with body and Connection: close, then restarts the device
+esp_err_t http_json_send_restart(httpd_req_t *req, const char *body);

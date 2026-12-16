@@ -23,6 +23,9 @@ jobs:
       - name: Test on PC
         run: pio test -e native
 
+      - name: Test OTA script
+        run: bash tools/ota_upload.test.sh
+
       - name: Build firmware
         run: pio run
 

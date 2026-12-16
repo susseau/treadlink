@@ -72,3 +72,50 @@ bool config_model_limits_equal(const treadlink_config_t *a, const treadlink_conf
         && fabsf(a->speed_min_kmh - b->speed_min_kmh) <= SPEED_EQUAL_TOLERANCE_KMH
         && a->hr_max_bpm == b->hr_max_bpm;
 }
+
+bool config_model_ota_token_valid(const char *token)
+{
+    size_t len = strlen(token);
+    if (len < OTA_TOKEN_MIN_LEN || len > OTA_TOKEN_MAX_LEN) {
+        return false;
+    }
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)token[i];
+        if (c < '!' || c > '~') {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool config_model_ota_token_matches(const char *stored, const char *given)
+{
+    size_t stored_len = strlen(stored);
+    size_t given_len = strlen(given);
+    if (stored_len == 0) {
+        return false;
+    }
+    // Every stored byte is compared, so the time does not reveal the matching prefix
+    unsigned diff = stored_len != given_len;
+    for (size_t i = 0; i < stored_len; i++) {
+        unsigned char given_byte = i < given_len ? (unsigned char)given[i] : 0;
+        diff |= (unsigned char)stored[i] ^ given_byte;
+    }
+    return diff == 0;
+}
+
+config_model_ota_token_change_t config_model_ota_token_change(const char *stored, const char *current,
+                                                              const char *posted, bool disable)
+{
+    if (!disable && posted[0] == '\0') {
+        return OTA_TOKEN_KEEP;
+    }
+    // Without this anyone on the network could swap the token and then upload firmware
+    if (stored[0] != '\0' && !config_model_ota_token_matches(stored, current)) {
+        return OTA_TOKEN_UNAUTHORIZED;
+    }
+    if (disable) {
+        return OTA_TOKEN_CLEAR;
+    }
+    return config_model_ota_token_valid(posted) ? OTA_TOKEN_SET : OTA_TOKEN_INVALID;
+}
