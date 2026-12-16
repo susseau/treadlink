@@ -129,6 +129,40 @@ static void test_limits_equal_detects_hr_change(void)
     TEST_ASSERT_TRUE(config_model_limits_equal(&base, &close_speed));
 }
 
+static void test_ota_token_valid_accepts_printable_8_to_64_chars(void)
+{
+    TEST_ASSERT_TRUE(config_model_ota_token_valid("abcdefgh"));
+    TEST_ASSERT_TRUE(config_model_ota_token_valid(
+        "0123456789012345678901234567890123456789012345678901234567890123"));
+    TEST_ASSERT_TRUE(config_model_ota_token_valid("A!b#9~x_"));
+}
+
+static void test_ota_token_valid_rejects_length_and_characters(void)
+{
+    TEST_ASSERT_FALSE(config_model_ota_token_valid(""));
+    TEST_ASSERT_FALSE(config_model_ota_token_valid("abcdefg"));
+    TEST_ASSERT_FALSE(config_model_ota_token_valid(
+        "01234567890123456789012345678901234567890123456789012345678901234"));
+    TEST_ASSERT_FALSE(config_model_ota_token_valid("abcd efgh"));
+    TEST_ASSERT_FALSE(config_model_ota_token_valid("abcdefg\x80"));
+    TEST_ASSERT_FALSE(config_model_ota_token_valid("abcdefg\t"));
+}
+
+static void test_ota_token_matches_only_identical_token(void)
+{
+    TEST_ASSERT_TRUE(config_model_ota_token_matches("secret-token", "secret-token"));
+    TEST_ASSERT_FALSE(config_model_ota_token_matches("secret-token", "secret-tokeN"));
+    TEST_ASSERT_FALSE(config_model_ota_token_matches("secret-token", "secret-toke"));
+    TEST_ASSERT_FALSE(config_model_ota_token_matches("secret-token", "secret-token1"));
+    TEST_ASSERT_FALSE(config_model_ota_token_matches("secret-token", ""));
+}
+
+static void test_ota_token_empty_stored_never_matches(void)
+{
+    TEST_ASSERT_FALSE(config_model_ota_token_matches("", ""));
+    TEST_ASSERT_FALSE(config_model_ota_token_matches("", "anything"));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -140,5 +174,9 @@ int main(void)
     RUN_TEST(test_limits_valid_rejects_out_of_range);
     RUN_TEST(test_limits_valid_rejects_min_not_below_max);
     RUN_TEST(test_limits_equal_detects_hr_change);
+    RUN_TEST(test_ota_token_valid_accepts_printable_8_to_64_chars);
+    RUN_TEST(test_ota_token_valid_rejects_length_and_characters);
+    RUN_TEST(test_ota_token_matches_only_identical_token);
+    RUN_TEST(test_ota_token_empty_stored_never_matches);
     return UNITY_END();
 }

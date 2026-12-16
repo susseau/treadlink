@@ -35,7 +35,7 @@ make_firmware() {
 run_upload() {
   : > "$WORK/curl.log"
   PATH="$WORK/bin:$PATH" FAKE_CURL_LOG="$WORK/curl.log" OTA_WAIT_ATTEMPTS=2 OTA_WAIT_INTERVAL_S=0 \
-    bash "$SCRIPT" "$@" > "$WORK/out" 2>&1
+    TREADLINK_OTA_TOKEN="${TOKEN-secret-token}" bash "$SCRIPT" "$@" > "$WORK/out" 2>&1
   echo $? > "$WORK/code"
 }
 
@@ -55,6 +55,14 @@ exit_code_is() { [[ "$(cat "$WORK/code")" == "$1" ]]; }
 output_has() { grep -qF -- "$1" "$WORK/out"; }
 curl_log_has() { grep -qF -- "$1" "$WORK/curl.log"; }
 
+test_missing_token_fails_without_upload() {
+  make_firmware "v1.2.3"
+  TOKEN="" FAKE_DEVICE_VERSION="v1.2.3" run_upload treadlink.local "$WORK/fw.bin"
+  check "no token: exit 2" exit_code_is 2
+  check "no token: message" output_has "TREADLINK_OTA_TOKEN"
+  check "no token: nothing sent" bash -c '! [[ -s "$1" ]]' _ "$WORK/curl.log"
+}
+
 test_new_version_running_succeeds() {
   make_firmware "v1.2.3-4-gabc"
   FAKE_DEVICE_VERSION="v1.2.3-4-gabc" run_upload treadlink.local "$WORK/fw.bin"
@@ -62,6 +70,7 @@ test_new_version_running_succeeds() {
   check "new version: reports it" output_has "Running v1.2.3-4-gabc"
   check "new version: sends the file" curl_log_has "--data-binary @$WORK/fw.bin"
   check "new version: posts to /api/ota" curl_log_has "http://treadlink.local/api/ota"
+  check "new version: sends the token header" curl_log_has "X-OTA-Token: secret-token"
 }
 
 test_other_version_running_fails() {
@@ -96,6 +105,7 @@ test_other_version_running_fails
 test_rejected_upload_fails_without_polling
 test_missing_firmware_fails
 test_no_host_prints_usage
+test_missing_token_fails_without_upload
 
 if [[ "$failures" -gt 0 ]]; then
   echo "$failures check(s) failed"
