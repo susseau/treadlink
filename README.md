@@ -97,7 +97,9 @@ given as the second argument) and waits until `/api/status` reports the
 version stored in the image. A plain request works too:
 
 ```bash
-curl -H "X-OTA-Token: <token>" --data-binary @.pio/build/seeed_xiao_esp32s3/firmware.bin http://192.168.4.1/api/ota
+curl -H "X-OTA-Token: <token>" \
+  --data-binary @.pio/build/seeed_xiao_esp32s3/firmware.bin \
+  http://192.168.4.1/api/ota
 ```
 
 The web installer writes the firmware to the first slot only. If the device
