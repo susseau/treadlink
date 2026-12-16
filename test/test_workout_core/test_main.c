@@ -183,6 +183,14 @@ static int count_rows_with_increments_outside_running(void)
     return count;
 }
 
+// 11 packets one second apart: 10 s since the first one with speed 0
+static void stand_belt_until_workout_ends(void)
+{
+    for (int packet = 0; packet < 11; packet++) {
+        feed_standing(0.0f, 0);
+    }
+}
+
 static void assert_lifecycle_started_then_ended(void)
 {
     TEST_ASSERT_EQUAL_INT(2, lifecycle_event_count);
@@ -583,10 +591,7 @@ static void test_lifecycle_started_once_ended_once(void)
 {
     run_until_finished();
 
-    // 11 packets one second apart: 10 s since the first one with speed 0
-    for (int packet = 0; packet < 11; packet++) {
-        feed_standing(0.0f, 0);
-    }
+    stand_belt_until_workout_ends();
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, status().state);
     assert_lifecycle_started_then_ended();
@@ -709,10 +714,7 @@ static void test_lifecycle_ended_when_belt_stands_long_while_running(void)
 {
     start_running(&TEN_MINUTE_PLAN, 6.0f);
 
-    // 11 packets one second apart: 10 s since the first one with speed 0
-    for (int packet = 0; packet < 11; packet++) {
-        feed_standing(0.0f, 0);
-    }
+    stand_belt_until_workout_ends();
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, status().state);
     assert_lifecycle_started_then_ended();

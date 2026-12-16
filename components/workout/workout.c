@@ -24,10 +24,10 @@
 static bool is_plan_valid(const workout_plan_t *plan, const workout_limits_t *limits);
 static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
 static void enter_running(workout_t *w, uint32_t now_ms);
+static void adopt_console_speed(workout_t *w);
 static void notify_lifecycle(workout_t *w, workout_lifecycle_t event);
 static void end_workout(workout_t *w, workout_state_t state);
 static bool is_in_progress(workout_state_t state);
-static void adopt_console_speed(workout_t *w);
 static void command_min_speed(workout_t *w);
 static void command_safety_min_speed(workout_t *w);
 static bool is_above_min_speed(const workout_t *w);
@@ -138,6 +138,14 @@ static void enter_running(workout_t *w, uint32_t now_ms)
     notify_lifecycle(w, WORKOUT_LIFECYCLE_STARTED);
 }
 
+// The regulator starts from the speed the user set on the console, so no command goes
+static void adopt_console_speed(workout_t *w)
+{
+    set_target(w, w->telemetry_kmh);
+    w->target_confirmed = true;
+    hr_reg_resync(&w->regulator);
+}
+
 static void notify_lifecycle(workout_t *w, workout_lifecycle_t event)
 {
     if (w->io.lifecycle != NULL) w->io.lifecycle(event, w->io.ctx);
@@ -154,15 +162,6 @@ static void end_workout(workout_t *w, workout_state_t state)
 static bool is_in_progress(workout_state_t state)
 {
     return state == WORKOUT_RUNNING || state == WORKOUT_HR_LOST || state == WORKOUT_HR_HIGH;
-}
-
-// The regulator starts from the speed the user set on the console, so no command goes
-static void adopt_console_speed(workout_t *w)
-{
-    w->target_kmh = w->telemetry_kmh;
-    w->has_target = true;
-    w->target_confirmed = true;
-    hr_reg_resync(&w->regulator);
 }
 
 // A console speed at or below the minimum is the user's choice and is never raised
