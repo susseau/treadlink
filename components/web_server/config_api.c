@@ -11,10 +11,21 @@
 #include <stdio.h>
 #include <string.h>
 
+// Settings JSON from the panel incl. WiFi password and OTA token
+#define SETTINGS_BODY_SIZE 768
+
+typedef enum {
+    OTA_TOKEN_KEEP,     // missing or empty: the stored token stays
+    OTA_TOKEN_SET,
+    OTA_TOKEN_INVALID,
+} posted_ota_token_t;
+
 static esp_err_t handler_config_get(httpd_req_t *req)
 {
     treadlink_config_t config;
     config_store_load(&config);
+    char ota_token[OTA_TOKEN_MAX_LEN + 1];
+    config_store_load_ota_token(ota_token, sizeof(ota_token));
 
     char name_esc[64], ssid_esc[68];
     web_log_json_escape(name_esc, sizeof(name_esc), config.treadmill_name);
@@ -26,7 +37,7 @@ static esp_err_t handler_config_get(httpd_req_t *req)
         "\"auto_connect\":%s,\"cadence_factor\":%.2f,"
         "\"cadence_offset\":%.1f,\"speed_is_mph\":%s,"
         "\"wifi_mode\":%u,\"wifi_ssid\":\"%s\","
-        "\"speed_max_kmh\":%.1f,\"speed_min_kmh\":%.1f,\"hr_max_bpm\":%u}",
+        "\"speed_max_kmh\":%.1f,\"speed_min_kmh\":%.1f,\"hr_max_bpm\":%u,\"ota_token_set\":%s}",
         config.treadmill_addr, name_esc,
         config.auto_connect ? "true" : "false",
         (double)config.cadence_factor,
@@ -35,7 +46,8 @@ static esp_err_t handler_config_get(httpd_req_t *req)
         (unsigned)config.wifi_mode, ssid_esc,
         (double)config.speed_max_kmh,
         (double)config.speed_min_kmh,
-        (unsigned)config.hr_max_bpm);
+        (unsigned)config.hr_max_bpm,
+        ota_token[0] != '\0' ? "true" : "false");
 
     httpd_resp_set_type(req, "application/json");
     if (len < 0 || len >= (int)sizeof(buf)) {
@@ -82,9 +94,23 @@ static void merge_posted_settings(const cJSON *json, treadlink_config_t *config)
 static bool is_wifi_changed(const treadlink_config_t *stored, const treadlink_config_t *config);
 static esp_err_t save_config(httpd_req_t *req, const treadlink_config_t *config, bool wifi_changed);
 
+// Copies a posted non-empty token into token; the token is checked before anything is saved
+static posted_ota_token_t read_posted_ota_token(const cJSON *json, char *token, size_t size)
+{
+    const cJSON *item = cJSON_GetObjectItem(json, "ota_token");
+    if (!cJSON_IsString(item) || item->valuestring[0] == '\0') {
+        return OTA_TOKEN_KEEP;
+    }
+    if (!config_model_ota_token_valid(item->valuestring)) {
+        return OTA_TOKEN_INVALID;
+    }
+    snprintf(token, size, "%s", item->valuestring);
+    return OTA_TOKEN_SET;
+}
+
 static esp_err_t handler_config_post(httpd_req_t *req)
 {
-    char buf[512];
+    char buf[SETTINGS_BODY_SIZE];
     cJSON *json = http_json_receive(req, buf, sizeof(buf));
     if (!json) return ESP_OK;
 
@@ -93,10 +119,16 @@ static esp_err_t handler_config_post(httpd_req_t *req)
     config_store_load(&config);
     const treadlink_config_t stored = config;
 
-    // Limits are validated before anything is merged, so a rejected request saves nothing
+    // Limits and token are validated before anything is merged, so a rejected request saves nothing
     if (!merge_posted_limits(json, &config)) {
         cJSON_Delete(json);
         return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_limits\"}");
+    }
+    char ota_token[OTA_TOKEN_MAX_LEN + 1];
+    posted_ota_token_t token_state = read_posted_ota_token(json, ota_token, sizeof(ota_token));
+    if (token_state == OTA_TOKEN_INVALID) {
+        cJSON_Delete(json);
+        return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_ota_token\"}");
     }
     // A running workout keeps the limits it started with
     if (!config_model_limits_equal(&stored, &config) && !workout_service_is_idle()) {
@@ -107,6 +139,10 @@ static esp_err_t handler_config_post(httpd_req_t *req)
     cJSON_Delete(json);
     config_model_sanitize(&config);
 
+    // Saved before the config: a WiFi change restarts the device inside save_config
+    if (token_state == OTA_TOKEN_SET && config_store_save_ota_token(ota_token) != ESP_OK) {
+        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"save_failed\"}");
+    }
     return save_config(req, &config, is_wifi_changed(&stored, &config));
 }
 

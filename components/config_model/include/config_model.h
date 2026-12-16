@@ -41,3 +41,11 @@ void config_model_sanitize(treadlink_config_t *config);
 bool config_model_limits_valid(float speed_max_kmh, float speed_min_kmh, int hr_max_bpm);
 // limits equal within 0.05 km/h and exactly for hr_max_bpm
 bool config_model_limits_equal(const treadlink_config_t *a, const treadlink_config_t *b);
+
+#define OTA_TOKEN_MIN_LEN 8
+#define OTA_TOKEN_MAX_LEN 64
+
+// 8-64 printable ASCII characters without spaces (safe in an HTTP header)
+bool config_model_ota_token_valid(const char *token);
+// Constant time for a given stored token; an empty stored token (OTA disabled) never matches
+bool config_model_ota_token_matches(const char *stored, const char *given);

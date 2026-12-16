@@ -6,6 +6,8 @@
 static const char *TAG = "config_store";
 static const char *NVS_NAMESPACE = "treadlink";
 static const char *NVS_KEY = "config";
+// Kept apart from the config blob, so its layout and older firmware are unaffected
+static const char *NVS_KEY_OTA_TOKEN = "ota_token";
 
 esp_err_t config_store_init(void)
 {
@@ -66,6 +68,40 @@ esp_err_t config_store_save(const treadlink_config_t *config)
         ESP_LOGI(TAG, "Config saved");
     } else {
         ESP_LOGE(TAG, "Config save failed: %s", esp_err_to_name(err));
+    }
+    return err;
+}
+
+void config_store_load_ota_token(char *token, size_t size)
+{
+    token[0] = '\0';
+    nvs_handle_t handle;
+    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &handle) != ESP_OK) {
+        return;
+    }
+    size_t len = size;
+    if (nvs_get_str(handle, NVS_KEY_OTA_TOKEN, token, &len) != ESP_OK) {
+        token[0] = '\0';
+    }
+    nvs_close(handle);
+}
+
+esp_err_t config_store_save_ota_token(const char *token)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NVS_NAMESPACE, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "NVS open failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    err = nvs_set_str(handle, NVS_KEY_OTA_TOKEN, token);
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "OTA token save failed: %s", esp_err_to_name(err));
     }
     return err;
 }

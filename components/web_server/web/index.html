@@ -341,6 +341,9 @@ input:focus,select:focus{border-color:var(--accent)}
       <label class="check-row"><input type="checkbox" id="cfg-mph"><span>Treadmill reports speed in mph</span></label>
       <label class="check-row"><input type="checkbox" id="cfg-auto"><span>Auto-connect on boot</span></label>
 
+      <div class="section-label">Aktualizacja przez Wi-Fi</div>
+      <input type="password" id="cfg-ota-token" maxlength="64" autocomplete="off" placeholder="Token OTA nieustawiony — OTA wyłączone">
+
       <button class="btn btn-accent" onclick="saveConfig()" style="margin-top:14px">Save Settings</button>
     </div>
   </div>
@@ -705,6 +708,10 @@ async function loadConfig() {
     $('cfg-wifi-mode').value = c.wifi_mode;
     $('cfg-ssid').value = c.wifi_ssid || '';
     $('cfg-pass').value = '';
+    $('cfg-ota-token').value = '';
+    $('cfg-ota-token').placeholder = c.ota_token_set
+      ? 'Token OTA ustawiony — puste pole go zachowa'
+      : 'Token OTA nieustawiony — OTA wyłączone';
     $('cfg-mph').checked = c.speed_is_mph;
     $('cfg-auto').checked = c.auto_connect;
     toggleStaFields();
@@ -721,6 +728,7 @@ async function saveConfig() {
     wifi_mode: parseInt($('cfg-wifi-mode').value),
     wifi_ssid: $('cfg-ssid').value,
     wifi_pass: $('cfg-pass').value,
+    ota_token: $('cfg-ota-token').value,
     speed_is_mph: $('cfg-mph').checked,
     auto_connect: $('cfg-auto').checked
   };
@@ -736,8 +744,11 @@ async function saveConfig() {
       showToast('Nieprawidłowe limity', false);
     } else if (d.error === 'workout_active') {
       showToast('Trening trwa — limity zablokowane', false);
+    } else if (d.error === 'invalid_ota_token') {
+      showToast('Token OTA: 8–64 znaki bez spacji', false);
     } else {
       showToast(r.ok ? 'Settings saved' : 'Save failed', r.ok);
+      if (r.ok) loadConfig();
     }
   } catch(e) { showToast('Save failed', false); }
 }

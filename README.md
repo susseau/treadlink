@@ -80,11 +80,16 @@ The device keeps two firmware slots and accepts a new image at
 USB (`pio run -t upload`): it installs the two-slot partition table. Saved
 settings survive it.
 
+OTA is off until you set an OTA token (8–64 characters, no spaces) in the
+settings of the web UI. Requests without the matching `X-OTA-Token` header
+are rejected; the token is never shown again, leaving the field empty keeps
+it.
+
 After that, build and upload from the repository root:
 
 ```bash
 pio run
-tools/ota_upload.sh 192.168.4.1
+TREADLINK_OTA_TOKEN=<token> tools/ota_upload.sh 192.168.4.1
 ```
 
 The script sends `.pio/build/seeed_xiao_esp32s3/firmware.bin` (or the file
@@ -92,7 +97,7 @@ given as the second argument) and waits until `/api/status` reports the
 version stored in the image. A plain request works too:
 
 ```bash
-curl --data-binary @.pio/build/seeed_xiao_esp32s3/firmware.bin http://192.168.4.1/api/ota
+curl -H "X-OTA-Token: <token>" --data-binary @.pio/build/seeed_xiao_esp32s3/firmware.bin http://192.168.4.1/api/ota
 ```
 
 The web installer writes the firmware to the first slot only. If the device

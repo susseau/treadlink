@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Uploads firmware to TreadLink over Wi-Fi and waits until the device runs it.
-# Usage: tools/ota_upload.sh <host> [firmware.bin]
+# Usage: TREADLINK_OTA_TOKEN=<token> tools/ota_upload.sh <host> [firmware.bin]
 set -euo pipefail
 
 readonly DEFAULT_FIRMWARE=".pio/build/seeed_xiao_esp32s3/firmware.bin"
@@ -13,7 +13,7 @@ readonly WAIT_ATTEMPTS="${OTA_WAIT_ATTEMPTS:-30}"
 readonly WAIT_INTERVAL_S="${OTA_WAIT_INTERVAL_S:-2}"
 
 usage() {
-  echo "Usage: $0 <host> [firmware.bin]" >&2
+  echo "Usage: TREADLINK_OTA_TOKEN=<token> $0 <host> [firmware.bin]" >&2
   exit 2
 }
 
@@ -30,6 +30,7 @@ upload() {
   local host="$1" firmware="$2"
   curl --fail-with-body -sS --max-time "$UPLOAD_TIMEOUT_S" \
     -H "Content-Type: application/octet-stream" \
+    -H "X-OTA-Token: $TREADLINK_OTA_TOKEN" \
     --data-binary "@$firmware" "http://$host/api/ota"
   echo
 }
@@ -51,6 +52,10 @@ wait_for_version() {
 
 main() {
   [[ $# -ge 1 && $# -le 2 ]] || usage
+  if [[ -z "${TREADLINK_OTA_TOKEN:-}" ]]; then
+    echo "Set TREADLINK_OTA_TOKEN to the OTA token from the device settings" >&2
+    exit 2
+  fi
   local host="$1" firmware="${2:-$DEFAULT_FIRMWARE}"
   if [[ ! -f "$firmware" ]]; then
     echo "Firmware not found: $firmware" >&2
