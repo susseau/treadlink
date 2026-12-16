@@ -109,6 +109,44 @@ void test_in_range_command_is_0_1(void)
     }
 }
 
+// One cycle with this Ki moves the setpoint past both step limits
+static void init_with_high_ki(void)
+{
+    hr_reg_params_t params = HR_REG_DEFAULT_PARAMS;
+    params.ki_kmh_per_bpm_s = 0.005f;
+    hr_reg_init(&regulator, &params, HR_LOW, HR_HIGH);
+}
+
+void test_out_of_range_step_clipped_to_0_5(void)
+{
+    init_with_high_ki();
+    constant_run_t run = { .hr_bpm = 90, .current_kmh = 6.0f, .from_ms = 0, .duration_ms = 20000 };
+    command_t command;
+
+    TEST_ASSERT_TRUE(first_command(&run, &command));
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 6.5f, command.kmh);
+}
+
+void test_in_range_step_clipped_to_0_1(void)
+{
+    init_with_high_ki();
+    constant_run_t run = { .hr_bpm = 120, .current_kmh = 7.0f, .from_ms = 0, .duration_ms = 20000 };
+    command_t command;
+
+    TEST_ASSERT_TRUE(first_command(&run, &command));
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 7.1f, command.kmh);
+}
+
+void test_out_of_range_slow_down_clipped_to_0_5(void)
+{
+    init_with_high_ki();
+    constant_run_t run = { .hr_bpm = 150, .current_kmh = 8.0f, .from_ms = 0, .duration_ms = 20000 };
+    command_t command;
+
+    TEST_ASSERT_TRUE(first_command(&run, &command));
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 7.5f, command.kmh);
+}
+
 void test_commands_at_least_15_s_apart(void)
 {
     constant_run_t run = { .hr_bpm = 90, .current_kmh = 4.0f, .from_ms = 0, .duration_ms = 120000 };
@@ -209,6 +247,9 @@ int main(void)
     RUN_TEST(test_center_zone_sends_nothing_for_5_min);
     RUN_TEST(test_below_range_first_command_at_most_0_5);
     RUN_TEST(test_in_range_command_is_0_1);
+    RUN_TEST(test_out_of_range_step_clipped_to_0_5);
+    RUN_TEST(test_in_range_step_clipped_to_0_1);
+    RUN_TEST(test_out_of_range_slow_down_clipped_to_0_5);
     RUN_TEST(test_commands_at_least_15_s_apart);
     RUN_TEST(test_above_range_slows_down);
     RUN_TEST(test_no_samples_no_change);
