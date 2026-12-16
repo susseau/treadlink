@@ -113,6 +113,7 @@ input:focus,select:focus{border-color:var(--accent)}
   <div class="form-label" style="margin-top:8px">Czas (min)</div>
   <input type="number" id="wk-minutes" step="1" min="1" max="120" value="10">
   <button class="btn btn-accent" onclick="startWorkout()" style="margin-top:14px">Rozpocznij</button>
+  <a class="btn" id="wk-trace" href="/api/workout/trace" download="przebieg-treningu.csv" style="display:none;margin-top:8px">Pobierz przebieg</a>
 </div>
 
 <div class="workout-live" id="workout-live">
@@ -527,6 +528,7 @@ function updateStatus(d) {
   tmConnected = d.treadmill_connected;
   isMph = d.speed_is_mph;
   workoutState = d.workout.state;
+  $('wk-trace').style.display = d.workout.trace_rows > 0 ? 'block' : 'none';
   renderWorkout(d.workout, d.hr_bpm, d.speed_kmh);
   renderConnectionStatus(d);
   renderTreadmillCard(d);

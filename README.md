@@ -143,6 +143,11 @@ The web interface provides:
   heart rate in range. Without a fresh heart rate for 15 s it slows to the
   minimum speed and waits; above the maximum heart rate it slows to the minimum
   speed and stops the belt if the heart rate stays too high
+- **Workout trace** — after a workout, "Pobierz przebieg" in the workout
+  card downloads `przebieg-treningu.csv`: every 5 s the heart rate, its
+  average, the speed, the target speed and the regulator's corrections. The
+  trace stays in memory until the next workout starts or TreadLink
+  restarts; it holds up to 2 hours.
 
 ## Heart-rate regulation
 
