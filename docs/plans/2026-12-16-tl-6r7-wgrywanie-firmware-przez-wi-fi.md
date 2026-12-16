@@ -44,6 +44,8 @@ konfiguracją musi przetrwać wgranie przez USB)
   tokenu).
 - /api/status zwraca pole version z esp_app_get_description()->version;
   skrypt OTA po restarcie odpytuje status i wypisuje wersję.
+- Klient FTMS wymienia MTU (`ble_gattc_exchange_mtu`) zaraz po połączeniu,
+  przed subskrypcją 2ACD (notatki tl-6r7, weryfikacja tl-z8m.1).
 
 ## File Structure
 
@@ -86,6 +88,8 @@ konfiguracją musi przetrwać wgranie przez USB)
   ustawień w NVS; zależy od: brak
 - `components/config_store/config_store.c` — zapisuje ustawienia w NVS;
   zależy od: `components/config_store/include/config_store.h`
+- `components/ble_ftms_client/ble_ftms_client.c` — łączy się z bieżnią FTMS
+  i odbiera jej dane; zależy od: brak
 - `main/main.c` — składa start urządzenia; zależy od: brak
 - `main/CMakeLists.txt` — rejestruje komponent `main`; zależy od: brak
 - `tools/ota_upload.sh` (nowy) — wysyła firmware na urządzenie i czeka
@@ -93,6 +97,14 @@ konfiguracją musi przetrwać wgranie przez USB)
 - `tools/ota_upload.test.sh` (nowy) — dowodzi zachowania skryptu OTA
   na atrapie curl; zależy od: `tools/ota_upload.sh`
 - `README.md` — dokumentuje projekt; zależy od: `tools/ota_upload.sh`
+
+## Odstępstwa
+
+- Źródło: notatki tl-6r7, decyzja autora planu (b): „Token 8-64 znaki
+  drukowalne ASCII”. Plan: znaki 0x21-0x7E, bez spacji. Powód: token idzie
+  w nagłówku HTTP `X-OTA-Token`, a spacje na początku i końcu wartości
+  nagłówka są obcinane, więc token ze spacją mógłby nie pasować. Constraint:
+  brak. Taski: Task 2.
 
 ---
 
@@ -841,13 +853,13 @@ git add partitions.csv sdkconfig.defaults sdkconfig.seeed_xiao_esp32s3 component
   `components/web_server/ota_api.c`; `tools/ota_upload.sh` i
   `tools/ota_upload.test.sh` z Task 1
 - Produkuje:
-  - `#define CONFIG_OTA_TOKEN_MAX_LEN 64` i
-    `#define CONFIG_OTA_TOKEN_MIN_LEN 8` w `config_model.h`
+  - `#define OTA_TOKEN_MAX_LEN 64` i
+    `#define OTA_TOKEN_MIN_LEN 8` w `config_model.h`
   - `bool config_model_ota_token_valid(const char *token);`
   - `bool config_model_ota_token_matches(const char *stored, const char *given);`
   - `void config_store_load_ota_token(char *token, size_t size);`
   - `esp_err_t config_store_save_ota_token(const char *token);`
-  - `static bool is_authorized(httpd_req_t *req)` w `ota_api.c` — Task 3
+  - `static bool reject_unauthorized(httpd_req_t *req)` w `ota_api.c` — Task 3
     wstawia sprawdzenie treningu zaraz po nim
   - skrypt wymaga `TREADLINK_OTA_TOKEN`
 
@@ -981,8 +993,8 @@ Oczekiwany output: `FAIL new version: sends the token header`,
 W `components/config_model/include/config_model.h` na końcu dopisz:
 
 ```c
-#define CONFIG_OTA_TOKEN_MIN_LEN 8
-#define CONFIG_OTA_TOKEN_MAX_LEN 64
+#define OTA_TOKEN_MIN_LEN 8
+#define OTA_TOKEN_MAX_LEN 64
 
 // 8-64 printable ASCII characters without spaces (safe in an HTTP header)
 bool config_model_ota_token_valid(const char *token);
@@ -996,7 +1008,7 @@ W `components/config_model/config_model.c` na końcu dopisz:
 bool config_model_ota_token_valid(const char *token)
 {
     size_t len = strlen(token);
-    if (len < CONFIG_OTA_TOKEN_MIN_LEN || len > CONFIG_OTA_TOKEN_MAX_LEN) {
+    if (len < OTA_TOKEN_MIN_LEN || len > OTA_TOKEN_MAX_LEN) {
         return false;
     }
     for (size_t i = 0; i < len; i++) {
@@ -1099,7 +1111,7 @@ W `components/web_server/config_api.c`:
 
 ```c
 // Settings JSON from the panel incl. WiFi password and OTA token
-#define CONFIG_BODY_SIZE 768
+#define SETTINGS_BODY_SIZE 768
 
 typedef enum {
     OTA_TOKEN_KEEP,     // missing or empty: the stored token stays
@@ -1111,7 +1123,7 @@ typedef enum {
 - w `handler_config_get` po `config_store_load(&config);` dopisz:
 
 ```c
-    char ota_token[CONFIG_OTA_TOKEN_MAX_LEN + 1];
+    char ota_token[OTA_TOKEN_MAX_LEN + 1];
     config_store_load_ota_token(ota_token, sizeof(ota_token));
 ```
 
@@ -1144,7 +1156,7 @@ static posted_ota_token_t read_posted_ota_token(const cJSON *json, char *token, 
 ```c
 static esp_err_t handler_config_post(httpd_req_t *req)
 {
-    char buf[CONFIG_BODY_SIZE];
+    char buf[SETTINGS_BODY_SIZE];
     cJSON *json = http_json_receive(req, buf, sizeof(buf));
     if (!json) return ESP_OK;
 
@@ -1158,7 +1170,7 @@ static esp_err_t handler_config_post(httpd_req_t *req)
         cJSON_Delete(json);
         return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_limits\"}");
     }
-    char ota_token[CONFIG_OTA_TOKEN_MAX_LEN + 1];
+    char ota_token[OTA_TOKEN_MAX_LEN + 1];
     posted_ota_token_t token_state = read_posted_ota_token(json, ota_token, sizeof(ota_token));
     if (token_state == OTA_TOKEN_INVALID) {
         cJSON_Delete(json);
@@ -1192,20 +1204,20 @@ W `components/web_server/ota_api.c`:
 ```c
 #define OTA_TOKEN_HEADER "X-OTA-Token"
 // One byte over the longest valid token: a longer header is truncated to a non-matching length
-#define OTA_TOKEN_HEADER_BUF (CONFIG_OTA_TOKEN_MAX_LEN + 2)
+#define OTA_TOKEN_HEADER_BUF (OTA_TOKEN_MAX_LEN + 2)
 ```
 
 - przed `handler_ota` dopisz:
 
 ```c
-// Answers 403 (no token set) or 401 (wrong or missing token) itself and returns false
-static bool is_authorized(httpd_req_t *req)
+// Sends 403 (no token set) or 401 (wrong or missing token) and returns true when it rejected the request
+static bool reject_unauthorized(httpd_req_t *req)
 {
-    char stored[CONFIG_OTA_TOKEN_MAX_LEN + 1];
+    char stored[OTA_TOKEN_MAX_LEN + 1];
     config_store_load_ota_token(stored, sizeof(stored));
     if (stored[0] == '\0') {
         http_json_send(req, "403 Forbidden", "{\"error\":\"ota_disabled\"}");
-        return false;
+        return true;
     }
 
     char given[OTA_TOKEN_HEADER_BUF] = "";
@@ -1213,9 +1225,9 @@ static bool is_authorized(httpd_req_t *req)
     if (!config_model_ota_token_matches(stored, given)) {
         web_log('W', "Firmware update rejected: wrong token");
         http_json_send(req, "401 Unauthorized", "{\"error\":\"invalid_token\"}");
-        return false;
+        return true;
     }
-    return true;
+    return false;
 }
 ```
 
@@ -1223,7 +1235,7 @@ static bool is_authorized(httpd_req_t *req)
   `esp_ota_get_next_update_partition`) dopisz:
 
 ```c
-    if (!is_authorized(req)) {
+    if (reject_unauthorized(req)) {
         return ESP_OK;
     }
 ```
@@ -1255,6 +1267,14 @@ W `saveConfig` po `wifi_pass: $('cfg-pass').value,` dopisz
 ```js
     } else if (d.error === 'invalid_ota_token') {
       showToast('Token OTA: 8–64 znaki bez spacji', false);
+```
+
+W tej samej funkcji linię `showToast(r.ok ? 'Settings saved' : 'Save failed', r.ok);`
+zastąp (wyczyszczenie pola i placeholder zgodny z `ota_token_set`):
+
+```js
+      showToast(r.ok ? 'Settings saved' : 'Save failed', r.ok);
+      if (r.ok) loadConfig();
 ```
 
 - [ ] **Krok 9: Token w skrypcie**
@@ -1340,7 +1360,7 @@ git add components/config_model components/config_store components/web_server te
 
 **Interfejsy:**
 
-- Konsumuje: `static bool is_authorized(httpd_req_t *req)` i `handler_ota`
+- Konsumuje: `static bool reject_unauthorized(httpd_req_t *req)` i `handler_ota`
   w `components/web_server/ota_api.c` (Task 2);
   `bool workout_service_is_idle(void);` z `workout_service.h`
 - Produkuje: `static void confirm_running_image(void)` w `main/main.c`
@@ -1363,13 +1383,13 @@ konfiguracji i dwóch plików C.
 
 **Bez TDD:** blokada i rollback działają tylko w ESP-IDF na urządzeniu, bez
 natywnego odpowiednika; build sprawdza konfigurację, a zachowanie sprawdza
-Task 4.
+Task 5.
 
 - [ ] **Krok 3: Zaimplementuj blokadę i rollback**
 
 W `components/web_server/ota_api.c` dopisz `#include "workout_service.h"`
 pod `#include "config_model.h"`, a w `handler_ota` zaraz po bloku
-`if (!is_authorized(req)) { return ESP_OK; }` dopisz:
+`if (reject_unauthorized(req)) { return ESP_OK; }` dopisz:
 
 ```c
     // A restart mid-workout would drop the treadmill control while the belt keeps running
@@ -1451,10 +1471,134 @@ git add components/web_server/ota_api.c sdkconfig.defaults sdkconfig.seeed_xiao_
 
 ---
 
-## Task 4: Weryfikacja na urządzeniu
+## Task 4: Wymiana MTU po połączeniu z bieżnią
 
-4. USB z nową tablicą zachowuje konfigurację; OTA z tokenem podnosi wersję;
-   zły token, trening i ucięty obraz odrzucone — trafienie: wynik
+4. Klient FTMS wymienia MTU zaraz po połączeniu, a dopiero potem szuka
+   usługi FTMS i subskrybuje 2ACD — trafienie: `pio run` — reguły:
+   clean-code, languages
+
+**Pliki:**
+
+- Zmodyfikuj: `components/ble_ftms_client/ble_ftms_client.c:76-89`
+- Zmodyfikuj: `components/ble_ftms_client/ble_ftms_client.c:347-373`
+
+**Interfejsy:**
+
+- Konsumuje: `ble_gattc_exchange_mtu` i `ble_gattc_disc_svc_by_uuid`
+  z NimBLE (`host/ble_gatt.h`), `ftms_on_svc_discovered` w
+  `components/ble_ftms_client/ble_ftms_client.c`
+- Produkuje: wpis `MTU <n>` w logu WWW (`GET /api/log`) po każdym połączeniu
+  z bieżnią — konsumuje Task 5
+
+**Wzorce:**
+
+- `components/ble_ftms_client/ble_ftms_client.c` (`ftms_on_subscribe`,
+  `subscribe_treadmill_data`) — callback GATT loguje błąd i idzie dalej
+  w łańcuchu odkrywania.
+
+**Reguły stosowalne:**
+
+- `clean-code` — start odkrywania w nazwanej funkcji, komentarz po co MTU.
+- `languages` — kod i komentarze po angielsku.
+
+**Tryb wykonania (rekomendacja):** inline-batch — jedna zmiana w jednym
+pliku C.
+
+**Wykonawca (rekomendacja):** claude / cheap — plan podaje cały kod.
+
+**Bez TDD:** wymiana MTU działa tylko w NimBLE na urządzeniu, bez natywnego
+odpowiednika; build sprawdza kod, a zachowanie sprawdza Task 5.
+
+Tło (notatki tl-6r7, weryfikacja tl-z8m.1): klient nie inicjuje wymiany MTU,
+więc przez pierwsze sekundy MTU=23 i Centr Runr-S obcina 2ACD do 16 B (bez
+HR i elapsed), co grozi fałszywym `hr_lost`. Tymczasowy zrzut DIAG
+z `ftms_on_notify` istniał tylko lokalnie w worktree tl-z8m.1 (usuniętym);
+w repo go nie ma (`grep -rn DIAG components` pusty), więc nie ma czego
+usuwać.
+
+- [ ] **Krok 1: Zaimplementuj wymianę MTU**
+
+W `components/ble_ftms_client/ble_ftms_client.c` w bloku `// Forward
+declarations` po deklaracji `ftms_on_svc_discovered` dopisz:
+
+```c
+static int ftms_on_mtu(uint16_t conn_handle, const struct ble_gatt_error *error,
+                       uint16_t mtu, void *arg);
+```
+
+Przed `// Discovery timeout — disconnect if stuck in discovery/subscribe`
+dopisz:
+
+```c
+static void start_service_discovery(uint16_t conn_handle)
+{
+    int rc = ble_gattc_disc_svc_by_uuid(conn_handle, &FTMS_SVC_UUID.u,
+                                        ftms_on_svc_discovered, NULL);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "Service discovery failed: %d", rc);
+    }
+}
+
+// At the default MTU of 23 the treadmill cuts Treadmill Data to 16 bytes (no HR, no elapsed
+// time), so the MTU is raised before the 2ACD subscription; discovery goes on even if it fails
+static int ftms_on_mtu(uint16_t conn_handle, const struct ble_gatt_error *error,
+                       uint16_t mtu, void *arg)
+{
+    if (error->status == 0) {
+        ESP_LOGI(TAG, "MTU %d", mtu);
+        if (s_web_log_fn) s_web_log_fn('I', "MTU %d", mtu);
+    } else {
+        ESP_LOGW(TAG, "MTU exchange failed: %d", error->status);
+        if (s_web_log_fn) s_web_log_fn('W', "MTU exchange failed: %d", error->status);
+    }
+    start_service_discovery(conn_handle);
+    return 0;
+}
+```
+
+W `ftms_gap_event`, w gałęzi `case BLE_GAP_EVENT_CONNECT:` zastąp blok:
+
+```c
+            int rc = ble_gattc_disc_svc_by_uuid(s_conn_handle, &FTMS_SVC_UUID.u,
+                                                  ftms_on_svc_discovered, NULL);
+            if (rc != 0) {
+                ESP_LOGE(TAG, "Service discovery failed: %d", rc);
+            }
+```
+
+blokiem:
+
+```c
+            int rc = ble_gattc_exchange_mtu(s_conn_handle, ftms_on_mtu, NULL);
+            if (rc != 0) {
+                ESP_LOGW(TAG, "MTU exchange not started: %d", rc);
+                start_service_discovery(s_conn_handle);
+            }
+```
+
+`DISCOVERY_TIMEOUT_MS` (10 s, timer startuje przed tym blokiem) obejmuje
+też wymianę MTU: brak odpowiedzi bieżni kończy się rozłączeniem jak dziś.
+
+- [ ] **Krok 2: Uruchom, potwierdź build**
+
+```bash
+pio run && grep -c 'ble_gattc_exchange_mtu' components/ble_ftms_client/ble_ftms_client.c
+```
+
+Oczekiwany output: `[SUCCESS]`, potem `1`, exit 0.
+
+- [ ] **Krok 3: Commit**
+
+```bash
+git add components/ble_ftms_client/ble_ftms_client.c && git commit -m "fix: tl-6r7 klient FTMS wymienia MTU przed subskrypcją 2ACD"
+```
+
+---
+
+## Task 5: Weryfikacja na urządzeniu
+
+5. USB z nową tablicą zachowuje konfigurację; OTA z tokenem podnosi wersję;
+   zły token, trening i ucięty obraz odrzucone; MTU > 23 po połączeniu — trafienie: wynik
    `tools/ota_upload.sh` i `curl` na urządzeniu — reguły: brak
 
 **Pliki:** brak nowych/zmienionych — wynik: raport tasku
@@ -1463,7 +1607,7 @@ git add components/web_server/ota_api.c sdkconfig.defaults sdkconfig.seeed_xiao_
 
 - Konsumuje: `tools/ota_upload.sh`, `POST /api/ota`, `GET /api/status`
   (`version`), `GET`/`POST /api/config` (`ota_token_set`, `ota_token`)
-  z Task 1-3
+  z Task 1-3; wpis `MTU` w `GET /api/log` z Task 4
 - Produkuje: raport tasku z wynikami kroków
 
 **Wzorce:**
@@ -1522,6 +1666,11 @@ Oczekiwany output: `{"error":"ota_disabled"} 403`.
 
 Użytkownik wpisuje token w ustawieniach panelu i zapisuje (albo
 `curl -fsS -H 'Content-Type: application/json' -d '{"ota_token":"<token>"}' http://$HOST/api/config`).
+W tej samej powłoce ustaw zmienną, której używają kroki 5-8:
+
+```bash
+export TREADLINK_OTA_TOKEN='<token>'
+```
 
 ```bash
 curl -fsS http://$HOST/api/config && curl -sS -w ' %{http_code}\n' -H 'X-OTA-Token: wrong-token' --data-binary @.pio/build/seeed_xiao_esp32s3/firmware.bin http://$HOST/api/ota
@@ -1541,15 +1690,27 @@ Oczekiwany output: `{"error":"invalid_image"} 400`, urządzenie bez restartu,
 
 - [ ] **Krok 6: OTA nowego builda**
 
-Zbuduj inną wersję (np. po commicie Task 3 wersja ma nowy hash; albo dowolny
-nowy commit), potem:
+Firmware z kroku 1 ma wersję z `git describe` bieżącego HEAD, więc nowy build
+bez commitu dałby tę samą wersję i `tools/ota_upload.sh` zgłosiłby sukces bez
+dowodu. Zbuduj obraz z wymuszoną wersją: ESP-IDF bierze `PROJECT_VER`
+z `version.txt` w katalogu projektu, a `pio run -t clean` wymusza ponowną
+konfigurację CMake, w której wersja jest liczona. Skopiuj obraz, usuń
+`version.txt` i sprawdź, że wersje się różnią:
 
 ```bash
-pio run && TREADLINK_OTA_TOKEN=<token> tools/ota_upload.sh $HOST
+echo tl-6r7-ota-new > version.txt && pio run -t clean && pio run && cp .pio/build/seeed_xiao_esp32s3/firmware.bin /tmp/tl-6r7-new.bin && rm version.txt && NEW=$(dd if=/tmp/tl-6r7-new.bin bs=1 skip=48 count=32 2>/dev/null | tr -d '\0') && OLD=$(curl -fsS http://$HOST/api/status | grep -o '"version":"[^"]*"' | cut -d'"' -f4) && echo "image=$NEW device=$OLD" && [ "$NEW" = tl-6r7-ota-new ] && [ "$NEW" != "$OLD" ]
+```
+
+Oczekiwany output: `image=tl-6r7-ota-new device=<wersja z kroku 2>`, exit 0.
+Exit 1 (wersja obrazu nie `tl-6r7-ota-new` albo równa wersji urządzenia):
+przerwij i zapisz w raporcie. Potem:
+
+```bash
+tools/ota_upload.sh $HOST /tmp/tl-6r7-new.bin
 ```
 
 Oczekiwany output: `{"status":"updated","restart":true}`, potem
-`Running <wersja z builda>`, exit 0. Konfiguracja (`/api/config`) jak
+`Running tl-6r7-ota-new`, exit 0. Konfiguracja (`/api/config`) jak
 w kroku 2.
 
 - [ ] **Krok 7: Trening blokuje OTA**
@@ -1558,7 +1719,7 @@ Z użytkownikiem przy bieżni: bieżnia połączona, trening tętna uruchomiony
 w panelu.
 
 ```bash
-curl -sS -w ' %{http_code}\n' -H "X-OTA-Token: $TREADLINK_OTA_TOKEN" --data-binary @.pio/build/seeed_xiao_esp32s3/firmware.bin http://$HOST/api/ota
+curl -sS -w ' %{http_code}\n' -H "X-OTA-Token: $TREADLINK_OTA_TOKEN" --data-binary @/tmp/tl-6r7-new.bin http://$HOST/api/ota
 ```
 
 Oczekiwany output: `{"error":"workout_active"} 409`, trening trwa dalej.
@@ -1566,18 +1727,39 @@ Bez dostępu do bieżni zapisz w raporcie, że krok pominięto.
 
 - [ ] **Krok 8: Rollback obrazu, który pada przy starcie**
 
-Zbuduj obraz, który pada na początku `app_main` (`ESP_ERROR_CHECK(ESP_FAIL)`
-przed potwierdzeniem), skopiuj go i przywróć `main/main.c`:
+Zbuduj obraz z wersją `tl-6r7-crash`, który pada na początku `app_main`
+(`ESP_ERROR_CHECK(ESP_FAIL)` przed potwierdzeniem), skopiuj go, przywróć
+`main/main.c`, usuń `version.txt` i przebuduj bieżący kod:
 
 ```bash
-sed -i '/^void app_main(void)$/{n;s/^{$/{ ESP_ERROR_CHECK(ESP_FAIL);/}' main/main.c && grep -q 'ESP_ERROR_CHECK(ESP_FAIL);' main/main.c && pio run && cp .pio/build/seeed_xiao_esp32s3/firmware.bin /tmp/tl-6r7-crash.bin && git checkout -- main/main.c && TREADLINK_OTA_TOKEN=<token> tools/ota_upload.sh $HOST /tmp/tl-6r7-crash.bin
+echo tl-6r7-crash > version.txt && sed -i '/^void app_main(void)$/{n;s/^{$/{ ESP_ERROR_CHECK(ESP_FAIL);/}' main/main.c && grep -q 'ESP_ERROR_CHECK(ESP_FAIL);' main/main.c && pio run -t clean && pio run && cp .pio/build/seeed_xiao_esp32s3/firmware.bin /tmp/tl-6r7-crash.bin && git checkout -- main/main.c && rm version.txt && pio run -t clean && pio run && dd if=/tmp/tl-6r7-crash.bin bs=1 skip=48 count=32 2>/dev/null | tr -d '\0'; echo
+```
+
+Oczekiwany output: `[SUCCESS]` obu buildów i na końcu `tl-6r7-crash`;
+inna wersja: przerwij i zapisz w raporcie. Potem:
+
+```bash
+tools/ota_upload.sh $HOST /tmp/tl-6r7-crash.bin
 ```
 
 Oczekiwany output: `{"status":"updated","restart":true}`, potem
-`Device does not run <wersja>-dirty (reported: <wersja z kroku 6>); boot
-failed or rolled back`, exit 1. `git status --short main/main.c` pusty.
+`Device does not run tl-6r7-crash (reported: tl-6r7-ota-new); boot failed
+or rolled back`, exit 1. `git status --short main/main.c version.txt` pusty.
 
-- [ ] **Krok 9: Zapisz wyniki**
+- [ ] **Krok 9: MTU po połączeniu z bieżnią**
+
+Z użytkownikiem przy bieżni (może być razem z krokiem 7): bieżnia włączona,
+TreadLink łączy się z nią (panel albo auto-connect). Po połączeniu:
+
+```bash
+curl -fsS http://$HOST/api/log | grep -o '"text":"MTU[^"]*"'
+```
+
+Oczekiwany output: `"text":"MTU 256"` (albo inna wartość > 23). `MTU exchange
+failed` albo brak wpisu: zapisz w raporcie z outputem. Bez dostępu do bieżni
+zapisz w raporcie, że krok pominięto.
+
+- [ ] **Krok 10: Zapisz wyniki**
 
 Wynik każdego kroku (zgodny / niezgodny z oczekiwanym, z outputem przy
 niezgodności) zapisz w raporcie tasku.
