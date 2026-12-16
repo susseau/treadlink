@@ -226,8 +226,9 @@ prędkości jako dolna granica truchtu, pobieranie przebiegu.
   wolne miejsca.
 - **KA-15:** README opisuje nowe zachowanie regulatora, start od prędkości
   z konsoli i pobieranie przebiegu.
-- **KA-16:** (ręczna weryfikacja po wdrożeniu, poza planem) gdy użytkownik biegnie na bieżni trening Baza 36 min 115–138 bez
-  ręcznej zmiany prędkości, to według pobranego przebiegu tętno wchodzi
+- **KA-16:** (ręczna weryfikacja po wdrożeniu, poza planem) gdy
+  użytkownik biegnie na bieżni trening Baza 36 min 115–138 bez ręcznej
+  zmiany prędkości, to według pobranego przebiegu tętno wchodzi
   w zakres w ciągu 4 min, potem nie wychodzi z niego na dłużej niż 60 s naraz,
   a komendy w zakresie zmieniają prędkość o 0,1 km/h nie częściej niż co 15 s.
 
