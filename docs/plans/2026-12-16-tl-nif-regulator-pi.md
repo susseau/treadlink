@@ -105,9 +105,9 @@ w plikach z mapy niżej; `/api/status` dostaje nowy klucz); T1z: nie; T2: nie
   `components/workout_service/include/workout_service.h`,
   `components/workout_trace/include/workout_trace.h`,
   `components/web_server/http_routes.h`
-- `components/web_server/web_server.c` — serwer WWW panelu → bez kodu: limit
+- `components/web_server/web_server.c` — serwer WWW panelu; limit
   `max_uri_handlers` 16 → 20, dwanaście wywołań rejestracji zamienione na
-  wywołania `http_routes_register`; zależy od:
+  tablicę endpointów i jedno wywołanie `http_routes_register`; zależy od:
   `components/web_server/http_routes.h`
 - `components/web_server/http_routes.h` (nowy) — kontrakt rejestracji
   endpointów z logiem błędu; zależy od: brak
@@ -465,7 +465,7 @@ git add test/support/sim test/test_regulator_sim components/hr_regulator/hr_regu
 **Pliki:**
 
 - Zmodyfikuj: `components/workout/workout.c:117-130`, `:218-225`, `:257-267`
-- Test: `test/test_workout_core/test_main.c:100-260`, `:286-297`, `:392-440`
+- Test: `test/test_workout_core/test_main.c:100-260`, `:286-313`, `:392-440`
 - Test: `test/test_workout_safety/test_main.c:137-330`, `:493-520`
 - Zmodyfikuj: `README.md:89-121`
 
@@ -530,6 +530,8 @@ wzorcu repo.
   `:286-297`) dopasowany: start przy 3,0, w pętli prędkość ostatniej
   komendy albo 3,0, dopóki żadna nie poszła; asercja: pierwsza komenda
   regulatora (indeks 0) > 3,0, bez `safety`.
+- `test_time_up_finishes_with_min` (`:300-313`) dopasowany: bez komendy
+  startowej koniec daje 1 komendę 1,6 (indeks 0), nie 2.
 
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
@@ -541,7 +543,11 @@ Oczekiwany wynik: kod niezerowy; padają:
 `test_belt_start_keeps_console_speed` (start wysyła 1,6),
 `test_belt_start_at_min_sends_nothing` (`has_target` = `false`),
 `test_manual_change_resyncs_regulator` (6,9 zamiast 7,1) i oba testy KA-7
-(komenda > 4,0 ze starej prędkości zadanej).
+(komenda > 4,0 ze starej prędkości zadanej). Padają też testy liczące
+komendę startową 1,6 (liczba i indeksy `speed_commands`, np.
+`test_time_up_finishes_with_min`,
+`test_regulator_speeds_up_when_hr_below_range`);
+pełną listę daje wynik komendy.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
