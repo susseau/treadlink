@@ -190,6 +190,7 @@ components/
 ├── hr_regulator/        # Heart rate → speed regulator
 ├── workout/             # Workout state machine and safety reactions
 ├── workout_service/     # Runs the workout on telemetry and a 1 s tick
+├── workout_trace/       # Workout trace rows in RAM and their CSV format
 ├── config_store/        # NVS persistent configuration
 ├── wifi_manager/        # WiFi AP/STA management
 ├── web_server/          # HTTP REST API + embedded HTML UI
