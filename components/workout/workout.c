@@ -20,6 +20,7 @@
 static bool is_plan_valid(const workout_plan_t *plan, const workout_limits_t *limits);
 static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
 static void enter_running(workout_t *w, uint32_t now_ms);
+static void adopt_console_speed(workout_t *w);
 static void command_min_speed(workout_t *w);
 static void command_safety_min_speed(workout_t *w);
 static bool is_above_min_speed(const workout_t *w);
@@ -120,7 +121,16 @@ static void enter_running(workout_t *w, uint32_t now_ms)
     w->running_since_ms = now_ms;
     w->last_elapsed_rise_ms = now_ms;
     w->last_hr_packet_ms = now_ms;
-    command_min_speed(w);
+    adopt_console_speed(w);
+}
+
+// The regulator starts from the speed the user set on the console, so no command goes
+static void adopt_console_speed(workout_t *w)
+{
+    w->target_kmh = w->telemetry_kmh;
+    w->has_target = true;
+    w->target_confirmed = true;
+    hr_reg_resync(&w->regulator);
 }
 
 // A console speed at or below the minimum is the user's choice and is never raised
@@ -218,6 +228,7 @@ static void follow_console_speed(workout_t *w, float speed_kmh)
 static void adopt_manual_change(workout_t *w, float speed_kmh)
 {
     set_target(w, speed_kmh);
+    hr_reg_resync(&w->regulator);
 
     char text[LOG_TEXT_SIZE];
     snprintf(text, sizeof(text), "Ręczna zmiana prędkości: %.1f km/h", (double)speed_kmh);
@@ -263,6 +274,7 @@ static void on_hr_within_max(workout_t *w, uint32_t now_ms)
         finish(w);
     } else {
         w->state = WORKOUT_RUNNING;
+        hr_reg_resync(&w->regulator);
     }
 }
 

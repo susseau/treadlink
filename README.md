@@ -144,6 +144,20 @@ The web interface provides:
   minimum speed and waits; above the maximum heart rate it slows to the minimum
   speed and stops the belt if the heart rate stays too high
 
+## Heart-rate regulation
+
+- **Starts from your speed** — when the belt starts, TreadLink keeps the
+  speed set on the console and regulates from there; it sends no speed
+  command at the start.
+- **Pulls towards the middle of the range** — every 5 s TreadLink compares
+  the average heart rate with the middle of the range (±2 bpm counts as on
+  target) and corrects the speed at most every 15 s: by 0.1 km/h while the
+  heart rate is inside the range, by up to 0.5 km/h outside it.
+- **Follows you** — a speed change on the console, or the return after a
+  lost or too high heart rate, becomes the new starting point.
+- **Minimum speed as the floor** — the minimum speed from the settings is
+  the lowest speed the regulator chooses, e.g. your slowest jog.
+
 ## Workout safety
 
 - **Limits in settings** — maximum speed (2–16 km/h, default 11), minimum

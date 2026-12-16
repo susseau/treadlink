@@ -111,11 +111,11 @@ static void start_running(const workout_plan_t *plan, float speed_kmh)
     TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, status().state);
 }
 
-// The only way to a chosen target: the console sets it and the workout adopts it
+// The belt starts at the chosen speed and the workout adopts it as a confirmed target
 static void run_with_confirmed_target(float target_kmh)
 {
-    start_running(&TEN_MINUTE_PLAN, 3.0f);
-    feed_moving(1.6f, 0);
+    start_running(&TEN_MINUTE_PLAN, target_kmh);
+    feed_moving(target_kmh, 0);
     feed_moving(target_kmh, 0);
     feed_moving(target_kmh, 0);
     TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, target_kmh, status().target_kmh);
