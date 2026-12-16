@@ -106,6 +106,10 @@ The web installer writes the firmware to the first slot only. If the device
 runs from the second slot after an OTA update, tick "Erase device" in the
 installer, or flash over USB.
 
+The upload is refused (409) while a heart-rate workout runs. A new image that
+crashes or resets before it finishes starting is rolled back to the previous
+one at the next boot; the script then reports the old version and fails.
+
 ## Setup
 
 1. Flash firmware via the

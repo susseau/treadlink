@@ -2,6 +2,7 @@
 #include "http_json.h"
 #include "config_store.h"
 #include "config_model.h"
+#include "workout_service.h"
 #include "web_server.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
@@ -101,6 +102,10 @@ static esp_err_t handler_ota(httpd_req_t *req)
 {
     if (reject_unauthorized(req)) {
         return ESP_OK;
+    }
+    // A restart mid-workout would drop the treadmill control while the belt keeps running
+    if (!workout_service_is_idle()) {
+        return http_json_send(req, "409 Conflict", "{\"error\":\"workout_active\"}");
     }
     const esp_partition_t *target = esp_ota_get_next_update_partition(NULL);
     if (target == NULL) {

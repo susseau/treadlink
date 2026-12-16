@@ -1,6 +1,7 @@
 #include <string.h>
 #include "esp_log.h"
 #include "esp_task_wdt.h"
+#include "esp_ota_ops.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -139,6 +140,16 @@ static void auto_connect_saved_treadmill(void)
     ftms_client_connect(addr, s_config.treadmill_addr_type);
 }
 
+// A new OTA image stays pending until here; a crash or reset before this point rolls it back.
+// Wi-Fi, the web server and BLE are up by now, so a confirmed image can take the next update.
+static void confirm_running_image(void)
+{
+    esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Firmware confirmation failed: %s", esp_err_to_name(err));
+    }
+}
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "TreadLink starting...");
@@ -177,6 +188,7 @@ void app_main(void)
     // Watchdog task — monitors system health
     xTaskCreate(watchdog_task, "watchdog", 2048, NULL, 1, NULL);
 
+    confirm_running_image();
     web_log('I', "TreadLink ready");
     ESP_LOGI(TAG, "TreadLink ready!");
 }
