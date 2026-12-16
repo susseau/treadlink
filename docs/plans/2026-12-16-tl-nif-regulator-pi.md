@@ -406,8 +406,9 @@ by 127 bpm wypadało przy 7 km/h (92 i 57), `tau_rise_s` 40 i 90 z
   `set_range` 138–148 na 600 s; wynik: czas do `settled` krótszy niż dla
   `step_reg`, `largest_step_outside_kmh` ≤ 0,5 + 0,001.
 - `test_sim_repeats_reading_for_refresh_period` — `runner_sim` z
-  `hr_refresh_ms` 5000, wołany co 1 s przez 5 s; wynik: ta sama wartość
-  `runner_sim_hr_bpm` przez 5 kolejnych sekund, nowa w 6.
+  `hr_refresh_ms` 5000, szum 0, tętno ustalone przy 6,0, potem prędkość
+  10,0 (tętno rośnie co sekundę), wołany co 1 s; wynik: ta sama wartość
+  `runner_sim_hr_bpm` przez 5 kolejnych sekund, w 6. wyższa.
 - `test_sim_falls_slower_than_rises` — szum 0, skok 6→8 km/h i 8→6 km/h po
   ustaleniu; wynik: po 60 s spadek tętna < wzrost tętna.
 
