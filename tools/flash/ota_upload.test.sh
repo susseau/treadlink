@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests tools/ota_upload.sh against a fake curl. Run: bash tools/ota_upload.test.sh
+# Tests tools/flash/ota_upload.sh against a fake curl. Run: bash tools/flash/ota_upload.test.sh
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/ota_upload.sh"

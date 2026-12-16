@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests tools/flash_wifi.sh with fake pio and upload scripts. Run: bash tools/flash_wifi.test.sh
+# Tests tools/flash/wifi.sh with fake build and upload scripts. Run: bash tools/flash/wifi.test.sh
 set -uo pipefail
 # Cases expect the token from the file unless they set the variable themselves
 unset TREADLINK_OTA_TOKEN
@@ -9,19 +9,19 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 failures=0
 
-# flash_wifi.sh runs tools/* relative to its own location, so a copy next to
-# fake build and upload scripts never touches the real build or device.
-mkdir -p "$WORK/repo/tools" "$WORK/home/.config/treadlink"
-cp "$SOURCE_DIR/flash_wifi.sh" "$WORK/repo/tools/"
-cat > "$WORK/repo/tools/clean_build.sh" <<'FAKE'
+# wifi.sh runs its sibling scripts, so a copy next to fake build and upload
+# scripts never touches the real build or device.
+mkdir -p "$WORK/repo/tools/flash" "$WORK/home/.config/treadlink"
+cp "$SOURCE_DIR/wifi.sh" "$WORK/repo/tools/flash/"
+cat > "$WORK/repo/tools/flash/clean_build.sh" <<'FAKE'
 #!/usr/bin/env bash
 echo "build" >> "$FAKE_LOG"
 FAKE
-cat > "$WORK/repo/tools/ota_upload.sh" <<'FAKE'
+cat > "$WORK/repo/tools/flash/ota_upload.sh" <<'FAKE'
 #!/usr/bin/env bash
 echo "upload host=$* token=$TREADLINK_OTA_TOKEN" >> "$FAKE_LOG"
 FAKE
-chmod +x "$WORK/repo/tools/"*.sh
+chmod +x "$WORK/repo/tools/flash/"*.sh
 CONFIG="$WORK/home/.config/treadlink"
 
 reset_config() {
@@ -32,7 +32,7 @@ reset_config() {
 
 run_flash() {
   : > "$WORK/log"
-  HOME="$WORK/home" FAKE_LOG="$WORK/log" bash "$WORK/repo/tools/flash_wifi.sh" "$@" > "$WORK/out" 2>&1
+  HOME="$WORK/home" FAKE_LOG="$WORK/log" bash "$WORK/repo/tools/flash/wifi.sh" "$@" > "$WORK/out" 2>&1
   status=$?
 }
 
