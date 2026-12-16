@@ -3,22 +3,26 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// Heart rate -> treadmill speed regulator: keeps the heart rate inside a range
-// with a step proportional to the distance from the range and a trend term that
-// reacts before the heart rate leaves the range. All speeds in km/h.
+// Heart rate -> treadmill speed regulator: incremental PI towards the middle of
+// the range, with a +-2 bpm zone around it counted as no error. Commands go at
+// most every 15 s and change speed by at most 0.1 km/h with the average heart
+// rate in range, 0.5 km/h outside it. All speeds in km/h.
 // No ESP-IDF dependency; the caller passes time in ms.
 
 #define HR_REG_SAMPLE_CAPACITY 64
 
 typedef struct {
-    uint32_t cycle_ms;            // min. time between speed changes
-    uint32_t hr_window_ms;        // moving average window
-    uint32_t trend_window_ms;     // least-squares trend window
-    uint32_t horizon_ms;          // prediction horizon
-    float gain_kmh_per_bpm;       // step per bpm outside the range
-    float max_step_kmh;           // max |change| per cycle
-    float max_rise_kmh_per_min;   // rise rate limit (falls are not limited)
+    uint32_t cycle_ms;              // 5000: computation cycle
+    uint32_t hr_window_ms;          // moving average window, 5000-10000
+    float center_zone_bpm;          // 2: error within +-zone counts as 0
+    float kp_kmh_per_bpm;           // proportional gain on the error change
+    float ki_kmh_per_bpm_s;         // integral gain on error x time
+    uint32_t command_gap_ms;        // 15000: min time between commands
+    float step_in_range_kmh;        // 0.1: max |command| with average HR in range
+    float step_out_of_range_kmh;    // 0.5: max |command| outside the range
 } hr_reg_params_t;
+
+typedef struct { float dv_p_kmh; float dv_i_kmh; } hr_reg_cycle_t;
 
 extern const hr_reg_params_t HR_REG_DEFAULT_PARAMS;
 
@@ -42,8 +46,15 @@ typedef struct {
     hr_reg_sample_t samples[HR_REG_SAMPLE_CAPACITY];
     uint8_t sample_count;
     uint8_t next_sample_index;
-    bool has_changed_speed;
-    uint32_t last_change_ms;
+    float setpoint_kmh;
+    bool has_setpoint;
+    float previous_error_bpm;
+    bool has_previous_error;
+    uint32_t last_cycle_ms;
+    bool has_cycle;
+    uint32_t last_command_ms;
+    bool has_command;
+    hr_reg_cycle_t last_cycle;
 } hr_reg_t;
 
 void hr_reg_init(hr_reg_t *reg, const hr_reg_params_t *params, uint8_t hr_low, uint8_t hr_high);
@@ -51,3 +62,9 @@ void hr_reg_set_range(hr_reg_t *reg, uint8_t hr_low, uint8_t hr_high);
 void hr_reg_add_sample(hr_reg_t *reg, uint8_t hr_bpm, uint32_t now_ms);  // fresh readings only
 // true + *target_kmh when speed should change; false = keep current speed
 bool hr_reg_step(hr_reg_t *reg, const hr_reg_input_t *in, float *target_kmh);
+// The next cycle takes the setpoint from in->current_kmh again
+void hr_reg_resync(hr_reg_t *reg);
+// false when no fresh sample lies in the window
+bool hr_reg_average_bpm(const hr_reg_t *reg, uint32_t now_ms, float *average_bpm);
+// P and I increments of the last computed cycle; zeros before the first one
+hr_reg_cycle_t hr_reg_last_cycle(const hr_reg_t *reg);

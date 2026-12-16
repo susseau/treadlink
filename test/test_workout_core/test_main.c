@@ -257,17 +257,21 @@ static void test_belt_start_at_min_sends_nothing(void)
 
 static void test_lagging_telemetry_after_regulator_command_is_not_manual(void)
 {
-    // A step well above the 0.3 km/h manual-change threshold; the rise limit does not cut it
+    // A step well above the 0.3 km/h manual-change threshold: one cycle at error 37 gives 0.93 km/h
     hr_reg_params_t big_step_params = HR_REG_DEFAULT_PARAMS;
-    big_step_params.gain_kmh_per_bpm = 0.05f;
-    big_step_params.max_step_kmh = 1.0f;
-    big_step_params.max_rise_kmh_per_min = 60.0f;
+    big_step_params.ki_kmh_per_bpm_s = 0.005f;
+    big_step_params.step_in_range_kmh = 1.0f;
+    big_step_params.step_out_of_range_kmh = 1.0f;
+    big_step_params.command_gap_ms = 5000;
     workout_init(&workout, &fake_io, &big_step_params);
     run_with_confirmed_target(6.0f);
     int commands_before = speed_command_count;
     int logs_before = log_count;
 
-    feed_moving(6.0f, 90);
+    for (uint32_t waited_ms = 0; speed_command_count == commands_before && waited_ms < 2 * big_step_params.cycle_ms;
+         waited_ms += FEED_PERIOD_MS) {
+        feed_moving(6.0f, 90);
+    }
 
     TEST_ASSERT_EQUAL_INT(commands_before + 1, speed_command_count);
     float commanded_kmh = speed_commands[commands_before].speed_kmh;
@@ -411,6 +415,10 @@ static void test_manual_speed_change_is_adopted(void)
 // KA-29
 static void test_console_below_min_is_not_raised(void)
 {
+    // A 0.5 km/h step from 1.2 could reach 1.7 depending on the cycle phase
+    hr_reg_params_t small_step_params = HR_REG_DEFAULT_PARAMS;
+    small_step_params.step_out_of_range_kmh = 0.3f;
+    workout_init(&workout, &fake_io, &small_step_params);
     run_with_confirmed_target(2.0f);
     int commands_before = speed_command_count;
 
@@ -424,7 +432,7 @@ static void test_console_below_min_is_not_raised(void)
 
     TEST_ASSERT_EQUAL_INT(commands_before, speed_command_count);
 
-    for (int second = 0; second < 20; second++) {
+    for (int second = 0; second < 30 && speed_command_count == commands_before; second++) {
         feed_moving(1.2f, 90);
     }
 
