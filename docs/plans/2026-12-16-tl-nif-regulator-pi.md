@@ -506,7 +506,8 @@ wzorcu repo.
 - `test_manual_change_resyncs_regulator` (KA-6) w `test_workout_core` — cel
   potwierdzony 6,0, 10 s przy 6,0 z tętnem 126 (w strefie ±2 bpm; regulator
   ma prędkość zadaną dokładnie 6,0 i nie wysyła komendy niezależnie od
-  `Kp`, `Ki` po strojeniu), konsola 7,0, potem 60 s z tętnem 120 przy prędkości ostatniej komendy; wynik:
+  `Kp`, `Ki` po strojeniu), konsola 7,0, potem 60 s z tętnem 120 przy
+  prędkości ostatniej komendy; wynik:
   pierwsza komenda po zmianie = 7,1 (bez resynchronizacji byłoby 6,9 —
   powrót w stronę prędkości sprzed zmiany).
 - `test_return_from_hr_lost_starts_from_telemetry` (KA-7) w
@@ -806,9 +807,9 @@ i `lifecycle` (błąd kompilacji).
 - Wiersz: `t_s` = czas od `running_since_ms` w s; `state` =
   `workout_state_name`; `hr_bpm` = `last_hr_bpm`; `hr_low`, `hr_high`
   z planu; `speed` z `telemetry_kmh`; `hr_avg` z `hr_reg_average_bpm`;
-  cel z `target_kmh`, gdy `has_target` (także prędkość z konsoli przyjęta na starcie albo przy
-  ręcznej zmianie, bez komendy); `dv_p`,
-  `dv_i` z `hr_reg_last_cycle` tylko w `running`. Pola skalowane przez
+  cel z `target_kmh`, gdy `has_target` (także prędkość z konsoli przyjęta
+  na starcie albo przy ręcznej zmianie, bez komendy); `dv_p`, `dv_i`
+  z `hr_reg_last_cycle` tylko w `running`. Pola skalowane przez
   `lroundf` (0,1 bpm, 0,01 km/h, 0,001 km/h), nie obcięcie.
 - `lifecycle(ENDED)` raz, gdy stan zmienia się z `running`, `hr_lost` albo
   `hr_high` na `finished`, `stopped` albo `idle` (`finish`, `stop_belt`,
