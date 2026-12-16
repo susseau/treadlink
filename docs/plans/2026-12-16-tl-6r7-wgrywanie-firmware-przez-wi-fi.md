@@ -1598,8 +1598,9 @@ git add components/ble_ftms_client/ble_ftms_client.c && git commit -m "fix: tl-6
 ## Task 5: Weryfikacja na urządzeniu
 
 5. USB z nową tablicą zachowuje konfigurację; OTA z tokenem podnosi wersję;
-   zły token, trening i ucięty obraz odrzucone; MTU > 23 po połączeniu — trafienie: wynik
-   `tools/ota_upload.sh` i `curl` na urządzeniu — reguły: brak
+   zły token, trening i ucięty obraz odrzucone; MTU > 23 po połączeniu —
+   trafienie: wynik `tools/ota_upload.sh` i `curl` na urządzeniu — reguły:
+   brak
 
 **Pliki:** brak nowych/zmienionych — wynik: raport tasku
 
