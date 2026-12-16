@@ -343,8 +343,12 @@ static void stop_belt(workout_t *w, uint32_t now_ms)
     w->io.stop(w->io.ctx);
 }
 
+// Above the maximum a normal command would replace the safety command of
+// clamp_console_speed still waiting in the queue and end its retries
 static void regulate(workout_t *w, uint32_t now_ms)
 {
+    if (w->over_max_latched) return;
+
     hr_reg_input_t input = {
         .now_ms = now_ms,
         .current_kmh = w->telemetry_kmh,
