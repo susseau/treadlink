@@ -9,7 +9,7 @@ failures=0
 
 # The fake curl logs its arguments, answers /api/ota with a fixed success body
 # ({"error":"invalid_image"} and exit 22 when FAKE_OTA_FAIL=1) and /api/status
-# with FAKE_DEVICE_VERSION.
+# with FAKE_VERSION_BEFORE until /api/ota was called, FAKE_DEVICE_VERSION after.
 mkdir -p "$WORK/bin"
 cat > "$WORK/bin/curl" <<'EOF'
 #!/usr/bin/env bash
@@ -19,7 +19,9 @@ case "$*" in
     if [[ "${FAKE_OTA_FAIL:-0}" == 1 ]]; then echo '{"error":"invalid_image"}'; exit 22; fi
     echo '{"status":"updated","restart":true}' ;;
   */api/status*)
-    echo "{\"speed_kmh\":0.00,\"version\":\"${FAKE_DEVICE_VERSION}\",\"workout\":{}}" ;;
+    version="${FAKE_VERSION_BEFORE:-v0-old}"
+    if grep -q /api/ota "$FAKE_CURL_LOG"; then version="$FAKE_DEVICE_VERSION"; fi
+    echo "{\"speed_kmh\":0.00,\"version\":\"${version}\",\"workout\":{}}" ;;
 esac
 EOF
 chmod +x "$WORK/bin/curl"
@@ -85,7 +87,15 @@ test_rejected_upload_fails_without_polling() {
   FAKE_OTA_FAIL=1 FAKE_DEVICE_VERSION="v1.2.3" run_upload treadlink.local "$WORK/fw.bin"
   check "rejected: non-zero exit" bash -c '! [[ "$(cat "$1")" == 0 ]]' _ "$WORK/code"
   check "rejected: shows device error" output_has '"error":"invalid_image"'
-  check "rejected: no status polling" bash -c '! grep -q /api/status "$1"' _ "$WORK/curl.log"
+  check "rejected: no polling after upload" bash -c '[[ "$(tail -n 1 "$1")" == *"/api/ota"* ]]' _ "$WORK/curl.log"
+}
+
+test_same_version_fails_without_upload() {
+  make_firmware "v1.2.3-4-gabc"
+  FAKE_VERSION_BEFORE="v1.2.3-4-gabc" FAKE_DEVICE_VERSION="v1.2.3-4-gabc" run_upload treadlink.local "$WORK/fw.bin"
+  check "same version: exit 1" exit_code_is 1
+  check "same version: message" output_has "Device already runs v1.2.3-4-gabc"
+  check "same version: nothing uploaded" bash -c '! grep -q /api/ota "$1"' _ "$WORK/curl.log"
 }
 
 test_missing_firmware_fails() {
@@ -106,6 +116,7 @@ test_rejected_upload_fails_without_polling
 test_missing_firmware_fails
 test_no_host_prints_usage
 test_missing_token_fails_without_upload
+test_same_version_fails_without_upload
 
 if [[ "$failures" -gt 0 ]]; then
   echo "$failures check(s) failed"

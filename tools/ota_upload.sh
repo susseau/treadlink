@@ -63,6 +63,11 @@ main() {
   fi
   local expected
   expected="$(image_version "$firmware")"
+  # A rolled-back device would report the same version, so success could not be told apart
+  if [[ "$(device_version "$host" || true)" == "$expected" ]]; then
+    echo "Device already runs $expected; commit or set version.txt so the result can be verified" >&2
+    exit 1
+  fi
   echo "Uploading $firmware ($expected) to $host..."
   upload "$host" "$firmware"
   wait_for_version "$host" "$expected"
