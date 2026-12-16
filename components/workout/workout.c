@@ -16,10 +16,18 @@
 // Margin for the echo of the limit in mph mode, e.g. 6.84 mph = 11.008 km/h
 #define MAX_SPEED_ECHO_KMH 0.05f
 #define LOG_TEXT_SIZE 96
+#define TRACE_PERIOD_MS 5000
+#define TRACE_01BPM_PER_BPM 10.0f
+#define TRACE_001KMH_PER_KMH 100.0f
+#define TRACE_0001KMH_PER_KMH 1000.0f
 
 static bool is_plan_valid(const workout_plan_t *plan, const workout_limits_t *limits);
 static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
 static void enter_running(workout_t *w, uint32_t now_ms);
+static void adopt_console_speed(workout_t *w);
+static void notify_lifecycle(workout_t *w, workout_lifecycle_t event);
+static void end_workout(workout_t *w, workout_state_t state);
+static bool is_in_progress(workout_state_t state);
 static void command_min_speed(workout_t *w);
 static void command_safety_min_speed(workout_t *w);
 static bool is_above_min_speed(const workout_t *w);
@@ -43,6 +51,10 @@ static void stop_belt(workout_t *w, uint32_t now_ms);
 static void regulate(workout_t *w, uint32_t now_ms);
 static uint32_t remaining_s(const workout_t *w, uint32_t now_ms);
 static uint32_t running_ms(const workout_t *w, uint32_t now_ms);
+static void trace_when_due(workout_t *w, uint32_t now_ms);
+static workout_trace_row_t build_trace_row(const workout_t *w, uint32_t now_ms);
+static void add_trace_hr_average(const workout_t *w, uint32_t now_ms, workout_trace_row_t *row);
+static void add_trace_increments(const workout_t *w, workout_trace_row_t *row);
 
 void workout_init(workout_t *w, const workout_io_t *io, const hr_reg_params_t *params)
 {
@@ -80,7 +92,7 @@ static bool is_plan_valid(const workout_plan_t *plan, const workout_limits_t *li
 
 void workout_stop(workout_t *w)
 {
-    w->state = WORKOUT_IDLE;
+    end_workout(w, WORKOUT_IDLE);
 }
 
 void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms)
@@ -89,6 +101,7 @@ void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t n
 
     note_elapsed(w, t, now_ms);
     w->telemetry_kmh = t->speed_kmh;
+    w->last_hr_bpm = t->hr_bpm;
     if (w->state == WORKOUT_ARMED) {
         if (t->has_elapsed && t->elapsed_s > w->first_elapsed_s) enter_running(w, now_ms);
         return;
@@ -120,7 +133,35 @@ static void enter_running(workout_t *w, uint32_t now_ms)
     w->running_since_ms = now_ms;
     w->last_elapsed_rise_ms = now_ms;
     w->last_hr_packet_ms = now_ms;
-    command_min_speed(w);
+    w->next_trace_ms = now_ms + TRACE_PERIOD_MS;
+    adopt_console_speed(w);
+    notify_lifecycle(w, WORKOUT_LIFECYCLE_STARTED);
+}
+
+// The regulator starts from the speed the user set on the console, so no command goes
+static void adopt_console_speed(workout_t *w)
+{
+    set_target(w, w->telemetry_kmh);
+    w->target_confirmed = true;
+    hr_reg_resync(&w->regulator);
+}
+
+static void notify_lifecycle(workout_t *w, workout_lifecycle_t event)
+{
+    if (w->io.lifecycle != NULL) w->io.lifecycle(event, w->io.ctx);
+}
+
+// Leaving finished for idle is not a second end: the workout ended at finished
+static void end_workout(workout_t *w, workout_state_t state)
+{
+    bool ends_now = is_in_progress(w->state);
+    w->state = state;
+    if (ends_now) notify_lifecycle(w, WORKOUT_LIFECYCLE_ENDED);
+}
+
+static bool is_in_progress(workout_state_t state)
+{
+    return state == WORKOUT_RUNNING || state == WORKOUT_HR_LOST || state == WORKOUT_HR_HIGH;
 }
 
 // A console speed at or below the minimum is the user's choice and is never raised
@@ -163,7 +204,7 @@ static void end_when_belt_stands_long(workout_t *w, uint32_t now_ms)
     }
     if (now_ms - w->belt_standing_since_ms < BELT_STOP_MS) return;
 
-    w->state = WORKOUT_IDLE;
+    end_workout(w, WORKOUT_IDLE);
     w->io.log('I', "Pas zatrzymany — koniec treningu", w->io.ctx);
 }
 
@@ -196,6 +237,8 @@ static void clamp_console_speed(workout_t *w, float speed_kmh)
 
     w->over_max_latched = true;
     command_speed(w, w->limits.speed_max_kmh, true);
+    // The regulator restarts from the clamped speed, not from its setpoint before the excursion
+    hr_reg_resync(&w->regulator);
 
     char text[LOG_TEXT_SIZE];
     snprintf(text, sizeof(text), "Prędkość z konsoli %.1f km/h ponad limitem — ustawiam %.1f km/h",
@@ -218,6 +261,7 @@ static void follow_console_speed(workout_t *w, float speed_kmh)
 static void adopt_manual_change(workout_t *w, float speed_kmh)
 {
     set_target(w, speed_kmh);
+    hr_reg_resync(&w->regulator);
 
     char text[LOG_TEXT_SIZE];
     snprintf(text, sizeof(text), "Ręczna zmiana prędkości: %.1f km/h", (double)speed_kmh);
@@ -263,6 +307,7 @@ static void on_hr_within_max(workout_t *w, uint32_t now_ms)
         finish(w);
     } else {
         w->state = WORKOUT_RUNNING;
+        hr_reg_resync(&w->regulator);
     }
 }
 
@@ -281,13 +326,14 @@ void workout_on_disconnect(workout_t *w)
     } else {
         w->io.log('E', "Utracono bieżnię w trakcie treningu — pas może dalej jechać", w->io.ctx);
     }
-    w->state = WORKOUT_IDLE;
+    end_workout(w, WORKOUT_IDLE);
 }
 
 void workout_tick(workout_t *w, uint32_t now_ms)
 {
     if (w->state == WORKOUT_IDLE || w->state == WORKOUT_ARMED || w->state == WORKOUT_STOPPED) return;
 
+    trace_when_due(w, now_ms);
     if (is_hr_lost(w, now_ms)) on_hr_lost(w);
     bool counts_down = w->state == WORKOUT_RUNNING || w->state == WORKOUT_HR_LOST;
     if (counts_down && is_time_up(w, now_ms)) {
@@ -328,7 +374,7 @@ static bool is_time_up(const workout_t *w, uint32_t now_ms)
 static void finish(workout_t *w)
 {
     bool slowed_for_safety = w->state == WORKOUT_HR_LOST || w->state == WORKOUT_HR_HIGH;
-    w->state = WORKOUT_FINISHED;
+    end_workout(w, WORKOUT_FINISHED);
     if (slowed_for_safety) {
         command_safety_min_speed(w);
     } else {
@@ -339,12 +385,16 @@ static void finish(workout_t *w)
 static void stop_belt(workout_t *w, uint32_t now_ms)
 {
     w->stopped_remaining_s = remaining_s(w, now_ms);
-    w->state = WORKOUT_STOPPED;
+    end_workout(w, WORKOUT_STOPPED);
     w->io.stop(w->io.ctx);
 }
 
+// Above the maximum a normal command would replace the safety command of
+// clamp_console_speed still waiting in the queue and end its retries
 static void regulate(workout_t *w, uint32_t now_ms)
 {
+    if (w->over_max_latched) return;
+
     hr_reg_input_t input = {
         .now_ms = now_ms,
         .current_kmh = w->telemetry_kmh,
@@ -370,6 +420,54 @@ static uint32_t remaining_s(const workout_t *w, uint32_t now_ms)
 static uint32_t running_ms(const workout_t *w, uint32_t now_ms)
 {
     return now_ms - w->running_since_ms;
+}
+
+// Signed difference keeps the comparison right when the ms counter wraps
+static void trace_when_due(workout_t *w, uint32_t now_ms)
+{
+    if ((int32_t)(now_ms - w->next_trace_ms) < 0) return;
+
+    w->next_trace_ms += TRACE_PERIOD_MS;
+    if (w->io.trace == NULL) return;
+
+    workout_trace_row_t row = build_trace_row(w, now_ms);
+    w->io.trace(&row, w->io.ctx);
+}
+
+// The target is the workout's, so it also holds a console speed adopted without a command
+static workout_trace_row_t build_trace_row(const workout_t *w, uint32_t now_ms)
+{
+    workout_trace_row_t row = {
+        .t_s = (uint16_t)(running_ms(w, now_ms) / MS_PER_S),
+        .state = workout_state_name(w->state),
+        .hr_bpm = w->last_hr_bpm,
+        .hr_low = w->plan.hr_low,
+        .hr_high = w->plan.hr_high,
+        .speed_001kmh = (uint16_t)lroundf(w->telemetry_kmh * TRACE_001KMH_PER_KMH),
+        .has_target = w->has_target,
+        .target_001kmh = (uint16_t)lroundf(w->target_kmh * TRACE_001KMH_PER_KMH),
+    };
+    add_trace_hr_average(w, now_ms, &row);
+    add_trace_increments(w, &row);
+    return row;
+}
+
+static void add_trace_hr_average(const workout_t *w, uint32_t now_ms, workout_trace_row_t *row)
+{
+    float average_bpm;
+    row->has_hr_avg = hr_reg_average_bpm(&w->regulator, now_ms, &average_bpm);
+    if (row->has_hr_avg) row->hr_avg_01bpm = (uint16_t)lroundf(average_bpm * TRACE_01BPM_PER_BPM);
+}
+
+// Outside running the regulator does not compute, so its last increments would mislead
+static void add_trace_increments(const workout_t *w, workout_trace_row_t *row)
+{
+    if (w->state != WORKOUT_RUNNING) return;
+
+    hr_reg_cycle_t cycle = hr_reg_last_cycle(&w->regulator);
+    row->has_increments = true;
+    row->dv_p_0001kmh = (int16_t)lroundf(cycle.dv_p_kmh * TRACE_0001KMH_PER_KMH);
+    row->dv_i_0001kmh = (int16_t)lroundf(cycle.dv_i_kmh * TRACE_0001KMH_PER_KMH);
 }
 
 workout_status_t workout_get_status(const workout_t *w, uint32_t now_ms)

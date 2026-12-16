@@ -154,6 +154,25 @@ The web interface provides:
   heart rate in range. Without a fresh heart rate for 15 s it slows to the
   minimum speed and waits; above the maximum heart rate it slows to the minimum
   speed and stops the belt if the heart rate stays too high
+- **Workout trace** — after a workout, "Pobierz przebieg" in the workout
+  card downloads `przebieg-treningu.csv`: every 5 s the heart rate, its
+  average, the speed, the target speed and the regulator's corrections. The
+  trace stays in memory until the next workout starts or TreadLink
+  restarts; it holds up to 2 hours.
+
+## Heart-rate regulation
+
+- **Starts from your speed** — when the belt starts, TreadLink keeps the
+  speed set on the console and regulates from there; it sends no speed
+  command at the start.
+- **Pulls towards the middle of the range** — every 5 s TreadLink compares
+  the average heart rate with the middle of the range (±2 bpm counts as on
+  target) and corrects the speed at most every 15 s: by 0.1 km/h while the
+  heart rate is inside the range, by up to 0.5 km/h outside it.
+- **Follows you** — a speed change on the console, or the return after a
+  lost or too high heart rate, becomes the new starting point.
+- **Minimum speed as the floor** — the minimum speed from the settings is
+  the lowest speed the regulator chooses, e.g. your slowest jog.
 
 ## Workout safety
 
@@ -187,6 +206,7 @@ components/
 ├── hr_regulator/        # Heart rate → speed regulator
 ├── workout/             # Workout state machine and safety reactions
 ├── workout_service/     # Runs the workout on telemetry and a 1 s tick
+├── workout_trace/       # Workout trace rows in RAM and their CSV format
 ├── config_store/        # NVS persistent configuration
 ├── wifi_manager/        # WiFi AP/STA management
 ├── web_server/          # HTTP REST API + embedded HTML UI

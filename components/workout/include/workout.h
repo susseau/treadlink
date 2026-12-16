@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "hr_regulator.h"
+#include "workout_trace.h"
 
 // One-step heart rate workout: waits for the belt to start, then lets the
 // regulator pick the speed that keeps the heart rate inside the planned range
@@ -28,10 +29,15 @@ typedef struct {
     bool has_elapsed;
 } workout_telemetry_t;
 
+typedef enum { WORKOUT_LIFECYCLE_STARTED, WORKOUT_LIFECYCLE_ENDED } workout_lifecycle_t;
+
+// trace and lifecycle may be NULL
 typedef struct {
     void (*set_speed)(float speed_kmh, bool safety, void *ctx);
     void (*stop)(void *ctx);
     void (*log)(char level, const char *text, void *ctx);
+    void (*trace)(const workout_trace_row_t *row, void *ctx);      // every 5 s of the workout
+    void (*lifecycle)(workout_lifecycle_t event, void *ctx);       // once at start, once at end
     void *ctx;
 } workout_io_t;
 
@@ -59,6 +65,8 @@ typedef struct {
     uint32_t last_elapsed_rise_ms;
     uint32_t last_hr_packet_ms;
     float telemetry_kmh;
+    uint8_t last_hr_bpm;          // from telemetry, 0 = none
+    uint32_t next_trace_ms;
     float floor_kmh;              // speed_min_kmh, or console speed below it
     float target_kmh;
     bool has_target;

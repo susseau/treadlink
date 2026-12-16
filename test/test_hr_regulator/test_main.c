@@ -8,9 +8,22 @@
 #define MAX_KMH 11.0f
 #define FLOOR_KMH 1.6f
 #define SAMPLE_PERIOD_MS 1000
-#define WARMUP_MS 30000
+#define COMMAND_CAPACITY 32
 
 static hr_reg_t regulator;
+
+// Constant heart rate fed every second, hr_reg_step called after every sample
+typedef struct {
+    uint8_t hr_bpm;
+    float current_kmh;
+    uint32_t from_ms;
+    uint32_t duration_ms;
+} constant_run_t;
+
+typedef struct {
+    uint32_t at_ms;
+    float kmh;
+} command_t;
 
 void setUp(void)
 {
@@ -19,206 +32,231 @@ void setUp(void)
 
 void tearDown(void) {}
 
-static void feed_ramp(hr_reg_t *reg, float start_bpm, float end_bpm)
+static bool step_at(hr_reg_t *reg, uint32_t now_ms, float current_kmh, float *target_kmh)
 {
-    for (uint32_t now_ms = SAMPLE_PERIOD_MS; now_ms <= WARMUP_MS; now_ms += SAMPLE_PERIOD_MS) {
-        float hr_bpm = start_bpm + (end_bpm - start_bpm) * (float)now_ms / (float)WARMUP_MS;
-        hr_reg_add_sample(reg, (uint8_t)lroundf(hr_bpm), now_ms);
+    hr_reg_input_t input = {
+        .now_ms = now_ms, .current_kmh = current_kmh, .floor_kmh = FLOOR_KMH, .max_kmh = MAX_KMH,
+    };
+    return hr_reg_step(reg, &input, target_kmh);
+}
+
+static bool sample_and_step(uint8_t hr_bpm, uint32_t now_ms, float current_kmh, float *target_kmh)
+{
+    hr_reg_add_sample(&regulator, hr_bpm, now_ms);
+    return step_at(&regulator, now_ms, current_kmh, target_kmh);
+}
+
+// Speed stays at run->current_kmh; stops at the first command
+static bool first_command(const constant_run_t *run, command_t *command)
+{
+    for (uint32_t now_ms = run->from_ms; now_ms < run->from_ms + run->duration_ms; now_ms += SAMPLE_PERIOD_MS) {
+        if (sample_and_step(run->hr_bpm, now_ms, run->current_kmh, &command->kmh)) {
+            command->at_ms = now_ms;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Speed follows every command, as a treadmill that executes it at once
+static uint8_t follow_commands(const constant_run_t *run, command_t *commands, float *final_kmh)
+{
+    uint8_t count = 0;
+    float current_kmh = run->current_kmh;
+    for (uint32_t now_ms = run->from_ms; now_ms < run->from_ms + run->duration_ms; now_ms += SAMPLE_PERIOD_MS) {
+        float target_kmh;
+        if (sample_and_step(run->hr_bpm, now_ms, current_kmh, &target_kmh) && count < COMMAND_CAPACITY) {
+            commands[count++] = (command_t){ .at_ms = now_ms, .kmh = target_kmh };
+            current_kmh = target_kmh;
+        }
+    }
+    *final_kmh = current_kmh;
+    return count;
+}
+
+void test_center_zone_sends_nothing_for_5_min(void)
+{
+    constant_run_t run = { .hr_bpm = 128, .current_kmh = 7.0f, .from_ms = 0, .duration_ms = 300000 };
+    command_t command;
+
+    TEST_ASSERT_FALSE(first_command(&run, &command));
+}
+
+void test_below_range_first_command_at_most_0_5(void)
+{
+    constant_run_t run = { .hr_bpm = 100, .current_kmh = 6.0f, .from_ms = 0, .duration_ms = 20000 };
+    command_t command;
+
+    TEST_ASSERT_TRUE(first_command(&run, &command));
+    TEST_ASSERT_TRUE(command.kmh > 6.0f);
+    TEST_ASSERT_TRUE(command.kmh <= 6.5f + FLOAT_TOLERANCE);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, roundf(command.kmh * 10.0f), command.kmh * 10.0f);
+}
+
+void test_in_range_command_is_0_1(void)
+{
+    constant_run_t run = { .hr_bpm = 120, .current_kmh = 7.0f, .from_ms = 0, .duration_ms = 120000 };
+    command_t commands[COMMAND_CAPACITY];
+    float final_kmh;
+
+    uint8_t count = follow_commands(&run, commands, &final_kmh);
+
+    TEST_ASSERT_TRUE(count > 0);
+    float previous_kmh = 7.0f;
+    for (uint8_t i = 0; i < count; i++) {
+        TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 0.1f, fabsf(commands[i].kmh - previous_kmh));
+        previous_kmh = commands[i].kmh;
     }
 }
 
-static void feed_constant(hr_reg_t *reg, uint8_t hr_bpm)
+// One cycle with this Ki moves the setpoint past both step limits
+static void init_with_high_ki(void)
 {
-    feed_ramp(reg, hr_bpm, hr_bpm);
+    hr_reg_params_t params = HR_REG_DEFAULT_PARAMS;
+    params.ki_kmh_per_bpm_s = 0.005f;
+    hr_reg_init(&regulator, &params, HR_LOW, HR_HIGH);
 }
 
-static bool step_with_floor(hr_reg_t *reg, uint32_t now_ms, float current_kmh, float floor_kmh, float *target_kmh)
+void test_out_of_range_step_clipped_to_0_5(void)
 {
-    hr_reg_input_t input = {
-        .now_ms = now_ms, .current_kmh = current_kmh, .floor_kmh = floor_kmh, .max_kmh = MAX_KMH,
-    };
-    return hr_reg_step(reg, &input, target_kmh);
+    init_with_high_ki();
+    constant_run_t run = { .hr_bpm = 90, .current_kmh = 6.0f, .from_ms = 0, .duration_ms = 20000 };
+    command_t command;
+
+    TEST_ASSERT_TRUE(first_command(&run, &command));
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 6.5f, command.kmh);
 }
 
-static bool step_with_max(hr_reg_t *reg, uint32_t now_ms, float current_kmh, float max_kmh, float *target_kmh)
+void test_in_range_step_clipped_to_0_1(void)
 {
-    hr_reg_input_t input = {
-        .now_ms = now_ms, .current_kmh = current_kmh, .floor_kmh = FLOOR_KMH, .max_kmh = max_kmh,
-    };
-    return hr_reg_step(reg, &input, target_kmh);
+    init_with_high_ki();
+    constant_run_t run = { .hr_bpm = 120, .current_kmh = 7.0f, .from_ms = 0, .duration_ms = 20000 };
+    command_t command;
+
+    TEST_ASSERT_TRUE(first_command(&run, &command));
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 7.1f, command.kmh);
 }
 
-static bool step_at(hr_reg_t *reg, uint32_t now_ms, float current_kmh, float *target_kmh)
+void test_out_of_range_slow_down_clipped_to_0_5(void)
 {
-    return step_with_floor(reg, now_ms, current_kmh, FLOOR_KMH, target_kmh);
+    init_with_high_ki();
+    constant_run_t run = { .hr_bpm = 150, .current_kmh = 8.0f, .from_ms = 0, .duration_ms = 20000 };
+    command_t command;
+
+    TEST_ASSERT_TRUE(first_command(&run, &command));
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 7.5f, command.kmh);
 }
 
-static float drop_after_constant_hr(uint8_t hr_bpm, float current_kmh)
+void test_commands_at_least_15_s_apart(void)
 {
-    hr_reg_t reg;
-    hr_reg_init(&reg, &HR_REG_DEFAULT_PARAMS, HR_LOW, HR_HIGH);
-    feed_constant(&reg, hr_bpm);
-    float target_kmh = current_kmh;
-    TEST_ASSERT_TRUE(step_at(&reg, WARMUP_MS, current_kmh, &target_kmh));
-    return current_kmh - target_kmh;
-}
+    constant_run_t run = { .hr_bpm = 90, .current_kmh = 4.0f, .from_ms = 0, .duration_ms = 120000 };
+    command_t commands[COMMAND_CAPACITY];
+    float final_kmh;
 
-void test_in_range_with_flat_trend_keeps_speed(void)
-{
-    feed_constant(&regulator, 127);
-    float target_kmh = 0.0f;
+    uint8_t count = follow_commands(&run, commands, &final_kmh);
 
-    TEST_ASSERT_FALSE(step_at(&regulator, WARMUP_MS, 7.0f, &target_kmh));
-}
-
-void test_below_range_speeds_up(void)
-{
-    feed_constant(&regulator, 100);
-    float target_kmh = 0.0f;
-
-    TEST_ASSERT_TRUE(step_at(&regulator, WARMUP_MS, 6.0f, &target_kmh));
-    TEST_ASSERT_TRUE(target_kmh > 6.0f);
-    TEST_ASSERT_TRUE(target_kmh <= 6.0f + HR_REG_DEFAULT_PARAMS.max_step_kmh + FLOAT_TOLERANCE);
-}
-
-void test_step_grows_with_distance_from_range(void)
-{
-    float drop_near_range = drop_after_constant_hr(142, 8.0f);
-    float drop_far_from_range = drop_after_constant_hr(150, 8.0f);
-
-    TEST_ASSERT_TRUE(drop_far_from_range > drop_near_range);
+    TEST_ASSERT_TRUE(count > 1);
+    for (uint8_t i = 1; i < count; i++) {
+        TEST_ASSERT_TRUE(commands[i].at_ms - commands[i - 1].at_ms >= 15000);
+    }
 }
 
 void test_above_range_slows_down(void)
 {
-    feed_constant(&regulator, 150);
-    float target_kmh = 9.0f;
+    constant_run_t run = { .hr_bpm = 150, .current_kmh = 8.0f, .from_ms = 0, .duration_ms = 30000 };
+    command_t command;
 
-    TEST_ASSERT_TRUE(step_at(&regulator, WARMUP_MS, 9.0f, &target_kmh));
-    TEST_ASSERT_TRUE(target_kmh < 9.0f);
-}
-
-void test_rising_trend_slows_before_leaving_range(void)
-{
-    feed_ramp(&regulator, 120.0f, 135.0f);
-    float target_kmh = 8.0f;
-
-    TEST_ASSERT_TRUE(step_at(&regulator, WARMUP_MS, 8.0f, &target_kmh));
-    TEST_ASSERT_TRUE(target_kmh < 8.0f);
-}
-
-void test_falling_trend_above_range_holds(void)
-{
-    feed_ramp(&regulator, 150.0f, 139.0f);
-    float target_kmh = 0.0f;
-
-    TEST_ASSERT_FALSE(step_at(&regulator, WARMUP_MS, 6.0f, &target_kmh));
-}
-
-void test_output_never_above_max(void)
-{
-    feed_constant(&regulator, 60);
-    float target_kmh = 0.0f;
-
-    TEST_ASSERT_TRUE(step_at(&regulator, WARMUP_MS, 10.9f, &target_kmh));
-    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 11.0f, target_kmh);
-}
-
-void test_output_never_below_floor(void)
-{
-    feed_constant(&regulator, 180);
-    float target_kmh = 0.0f;
-    TEST_ASSERT_TRUE(step_at(&regulator, WARMUP_MS, 1.8f, &target_kmh));
-    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 1.6f, target_kmh);
-
-    hr_reg_t slowed_from_console;
-    hr_reg_init(&slowed_from_console, &HR_REG_DEFAULT_PARAMS, HR_LOW, HR_HIGH);
-    feed_constant(&slowed_from_console, 180);
-    TEST_ASSERT_TRUE(step_with_floor(&slowed_from_console, WARMUP_MS, 1.3f, 1.2f, &target_kmh));
-    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 1.2f, target_kmh);
-}
-
-void test_no_change_within_cycle(void)
-{
-    feed_constant(&regulator, 100);
-    float target_kmh = 0.0f;
-    TEST_ASSERT_TRUE(step_at(&regulator, 30000, 6.0f, &target_kmh));
-
-    hr_reg_add_sample(&regulator, 100, 31000);
-    hr_reg_add_sample(&regulator, 100, 32000);
-
-    TEST_ASSERT_FALSE(step_at(&regulator, 32000, target_kmh, &target_kmh));
-}
-
-void test_rise_limited_per_minute(void)
-{
-    feed_constant(&regulator, 60);
-    float current_kmh = 1.6f;
-
-    for (uint32_t now_ms = WARMUP_MS; now_ms < WARMUP_MS + 60000; now_ms += SAMPLE_PERIOD_MS) {
-        if ((now_ms - WARMUP_MS) % 5000 == 0) {
-            step_at(&regulator, now_ms, current_kmh, &current_kmh);
-        }
-        hr_reg_add_sample(&regulator, 60, now_ms + SAMPLE_PERIOD_MS);
-    }
-
-    TEST_ASSERT_TRUE(current_kmh > 1.6f);
-    TEST_ASSERT_TRUE(current_kmh <= 1.6f + HR_REG_DEFAULT_PARAMS.max_rise_kmh_per_min + 0.1f);
+    TEST_ASSERT_TRUE(first_command(&run, &command));
+    TEST_ASSERT_TRUE(command.kmh < 8.0f);
+    TEST_ASSERT_TRUE(command.kmh >= 7.5f - FLOAT_TOLERANCE);
 }
 
 void test_no_samples_no_change(void)
 {
-    float target_kmh = 0.0f;
+    uint8_t command_count = 0;
+    for (uint32_t now_ms = 0; now_ms < 60000; now_ms += SAMPLE_PERIOD_MS) {
+        float target_kmh;
+        if (step_at(&regulator, now_ms, 6.0f, &target_kmh)) {
+            command_count++;
+        }
+    }
+    float average_bpm;
 
-    TEST_ASSERT_FALSE(step_at(&regulator, WARMUP_MS, 6.0f, &target_kmh));
+    TEST_ASSERT_EQUAL_UINT8(0, command_count);
+    TEST_ASSERT_FALSE(hr_reg_average_bpm(&regulator, 60000, &average_bpm));
 }
 
-void test_output_rounded_to_tenth(void)
+void test_output_never_above_max(void)
 {
-    feed_constant(&regulator, 100);
-    float target_kmh = 0.0f;
+    constant_run_t run = { .hr_bpm = 90, .current_kmh = 10.9f, .from_ms = 0, .duration_ms = 30000 };
+    command_t command;
 
-    TEST_ASSERT_TRUE(step_at(&regulator, WARMUP_MS, 6.03f, &target_kmh));
-    float tenths = target_kmh * 10.0f;
-    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, roundf(tenths), tenths);
+    TEST_ASSERT_TRUE(first_command(&run, &command));
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 11.0f, command.kmh);
 }
 
-void test_rounding_never_exceeds_max(void)
+void test_output_never_below_floor(void)
 {
-    feed_constant(&regulator, 60);
-    float target_kmh = 0.0f;
+    constant_run_t run = { .hr_bpm = 170, .current_kmh = 1.7f, .from_ms = 0, .duration_ms = 30000 };
+    command_t command;
 
-    TEST_ASSERT_TRUE(step_with_max(&regulator, WARMUP_MS, 10.9f, 11.06f, &target_kmh));
-    TEST_ASSERT_TRUE(target_kmh > 10.9f);
-    TEST_ASSERT_TRUE(target_kmh <= 11.06f);
+    TEST_ASSERT_TRUE(first_command(&run, &command));
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 1.6f, command.kmh);
 }
 
-void test_rounding_never_goes_below_floor(void)
+void test_max_held_3_min_does_not_wind_up(void)
 {
-    feed_constant(&regulator, 180);
-    float target_kmh = 0.0f;
+    constant_run_t at_max = { .hr_bpm = 100, .current_kmh = 11.0f, .from_ms = 0, .duration_ms = 180000 };
+    command_t commands[COMMAND_CAPACITY];
+    float held_kmh;
+    follow_commands(&at_max, commands, &held_kmh);
+    constant_run_t above_center = { .hr_bpm = 133, .current_kmh = held_kmh, .from_ms = 180000, .duration_ms = 30000 };
+    command_t command;
 
-    TEST_ASSERT_TRUE(step_with_floor(&regulator, WARMUP_MS, 1.8f, 1.64f, &target_kmh));
-    TEST_ASSERT_TRUE(target_kmh < 1.8f);
-    TEST_ASSERT_TRUE(target_kmh >= 1.64f);
+    TEST_ASSERT_TRUE(first_command(&above_center, &command));
+    TEST_ASSERT_TRUE(command.kmh < 11.0f);
+}
+
+void test_resync_takes_telemetry_speed(void)
+{
+    constant_run_t before = { .hr_bpm = 120, .current_kmh = 6.0f, .from_ms = 0, .duration_ms = 30000 };
+    command_t commands[COMMAND_CAPACITY];
+    float final_kmh;
+    follow_commands(&before, commands, &final_kmh);
+    hr_reg_resync(&regulator);
+    constant_run_t after = { .hr_bpm = 120, .current_kmh = 8.0f, .from_ms = 30000, .duration_ms = 60000 };
+    command_t command;
+
+    TEST_ASSERT_TRUE(first_command(&after, &command));
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 8.1f, command.kmh);
+}
+
+void test_last_cycle_reports_increments(void)
+{
+    constant_run_t run = { .hr_bpm = 100, .current_kmh = 6.0f, .from_ms = 0, .duration_ms = 10000 };
+    command_t commands[COMMAND_CAPACITY];
+    float final_kmh;
+    follow_commands(&run, commands, &final_kmh);
+
+    TEST_ASSERT_TRUE(hr_reg_last_cycle(&regulator).dv_i_kmh > 0.0f);
 }
 
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_in_range_with_flat_trend_keeps_speed);
-    RUN_TEST(test_below_range_speeds_up);
-    RUN_TEST(test_step_grows_with_distance_from_range);
+    RUN_TEST(test_center_zone_sends_nothing_for_5_min);
+    RUN_TEST(test_below_range_first_command_at_most_0_5);
+    RUN_TEST(test_in_range_command_is_0_1);
+    RUN_TEST(test_out_of_range_step_clipped_to_0_5);
+    RUN_TEST(test_in_range_step_clipped_to_0_1);
+    RUN_TEST(test_out_of_range_slow_down_clipped_to_0_5);
+    RUN_TEST(test_commands_at_least_15_s_apart);
     RUN_TEST(test_above_range_slows_down);
-    RUN_TEST(test_rising_trend_slows_before_leaving_range);
-    RUN_TEST(test_falling_trend_above_range_holds);
+    RUN_TEST(test_no_samples_no_change);
     RUN_TEST(test_output_never_above_max);
     RUN_TEST(test_output_never_below_floor);
-    RUN_TEST(test_no_change_within_cycle);
-    RUN_TEST(test_rise_limited_per_minute);
-    RUN_TEST(test_no_samples_no_change);
-    RUN_TEST(test_output_rounded_to_tenth);
-    RUN_TEST(test_rounding_never_exceeds_max);
-    RUN_TEST(test_rounding_never_goes_below_floor);
+    RUN_TEST(test_max_held_3_min_does_not_wind_up);
+    RUN_TEST(test_resync_takes_telemetry_speed);
+    RUN_TEST(test_last_cycle_reports_increments);
     return UNITY_END();
 }
