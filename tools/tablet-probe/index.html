@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tablet probe</title>
+<style>
+  body { font-family: sans-serif; margin: 12px; background: #111; color: #eee; }
+  h2 { margin: 18px 0 6px; font-size: 21px; }
+  a.btn, button { display: block; margin: 6px 0; padding: 12px; background: #2a5; color: #fff;
+    text-decoration: none; border: 0; border-radius: 6px; font-size: 16px; text-align: left; width: 100%; }
+  a.btn.fail { background: #a33; }
+  a.btn.tried { background: #8a5a00; }
+  small { display: block; opacity: .9; font-size: 12px; word-break: break-all; }
+  pre { background: #222; padding: 8px; white-space: pre-wrap; word-break: break-all; font-size: 13px; }
+  input { width: 100%; padding: 10px; font-size: 15px; box-sizing: border-box; }
+  .row { display: flex; gap: 8px; }
+  .row button { font-size: 22px; padding: 18px 0; text-align: center; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0 10px; }
+</style>
+</head>
+<body>
+<h1>Tablet probe</h1>
+<p>Kliknij link. <b>Zielony</b> = nie próbowano, <b>pomarańczowy</b> = kliknięto (coś się otworzyło albo nic),
+<b>czerwony</b> = Chrome nie znalazł aktywności (fallback wrócił na stronę).</p>
+<p>Wyniki i kliknięcia trafiają automatycznie do logu serwera na komputerze. Do każdego linku z ustawieniami dodano flagę czyszczącą zadanie, żeby nie wracał ostatnio otwarty ekran (np. backup).</p>
+<button onclick="localStorage.clear(); location.href = location.pathname">Wyczyść wyniki</button>
+
+<h2>Informacje o urządzeniu</h2>
+<pre id="info">…</pre>
+
+<div id="sections"></div>
+
+<h2>Instalacja APK</h2>
+<p>Gotowe pliki z F-Droid (serwowane z komputera). Po pobraniu otwórz plik z paska pobierania Chrome.</p>
+<a class="btn" href="apk/activitylauncher.apk" onclick="report('apk','activitylauncher')">Activity Launcher — lista wszystkich ekranów aplikacji, w tym ukrytych ustawień</a>
+<a class="btn" href="apk/kiss.apk" onclick="report('apk','kiss')">KISS Launcher — zastępczy ekran główny</a>
+<a class="btn" href="apk/fdroid.apk" onclick="report('apk','fdroid')">F-Droid — alternatywny sklep</a>
+<p>Albo wklej własny URL:</p>
+<input id="apk" placeholder="https://…/app.apk">
+<button onclick="location.href = document.getElementById('apk').value">Pobierz APK</button>
+
+<h2>Sterowanie bieżnią (FTMS)</h2>
+<p><b>Bezpieczeństwo:</b> stój obok pasa, klucz bezpieczeństwa wpięty, zaczynaj od 1–2 km/h.</p>
+<button onclick="ftConnect()">1. Połącz z bieżnią</button>
+<pre id="ftLive">Brak danych</pre>
+<p>Odblokowanie (kody z QZ dla bieżni z tą samą charakterystyką d18d2c10). Po każdym: kod → 0,5 s → przejęcie sterowania. Potem Start.</p>
+<div class="grid">
+  <button onclick="unlock([0x01,0x00,0x02,0x02,0x00,0x05,0x01,0x01], 'YPOO M5')">Odblokuj A (YPOO M5)</button>
+  <button onclick="unlock([0x01,0x00,0x00,0x03,0x08,0x00,0x02,0x09], 'YPOO Mini Pro')">Odblokuj B (YPOO Mini Pro)</button>
+  <button onclick="unlock([0x01,0x00,0x01,0x02,0x05,0x03,0x04,0x06], 'RENPHO R-Q004')">Odblokuj C (RENPHO)</button>
+</div>
+<div class="grid">
+  <button onclick="cp([0x00], 'Przejęcie sterowania')">2. Przejmij sterowanie (Request Control)</button>
+  <button onclick="cp([0x07], 'Start')">Start / wznów</button>
+  <button onclick="cp([0x08, 0x02], 'Pauza')">Pauza</button>
+  <button onclick="cp([0x08, 0x01], 'Stop')" style="background:#a33">STOP</button>
+  <button onclick="cp([0x01], 'Reset')">Reset</button>
+</div>
+<h2>Protokół FitShow (usługi FFF0 / FFC0)</h2>
+<p>Najpierw „Status” – jeśli przyjdzie odpowiedź zaczynająca się od 02 51, to FitShow. Po każdym połączeniu z bieżnią.</p>
+<div class="grid">
+  <button onclick="fs('FFF', [0x51], 'Status')">FFF: Status</button>
+  <button onclick="fs('FFF', [0x50, 0x00], 'Info model')">FFF: Info model</button>
+  <button onclick="fs('FFF', [0x53, 0x01, 0, 0, 0, 0, 0, 0, 0, 0], 'Start')">FFF: Start</button>
+  <button onclick="fs('FFF', [0x53, 0x03], 'Stop')" style="background:#a33">FFF: STOP</button>
+  <button onclick="fs('FFC', [0x51], 'Status')">FFC: Status</button>
+  <button onclick="fs('FFC', [0x50, 0x00], 'Info model')">FFC: Info model</button>
+  <button onclick="fs('FFC', [0x53, 0x01, 0, 0, 0, 0, 0, 0, 0, 0], 'Start')">FFC: Start</button>
+  <button onclick="fs('FFC', [0x53, 0x03], 'Stop')" style="background:#a33">FFC: STOP</button>
+</div>
+<h2>Prędkość (aktualna z bieżni: <span id="ftCur">?</span> km/h)</h2>
+<div class="row">
+  <button onclick="speedTo(2.0)">2,0 km/h</button>
+  <button onclick="speedBy(-0.5)">−0,5</button>
+  <button onclick="speedBy(-0.1)">−0,1</button>
+  <button onclick="speedBy(0.1)">+0,1</button>
+  <button onclick="speedBy(0.5)">+0,5</button>
+</div>
+<h2>Nachylenie (aktualne: <span id="ftCurIncl">?</span> %)</h2>
+<div class="row">
+  <button onclick="inclTo(0)">0 %</button>
+  <button onclick="inclBy(-1)">−1</button>
+  <button onclick="inclBy(1)">+1</button>
+</div>
+<h2>Log FTMS</h2>
+<pre id="ftLog"></pre>
+
+<h2>Web Bluetooth (FTMS)</h2>
+<p>Działa tylko w bezpiecznym kontekście (HTTPS albo localhost). Szuka bieżni z usługą FTMS 0x1826.</p>
+<button onclick="btScan()">Skanuj FTMS</button>
+<pre id="bt">-</pre>
+
+<script>
+const SECTIONS = {
+  "Ustawienia (akcje)": [
+    ["Ustawienia główne", "android.settings.SETTINGS"],
+    ["Opcje programisty", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS"],
+    ["Informacje o urządzeniu", "android.settings.DEVICE_INFO_SETTINGS"],
+    ["Nieznane źródła (Android 8+)", "android.settings.MANAGE_UNKNOWN_APP_SOURCES"],
+    ["Zabezpieczenia", "android.settings.SECURITY_SETTINGS"],
+    ["Aplikacje", "android.settings.APPLICATION_SETTINGS"],
+    ["Wszystkie aplikacje", "android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS"],
+    ["Domyślny ekran główny", "android.settings.HOME_SETTINGS"],
+    ["Wi-Fi", "android.settings.WIFI_SETTINGS"],
+    ["Bluetooth", "android.settings.BLUETOOTH_SETTINGS"],
+    ["Sieć / tryb samolotowy", "android.settings.WIRELESS_SETTINGS"],
+    ["Pamięć", "android.settings.INTERNAL_STORAGE_SETTINGS"],
+    ["Język", "android.settings.LOCALE_SETTINGS"],
+    ["Data i czas", "android.settings.DATE_SETTINGS"],
+    ["Ułatwienia dostępu", "android.settings.ACCESSIBILITY_SETTINGS"],
+  ].map(([n, a]) => [n, `intent:#Intent;action=${a};end`]),
+  "Ustawienia (komponenty)": [
+    ["Settings", "com.android.settings/.Settings"],
+    ["DevelopmentSettings (nowe)", "com.android.settings/.Settings$DevelopmentSettingsActivity"],
+    ["DevelopmentSettings (stare)", "com.android.settings/.DevelopmentSettings"],
+    ["DeviceInfo", "com.android.settings/.Settings$DeviceInfoSettingsActivity"],
+    ["DevelopmentSettingsDashboard (Android 9+)", "com.android.settings/.Settings$DevelopmentSettingsDashboardActivity"],
+    ["MyDeviceInfo (Android 9+)", "com.android.settings/.Settings$MyDeviceInfoActivity"],
+    ["System", "com.android.settings/.Settings$SystemDashboardActivity"],
+    ["Nieznane źródła", "com.android.settings/.Settings$ManageExternalSourcesActivity"],
+    ["Zarządzanie aplikacjami", "com.android.settings/.Settings$ManageApplicationsActivity"],
+    ["Zabezpieczenia", "com.android.settings/.Settings$SecuritySettingsActivity"],
+    ["Wi-Fi", "com.android.settings/.Settings$WifiSettingsActivity"],
+    ["Bluetooth", "com.android.settings/.Settings$BluetoothSettingsActivity"],
+    ["Ekran główny", "com.android.settings/.Settings$HomeSettingsActivity"],
+    ["Wyświetlacz", "com.android.settings/.Settings$DisplaySettingsActivity"],
+    ["Settings (Android TV)", "com.android.tv.settings/.MainSettings"],
+  ].map(([n, c]) => [n, `intent:#Intent;component=${c};launchFlags=0x10008000;end`]),
+  "Launcher, sklep, pliki": [
+    ["Wybór ekranu głównego (HOME)", "intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.HOME;end"],
+    ["Launcher3 (AOSP)", "intent:#Intent;component=com.android.launcher3/.Launcher;end"],
+    ["Sklep Play", "intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.android.vending;end"],
+    ["Sklep Play: QZ", "intent://details?id=org.cagnulen.qdomyoszwift#Intent;scheme=market;end"],
+    ["Pliki (DocumentsUI)", "intent:#Intent;component=com.android.documentsui/.files.FilesActivity;end"],
+    ["Pliki (Google Files)", "intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.google.android.apps.nbu.files;end"],
+    ["Instalator pakietów", "intent:#Intent;action=android.intent.action.MAIN;package=com.android.packageinstaller;end"],
+  ],
+  "Tryby serwisowe (MediaTek / Rockchip / AOSP)": [
+    ["MediaTek EngineerMode", "intent:#Intent;component=com.mediatek.engineermode/.EngineerMode;end"],
+    ["Rockchip / AOSP Testing", "intent:#Intent;component=com.android.settings/.TestingSettings;end"],
+    ["Radio info", "intent:#Intent;component=com.android.settings/.RadioInfo;end"],
+    ["Phone RadioInfo", "intent:#Intent;component=com.android.phone/.settings.RadioInfo;end"],
+  ],
+};
+
+function report(kind, value) {
+  try { fetch("report?" + new URLSearchParams({ kind, value }), { keepalive: true, cache: "no-store" }); } catch (e) {}
+}
+
+const tried = JSON.parse(localStorage.getItem("tried") || "{}");
+const params = new URLSearchParams(location.search);
+if (params.get("fail")) {
+  tried[params.get("fail")] = "fail";
+  localStorage.setItem("tried", JSON.stringify(tried));
+  history.replaceState(null, "", location.pathname);
+}
+
+const base = location.protocol.startsWith("http") ? location.origin + location.pathname : null;
+const root = document.getElementById("sections");
+for (const [title, items] of Object.entries(SECTIONS)) {
+  const h = document.createElement("h2"); h.textContent = title; root.appendChild(h);
+  const grid = document.createElement("div"); grid.className = "grid"; root.appendChild(grid);
+  for (const [name, uri] of items) {
+    let href = uri;
+    if (base && uri.endsWith(";end")) {
+      href = uri.replace(/;end$/, ";S.browser_fallback_url=" + encodeURIComponent(base + "?fail=" + encodeURIComponent(name)) + ";end");
+    }
+    const a = document.createElement("a");
+    a.className = "btn" + (tried[name] === "fail" ? " fail" : tried[name] ? " tried" : "");
+    a.href = href;
+    a.innerHTML = name + "<small></small>";
+    a.querySelector("small").textContent = uri;
+    a.onclick = () => {
+      report("click", name);
+      if (tried[name] !== "fail") { tried[name] = "tried"; localStorage.setItem("tried", JSON.stringify(tried)); }
+      setTimeout(() => a.classList.add("tried"), 300);
+    };
+    grid.appendChild(a);
+  }
+}
+
+(async () => {
+  const lines = [
+    "UA: " + navigator.userAgent,
+    "Ekran: " + screen.width + "x" + screen.height + " @" + devicePixelRatio,
+    "Język: " + navigator.language,
+    "Bezpieczny kontekst: " + window.isSecureContext,
+    "Web Bluetooth API: " + ("bluetooth" in navigator),
+    "Pamięć (GB): " + (navigator.deviceMemory ?? "?") + ", rdzenie: " + (navigator.hardwareConcurrency ?? "?"),
+  ];
+  if (navigator.userAgentData?.getHighEntropyValues) {
+    try {
+      const v = await navigator.userAgentData.getHighEntropyValues(["model", "platformVersion", "fullVersionList"]);
+      lines.push("Model: " + v.model, "Android: " + v.platformVersion,
+        "Przeglądarka: " + (v.fullVersionList || []).map(b => b.brand + " " + b.version).join(", "));
+    } catch (e) { lines.push("UA-CH: " + e); }
+  }
+  document.getElementById("info").textContent = lines.join("\n");
+  report("info", lines.join(" | "));
+})();
+
+async function btScan() {
+  const out = document.getElementById("bt");
+  if (!navigator.bluetooth) { out.textContent = "Brak Web Bluetooth (wymaga HTTPS)."; return; }
+  try {
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [0x1826] }] });
+    out.textContent = "Znaleziono: " + dev.name + " (" + dev.id + ")\nŁączę…";
+    const gatt = await dev.gatt.connect();
+    const svc = await gatt.getPrimaryService(0x1826);
+    const chars = await svc.getCharacteristics();
+    out.textContent += "\nCharakterystyki FTMS:\n" + chars.map(c => c.uuid).join("\n");
+    gatt.disconnect();
+    report("bt", out.textContent);
+  } catch (e) { out.textContent = "Błąd: " + e; report("bt", out.textContent); }
+}
+
+// ---- Sterowanie FTMS ----
+let ftCP = null;
+const RESULT = { 1: "OK", 2: "nieobsługiwane", 3: "zły parametr", 4: "błąd wykonania", 5: "sterowanie niedozwolone" };
+const OPS = { 0: "Request Control", 1: "Reset", 2: "Set Speed", 3: "Set Incline", 7: "Start", 8: "Stop/Pause" };
+const STATUS = { 1: "Reset", 2: "Zatrzymana/pauza przez użytkownika", 3: "Zatrzymana przez klucz bezp.", 4: "Start/wznowienie przez użytkownika",
+  5: "Zmiana prędkości", 6: "Zmiana nachylenia", 0xFF: "Utrata sterowania" };
+const hex = dv => [...new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)].map(b => b.toString(16).padStart(2, "0")).join(" ");
+function ftLog(msg) {
+  const el = document.getElementById("ftLog");
+  const line = new Date().toLocaleTimeString() + " " + msg;
+  el.textContent = line + "\n" + el.textContent;
+  report("ftms", line);
+}
+
+function parseTreadmill(dv) {
+  let o = 0; const f = dv.getUint16(o, true); o += 2; const r = {};
+  if (!(f & 1)) { r.speed = dv.getUint16(o, true) / 100; o += 2; }
+  if (f & 2) { r.avgSpeed = dv.getUint16(o, true) / 100; o += 2; }
+  if (f & 4) { r.dist = dv.getUint16(o, true) + (dv.getUint8(o + 2) << 16); o += 3; }
+  if (f & 8) { r.incl = dv.getInt16(o, true) / 10; r.ramp = dv.getInt16(o + 2, true) / 10; o += 4; }
+  if (f & 16) { r.elevPos = dv.getUint16(o, true) / 10; o += 4; }
+  if (f & 32) { o += 1; }
+  if (f & 64) { o += 1; }
+  if (f & 128) { r.kcal = dv.getUint16(o, true); o += 5; }
+  if (f & 256) { r.hr = dv.getUint8(o); o += 1; }
+  if (f & 512) { o += 1; }
+  if (f & 1024) { r.time = dv.getUint16(o, true); o += 2; }
+  return { flags: "0x" + f.toString(16), ...r };
+}
+
+async function ftConnect() {
+  try {
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [0x1826] }], optionalServices: [0xfff0, 0xffc0, 0x180a] });
+    dev.addEventListener("gattserverdisconnected", () => { ftCP = null; ftLog("Rozłączono"); });
+    const gatt = await dev.gatt.connect();
+    const svc = await gatt.getPrimaryService(0x1826);
+    ftLog("Połączono z " + dev.name);
+
+    const feat = await (await svc.getCharacteristic(0x2acc)).readValue();
+    ftLog("Funkcje (2ACC): " + hex(feat) + " | machine=0x" + feat.getUint32(0, true).toString(16) + " target=0x" + feat.getUint32(4, true).toString(16));
+    try {
+      const sp = await (await svc.getCharacteristic(0x2ad4)).readValue();
+      ftLog("Zakres prędkości: " + sp.getUint16(0, true) / 100 + "–" + sp.getUint16(2, true) / 100 + " km/h, krok " + sp.getUint16(4, true) / 100);
+    } catch (e) { ftLog("2AD4: " + e); }
+    try {
+      const inc = await (await svc.getCharacteristic(0x2ad5)).readValue();
+      ftLog("Zakres nachylenia: " + inc.getInt16(0, true) / 10 + "–" + inc.getInt16(2, true) / 10 + " %, krok " + inc.getUint16(4, true) / 10);
+    } catch (e) { ftLog("2AD5: " + e); }
+
+    const td = await svc.getCharacteristic(0x2acd);
+    let last = 0;
+    td.addEventListener("characteristicvaluechanged", e => {
+      const r = parseTreadmill(e.target.value);
+      if (r.speed !== undefined) { ftSpeedNow = r.speed; document.getElementById("ftCur").textContent = r.speed.toFixed(1); }
+      if (r.incl !== undefined) { ftInclNow = r.incl; document.getElementById("ftCurIncl").textContent = r.incl.toFixed(1); }
+      document.getElementById("ftLive").textContent = JSON.stringify(r, null, 1);
+      if (Date.now() - last > 5000) { last = Date.now(); report("ftms-data", hex(e.target.value) + " " + JSON.stringify(r)); }
+    });
+    await td.startNotifications();
+
+    const st = await svc.getCharacteristic(0x2ada);
+    st.addEventListener("characteristicvaluechanged", e => {
+      const v = e.target.value; ftLog("Status: " + (STATUS[v.getUint8(0)] || "kod " + v.getUint8(0)) + " [" + hex(v) + "]");
+    });
+    await st.startNotifications();
+
+    try {
+      const ts = await svc.getCharacteristic(0x2ad3);
+      ts.addEventListener("characteristicvaluechanged", e => ftLog("Stan treningu: [" + hex(e.target.value) + "]"));
+      await ts.startNotifications();
+    } catch (e) { ftLog("2AD3: " + e); }
+
+    try {
+      const vend = await svc.getCharacteristic("d18d2c10-c44c-11e8-a355-529269fb1459");
+      ftVendor = vend;
+      const p = vend.properties;
+      ftLog("d18d2c10: read=" + p.read + " write=" + p.write + " notify=" + p.notify + " indicate=" + p.indicate);
+    } catch (e) { ftLog("d18d2c10: " + e); }
+
+    for (const [svcId, nId, wId, tag] of [[0xfff0, 0xfff1, 0xfff2, "FFF"], [0xffc0, 0xffc1, 0xffc2, "FFC"]]) {
+      try {
+        const vs = await gatt.getPrimaryService(svcId);
+        const n = await vs.getCharacteristic(nId);
+        n.addEventListener("characteristicvaluechanged", e => ftLog("← " + tag + "1: [" + hex(e.target.value) + "]"));
+        await n.startNotifications();
+        fsWrite[tag] = await vs.getCharacteristic(wId);
+        ftLog("Kanał " + tag + " gotowy");
+      } catch (e) { ftLog("Kanał " + tag + ": " + e); }
+    }
+
+    ftCP = await svc.getCharacteristic(0x2ad9);
+    ftCP.addEventListener("characteristicvaluechanged", e => {
+      const v = e.target.value;
+      if (v.getUint8(0) === 0x80) ftLog("Odpowiedź " + (OPS[v.getUint8(1)] || v.getUint8(1)) + ": " + (RESULT[v.getUint8(2)] || v.getUint8(2)) + " [" + hex(v) + "]");
+      else ftLog("CP: [" + hex(v) + "]");
+    });
+    await ftCP.startNotifications();
+    ftLog("Gotowe. Teraz: Przejmij sterowanie.");
+  } catch (e) { ftLog("Błąd połączenia: " + e); }
+}
+
+let ftQueue = Promise.resolve();
+let ftVendor = null;
+const fsWrite = {};
+function fsFrame(payload) {
+  let x = 0; for (const b of payload) x ^= b;
+  return [0x02, ...payload, x, 0x03];
+}
+function fs(tag, payload, label) {
+  const ch = fsWrite[tag];
+  if (!ch) { ftLog("Brak kanału " + tag + " – połącz ponownie"); return; }
+  const bytes = fsFrame(payload);
+  ftQueue = ftQueue.then(async () => {
+    try {
+      ftLog("→ " + tag + "2 " + label + " [" + bytes.map(b => b.toString(16).padStart(2, "0")).join(" ") + "]");
+      await ch.writeValueWithoutResponse(new Uint8Array(bytes));
+      await new Promise(r => setTimeout(r, 600));
+    } catch (e) { ftLog("Błąd " + tag + " " + label + ": " + e); }
+  });
+}
+function unlock(bytes, label) {
+  if (!ftVendor) { ftLog("Brak charakterystyki d18d2c10 – połącz najpierw"); return; }
+  ftQueue = ftQueue.then(async () => {
+    try {
+      ftLog("→ Odblokowanie " + label + " [" + bytes.map(b => b.toString(16).padStart(2, "0")).join(" ") + "]");
+      if (ftVendor.properties.writeWithoutResponse) await ftVendor.writeValueWithoutResponse(new Uint8Array(bytes));
+      else await ftVendor.writeValueWithResponse(new Uint8Array(bytes));
+      ftLog("Odblokowanie " + label + ": zapisane");
+      await new Promise(r => setTimeout(r, 500));
+    } catch (e) { ftLog("Błąd odblokowania " + label + ": " + e); }
+  });
+  cp([0x00], "Przejęcie sterowania po " + label);
+}
+let ftSpeedNow = 0, ftInclNow = 0;
+function cp(bytes, label) {
+  if (!ftCP) { ftLog("Najpierw połącz z bieżnią"); return; }
+  ftQueue = ftQueue.then(async () => {
+    try {
+      ftLog("→ " + label + " [" + bytes.map(b => b.toString(16).padStart(2, "0")).join(" ") + "]");
+      await ftCP.writeValueWithResponse(new Uint8Array(bytes));
+      await new Promise(r => setTimeout(r, 300));
+    } catch (e) { ftLog("Błąd zapisu " + label + ": " + e); }
+  });
+}
+function speedTo(kmh) {
+  kmh = Math.max(0, Math.min(16, Math.round(kmh * 10) / 10));
+  const v = Math.round(kmh * 100);
+  cp([0x02, v & 0xff, (v >> 8) & 0xff], "Prędkość " + kmh.toFixed(1) + " km/h");
+}
+function speedBy(d) { speedTo(ftSpeedNow + d); }
+function inclTo(pct) {
+  pct = Math.max(0, Math.min(12, Math.round(pct)));
+  const v = (pct * 10) & 0xffff;
+  cp([0x03, v & 0xff, (v >> 8) & 0xff], "Nachylenie " + pct + " %");
+}
+function inclBy(d) { inclTo(ftInclNow + d); }
+</script>
+</body>
+</html>

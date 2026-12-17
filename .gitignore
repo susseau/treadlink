@@ -25,3 +25,7 @@ dependencies.lock
 .aby/task/
 .aby/planning/
 .aby/doctor.json
+
+# Lokalne artefakty
+tmp/
+graphify-out/
