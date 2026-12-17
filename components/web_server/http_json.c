@@ -14,6 +14,18 @@ esp_err_t http_json_send(httpd_req_t *req, const char *status, const char *body)
     return ESP_OK;
 }
 
+esp_err_t http_json_send_obj(httpd_req_t *req, const char *status, cJSON *obj)
+{
+    char *body = obj ? cJSON_PrintUnformatted(obj) : NULL;
+    cJSON_Delete(obj);
+    if (!body) {
+        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"oom\"}");
+    }
+    http_json_send(req, status, body);
+    cJSON_free(body);
+    return ESP_OK;
+}
+
 bool http_json_is_integer(const cJSON *item)
 {
     // cJSON saturates valueint, so a fraction or an out-of-int value differs from valuedouble

@@ -1,4 +1,5 @@
 #include "web_server.h"
+#include "api_json.h"
 #include "http_json.h"
 #include "http_routes.h"
 #include "json_list.h"
@@ -371,14 +372,8 @@ static esp_err_t set_limited_incline(double requested_pct)
 
 static esp_err_t handler_control_status(httpd_req_t *req)
 {
-    char buf[64];
-    int len = snprintf(buf, sizeof(buf),
-        "{\"has_control\":%s,\"connected\":%s}",
-        ftms_client_has_control() ? "true" : "false",
-        ftms_client_is_connected() ? "true" : "false");
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, buf, len);
-    return ESP_OK;
+    cJSON *status = api_json_control_status(ftms_client_has_control(), ftms_client_is_connected());
+    return http_json_send_obj(req, "200 OK", status);
 }
 
 // --- Simulate ---
