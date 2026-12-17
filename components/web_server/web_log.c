@@ -1,22 +1,13 @@
 #include "web_log.h"
 #include "web_server.h"
-#include "json_list.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdarg.h>
 
-#define LOG_MAX_LEN 128
-
-typedef struct {
-    uint32_t id;
-    char level;
-    char text[LOG_MAX_LEN];
-} log_entry_t;
-
 static SemaphoreHandle_t s_log_mutex;
-static log_entry_t s_log_ring[WEB_LOG_MAX_ENTRIES];
+static api_log_entry_t s_log_ring[WEB_LOG_MAX_ENTRIES];
 static uint32_t s_log_write_idx;
 static uint32_t s_log_next_id = 1;
 
@@ -37,54 +28,33 @@ void web_log(char level, const char *fmt, ...)
     if (!s_log_mutex) return;
     xSemaphoreTake(s_log_mutex, portMAX_DELAY);
 
-    log_entry_t *e = &s_log_ring[s_log_write_idx % WEB_LOG_MAX_ENTRIES];
+    api_log_entry_t *e = &s_log_ring[s_log_write_idx % WEB_LOG_MAX_ENTRIES];
     e->id = s_log_next_id++;
     e->level = level;
 
     va_list args;
     va_start(args, fmt);
-    vsnprintf(e->text, LOG_MAX_LEN, fmt, args);
+    vsnprintf(e->text, sizeof(e->text), fmt, args);
     va_end(args);
 
     s_log_write_idx++;
     xSemaphoreGive(s_log_mutex);
 }
 
-int web_log_render_json(uint32_t after_id, char *buf, size_t buf_size)
+size_t web_log_snapshot(uint32_t after_id, api_log_entry_t *out, size_t max)
 {
-    json_list_t list;
-    json_list_begin(&list, buf, buf_size);
+    size_t copied = 0;
 
     xSemaphoreTake(s_log_mutex, portMAX_DELAY);
     uint32_t start = s_log_write_idx < WEB_LOG_MAX_ENTRIES ? 0 : s_log_write_idx - WEB_LOG_MAX_ENTRIES;
-    for (uint32_t i = start; i < s_log_write_idx; i++) {
-        const log_entry_t *e = &s_log_ring[i % WEB_LOG_MAX_ENTRIES];
+    for (uint32_t i = start; i < s_log_write_idx && copied < max; i++) {
+        const api_log_entry_t *e = &s_log_ring[i % WEB_LOG_MAX_ENTRIES];
         if (e->id <= after_id) {
             continue;
         }
-        char escaped[LOG_MAX_LEN * 2];
-        web_log_json_escape(escaped, sizeof(escaped), e->text);
-        if (!json_list_add(&list, "{\"id\":%lu,\"level\":\"%c\",\"text\":\"%s\"}",
-                           (unsigned long)e->id, e->level, escaped)) {
-            break;
-        }
+        out[copied++] = *e;
     }
     xSemaphoreGive(s_log_mutex);
 
-    return (int)json_list_end(&list);
-}
-
-void web_log_json_escape(char *dst, size_t dst_size, const char *src)
-{
-    size_t j = 0;
-    for (size_t i = 0; src[i] && j + 6 < dst_size; i++) {
-        char c = src[i];
-        if (c == '"')       { dst[j++] = '\\'; dst[j++] = '"'; }
-        else if (c == '\\') { dst[j++] = '\\'; dst[j++] = '\\'; }
-        else if (c == '\n') { dst[j++] = '\\'; dst[j++] = 'n'; }
-        else if (c == '\r') { dst[j++] = '\\'; dst[j++] = 'r'; }
-        else if (c == '\t') { dst[j++] = '\\'; dst[j++] = 't'; }
-        else                { dst[j++] = c; }
-    }
-    dst[j] = '\0';
+    return copied;
 }

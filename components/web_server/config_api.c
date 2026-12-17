@@ -1,6 +1,6 @@
 #include "config_api.h"
+#include "api_json.h"
 #include "http_json.h"
-#include "web_log.h"
 #include "web_server.h"
 #include "workout_service.h"
 #include "config_store.h"
@@ -21,34 +21,7 @@ static esp_err_t handler_config_get(httpd_req_t *req)
     char ota_token[OTA_TOKEN_MAX_LEN + 1];
     config_store_load_ota_token(ota_token, sizeof(ota_token));
 
-    char name_esc[64], ssid_esc[68];
-    web_log_json_escape(name_esc, sizeof(name_esc), config.treadmill_name);
-    web_log_json_escape(ssid_esc, sizeof(ssid_esc), config.wifi_ssid);
-
-    char buf[512];
-    int len = snprintf(buf, sizeof(buf),
-        "{\"treadmill_addr\":\"%s\",\"treadmill_name\":\"%s\","
-        "\"auto_connect\":%s,\"cadence_factor\":%.2f,"
-        "\"cadence_offset\":%.1f,\"speed_is_mph\":%s,"
-        "\"wifi_mode\":%u,\"wifi_ssid\":\"%s\","
-        "\"speed_max_kmh\":%.1f,\"speed_min_kmh\":%.1f,\"hr_max_bpm\":%u,\"ota_token_set\":%s}",
-        config.treadmill_addr, name_esc,
-        config.auto_connect ? "true" : "false",
-        (double)config.cadence_factor,
-        (double)config.cadence_offset,
-        config.speed_is_mph ? "true" : "false",
-        (unsigned)config.wifi_mode, ssid_esc,
-        (double)config.speed_max_kmh,
-        (double)config.speed_min_kmh,
-        (unsigned)config.hr_max_bpm,
-        ota_token[0] != '\0' ? "true" : "false");
-
-    if (len < 0 || len >= (int)sizeof(buf)) {
-        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"config_overflow\"}");
-    }
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, buf, len);
-    return ESP_OK;
+    return http_json_send_obj(req, "200 OK", api_json_config(&config, ota_token[0] != '\0'));
 }
 
 typedef struct {

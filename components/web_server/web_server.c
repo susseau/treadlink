@@ -1,7 +1,7 @@
 #include "web_server.h"
+#include "api_json.h"
 #include "http_json.h"
 #include "http_routes.h"
-#include "json_list.h"
 #include "web_log.h"
 #include "workout_api.h"
 #include "config_api.h"
@@ -18,11 +18,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <string.h>
-#include <stdio.h>
 
 static const char *TAG = "web_server";
 
-#define STATUS_BUF_SIZE 768
 #define MIN_INCLINE_PCT -5.0
 #define MAX_INCLINE_PCT 15.0
 
@@ -60,70 +58,29 @@ static esp_err_t handler_index(httpd_req_t *req)
     return ESP_OK;
 }
 
-static int render_status_json(char *buf, size_t size);
-static int render_live_fields(char *buf, size_t size);
 static live_data_t snapshot_visible_live_data(void);
 
 static esp_err_t handler_status(httpd_req_t *req)
 {
-    char buf[STATUS_BUF_SIZE];
-    int len = render_status_json(buf, sizeof(buf));
-
-    httpd_resp_set_type(req, "application/json");
-    // A truncated status would be invalid JSON, so report it as an error instead
-    if (len < 0) {
-        httpd_resp_set_status(req, "500 Internal Server Error");
-        httpd_resp_sendstr(req, "{\"error\":\"status_overflow\"}");
-        return ESP_OK;
-    }
-    httpd_resp_send(req, buf, len);
-    return ESP_OK;
-}
-
-// Returns the JSON length, or -1 when the status does not fit in buf
-static int render_status_json(char *buf, size_t size)
-{
-    int len = render_live_fields(buf, size);
-    if (len < 0 || len >= (int)size) return -1;
-
-    // The closing brace needs one more byte after the workout object
-    int room = (int)size - len - 1;
-    int workout_len = workout_api_status_json(buf + len, (size_t)room);
-    if (workout_len < 0 || workout_len >= room) return -1;
-
-    len += workout_len;
-    buf[len++] = '}';
-    return len;
-}
-
-// Writes the status object up to the "workout" key, without the closing brace
-static int render_live_fields(char *buf, size_t size)
-{
-    bool reconnecting = ftms_client_get_state() == FTMS_STATE_RECONNECTING;
-    uint16_t recon_attempts = ftms_client_get_reconnect_attempts();
     live_data_t live = snapshot_visible_live_data();
-
-    return snprintf(buf, size,
-        "{\"version\":\"%s\",\"treadmill_connected\":%s,\"garmin_connected\":%s,"
-        "\"speed_kmh\":%.2f,\"cadence_spm\":%u,\"distance_m\":%lu,"
-        "\"incline_pct\":%.1f,\"hr_bpm\":%u,\"elapsed_s\":%u,\"speed_is_mph\":%s,"
-        "\"treadmill_name\":\"%s\",\"treadmill_addr\":\"%s\","
-        "\"has_control\":%s,\"reconnecting\":%s,\"reconnect_attempts\":%u,\"workout\":",
-        esp_app_get_description()->version,
-        live.treadmill_connected ? "true" : "false",
-        live.garmin_connected ? "true" : "false",
-        (double)live.speed_kmh,
-        (unsigned)live.cadence_spm,
-        (unsigned long)live.distance_m,
-        (double)live.incline_pct,
-        (unsigned)live.hr_bpm,
-        (unsigned)live.elapsed_s,
-        telemetry_service_is_mph() ? "true" : "false",
-        live.treadmill_name,
-        live.treadmill_addr,
-        ftms_client_has_control() ? "true" : "false",
-        reconnecting ? "true" : "false",
-        (unsigned)recon_attempts);
+    const api_status_t status = {
+        .version = esp_app_get_description()->version,
+        .treadmill_connected = live.treadmill_connected,
+        .garmin_connected = live.garmin_connected,
+        .speed_kmh = live.speed_kmh,
+        .cadence_spm = live.cadence_spm,
+        .distance_m = live.distance_m,
+        .incline_pct = live.incline_pct,
+        .hr_bpm = live.hr_bpm,
+        .elapsed_s = live.elapsed_s,
+        .speed_is_mph = telemetry_service_is_mph(),
+        .treadmill_name = live.treadmill_name,
+        .treadmill_addr = live.treadmill_addr,
+        .has_control = ftms_client_has_control(),
+        .reconnecting = ftms_client_get_state() == FTMS_STATE_RECONNECTING,
+        .reconnect_attempts = ftms_client_get_reconnect_attempts(),
+    };
+    return http_json_send_obj(req, "200 OK", api_json_status(&status, workout_api_status_json()));
 }
 
 // Measurements read as zero while the treadmill is not connected (avoids stale sim data)
@@ -155,19 +112,16 @@ static esp_err_t handler_log(httpd_req_t *req)
         }
     }
 
-    char *buf = malloc(WEB_LOG_JSON_BUF_SIZE);
-    if (!buf) {
-        httpd_resp_set_status(req, "500 Internal Server Error");
-        httpd_resp_sendstr(req, "{\"error\":\"oom\"}");
-        return ESP_OK;
+    // The httpd task stack (config.stack_size) cannot hold WEB_LOG_MAX_ENTRIES entries
+    api_log_entry_t *entries = malloc(WEB_LOG_MAX_ENTRIES * sizeof(api_log_entry_t));
+    if (!entries) {
+        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"oom\"}");
     }
 
-    int pos = web_log_render_json(after_id, buf, WEB_LOG_JSON_BUF_SIZE);
-
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, buf, pos);
-    free(buf);
-    return ESP_OK;
+    size_t count = web_log_snapshot(after_id, entries, WEB_LOG_MAX_ENTRIES);
+    cJSON *log_json = api_json_log(entries, count);
+    free(entries);
+    return http_json_send_obj(req, "200 OK", log_json);
 }
 
 static esp_err_t handler_scan(httpd_req_t *req)
@@ -186,35 +140,20 @@ static esp_err_t handler_scan(httpd_req_t *req)
     return ESP_OK;
 }
 
-// false when the result no longer fits in the list
-static bool add_scan_result(json_list_t *list, const ftms_scan_result_t *result)
-{
-    char name_esc[64];
-    web_log_json_escape(name_esc, sizeof(name_esc), result->name);
-    char addr_text[CONFIG_MAC_TEXT_SIZE];
-    config_model_format_mac(result->addr, addr_text);
-    return json_list_add(list,
-        "{\"addr\":\"%s\",\"addr_type\":%u,\"name\":\"%s\",\"rssi\":%d}",
-        addr_text, (unsigned)result->addr_type, name_esc, result->rssi);
-}
-
 static esp_err_t handler_scan_results(httpd_req_t *req)
 {
     uint8_t count = 0;
     const ftms_scan_result_t *results = ftms_client_get_scan_results(&count);
 
-    // ~100 bytes per entry, max ~10 results
-    char buf[1200];
-    json_list_t list;
-    json_list_begin(&list, buf, sizeof(buf));
-    for (int i = 0; i < count; i++) {
-        if (!add_scan_result(&list, &results[i])) break;
+    // count never exceeds FTMS_MAX_SCAN_RESULTS, the scan stores no more
+    api_scan_entry_t entries[FTMS_MAX_SCAN_RESULTS];
+    for (uint8_t i = 0; i < count; i++) {
+        memcpy(entries[i].addr, results[i].addr, sizeof(entries[i].addr));
+        entries[i].addr_type = results[i].addr_type;
+        entries[i].name = results[i].name;
+        entries[i].rssi = results[i].rssi;
     }
-    size_t len = json_list_end(&list);
-
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, buf, len);
-    return ESP_OK;
+    return http_json_send_obj(req, "200 OK", api_json_scan_results(entries, count));
 }
 
 typedef struct {
@@ -371,14 +310,8 @@ static esp_err_t set_limited_incline(double requested_pct)
 
 static esp_err_t handler_control_status(httpd_req_t *req)
 {
-    char buf[64];
-    int len = snprintf(buf, sizeof(buf),
-        "{\"has_control\":%s,\"connected\":%s}",
-        ftms_client_has_control() ? "true" : "false",
-        ftms_client_is_connected() ? "true" : "false");
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, buf, len);
-    return ESP_OK;
+    cJSON *status = api_json_control_status(ftms_client_has_control(), ftms_client_is_connected());
+    return http_json_send_obj(req, "200 OK", status);
 }
 
 // --- Simulate ---

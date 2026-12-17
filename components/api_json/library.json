@@ -1,5 +1,5 @@
 {
-  "name": "json_list",
+  "name": "api_json",
   "version": "0.0.0",
   "build": { "srcDir": ".", "includeDir": "include", "srcFilter": ["+<*.c>"] }
 }

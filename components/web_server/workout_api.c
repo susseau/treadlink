@@ -1,4 +1,5 @@
 #include "workout_api.h"
+#include "api_json.h"
 #include "http_json.h"
 #include "http_routes.h"
 #include "workout_service.h"
@@ -6,7 +7,6 @@
 #include "esp_log.h"
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdio.h>
 
 #define START_BODY_SIZE 128
 #define TRACE_CHUNK_ROWS 32
@@ -152,28 +152,10 @@ esp_err_t workout_api_register(httpd_handle_t server)
     return http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }
 
-int workout_api_status_json(char *buf, size_t size)
+cJSON *workout_api_status_json(void)
 {
     workout_status_t status = workout_service_get_status();
-    const char *state = workout_state_name(status.state);
     // A second lock after the status: the count only grows or restarts at start
     unsigned trace_rows = workout_service_trace_rows();
-
-    if (status.state == WORKOUT_IDLE) {
-        return snprintf(buf, size,
-            "{\"state\":\"%s\",\"hr_low\":null,\"hr_high\":null,"
-            "\"remaining_s\":null,\"target_kmh\":null,\"trace_rows\":%u}", state, trace_rows);
-    }
-    if (!status.has_target) {
-        return snprintf(buf, size,
-            "{\"state\":\"%s\",\"hr_low\":%u,\"hr_high\":%u,"
-            "\"remaining_s\":%lu,\"target_kmh\":null,\"trace_rows\":%u}",
-            state, (unsigned)status.hr_low, (unsigned)status.hr_high,
-            (unsigned long)status.remaining_s, trace_rows);
-    }
-    return snprintf(buf, size,
-        "{\"state\":\"%s\",\"hr_low\":%u,\"hr_high\":%u,"
-        "\"remaining_s\":%lu,\"target_kmh\":%.1f,\"trace_rows\":%u}",
-        state, (unsigned)status.hr_low, (unsigned)status.hr_high,
-        (unsigned long)status.remaining_s, (double)status.target_kmh, trace_rows);
+    return api_json_workout(&status, trace_rows);
 }

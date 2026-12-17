@@ -227,7 +227,7 @@ components/
 ├── config_model/        # Config layout, limits, MAC parsing, migration
 ├── speed_limits/        # Clamps every speed command to the configured limits
 ├── cmd_queue/           # Control Point queue, safety first, confirmed
-├── json_list/           # JSON array in a fixed buffer, never past its end
+├── api_json/           # JSON objects of the HTTP API (pure, tested native)
 ├── hr_regulator/        # Heart rate → speed regulator
 ├── workout/             # Workout state machine and safety reactions
 ├── workout_service/     # Runs the workout on telemetry and a 1 s tick
