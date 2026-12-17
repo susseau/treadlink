@@ -68,6 +68,14 @@ static void update_distance(treadmill_telemetry_t *t, const ftms_treadmill_data_
     integrate_distance(t, speed_mps, now_ms);
 }
 
+uint16_t telemetry_kmh_to_treadmill_units(float speed_kmh, bool treadmill_uses_mph)
+{
+    if (speed_kmh <= 0.0f) return 0;
+
+    float speed = treadmill_uses_mph ? speed_kmh / MPH_TO_KMH : speed_kmh;
+    return (uint16_t)(speed * 100.0f + 0.5f);
+}
+
 telemetry_config_t telemetry_config_from(const treadlink_config_t *config)
 {
     return (telemetry_config_t){

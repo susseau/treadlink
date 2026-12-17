@@ -40,6 +40,9 @@ typedef struct {
     uint32_t last_update_ms;
 } treadmill_telemetry_t;
 
+// km/h -> 0.01 treadmill units (mph when treadmill_uses_mph), rounded to nearest;
+// negative input gives 0. The only km/h -> treadmill unit conversion in firmware.
+uint16_t telemetry_kmh_to_treadmill_units(float speed_kmh, bool treadmill_uses_mph);
 telemetry_config_t telemetry_config_from(const treadlink_config_t *config);
 void telemetry_init(treadmill_telemetry_t *t, const telemetry_config_t *config);
 void telemetry_set_config(treadmill_telemetry_t *t, const telemetry_config_t *config);

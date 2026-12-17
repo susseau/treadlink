@@ -41,6 +41,14 @@ void telemetry_service_reset_distance(void)
     xSemaphoreGive(s_mutex);
 }
 
+uint16_t telemetry_service_to_treadmill_units(float speed_kmh)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint16_t units = telemetry_kmh_to_treadmill_units(speed_kmh, s_speed_is_mph);
+    xSemaphoreGive(s_mutex);
+    return units;
+}
+
 bool telemetry_service_is_mph(void)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
