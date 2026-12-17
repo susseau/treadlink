@@ -255,6 +255,42 @@ static void test_config_rounds_cadence_factor(void)
     cJSON_Delete(parsed);
 }
 
+static void test_scan_results_empty(void)
+{
+    const char *printed = print_and_delete(api_json_scan_results(NULL, 0));
+
+    TEST_ASSERT_EQUAL_STRING("[]", printed);
+}
+
+static void test_scan_results_formats_entry(void)
+{
+    const api_scan_entry_t entry = {
+        .addr = {0xFF, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA},
+        .addr_type = 1,
+        .name = "Centr",
+        .rssi = -60,
+    };
+
+    const char *printed = print_and_delete(api_json_scan_results(&entry, 1));
+
+    TEST_ASSERT_EQUAL_STRING(
+        "[{\"addr\":\"AA:BB:CC:DD:EE:FF\",\"addr_type\":1,\"name\":\"Centr\",\"rssi\":-60}]",
+        printed);
+}
+
+static void test_scan_results_escapes_name(void)
+{
+    const char *name = "C\"x\x03";
+    const api_scan_entry_t entry = {.name = name};
+
+    cJSON *parsed = print_and_parse(api_json_scan_results(&entry, 1));
+
+    const cJSON *name_item = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(parsed, 0), "name");
+    TEST_ASSERT_TRUE(cJSON_IsString(name_item));
+    TEST_ASSERT_EQUAL_STRING(name, name_item->valuestring);
+    cJSON_Delete(parsed);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -271,5 +307,8 @@ int main(void)
     RUN_TEST(test_config_omits_wifi_password);
     RUN_TEST(test_config_escapes_name_and_ssid);
     RUN_TEST(test_config_rounds_cadence_factor);
+    RUN_TEST(test_scan_results_empty);
+    RUN_TEST(test_scan_results_formats_entry);
+    RUN_TEST(test_scan_results_escapes_name);
     return UNITY_END();
 }
