@@ -1,6 +1,6 @@
 #include "ftms_cmd.h"
 #include "ble_ftms_client.h"
-#include "esp_timer.h"
+#include "app_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -14,12 +14,6 @@ static SemaphoreHandle_t s_mutex;
 static cmdq_t s_queue;
 static TimerHandle_t s_tick_timer;
 static TaskHandle_t s_tick_task_handle;
-static void (*s_web_log_fn)(char level, const char *fmt, ...);
-
-static uint32_t now_ms(void)
-{
-    return (uint32_t)(esp_timer_get_time() / 1000);
-}
 
 static bool write_command(const cmdq_command_t *cmd, void *ctx)
 {
@@ -36,17 +30,10 @@ static bool write_command(const cmdq_command_t *cmd, void *ctx)
     return false;
 }
 
-static void log_to_web(char level, const char *text, void *ctx)
-{
-    if (s_web_log_fn) {
-        s_web_log_fn(level, "%s", text);
-    }
-}
-
 static void on_write_done(void)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    cmdq_on_write_done(&s_queue, now_ms());
+    cmdq_on_write_done(&s_queue, app_log_now_ms());
     xSemaphoreGive(s_mutex);
 }
 
@@ -56,7 +43,7 @@ static void tick_task(void *arg)
     while (1) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         xSemaphoreTake(s_mutex, portMAX_DELAY);
-        cmdq_tick(&s_queue, now_ms());
+        cmdq_tick(&s_queue, app_log_now_ms());
         xSemaphoreGive(s_mutex);
     }
 }
@@ -72,7 +59,7 @@ esp_err_t ftms_cmd_init(void)
     if (s_mutex == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    const cmdq_io_t io = { .write = write_command, .log = log_to_web, .ctx = NULL };
+    const cmdq_io_t io = { .write = write_command, .log = app_log_text, .ctx = NULL };
     cmdq_init(&s_queue, &io);
     ftms_client_set_cmd_write_cb(on_write_done);
 
@@ -88,18 +75,13 @@ esp_err_t ftms_cmd_init(void)
     return ESP_OK;
 }
 
-void ftms_cmd_set_log_cb(void (*fn)(char, const char *, ...))
-{
-    s_web_log_fn = fn;
-}
-
 static esp_err_t push(cmdq_command_t cmd)
 {
     if (!ftms_client_has_control()) {
         return ESP_ERR_INVALID_STATE;
     }
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    cmdq_push(&s_queue, cmd, now_ms());
+    cmdq_push(&s_queue, cmd, app_log_now_ms());
     xSemaphoreGive(s_mutex);
     return ESP_OK;
 }
@@ -129,7 +111,7 @@ esp_err_t ftms_cmd_start(void)
 void ftms_cmd_on_telemetry(float speed_kmh, uint16_t elapsed_s)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    cmdq_on_telemetry(&s_queue, speed_kmh, elapsed_s, now_ms());
+    cmdq_on_telemetry(&s_queue, speed_kmh, elapsed_s, app_log_now_ms());
     xSemaphoreGive(s_mutex);
 }
 

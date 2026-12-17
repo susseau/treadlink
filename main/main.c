@@ -7,6 +7,7 @@
 
 #include "config_store.h"
 #include "led_status.h"
+#include "app_log.h"
 #include "ble_common.h"
 #include "ble_ftms_client.h"
 #include "ftms_cmd.h"
@@ -117,12 +118,11 @@ static void watchdog_task(void *arg)
 // so both must exist before the server accepts requests
 static void start_web_server(void)
 {
+    app_log_set_sink(web_log);
     ESP_ERROR_CHECK(web_server_init());
     web_server_set_simulate_callback(on_treadmill_data);
     ESP_ERROR_CHECK(ftms_cmd_init());
-    ftms_cmd_set_log_cb(web_log);
     ESP_ERROR_CHECK(workout_service_init());
-    workout_service_set_log_cb(web_log);
     ESP_ERROR_CHECK(web_server_start());
 }
 
@@ -131,11 +131,8 @@ static void auto_connect_saved_treadmill(void)
     if (!s_config.auto_connect || s_config.treadmill_addr[0] == '\0') return;
 
     uint8_t addr[6];
-    unsigned int a[6];
-    if (sscanf(s_config.treadmill_addr, "%02X:%02X:%02X:%02X:%02X:%02X",
-               &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) != 6) return;
+    if (!config_model_parse_mac(s_config.treadmill_addr, addr)) return;
 
-    for (int i = 0; i < 6; i++) addr[i] = (uint8_t)a[5 - i];
     web_log('I', "Auto-connecting to %s", s_config.treadmill_addr);
     ftms_client_connect(addr, s_config.treadmill_addr_type);
 }
@@ -215,7 +212,6 @@ void app_main(void)
     data_bridge_init(&s_config);
     ESP_ERROR_CHECK(rsc_server_init(on_garmin_connection, rsc_log_handler));
     ESP_ERROR_CHECK(ftms_client_init(on_ble_treadmill_data, on_treadmill_connection));
-    ftms_client_set_log_cb(web_log);
     ble_common_start();
     vTaskDelay(pdMS_TO_TICKS(200)); // wait for NimBLE host sync
     rsc_server_start_advertising();

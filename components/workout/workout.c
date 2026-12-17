@@ -369,8 +369,8 @@ static bool is_time_up(const workout_t *w, uint32_t now_ms)
     return running_ms(w, now_ms) >= w->plan.duration_s * MS_PER_S;
 }
 
-// A normal command would replace the safety command of hr_lost or hr_high still
-// waiting in the queue and end its retries
+// The queue drops a normal speed while the safety command of hr_lost or hr_high
+// is unconfirmed, so the minimum speed must go as safety
 static void finish(workout_t *w)
 {
     bool slowed_for_safety = w->state == WORKOUT_HR_LOST || w->state == WORKOUT_HR_HIGH;
@@ -389,8 +389,8 @@ static void stop_belt(workout_t *w, uint32_t now_ms)
     w->io.stop(w->io.ctx);
 }
 
-// Above the maximum a normal command would replace the safety command of
-// clamp_console_speed still waiting in the queue and end its retries
+// Above the maximum the queue drops a normal speed while the safety command of
+// clamp_console_speed is unconfirmed
 static void regulate(workout_t *w, uint32_t now_ms)
 {
     if (w->over_max_latched) return;

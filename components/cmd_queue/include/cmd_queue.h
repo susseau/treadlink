@@ -45,6 +45,8 @@ typedef struct {
 } cmdq_t;
 
 void cmdq_init(cmdq_t *q, const cmdq_io_t *io);
+// A normal speed is dropped (logged W) while a safety command waits or is
+// unconfirmed; the caller is not told
 void cmdq_push(cmdq_t *q, cmdq_command_t cmd, uint32_t now_ms);
 // The write started by io.write finished (with any result)
 void cmdq_on_write_done(cmdq_t *q, uint32_t now_ms);

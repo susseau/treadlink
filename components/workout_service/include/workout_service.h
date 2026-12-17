@@ -14,7 +14,6 @@
 
 // Call after ftms_cmd_init and before the HTTP server starts
 esp_err_t workout_service_init(void);
-void workout_service_set_log_cb(void (*fn)(char, const char *, ...));
 // Speed and heart rate limits come from the stored configuration; a successful
 // start clears the trace
 workout_start_result_t workout_service_start(const workout_plan_t *plan);
