@@ -186,6 +186,18 @@ static esp_err_t handler_scan(httpd_req_t *req)
     return ESP_OK;
 }
 
+// false when the result no longer fits in the list
+static bool add_scan_result(json_list_t *list, const ftms_scan_result_t *result)
+{
+    char name_esc[64];
+    web_log_json_escape(name_esc, sizeof(name_esc), result->name);
+    char addr_text[CONFIG_MAC_TEXT_SIZE];
+    config_model_format_mac(result->addr, addr_text);
+    return json_list_add(list,
+        "{\"addr\":\"%s\",\"addr_type\":%u,\"name\":\"%s\",\"rssi\":%d}",
+        addr_text, (unsigned)result->addr_type, name_esc, result->rssi);
+}
+
 static esp_err_t handler_scan_results(httpd_req_t *req)
 {
     uint8_t count = 0;
@@ -195,17 +207,8 @@ static esp_err_t handler_scan_results(httpd_req_t *req)
     char buf[1200];
     json_list_t list;
     json_list_begin(&list, buf, sizeof(buf));
-
     for (int i = 0; i < count; i++) {
-        char name_esc[64];
-        web_log_json_escape(name_esc, sizeof(name_esc), results[i].name);
-        char addr_text[CONFIG_MAC_TEXT_SIZE];
-        config_model_format_mac(results[i].addr, addr_text);
-        if (!json_list_add(&list,
-                "{\"addr\":\"%s\",\"addr_type\":%u,\"name\":\"%s\",\"rssi\":%d}",
-                addr_text, (unsigned)results[i].addr_type, name_esc, results[i].rssi)) {
-            break;
-        }
+        if (!add_scan_result(&list, &results[i])) break;
     }
     size_t len = json_list_end(&list);
 
