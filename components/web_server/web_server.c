@@ -538,6 +538,7 @@ void web_server_set_connection_status(bool treadmill_connected, bool garmin_conn
         s_live_data.incline_pct = 0;
         s_live_data.hr_bpm = 0;
         s_live_data.elapsed_s = 0;
+        s_live_data.distance_m = 0;
     }
     s_live_data.treadmill_connected = treadmill_connected;
     s_live_data.garmin_connected = garmin_connected;
