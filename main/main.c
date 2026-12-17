@@ -131,11 +131,8 @@ static void auto_connect_saved_treadmill(void)
     if (!s_config.auto_connect || s_config.treadmill_addr[0] == '\0') return;
 
     uint8_t addr[6];
-    unsigned int a[6];
-    if (sscanf(s_config.treadmill_addr, "%02X:%02X:%02X:%02X:%02X:%02X",
-               &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) != 6) return;
+    if (!config_model_parse_mac(s_config.treadmill_addr, addr)) return;
 
-    for (int i = 0; i < 6; i++) addr[i] = (uint8_t)a[5 - i];
     web_log('I', "Auto-connecting to %s", s_config.treadmill_addr);
     ftms_client_connect(addr, s_config.treadmill_addr_type);
 }

@@ -1,5 +1,6 @@
 #include "config_model.h"
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #define DEFAULT_CADENCE_FACTOR 1.4f
@@ -118,4 +119,23 @@ config_model_ota_token_change_t config_model_ota_token_change(const char *stored
         return OTA_TOKEN_CLEAR;
     }
     return config_model_ota_token_valid(posted) ? OTA_TOKEN_SET : OTA_TOKEN_INVALID;
+}
+
+bool config_model_parse_mac(const char *text, uint8_t addr[6])
+{
+    unsigned int a[6];
+    if (sscanf(text, "%02X:%02X:%02X:%02X:%02X:%02X",
+               &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) != 6) {
+        return false;
+    }
+    for (int i = 0; i < 6; i++) {
+        addr[i] = (uint8_t)a[5 - i];
+    }
+    return true;
+}
+
+void config_model_format_mac(const uint8_t addr[6], char text[CONFIG_MAC_TEXT_SIZE])
+{
+    snprintf(text, CONFIG_MAC_TEXT_SIZE, "%02X:%02X:%02X:%02X:%02X:%02X",
+             addr[5], addr[4], addr[3], addr[2], addr[1], addr[0]);
 }

@@ -215,19 +215,6 @@ static esp_err_t handler_scan_results(httpd_req_t *req)
     return ESP_OK;
 }
 
-static bool parse_addr(const char *str, uint8_t addr[6])
-{
-    unsigned int a[6];
-    if (sscanf(str, "%02X:%02X:%02X:%02X:%02X:%02X",
-               &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) != 6) {
-        return false;
-    }
-    for (int i = 0; i < 6; i++) {
-        addr[i] = (uint8_t)a[5 - i];
-    }
-    return true;
-}
-
 static esp_err_t handler_connect(httpd_req_t *req)
 {
     char buf[256];
@@ -245,7 +232,7 @@ static esp_err_t handler_connect(httpd_req_t *req)
     }
 
     uint8_t addr[6];
-    if (!parse_addr(addr_item->valuestring, addr)) {
+    if (!config_model_parse_mac(addr_item->valuestring, addr)) {
         cJSON_Delete(json);
         httpd_resp_set_status(req, "400 Bad Request");
         httpd_resp_sendstr(req, "{\"error\":\"bad_addr\"}");
@@ -264,9 +251,7 @@ static esp_err_t handler_connect(httpd_req_t *req)
     {
         treadlink_config_t cfg;
         config_store_load(&cfg);
-        snprintf(cfg.treadmill_addr, sizeof(cfg.treadmill_addr),
-                 "%02X:%02X:%02X:%02X:%02X:%02X",
-                 addr[5], addr[4], addr[3], addr[2], addr[1], addr[0]);
+        config_model_format_mac(addr, cfg.treadmill_addr);
         cfg.treadmill_addr_type = addr_type;
         strncpy(cfg.treadmill_name, treadmill_name, sizeof(cfg.treadmill_name) - 1);
         config_store_save(&cfg);

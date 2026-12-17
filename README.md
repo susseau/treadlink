@@ -200,7 +200,7 @@ components/
 ├── ble_rsc_server/      # GATT server — advertises as footpod
 ├── data_bridge/         # FTMS → RSC unit conversion + cadence estimation
 ├── ftms_parse/          # FTMS Treadmill Data parser incl. heart rate
-├── config_model/        # Config layout, defaults, limit validation and blob migration
+├── config_model/        # Config layout, defaults, limit validation, MAC text parsing and blob migration
 ├── speed_limits/        # Clamps every speed command to the configured limits
 ├── cmd_queue/           # Control Point queue, safety first, confirmed
 ├── json_list/           # JSON array in a fixed buffer, never past its end
