@@ -261,6 +261,27 @@ static void test_set_config_switches_to_mph(void)
     TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 8.0467f, sample.speed_kmh);
 }
 
+// KA-4: 11 km/h on a mph treadmill is 6.84 mph
+static void test_units_in_mph_mode(void)
+{
+    TEST_ASSERT_EQUAL_UINT16(684, telemetry_kmh_to_treadmill_units(11.0f, true));
+}
+
+static void test_units_in_kmh_mode(void)
+{
+    TEST_ASSERT_EQUAL_UINT16(1100, telemetry_kmh_to_treadmill_units(11.0f, false));
+}
+
+static void test_units_round_to_nearest(void)
+{
+    TEST_ASSERT_EQUAL_UINT16(99, telemetry_kmh_to_treadmill_units(1.6f, true));
+}
+
+static void test_units_negative_gives_zero(void)
+{
+    TEST_ASSERT_EQUAL_UINT16(0, telemetry_kmh_to_treadmill_units(-1.0f, false));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -284,5 +305,9 @@ int main(void)
     RUN_TEST(test_distance_never_decreases);
     RUN_TEST(test_reset_distance_starts_from_zero);
     RUN_TEST(test_set_config_switches_to_mph);
+    RUN_TEST(test_units_in_mph_mode);
+    RUN_TEST(test_units_in_kmh_mode);
+    RUN_TEST(test_units_round_to_nearest);
+    RUN_TEST(test_units_negative_gives_zero);
     return UNITY_END();
 }
