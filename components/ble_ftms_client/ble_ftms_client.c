@@ -391,8 +391,10 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
             }
 
             if (s_conn_cb) s_conn_cb(true);
-            s_new_session = false;
+            // Count before clearing: a refused ftms_client_connect that misses the count
+            // restores its flag before this clear, so the flag always ends false
             s_connect_count++;
+            s_new_session = false;
         } else {
             s_reconnect_attempts++;
             ESP_LOGE(TAG, "Connection failed: %d (attempt %d)", event->connect.status, s_reconnect_attempts);
