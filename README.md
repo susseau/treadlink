@@ -140,6 +140,27 @@ next upload is accepted once the image is kept.
 To use your home WiFi instead of AP mode, configure WiFi STA credentials in
 the web UI settings. The panel then stays at `http://tread.local`.
 
+### HTTPS through a reverse proxy
+
+The device serves plain HTTP only, and no public certificate authority signs
+`.local` names. To open the panel over HTTPS without browser warnings and
+without installing certificates on each device, put a reverse proxy in front
+of it, for example on a home NAS or router, under a domain you own:
+
+1. Reserve the device's IP address in the router's DHCP settings.
+2. Get a Let's Encrypt certificate for the domain through the DNS-01
+   challenge (e.g. with acme.sh and the DNS provider's API). It needs no
+   open port; a wildcard certificate (`*.example.com`) covers later names
+   too.
+3. Add a DNS A record `tread.example.com` pointing to the proxy's LAN
+   address. Public DNS may hold a private address; the name then works only
+   at home.
+4. Forward `https://tread.example.com` on the proxy to
+   `http://<device IP>:80`, with that certificate.
+
+This also works on devices that do not resolve `.local`, such as Android
+before 12. Do not expose the proxy to the internet: the panel has no login.
+
 ## Web UI
 
 The web interface provides:
