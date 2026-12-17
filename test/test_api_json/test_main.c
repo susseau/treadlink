@@ -291,6 +291,56 @@ static void test_scan_results_escapes_name(void)
     cJSON_Delete(parsed);
 }
 
+static void test_log_empty(void)
+{
+    const char *printed = print_and_delete(api_json_log(NULL, 0));
+
+    TEST_ASSERT_EQUAL_STRING("[]", printed);
+}
+
+static void test_log_formats_entries(void)
+{
+    const api_log_entry_t entries[] = {
+        {.id = 1, .level = 'I', .text = "Scan"},
+        {.id = 2, .level = 'W', .text = "Lost"},
+    };
+
+    const char *printed = print_and_delete(api_json_log(entries, 2));
+
+    TEST_ASSERT_EQUAL_STRING(
+        "[{\"id\":1,\"level\":\"I\",\"text\":\"Scan\"},"
+        "{\"id\":2,\"level\":\"W\",\"text\":\"Lost\"}]",
+        printed);
+}
+
+static void test_log_escapes_text(void)
+{
+    const char *text = "a\"b\\c\nd\x01";
+    const api_log_entry_t entry = {.id = 7, .level = 'E', .text = "a\"b\\c\nd\x01"};
+
+    cJSON *parsed = print_and_parse(api_json_log(&entry, 1));
+
+    const cJSON *text_item = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(parsed, 0), "text");
+    TEST_ASSERT_TRUE(cJSON_IsString(text_item));
+    TEST_ASSERT_EQUAL_STRING(text, text_item->valuestring);
+    cJSON_Delete(parsed);
+}
+
+// Every quote doubles when escaped: the worst case for the printed size.
+static void test_log_keeps_full_entry_text(void)
+{
+    api_log_entry_t entry = {.id = 1, .level = 'I'};
+    memset(entry.text, '"', 127);
+    entry.text[127] = '\0';
+
+    cJSON *parsed = print_and_parse(api_json_log(&entry, 1));
+
+    const cJSON *text_item = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(parsed, 0), "text");
+    TEST_ASSERT_TRUE(cJSON_IsString(text_item));
+    TEST_ASSERT_EQUAL_size_t(127, strlen(text_item->valuestring));
+    cJSON_Delete(parsed);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -310,5 +360,9 @@ int main(void)
     RUN_TEST(test_scan_results_empty);
     RUN_TEST(test_scan_results_formats_entry);
     RUN_TEST(test_scan_results_escapes_name);
+    RUN_TEST(test_log_empty);
+    RUN_TEST(test_log_formats_entries);
+    RUN_TEST(test_log_escapes_text);
+    RUN_TEST(test_log_keeps_full_entry_text);
     return UNITY_END();
 }
