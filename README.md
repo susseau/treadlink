@@ -1,7 +1,5 @@
 # TreadLink
 
-[![BuyMeCoffee][buymecoffeebadge]][buymecoffee]
-
 ESP32-S3 firmware that bridges a BLE treadmill (FTMS) to a Garmin watch by
 presenting as a Running Speed and Cadence (RSC) footpod sensor.
 
@@ -9,12 +7,9 @@ Built for the [Seeed Studio XIAO ESP32-S3](https://www.seeedstudio.com/XIAO-ESP3
 
 ## Install
 
-Flash directly from your browser — no tools required:
-
-**[Install TreadLink](https://nathanmarlor.github.io/treadlink/)**
-(Chrome/Edge, USB-C cable)
-
-Or download the binaries from the [latest release](https://github.com/nathanmarlor/treadlink/releases/latest).
+Build and flash over USB with PlatformIO (`tools/flash/usb.sh`, see
+[Building](#building)), or download the binaries from the
+[latest release](https://github.com/susseau/treadlink/releases/latest).
 
 ## What it does
 
@@ -50,13 +45,14 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 
 - Seeed Studio XIAO ESP32-S3
 - USB-C cable for power and initial flashing
-- Optional: 3D printed case (see [`case/`](case/))
+- Optional: 3D printed case (see [3D Printed Case](#3d-printed-case))
 
 ## 3D Printed Case
 
-A printable enclosure is provided in the `case/` directory:
-
-- **`TreadLink.3mf`** — ready-to-print 3MF file for the XIAO ESP32-S3
+The XIAO ESP32-S3 fits the case **"Seeed ESP32-C3/C6/S3 case with room for
+antenna"** by **Choffa** on MakerWorld (it also holds the included antenna).
+It is not redistributed here because of its MakerWorld license; get it from
+[MakerWorld](https://makerworld.com/en/search/models?keyword=Seeed%20ESP32-C3%2FC6%2FS3%20case%20with%20room%20for%20antenna).
 
 ## Building
 
@@ -134,8 +130,7 @@ next upload is accepted once the image is kept.
 
 ## Setup
 
-1. Flash firmware via the
-   [web installer](https://nathanmarlor.github.io/treadlink/) or PlatformIO
+1. Flash firmware over USB (`tools/flash/usb.sh`)
 2. Connect to the **TreadLink** WiFi AP (password: `treadlink`)
 3. Browse to `192.168.4.1` (or `http://tread.local`)
 4. Scan for your treadmill and connect
@@ -236,15 +231,14 @@ tools/
 | Double blink | Treadmill connected, waiting for Garmin |
 | Solid on | Both connected — data flowing |
 
-## Support
+## Credits
 
-If you find this useful, consider buying me a coffee:
-
-[![BuyMeCoffee][buymecoffeebadge]][buymecoffee]
+TreadLink started as a fork of
+[nathanmarlor/treadlink](https://github.com/nathanmarlor/treadlink) by Nathan
+Marlor. Many thanks to Nathan for the starting point: the FTMS → RSC bridge idea
+and the original firmware this project grew from.
 
 ## License
 
-MIT
-
-[buymecoffee]: https://www.buymeacoffee.com/nathanmarlor
-[buymecoffeebadge]: https://img.shields.io/badge/buy%20me%20a%20coffee-donate-yellow.svg?style=for-the-badge
+MIT — see [LICENSE](LICENSE). The original copyright notice is kept as the
+license requires.
