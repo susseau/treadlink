@@ -57,6 +57,7 @@ static bool s_should_reconnect;
 static uint32_t s_reconnect_delay_ms;
 static uint16_t s_reconnect_attempts;
 static bool s_had_working_connection; // true if we were streaming before disconnect
+static bool s_new_session; // set by ftms_client_connect, cleared once the connection is reported
 #define RECONNECT_FAST_MS     2000    // first attempt after real disconnect
 #define RECONNECT_INITIAL_MS  5000    // first attempt after failed connect
 #define RECONNECT_MAX_MS      60000
@@ -67,6 +68,7 @@ static ftms_scan_result_t s_scan_results[FTMS_MAX_SCAN_RESULTS];
 static uint8_t s_scan_count;
 
 // Forward declarations
+static esp_err_t connect_to(const uint8_t addr[6], uint8_t addr_type);
 static int ftms_gap_event(struct ble_gap_event *event, void *arg);
 static int ftms_on_subscribe(uint16_t conn_handle, const struct ble_gatt_error *error,
                              struct ble_gatt_attr *attr, void *arg);
@@ -244,7 +246,7 @@ static void reconnect_task(void *arg)
         if (s_should_reconnect && s_state == FTMS_STATE_RECONNECTING) {
             ESP_LOGI(TAG, "Attempting reconnection (attempt %d)...", s_reconnect_attempts + 1);
             app_log('I', "Reconnecting to treadmill (attempt %d)...", s_reconnect_attempts + 1);
-            ftms_client_connect(s_saved_addr, s_saved_addr_type);
+            connect_to(s_saved_addr, s_saved_addr_type);
         }
     }
 }
@@ -390,6 +392,7 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
             }
 
             if (s_conn_cb) s_conn_cb(true);
+            s_new_session = false;
         } else {
             s_reconnect_attempts++;
             ESP_LOGE(TAG, "Connection failed: %d (attempt %d)", event->connect.status, s_reconnect_attempts);
@@ -546,6 +549,18 @@ esp_err_t ftms_client_scan_stop(void)
 }
 
 esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type)
+{
+    s_new_session = true;
+    return connect_to(addr, addr_type);
+}
+
+bool ftms_client_connection_is_new(void)
+{
+    return s_new_session;
+}
+
+// Reconnects go here directly, so they keep the session of the connection they restore
+static esp_err_t connect_to(const uint8_t addr[6], uint8_t addr_type)
 {
     ble_gap_disc_cancel();
     set_state(FTMS_STATE_CONNECTING);

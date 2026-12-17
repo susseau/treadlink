@@ -34,6 +34,13 @@ telemetry_sample_t telemetry_service_on_ftms(const ftms_treadmill_data_t *ftms)
     return sample;
 }
 
+void telemetry_service_reset_distance(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    telemetry_reset_distance(&s_telemetry);
+    xSemaphoreGive(s_mutex);
+}
+
 bool telemetry_service_is_mph(void)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);

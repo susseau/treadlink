@@ -33,21 +33,38 @@ static void integrate_distance(treadmill_telemetry_t *t, float speed_mps, uint32
     if (t->has_last_update) {
         float dt_s = (now_ms - t->last_update_ms) / 1000.0f;
         if (dt_s > 0.0f && dt_s < MAX_INTEGRATION_GAP_S) {
-            // Whole decimetres only, kept from the old firmware until tl-2cm.6 Task 2
-            t->distance_m += (uint32_t)(speed_mps * dt_s * 10.0f) / 10.0f;
+            t->distance_m += speed_mps * dt_s;
         }
     }
     t->has_last_update = true;
     t->last_update_ms = now_ms;
 }
 
+// The watch needs a distance that never drops: an odometer reset on the treadmill
+// (reading lower than the last one) only adds the new reading
+static void add_odometer_reading(treadmill_telemetry_t *t, uint32_t odometer_m)
+{
+    if (!t->has_odometer_reading) {
+        if (odometer_m > t->distance_m) t->distance_m = (float)odometer_m;
+    } else if (odometer_m >= t->last_odometer_m) {
+        t->distance_m += (float)(odometer_m - t->last_odometer_m);
+    } else {
+        t->distance_m += (float)odometer_m;
+    }
+    t->has_odometer_reading = true;
+    t->last_odometer_m = odometer_m;
+    // Integration restarts from the next packet, so odometer time is not counted twice
+    t->has_last_update = false;
+}
+
 static void update_distance(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
                             float speed_mps, uint32_t now_ms)
 {
     if (ftms->has_distance && ftms->total_distance_m > 0) {
-        t->distance_m = (float)ftms->total_distance_m;
+        add_odometer_reading(t, ftms->total_distance_m);
         return;
     }
+    t->has_odometer_reading = false;
     integrate_distance(t, speed_mps, now_ms);
 }
 
@@ -63,6 +80,13 @@ telemetry_config_t telemetry_config_from(const treadlink_config_t *config)
 void telemetry_init(treadmill_telemetry_t *t, const telemetry_config_t *config)
 {
     *t = (treadmill_telemetry_t){ .config = *config };
+}
+
+void telemetry_reset_distance(treadmill_telemetry_t *t)
+{
+    t->distance_m = 0.0f;
+    t->has_odometer_reading = false;
+    t->has_last_update = false;
 }
 
 void telemetry_set_config(treadmill_telemetry_t *t, const telemetry_config_t *config)
@@ -82,8 +106,7 @@ telemetry_sample_t telemetry_update(treadmill_telemetry_t *t, const ftms_treadmi
     sample.rsc.cadence_spm = cadence_from(&t->config, sample.speed_kmh);
 
     update_distance(t, ftms, speed_mps, now_ms);
-    // Rounded: the sum of whole decimetres in float lands a hair below the integer
-    sample.rsc.total_distance_dm = (uint32_t)(t->distance_m * 10.0f + 0.5f);
+    sample.rsc.total_distance_dm = (uint32_t)(t->distance_m * 10.0f);
     sample.distance_m = sample.rsc.total_distance_dm / 10;
 
     sample.incline_pct = ftms->has_incline ? ftms->incline_01pct / 10.0f : 0.0f;

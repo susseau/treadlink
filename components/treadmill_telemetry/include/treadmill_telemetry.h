@@ -34,6 +34,8 @@ typedef struct {
 typedef struct {
     telemetry_config_t config;
     float distance_m;
+    bool has_odometer_reading;
+    uint32_t last_odometer_m;
     bool has_last_update;
     uint32_t last_update_ms;
 } treadmill_telemetry_t;
@@ -41,5 +43,7 @@ typedef struct {
 telemetry_config_t telemetry_config_from(const treadlink_config_t *config);
 void telemetry_init(treadmill_telemetry_t *t, const telemetry_config_t *config);
 void telemetry_set_config(treadmill_telemetry_t *t, const telemetry_config_t *config);
+// Starts the distance from zero for a new treadmill session; the config stays
+void telemetry_reset_distance(treadmill_telemetry_t *t);
 telemetry_sample_t telemetry_update(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
                                     uint32_t now_ms);

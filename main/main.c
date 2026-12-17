@@ -87,6 +87,10 @@ static void on_treadmill_connection(bool connected)
 {
     ESP_LOGI(TAG, "Treadmill %s", connected ? "connected" : "disconnected");
     web_log(connected ? 'I' : 'W', "Treadmill %s", connected ? "connected" : "disconnected");
+    // Auto-reconnect keeps the distance: a treadmill without an odometer would drop it to 0 mid-run
+    if (connected && ftms_client_connection_is_new()) {
+        telemetry_service_reset_distance();
+    }
     if (!connected) {
         ftms_cmd_on_disconnect();
         workout_service_on_disconnect();
