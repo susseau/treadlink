@@ -1,5 +1,6 @@
 #include "web_log.h"
 #include "web_server.h"
+#include "json_list.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <string.h>
@@ -52,29 +53,26 @@ void web_log(char level, const char *fmt, ...)
 
 int web_log_render_json(uint32_t after_id, char *buf, size_t buf_size)
 {
-    int pos = 0;
-    buf[pos++] = '[';
+    json_list_t list;
+    json_list_begin(&list, buf, buf_size);
 
     xSemaphoreTake(s_log_mutex, portMAX_DELAY);
     uint32_t start = s_log_write_idx < WEB_LOG_MAX_ENTRIES ? 0 : s_log_write_idx - WEB_LOG_MAX_ENTRIES;
-    bool first = true;
     for (uint32_t i = start; i < s_log_write_idx; i++) {
         const log_entry_t *e = &s_log_ring[i % WEB_LOG_MAX_ENTRIES];
-        if (e->id > after_id) {
-            char escaped[LOG_MAX_LEN * 2];
-            web_log_json_escape(escaped, sizeof(escaped), e->text);
-            pos += snprintf(buf + pos, buf_size - pos,
-                "%s{\"id\":%lu,\"level\":\"%c\",\"text\":\"%s\"}",
-                first ? "" : ",",
-                (unsigned long)e->id, e->level, escaped);
-            first = false;
+        if (e->id <= after_id) {
+            continue;
+        }
+        char escaped[LOG_MAX_LEN * 2];
+        web_log_json_escape(escaped, sizeof(escaped), e->text);
+        if (!json_list_add(&list, "{\"id\":%lu,\"level\":\"%c\",\"text\":\"%s\"}",
+                           (unsigned long)e->id, e->level, escaped)) {
+            break;
         }
     }
     xSemaphoreGive(s_log_mutex);
 
-    buf[pos++] = ']';
-    buf[pos] = '\0';
-    return pos;
+    return (int)json_list_end(&list);
 }
 
 void web_log_json_escape(char *dst, size_t dst_size, const char *src)

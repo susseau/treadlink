@@ -203,6 +203,7 @@ components/
 ├── config_model/        # Config layout, defaults, limit validation and blob migration
 ├── speed_limits/        # Clamps every speed command to the configured limits
 ├── cmd_queue/           # Control Point queue, safety first, confirmed
+├── json_list/           # JSON array in a fixed buffer, never past its end
 ├── hr_regulator/        # Heart rate → speed regulator
 ├── workout/             # Workout state machine and safety reactions
 ├── workout_service/     # Runs the workout on telemetry and a 1 s tick

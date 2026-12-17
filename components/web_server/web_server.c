@@ -1,6 +1,7 @@
 #include "web_server.h"
 #include "http_json.h"
 #include "http_routes.h"
+#include "json_list.h"
 #include "web_log.h"
 #include "workout_api.h"
 #include "config_api.h"
@@ -192,26 +193,25 @@ static esp_err_t handler_scan_results(httpd_req_t *req)
 
     // ~100 bytes per entry, max ~10 results
     char buf[1200];
-    int pos = 0;
-    buf[pos++] = '[';
+    json_list_t list;
+    json_list_begin(&list, buf, sizeof(buf));
 
     for (int i = 0; i < count; i++) {
         char name_esc[64];
         web_log_json_escape(name_esc, sizeof(name_esc), results[i].name);
-        pos += snprintf(buf + pos, sizeof(buf) - pos,
-            "%s{\"addr\":\"%02X:%02X:%02X:%02X:%02X:%02X\","
-            "\"addr_type\":%u,\"name\":\"%s\",\"rssi\":%d}",
-            i ? "," : "",
-            results[i].addr[5], results[i].addr[4], results[i].addr[3],
-            results[i].addr[2], results[i].addr[1], results[i].addr[0],
-            (unsigned)results[i].addr_type, name_esc, results[i].rssi);
+        if (!json_list_add(&list,
+                "{\"addr\":\"%02X:%02X:%02X:%02X:%02X:%02X\","
+                "\"addr_type\":%u,\"name\":\"%s\",\"rssi\":%d}",
+                results[i].addr[5], results[i].addr[4], results[i].addr[3],
+                results[i].addr[2], results[i].addr[1], results[i].addr[0],
+                (unsigned)results[i].addr_type, name_esc, results[i].rssi)) {
+            break;
+        }
     }
-
-    buf[pos++] = ']';
-    buf[pos] = '\0';
+    size_t len = json_list_end(&list);
 
     httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, buf, pos);
+    httpd_resp_send(req, buf, len);
     return ESP_OK;
 }
 
