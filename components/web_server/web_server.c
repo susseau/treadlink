@@ -19,11 +19,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <string.h>
-#include <stdio.h>
 
 static const char *TAG = "web_server";
 
-#define STATUS_BUF_SIZE 768
 #define MIN_INCLINE_PCT -5.0
 #define MAX_INCLINE_PCT 15.0
 
@@ -61,70 +59,29 @@ static esp_err_t handler_index(httpd_req_t *req)
     return ESP_OK;
 }
 
-static int render_status_json(char *buf, size_t size);
-static int render_live_fields(char *buf, size_t size);
 static live_data_t snapshot_visible_live_data(void);
 
 static esp_err_t handler_status(httpd_req_t *req)
 {
-    char buf[STATUS_BUF_SIZE];
-    int len = render_status_json(buf, sizeof(buf));
-
-    httpd_resp_set_type(req, "application/json");
-    // A truncated status would be invalid JSON, so report it as an error instead
-    if (len < 0) {
-        httpd_resp_set_status(req, "500 Internal Server Error");
-        httpd_resp_sendstr(req, "{\"error\":\"status_overflow\"}");
-        return ESP_OK;
-    }
-    httpd_resp_send(req, buf, len);
-    return ESP_OK;
-}
-
-// Returns the JSON length, or -1 when the status does not fit in buf
-static int render_status_json(char *buf, size_t size)
-{
-    int len = render_live_fields(buf, size);
-    if (len < 0 || len >= (int)size) return -1;
-
-    // The closing brace needs one more byte after the workout object
-    int room = (int)size - len - 1;
-    int workout_len = workout_api_status_json(buf + len, (size_t)room);
-    if (workout_len < 0 || workout_len >= room) return -1;
-
-    len += workout_len;
-    buf[len++] = '}';
-    return len;
-}
-
-// Writes the status object up to the "workout" key, without the closing brace
-static int render_live_fields(char *buf, size_t size)
-{
-    bool reconnecting = ftms_client_get_state() == FTMS_STATE_RECONNECTING;
-    uint16_t recon_attempts = ftms_client_get_reconnect_attempts();
     live_data_t live = snapshot_visible_live_data();
-
-    return snprintf(buf, size,
-        "{\"version\":\"%s\",\"treadmill_connected\":%s,\"garmin_connected\":%s,"
-        "\"speed_kmh\":%.2f,\"cadence_spm\":%u,\"distance_m\":%lu,"
-        "\"incline_pct\":%.1f,\"hr_bpm\":%u,\"elapsed_s\":%u,\"speed_is_mph\":%s,"
-        "\"treadmill_name\":\"%s\",\"treadmill_addr\":\"%s\","
-        "\"has_control\":%s,\"reconnecting\":%s,\"reconnect_attempts\":%u,\"workout\":",
-        esp_app_get_description()->version,
-        live.treadmill_connected ? "true" : "false",
-        live.garmin_connected ? "true" : "false",
-        (double)live.speed_kmh,
-        (unsigned)live.cadence_spm,
-        (unsigned long)live.distance_m,
-        (double)live.incline_pct,
-        (unsigned)live.hr_bpm,
-        (unsigned)live.elapsed_s,
-        telemetry_service_is_mph() ? "true" : "false",
-        live.treadmill_name,
-        live.treadmill_addr,
-        ftms_client_has_control() ? "true" : "false",
-        reconnecting ? "true" : "false",
-        (unsigned)recon_attempts);
+    const api_status_t status = {
+        .version = esp_app_get_description()->version,
+        .treadmill_connected = live.treadmill_connected,
+        .garmin_connected = live.garmin_connected,
+        .speed_kmh = live.speed_kmh,
+        .cadence_spm = live.cadence_spm,
+        .distance_m = live.distance_m,
+        .incline_pct = live.incline_pct,
+        .hr_bpm = live.hr_bpm,
+        .elapsed_s = live.elapsed_s,
+        .speed_is_mph = telemetry_service_is_mph(),
+        .treadmill_name = live.treadmill_name,
+        .treadmill_addr = live.treadmill_addr,
+        .has_control = ftms_client_has_control(),
+        .reconnecting = ftms_client_get_state() == FTMS_STATE_RECONNECTING,
+        .reconnect_attempts = ftms_client_get_reconnect_attempts(),
+    };
+    return http_json_send_obj(req, "200 OK", api_json_status(&status, workout_api_status_json()));
 }
 
 // Measurements read as zero while the treadmill is not connected (avoids stale sim data)
