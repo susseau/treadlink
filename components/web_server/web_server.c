@@ -199,12 +199,11 @@ static esp_err_t handler_scan_results(httpd_req_t *req)
     for (int i = 0; i < count; i++) {
         char name_esc[64];
         web_log_json_escape(name_esc, sizeof(name_esc), results[i].name);
+        char addr_text[CONFIG_MAC_TEXT_SIZE];
+        config_model_format_mac(results[i].addr, addr_text);
         if (!json_list_add(&list,
-                "{\"addr\":\"%02X:%02X:%02X:%02X:%02X:%02X\","
-                "\"addr_type\":%u,\"name\":\"%s\",\"rssi\":%d}",
-                results[i].addr[5], results[i].addr[4], results[i].addr[3],
-                results[i].addr[2], results[i].addr[1], results[i].addr[0],
-                (unsigned)results[i].addr_type, name_esc, results[i].rssi)) {
+                "{\"addr\":\"%s\",\"addr_type\":%u,\"name\":\"%s\",\"rssi\":%d}",
+                addr_text, (unsigned)results[i].addr_type, name_esc, results[i].rssi)) {
             break;
         }
     }

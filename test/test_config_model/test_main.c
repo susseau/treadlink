@@ -229,9 +229,10 @@ static void test_parse_mac_rejects_empty(void)
 
 static void test_format_mac_round_trip(void)
 {
-    const uint8_t addr[6] = {0x01, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA};
-    char text[18];
+    uint8_t addr[6];
+    char text[CONFIG_MAC_TEXT_SIZE];
 
+    TEST_ASSERT_TRUE(config_model_parse_mac("AA:BB:CC:DD:EE:01", addr));
     config_model_format_mac(addr, text);
     TEST_ASSERT_EQUAL_STRING("AA:BB:CC:DD:EE:01", text);
 }
