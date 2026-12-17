@@ -57,6 +57,8 @@ static uint16_t s_reconnect_attempts;
 static bool s_had_working_connection; // true if we were streaming before disconnect
 static volatile bool s_new_session; // set by ftms_client_connect, cleared once the connection is reported
 static volatile uint32_t s_connect_count; // successful connections, lets a refused connect see one it raced
+// Guards s_new_session and s_connect_count: the HTTP/main task and the NimBLE host task share them
+static portMUX_TYPE s_session_mux = portMUX_INITIALIZER_UNLOCKED;
 #define RECONNECT_FAST_MS     2000    // first attempt after real disconnect
 #define RECONNECT_INITIAL_MS  5000    // first attempt after failed connect
 #define RECONNECT_MAX_MS      60000
@@ -391,10 +393,11 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
             }
 
             if (s_conn_cb) s_conn_cb(true);
-            // Count before clearing: a refused ftms_client_connect that misses the count
-            // restores its flag before this clear, so the flag always ends false
+            // Same critical section as ftms_client_connect, so a refused connect sees this one
+            portENTER_CRITICAL(&s_session_mux);
             s_connect_count++;
             s_new_session = false;
+            portEXIT_CRITICAL(&s_session_mux);
         } else {
             s_reconnect_attempts++;
             ESP_LOGE(TAG, "Connection failed: %d (attempt %d)", event->connect.status, s_reconnect_attempts);
@@ -552,13 +555,20 @@ esp_err_t ftms_client_scan_stop(void)
 
 esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type)
 {
+    portENTER_CRITICAL(&s_session_mux);
     uint32_t connects_before = s_connect_count;
     bool was_new = s_new_session;
     s_new_session = true;
+    portEXIT_CRITICAL(&s_session_mux);
+
     esp_err_t err = connect_to(addr, addr_type);
-    // A refused connect (e.g. link already up or pending) keeps the flag of the earlier one,
-    // unless that earlier connection was reported meanwhile (NimBLE runs in another task)
-    if (err != ESP_OK) s_new_session = (s_connect_count == connects_before) ? was_new : false;
+    if (err != ESP_OK) {
+        // A refused connect (e.g. link already up or pending) keeps the flag of the earlier one,
+        // unless that earlier connection was reported meanwhile
+        portENTER_CRITICAL(&s_session_mux);
+        s_new_session = (s_connect_count == connects_before) ? was_new : false;
+        portEXIT_CRITICAL(&s_session_mux);
+    }
     return err;
 }
 
