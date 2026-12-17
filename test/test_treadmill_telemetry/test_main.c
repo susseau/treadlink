@@ -282,6 +282,19 @@ static void test_units_negative_gives_zero(void)
     TEST_ASSERT_EQUAL_UINT16(0, telemetry_kmh_to_treadmill_units(-1.0f, false));
 }
 
+static void test_simulated_kmh_round_trips_in_mph_mode(void)
+{
+    telemetry_config_t mph_config = KMH_CONFIG;
+    mph_config.speed_is_mph = true;
+    telemetry_init(&s_telemetry, &mph_config);
+
+    // 8 km/h / 1.60934 = 4.971 mph, computed by hand
+    telemetry_sample_t sample = update_at_speed(497, 1000);
+
+    TEST_ASSERT_FLOAT_WITHIN(0.02f, 8.0f, sample.speed_kmh);
+    TEST_ASSERT_EQUAL_UINT16(497, telemetry_kmh_to_treadmill_units(8.0f, true));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -309,5 +322,6 @@ int main(void)
     RUN_TEST(test_units_in_kmh_mode);
     RUN_TEST(test_units_round_to_nearest);
     RUN_TEST(test_units_negative_gives_zero);
+    RUN_TEST(test_simulated_kmh_round_trips_in_mph_mode);
     return UNITY_END();
 }
