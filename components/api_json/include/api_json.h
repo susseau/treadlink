@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "cJSON.h"
+#include "config_model.h"
 #include "workout.h"
 
 // Builds the JSON objects of the HTTP API from plain structs.
@@ -32,3 +33,5 @@ cJSON *api_json_control_status(bool has_control, bool connected);
 cJSON *api_json_workout(const workout_status_t *status, unsigned trace_rows);
 // Takes ownership of workout (attached under "workout"); NULL workout or OOM -> NULL
 cJSON *api_json_status(const api_status_t *status, cJSON *workout);
+// Panel settings; never contains wifi_pass; NULL when out of memory
+cJSON *api_json_config(const treadlink_config_t *config, bool ota_token_set);

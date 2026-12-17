@@ -4,6 +4,7 @@
 static bool add_live_fields(cJSON *obj, const api_status_t *status);
 static bool add_connection_fields(cJSON *obj, const api_status_t *status);
 static bool add_workout_fields(cJSON *obj, const workout_status_t *status);
+static bool add_config_fields(cJSON *obj, const treadlink_config_t *config);
 static bool add_rounded(cJSON *obj, const char *name, float value, double scale);
 
 cJSON *api_json_control_status(bool has_control, bool connected)
@@ -47,6 +48,17 @@ cJSON *api_json_status(const api_status_t *status, cJSON *workout)
     return obj;
 }
 
+cJSON *api_json_config(const treadlink_config_t *config, bool ota_token_set)
+{
+    cJSON *obj = cJSON_CreateObject();
+    if (!add_config_fields(obj, config)
+        || !cJSON_AddBoolToObject(obj, "ota_token_set", ota_token_set)) {
+        cJSON_Delete(obj);
+        return NULL;
+    }
+    return obj;
+}
+
 static bool add_live_fields(cJSON *obj, const api_status_t *status)
 {
     return add_rounded(obj, "speed_kmh", status->speed_kmh, 100.0)
@@ -65,6 +77,21 @@ static bool add_connection_fields(cJSON *obj, const api_status_t *status)
         && cJSON_AddBoolToObject(obj, "has_control", status->has_control)
         && cJSON_AddBoolToObject(obj, "reconnecting", status->reconnecting)
         && cJSON_AddNumberToObject(obj, "reconnect_attempts", status->reconnect_attempts);
+}
+
+static bool add_config_fields(cJSON *obj, const treadlink_config_t *config)
+{
+    return cJSON_AddStringToObject(obj, "treadmill_addr", config->treadmill_addr)
+        && cJSON_AddStringToObject(obj, "treadmill_name", config->treadmill_name)
+        && cJSON_AddBoolToObject(obj, "auto_connect", config->auto_connect)
+        && add_rounded(obj, "cadence_factor", config->cadence_factor, 100.0)
+        && add_rounded(obj, "cadence_offset", config->cadence_offset, 10.0)
+        && cJSON_AddBoolToObject(obj, "speed_is_mph", config->speed_is_mph)
+        && cJSON_AddNumberToObject(obj, "wifi_mode", config->wifi_mode)
+        && cJSON_AddStringToObject(obj, "wifi_ssid", config->wifi_ssid)
+        && add_rounded(obj, "speed_max_kmh", config->speed_max_kmh, 10.0)
+        && add_rounded(obj, "speed_min_kmh", config->speed_min_kmh, 10.0)
+        && cJSON_AddNumberToObject(obj, "hr_max_bpm", config->hr_max_bpm);
 }
 
 // An idle workout has no zone, time or target yet, so the panel gets nulls
