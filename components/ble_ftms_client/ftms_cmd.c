@@ -1,5 +1,6 @@
 #include "ftms_cmd.h"
 #include "ble_ftms_client.h"
+#include "telemetry_service.h"
 #include "app_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -19,7 +20,7 @@ static bool write_command(const cmdq_command_t *cmd, void *ctx)
 {
     switch (cmd->kind) {
     case CMDQ_SET_SPEED:
-        return ftms_client_set_target_speed(cmd->speed_kmh) == ESP_OK;
+        return ftms_client_set_target_speed(telemetry_service_to_treadmill_units(cmd->speed_kmh)) == ESP_OK;
     case CMDQ_SET_INCLINE:
         return ftms_client_set_target_incline(cmd->incline_01pct) == ESP_OK;
     case CMDQ_START:

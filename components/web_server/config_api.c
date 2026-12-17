@@ -5,7 +5,7 @@
 #include "workout_service.h"
 #include "config_store.h"
 #include "config_model.h"
-#include "data_bridge.h"
+#include "telemetry_service.h"
 #include "cJSON.h"
 #include <stdbool.h>
 #include <stdio.h>
@@ -196,7 +196,7 @@ static esp_err_t save_config(httpd_req_t *req, const treadlink_config_t *config,
     if (config_store_save(config) != ESP_OK) {
         return http_json_send(req, "500 Internal Server Error", "{\"error\":\"save_failed\"}");
     }
-    data_bridge_update_config(config);
+    telemetry_service_set_config(config);
 
     if (!wifi_changed) {
         web_log('I', "Config saved");

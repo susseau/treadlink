@@ -12,7 +12,7 @@
 #include "ble_ftms_client.h"
 #include "ftms_cmd.h"
 #include "ble_rsc_server.h"
-#include "data_bridge.h"
+#include "telemetry_service.h"
 #include "wifi_manager.h"
 #include "web_server.h"
 #include "workout_service.h"
@@ -47,21 +47,27 @@ static void update_led_state(void)
     }
 }
 
-static void on_treadmill_data(const ftms_treadmill_data_t *ftms)
+static telemetry_sample_t publish_telemetry(const ftms_treadmill_data_t *ftms)
 {
-    rsc_data_t rsc = data_bridge_convert(ftms);
-    rsc_server_notify(&rsc);
-    web_server_update_data(ftms, &rsc,
+    telemetry_sample_t sample = telemetry_service_on_ftms(ftms);
+    rsc_server_notify(&sample.rsc);
+    web_server_update_data(&sample,
                            ftms_client_is_connected(),
                            rsc_server_is_connected());
+    return sample;
+}
+
+static void on_treadmill_data(const ftms_treadmill_data_t *ftms)
+{
+    publish_telemetry(ftms);
 }
 
 // Only real treadmill packets confirm commands; /api/simulate uses on_treadmill_data
 static void on_ble_treadmill_data(const ftms_treadmill_data_t *ftms)
 {
-    on_treadmill_data(ftms);
-    ftms_cmd_on_telemetry(data_bridge_get_display_speed_kmh(), ftms->elapsed_s);
-    workout_service_on_telemetry(ftms, data_bridge_get_display_speed_kmh());
+    telemetry_sample_t sample = publish_telemetry(ftms);
+    ftms_cmd_on_telemetry(sample.speed_kmh, ftms->elapsed_s);
+    workout_service_on_telemetry(ftms, sample.speed_kmh);
 }
 
 static void restart_rsc_adv_if_needed(void)
@@ -81,6 +87,10 @@ static void on_treadmill_connection(bool connected)
 {
     ESP_LOGI(TAG, "Treadmill %s", connected ? "connected" : "disconnected");
     web_log(connected ? 'I' : 'W', "Treadmill %s", connected ? "connected" : "disconnected");
+    // Auto-reconnect keeps the distance: a treadmill without an odometer would drop it to 0 mid-run
+    if (connected && ftms_client_connection_is_new()) {
+        telemetry_service_reset_distance();
+    }
     if (!connected) {
         ftms_cmd_on_disconnect();
         workout_service_on_disconnect();
@@ -205,11 +215,11 @@ void app_main(void)
     }
     vTaskDelay(pdMS_TO_TICKS(100)); // brief settle for WiFi AP
 
+    telemetry_service_init(&s_config);
     start_web_server();
 
     // BLE: configure stack, register all services, then start host
     ESP_ERROR_CHECK(ble_common_init());
-    data_bridge_init(&s_config);
     ESP_ERROR_CHECK(rsc_server_init(on_garmin_connection, rsc_log_handler));
     ESP_ERROR_CHECK(ftms_client_init(on_ble_treadmill_data, on_treadmill_connection));
     ble_common_start();

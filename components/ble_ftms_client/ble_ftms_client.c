@@ -1,7 +1,5 @@
 #include "ble_ftms_client.h"
 #include "ftms_parse.h"
-#include "speed_limits.h"
-#include "data_bridge.h"
 #include "app_log.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
@@ -57,6 +55,10 @@ static bool s_should_reconnect;
 static uint32_t s_reconnect_delay_ms;
 static uint16_t s_reconnect_attempts;
 static bool s_had_working_connection; // true if we were streaming before disconnect
+static volatile bool s_new_session; // set by ftms_client_connect, cleared once the connection is reported
+static volatile uint32_t s_connect_count; // successful connections, lets a refused connect see one it raced
+// Guards s_new_session and s_connect_count: the HTTP/main task and the NimBLE host task share them
+static portMUX_TYPE s_session_mux = portMUX_INITIALIZER_UNLOCKED;
 #define RECONNECT_FAST_MS     2000    // first attempt after real disconnect
 #define RECONNECT_INITIAL_MS  5000    // first attempt after failed connect
 #define RECONNECT_MAX_MS      60000
@@ -67,6 +69,7 @@ static ftms_scan_result_t s_scan_results[FTMS_MAX_SCAN_RESULTS];
 static uint8_t s_scan_count;
 
 // Forward declarations
+static esp_err_t connect_to(const uint8_t addr[6], uint8_t addr_type);
 static int ftms_gap_event(struct ble_gap_event *event, void *arg);
 static int ftms_on_subscribe(uint16_t conn_handle, const struct ble_gatt_error *error,
                              struct ble_gatt_attr *attr, void *arg);
@@ -244,7 +247,7 @@ static void reconnect_task(void *arg)
         if (s_should_reconnect && s_state == FTMS_STATE_RECONNECTING) {
             ESP_LOGI(TAG, "Attempting reconnection (attempt %d)...", s_reconnect_attempts + 1);
             app_log('I', "Reconnecting to treadmill (attempt %d)...", s_reconnect_attempts + 1);
-            ftms_client_connect(s_saved_addr, s_saved_addr_type);
+            connect_to(s_saved_addr, s_saved_addr_type);
         }
     }
 }
@@ -390,6 +393,11 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
             }
 
             if (s_conn_cb) s_conn_cb(true);
+            // Same critical section as ftms_client_connect, so a refused connect sees this one
+            portENTER_CRITICAL(&s_session_mux);
+            s_connect_count++;
+            s_new_session = false;
+            portEXIT_CRITICAL(&s_session_mux);
         } else {
             s_reconnect_attempts++;
             ESP_LOGE(TAG, "Connection failed: %d (attempt %d)", event->connect.status, s_reconnect_attempts);
@@ -547,6 +555,31 @@ esp_err_t ftms_client_scan_stop(void)
 
 esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type)
 {
+    portENTER_CRITICAL(&s_session_mux);
+    uint32_t connects_before = s_connect_count;
+    bool was_new = s_new_session;
+    s_new_session = true;
+    portEXIT_CRITICAL(&s_session_mux);
+
+    esp_err_t err = connect_to(addr, addr_type);
+    if (err != ESP_OK) {
+        // A refused connect (e.g. link already up or pending) keeps the flag of the earlier one,
+        // unless that earlier connection was reported meanwhile
+        portENTER_CRITICAL(&s_session_mux);
+        s_new_session = (s_connect_count == connects_before) ? was_new : false;
+        portEXIT_CRITICAL(&s_session_mux);
+    }
+    return err;
+}
+
+bool ftms_client_connection_is_new(void)
+{
+    return s_new_session;
+}
+
+// Reconnects go here directly, so they keep the session of the connection they restore
+static esp_err_t connect_to(const uint8_t addr[6], uint8_t addr_type)
+{
     ble_gap_disc_cancel();
     set_state(FTMS_STATE_CONNECTING);
 
@@ -617,14 +650,13 @@ bool ftms_client_has_control(void)
     return s_control_acquired;
 }
 
-esp_err_t ftms_client_set_target_speed(float speed_kmh)
+esp_err_t ftms_client_set_target_speed(uint16_t speed_units)
 {
     if (!s_control_acquired || s_control_point_val_handle == 0) {
         ESP_LOGW(TAG, "Cannot set speed: no control");
         return ESP_ERR_INVALID_STATE;
     }
 
-    uint16_t speed_units = speed_limits_to_treadmill_units(speed_kmh, data_bridge_is_mph_mode());
     uint8_t cmd[3];
     cmd[0] = FTMS_CP_SET_TARGET_SPEED;
     cmd[1] = speed_units & 0xFF;
@@ -636,7 +668,7 @@ esp_err_t ftms_client_set_target_speed(float speed_kmh)
         ESP_LOGE(TAG, "Set target speed write failed: %d", rc);
         return ESP_FAIL;
     }
-    ESP_LOGI(TAG, "Set target speed: %.2f km/h (%u units)", speed_kmh, speed_units);
+    ESP_LOGI(TAG, "Set target speed: %u units", speed_units);
     return ESP_OK;
 }
 

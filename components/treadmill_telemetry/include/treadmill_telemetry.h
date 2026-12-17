@@ -1,0 +1,52 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "ftms_parse.h"
+#include "config_model.h"
+
+// Turns FTMS treadmill packets into km/h, distance and the RSC footpod values.
+// No ESP-IDF dependency; the caller passes time in ms.
+
+typedef struct {
+    bool speed_is_mph;      // treadmill reports speed in 0.01 mph
+    float cadence_factor;   // speed-to-cadence multiplier
+    float cadence_offset;   // cadence base offset
+} telemetry_config_t;
+
+typedef struct {
+    uint16_t speed_256ths_mps;
+    uint8_t cadence_spm;
+    uint32_t total_distance_dm;
+    bool is_running;
+} rsc_data_t;
+
+typedef struct {
+    float speed_kmh;
+    uint32_t distance_m;
+    float incline_pct;   // 0 when the treadmill does not report it
+    uint8_t hr_bpm;      // 0 = no heart rate
+    uint16_t elapsed_s;  // 0 when the treadmill does not report it
+    rsc_data_t rsc;
+} telemetry_sample_t;
+
+// Fields are private to treadmill_telemetry.c; the type is public only for static allocation.
+typedef struct {
+    telemetry_config_t config;
+    float distance_m;
+    bool has_odometer_reading;
+    uint32_t last_odometer_m;
+    bool has_last_update;
+    uint32_t last_update_ms;
+} treadmill_telemetry_t;
+
+// km/h -> 0.01 treadmill units (mph when treadmill_uses_mph), rounded to nearest;
+// negative input gives 0. The only km/h -> treadmill unit conversion in firmware.
+uint16_t telemetry_kmh_to_treadmill_units(float speed_kmh, bool treadmill_uses_mph);
+telemetry_config_t telemetry_config_from(const treadlink_config_t *config);
+void telemetry_init(treadmill_telemetry_t *t, const telemetry_config_t *config);
+void telemetry_set_config(treadmill_telemetry_t *t, const telemetry_config_t *config);
+// Starts the distance from zero for a new treadmill session; the config stays
+void telemetry_reset_distance(treadmill_telemetry_t *t);
+telemetry_sample_t telemetry_update(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
+                                    uint32_t now_ms);

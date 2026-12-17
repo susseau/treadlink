@@ -1,4 +1,5 @@
 #include "ble_rsc_server.h"
+#include "rsc_measurement.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_gap.h"
@@ -286,24 +287,10 @@ esp_err_t rsc_server_notify(const rsc_data_t *data)
         return ESP_OK;
     }
 
-    uint8_t buf[10];
-    uint8_t offset = 0;
+    uint8_t buf[RSC_MEASUREMENT_MAX_LEN];
+    size_t len = rsc_measurement_encode(data, buf);
 
-    uint8_t flags = (1 << 1); // total distance present
-    if (data->is_running) flags |= (1 << 2);
-    buf[offset++] = flags;
-
-    buf[offset++] = data->speed_256ths_mps & 0xFF;
-    buf[offset++] = (data->speed_256ths_mps >> 8) & 0xFF;
-
-    buf[offset++] = data->cadence_spm;
-
-    buf[offset++] = data->total_distance_dm & 0xFF;
-    buf[offset++] = (data->total_distance_dm >> 8) & 0xFF;
-    buf[offset++] = (data->total_distance_dm >> 16) & 0xFF;
-    buf[offset++] = (data->total_distance_dm >> 24) & 0xFF;
-
-    struct os_mbuf *om = ble_hs_mbuf_from_flat(buf, offset);
+    struct os_mbuf *om = ble_hs_mbuf_from_flat(buf, len);
     if (om == NULL) {
         ESP_LOGD(TAG, "mbuf alloc failed, skipping notify");
         return ESP_ERR_NO_MEM;

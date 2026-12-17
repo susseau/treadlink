@@ -1,0 +1,343 @@
+#include <unity.h>
+#include "treadmill_telemetry.h"
+
+#define FLOAT_TOLERANCE 0.01f
+
+static const telemetry_config_t KMH_CONFIG = {
+    .speed_is_mph = false,
+    .cadence_factor = 1.4f,
+    .cadence_offset = 120.0f,
+};
+
+static treadmill_telemetry_t s_telemetry;
+
+void setUp(void)
+{
+    telemetry_init(&s_telemetry, &KMH_CONFIG);
+}
+
+void tearDown(void) {}
+
+static ftms_treadmill_data_t ftms_at_speed(uint16_t speed_001kmh)
+{
+    ftms_treadmill_data_t ftms = {0};
+    ftms.speed_001kmh = speed_001kmh;
+    return ftms;
+}
+
+static telemetry_sample_t update_at_speed(uint16_t speed_001kmh, uint32_t now_ms)
+{
+    ftms_treadmill_data_t ftms = ftms_at_speed(speed_001kmh);
+    return telemetry_update(&s_telemetry, &ftms, now_ms);
+}
+
+static telemetry_sample_t update_with_odometer(uint32_t total_distance_m, uint16_t speed_001kmh,
+                                               uint32_t now_ms)
+{
+    ftms_treadmill_data_t ftms = ftms_at_speed(speed_001kmh);
+    ftms.has_distance = true;
+    ftms.total_distance_m = total_distance_m;
+    return telemetry_update(&s_telemetry, &ftms, now_ms);
+}
+
+static ftms_treadmill_data_t ftms_with_optional_fields(bool present)
+{
+    ftms_treadmill_data_t ftms = ftms_at_speed(1000);
+    ftms.incline_01pct = 25;
+    ftms.hr_bpm = 72;
+    ftms.elapsed_s = 30;
+    ftms.has_incline = present;
+    ftms.has_hr = present;
+    ftms.has_elapsed = present;
+    return ftms;
+}
+
+static void test_config_from_copies_telemetry_fields(void)
+{
+    treadlink_config_t config = {0};
+    config.cadence_factor = 1.5f;
+    config.cadence_offset = 115.0f;
+    config.speed_is_mph = true;
+
+    telemetry_config_t telemetry_config = telemetry_config_from(&config);
+
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 1.5f, telemetry_config.cadence_factor);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 115.0f, telemetry_config.cadence_offset);
+    TEST_ASSERT_TRUE(telemetry_config.speed_is_mph);
+}
+
+static void test_speed_in_kmh_mode(void)
+{
+    telemetry_sample_t sample = update_at_speed(1000, 1000);
+
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 10.0f, sample.speed_kmh);
+    TEST_ASSERT_EQUAL_UINT16(711, sample.rsc.speed_256ths_mps);
+}
+
+static void test_speed_in_mph_mode(void)
+{
+    telemetry_config_t mph_config = KMH_CONFIG;
+    mph_config.speed_is_mph = true;
+    telemetry_init(&s_telemetry, &mph_config);
+
+    telemetry_sample_t sample = update_at_speed(500, 1000);
+
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 8.0467f, sample.speed_kmh);
+}
+
+static void test_cadence_from_speed(void)
+{
+    telemetry_sample_t sample = update_at_speed(1000, 1000);
+
+    TEST_ASSERT_EQUAL_UINT8(134, sample.rsc.cadence_spm);
+}
+
+static void test_cadence_zero_when_stopped(void)
+{
+    telemetry_sample_t sample = update_at_speed(0, 1000);
+
+    TEST_ASSERT_EQUAL_UINT8(0, sample.rsc.cadence_spm);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 0.0f, sample.speed_kmh);
+}
+
+static void test_cadence_capped_at_254(void)
+{
+    telemetry_config_t steep_config = KMH_CONFIG;
+    steep_config.cadence_factor = 30.0f;
+    steep_config.cadence_offset = 0.0f;
+    telemetry_init(&s_telemetry, &steep_config);
+
+    telemetry_sample_t sample = update_at_speed(1000, 1000);
+
+    TEST_ASSERT_EQUAL_UINT8(254, sample.rsc.cadence_spm);
+}
+
+static void test_running_above_6_kmh(void)
+{
+    TEST_ASSERT_FALSE(update_at_speed(600, 1000).rsc.is_running);
+    TEST_ASSERT_TRUE(update_at_speed(601, 2000).rsc.is_running);
+}
+
+static void test_optional_fields_zero_when_absent(void)
+{
+    ftms_treadmill_data_t ftms = ftms_with_optional_fields(false);
+
+    telemetry_sample_t sample = telemetry_update(&s_telemetry, &ftms, 1000);
+
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 0.0f, sample.incline_pct);
+    TEST_ASSERT_EQUAL_UINT8(0, sample.hr_bpm);
+    TEST_ASSERT_EQUAL_UINT16(0, sample.elapsed_s);
+}
+
+static void test_optional_fields_copied_when_present(void)
+{
+    ftms_treadmill_data_t ftms = ftms_with_optional_fields(true);
+
+    telemetry_sample_t sample = telemetry_update(&s_telemetry, &ftms, 1000);
+
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 2.5f, sample.incline_pct);
+    TEST_ASSERT_EQUAL_UINT8(72, sample.hr_bpm);
+    TEST_ASSERT_EQUAL_UINT16(30, sample.elapsed_s);
+}
+
+static void test_distance_from_odometer(void)
+{
+    ftms_treadmill_data_t ftms = ftms_at_speed(1000);
+    ftms.has_distance = true;
+    ftms.total_distance_m = 1234;
+
+    telemetry_sample_t sample = telemetry_update(&s_telemetry, &ftms, 1000);
+
+    TEST_ASSERT_EQUAL_UINT32(1234, sample.distance_m);
+    TEST_ASSERT_EQUAL_UINT32(12340, sample.rsc.total_distance_dm);
+}
+
+// 3.6 km/h is 1 m/s, so one second adds 10 dm
+static void test_distance_integrated_without_odometer(void)
+{
+    update_at_speed(360, 1000);
+    telemetry_sample_t sample = update_at_speed(360, 2000);
+
+    TEST_ASSERT_EQUAL_UINT32(10, sample.rsc.total_distance_dm);
+    TEST_ASSERT_EQUAL_UINT32(1, sample.distance_m);
+}
+
+static void test_integration_skips_gap_of_5_s(void)
+{
+    update_at_speed(360, 1000);
+    telemetry_sample_t sample = update_at_speed(360, 7000);
+
+    TEST_ASSERT_EQUAL_UINT32(0, sample.rsc.total_distance_dm);
+}
+
+// The pause at 0 km/h between 2000 and 3000 does not count towards the distance
+static void test_integration_restarts_after_stop(void)
+{
+    update_at_speed(360, 1000);
+    update_at_speed(0, 2000);
+    update_at_speed(360, 3000);
+    telemetry_sample_t sample = update_at_speed(360, 4000);
+
+    TEST_ASSERT_EQUAL_UINT32(10, sample.rsc.total_distance_dm);
+}
+
+// 400 intervals of 250 ms at 1 m/s give 100 m; each step adds 2.5 dm
+static void test_integration_keeps_fraction_of_decimetre(void)
+{
+    telemetry_sample_t sample = {0};
+    for (uint32_t i = 0; i < 401; i++) {
+        sample = update_at_speed(360, 1000 + i * 250);
+    }
+
+    TEST_ASSERT_UINT32_WITHIN(1, 1000, sample.rsc.total_distance_dm);
+}
+
+// The treadmill odometer dropping from 520 to 3 is a treadmill reset, not a shorter run
+static void test_odometer_reset_keeps_distance_growing(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(500, update_with_odometer(500, 0, 1000).distance_m);
+    TEST_ASSERT_EQUAL_UINT32(520, update_with_odometer(520, 0, 2000).distance_m);
+    TEST_ASSERT_EQUAL_UINT32(523, update_with_odometer(3, 0, 3000).distance_m);
+    TEST_ASSERT_EQUAL_UINT32(530, update_with_odometer(10, 0, 4000).distance_m);
+}
+
+// A zero odometer means no reading: 1 s at 1 m/s is integrated, the next reading does not lower it
+static void test_zero_odometer_falls_back_to_integration(void)
+{
+    update_with_odometer(520, 0, 1000);
+    update_with_odometer(0, 360, 2000);
+    update_with_odometer(0, 360, 3000);
+    telemetry_sample_t sample = update_with_odometer(3, 0, 4000);
+
+    TEST_ASSERT_EQUAL_UINT32(521, sample.distance_m);
+}
+
+// Time already covered by the odometer (1000-4000 ms) is not integrated again after it drops to zero
+static void test_odometer_time_not_integrated_again(void)
+{
+    update_at_speed(360, 1000);
+    update_with_odometer(100, 360, 2000);
+    update_with_odometer(101, 360, 3000);
+    telemetry_sample_t sample = update_with_odometer(0, 360, 4000);
+
+    TEST_ASSERT_EQUAL_UINT32(101, sample.distance_m);
+    TEST_ASSERT_EQUAL_UINT32(1010, sample.rsc.total_distance_dm);
+    TEST_ASSERT_EQUAL_UINT32(1020, update_with_odometer(0, 360, 5000).rsc.total_distance_dm);
+}
+
+static void test_distance_never_decreases(void)
+{
+    const uint32_t odometer_m[] = {100, 150, 0, 20, 40};
+    uint32_t previous_dm = 0;
+    telemetry_sample_t sample = {0};
+
+    for (uint32_t i = 0; i < sizeof(odometer_m) / sizeof(odometer_m[0]); i++) {
+        sample = update_with_odometer(odometer_m[i], 0, 1000 + i * 1000);
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT32(previous_dm, sample.rsc.total_distance_dm);
+        previous_dm = sample.rsc.total_distance_dm;
+    }
+
+    TEST_ASSERT_EQUAL_UINT32(1700, sample.rsc.total_distance_dm);
+}
+
+static void test_reset_distance_starts_from_zero(void)
+{
+    update_with_odometer(500, 0, 1000);
+    telemetry_reset_distance(&s_telemetry);
+    TEST_ASSERT_EQUAL_UINT32(1500, update_with_odometer(1500, 0, 2000).distance_m);
+
+    telemetry_reset_distance(&s_telemetry);
+    TEST_ASSERT_EQUAL_UINT32(0, update_at_speed(0, 3000).distance_m);
+}
+
+static void test_reset_distance_restarts_integration(void)
+{
+    update_at_speed(360, 1000);
+    telemetry_reset_distance(&s_telemetry);
+
+    TEST_ASSERT_EQUAL_UINT32(0, update_at_speed(360, 2000).rsc.total_distance_dm);
+    TEST_ASSERT_EQUAL_UINT32(10, update_at_speed(360, 3000).rsc.total_distance_dm);
+}
+
+static void test_set_config_switches_to_mph(void)
+{
+    telemetry_config_t mph_config = KMH_CONFIG;
+    mph_config.speed_is_mph = true;
+    telemetry_set_config(&s_telemetry, &mph_config);
+
+    telemetry_sample_t sample = update_at_speed(500, 1000);
+
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 8.0467f, sample.speed_kmh);
+}
+
+// KA-4: 11 km/h on a mph treadmill is 6.84 mph
+static void test_units_in_mph_mode(void)
+{
+    TEST_ASSERT_EQUAL_UINT16(684, telemetry_kmh_to_treadmill_units(11.0f, true));
+}
+
+static void test_units_in_kmh_mode(void)
+{
+    TEST_ASSERT_EQUAL_UINT16(1100, telemetry_kmh_to_treadmill_units(11.0f, false));
+}
+
+static void test_units_round_to_nearest(void)
+{
+    TEST_ASSERT_EQUAL_UINT16(99, telemetry_kmh_to_treadmill_units(1.6f, true));
+}
+
+static void test_units_negative_gives_zero(void)
+{
+    TEST_ASSERT_EQUAL_UINT16(0, telemetry_kmh_to_treadmill_units(-1.0f, false));
+}
+
+static void test_units_saturate_at_max(void)
+{
+    TEST_ASSERT_EQUAL_UINT16(UINT16_MAX, telemetry_kmh_to_treadmill_units(1000.0f, false));
+}
+
+static void test_simulated_kmh_round_trips_in_mph_mode(void)
+{
+    telemetry_config_t mph_config = KMH_CONFIG;
+    mph_config.speed_is_mph = true;
+    telemetry_init(&s_telemetry, &mph_config);
+
+    // 8 km/h / 1.60934 = 4.971 mph, computed by hand
+    telemetry_sample_t sample = update_at_speed(497, 1000);
+
+    TEST_ASSERT_FLOAT_WITHIN(0.02f, 8.0f, sample.speed_kmh);
+    TEST_ASSERT_EQUAL_UINT16(497, telemetry_kmh_to_treadmill_units(8.0f, true));
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_config_from_copies_telemetry_fields);
+    RUN_TEST(test_speed_in_kmh_mode);
+    RUN_TEST(test_speed_in_mph_mode);
+    RUN_TEST(test_cadence_from_speed);
+    RUN_TEST(test_cadence_zero_when_stopped);
+    RUN_TEST(test_cadence_capped_at_254);
+    RUN_TEST(test_running_above_6_kmh);
+    RUN_TEST(test_optional_fields_zero_when_absent);
+    RUN_TEST(test_optional_fields_copied_when_present);
+    RUN_TEST(test_distance_from_odometer);
+    RUN_TEST(test_distance_integrated_without_odometer);
+    RUN_TEST(test_integration_skips_gap_of_5_s);
+    RUN_TEST(test_integration_restarts_after_stop);
+    RUN_TEST(test_integration_keeps_fraction_of_decimetre);
+    RUN_TEST(test_odometer_reset_keeps_distance_growing);
+    RUN_TEST(test_zero_odometer_falls_back_to_integration);
+    RUN_TEST(test_odometer_time_not_integrated_again);
+    RUN_TEST(test_distance_never_decreases);
+    RUN_TEST(test_reset_distance_starts_from_zero);
+    RUN_TEST(test_reset_distance_restarts_integration);
+    RUN_TEST(test_set_config_switches_to_mph);
+    RUN_TEST(test_units_in_mph_mode);
+    RUN_TEST(test_units_in_kmh_mode);
+    RUN_TEST(test_units_round_to_nearest);
+    RUN_TEST(test_units_negative_gives_zero);
+    RUN_TEST(test_units_saturate_at_max);
+    RUN_TEST(test_simulated_kmh_round_trips_in_mph_mode);
+    return UNITY_END();
+}

@@ -200,7 +200,8 @@ components/
 ├── ble_common/          # Shared NimBLE stack init
 ├── ble_ftms_client/     # GATT client — connects to treadmill
 ├── ble_rsc_server/      # GATT server — advertises as footpod
-├── data_bridge/         # FTMS → RSC unit conversion + cadence estimation
+├── treadmill_telemetry/  # FTMS → km/h, distance and RSC values (pure, tested native)
+├── telemetry_service/    # Telemetry state behind a mutex for BLE and HTTP tasks
 ├── ftms_parse/          # FTMS Treadmill Data parser incl. heart rate
 ├── config_model/        # Config layout, limits, MAC parsing, migration
 ├── speed_limits/        # Clamps every speed command to the configured limits
