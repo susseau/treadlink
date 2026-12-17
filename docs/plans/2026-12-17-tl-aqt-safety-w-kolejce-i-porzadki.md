@@ -20,7 +20,8 @@ JSON z rezerwą na zamknięcie. Parser MAC trafia do `config_model`, a wspólne
 
 - Zwykła komenda prędkości przy safety czekającej w slocie albo śledzonej do
   potwierdzenia telemetrią jest odrzucana z logiem W; nie czeka w kolejce.
-- web_log_render_json i handler_scan_results nie piszą poza bufor przy obcięciu.
+- web_log_render_json i handler_scan_results nie piszą poza bufor przy obcięciu
+  snprintf (przerwanie pętli, rezerwa 2 B na `]` i NUL).
 - Jeden parser MAC dla web_server i main.
 - Jedno now_ms/log_to_web dla ftms_cmd i workout_service, w komponencie app_log.
 - handler_connect w limicie funkcji; set_connection_status zeruje distance_m.
@@ -50,9 +51,10 @@ JSON z rezerwą na zamknięcie. Parser MAC trafia do `config_model`, a wspólne
   `components/json_list/include/json_list.h`
 - `components/web_server/CMakeLists.txt` — rejestruje komponent web_server;
   zależy od: `components/json_list/CMakeLists.txt`
-- `components/web_server/web_server.c` — obsługuje endpointy HTTP panelu; →
-  bez kodu: render skanu na json_list, parser MAC z config_model, podział
-  handler_connect na kroki, zerowanie distance_m; zależy od:
+- `components/web_server/web_server.c` — obsługuje endpointy HTTP panelu;
+  handler_connect dzielony na nazwane kroki, reset danych przy rozłączeniu
+  obejmuje distance_m; render skanu na json_list, parser MAC z config_model;
+  zależy od:
   `components/json_list/include/json_list.h`,
   `components/config_model/include/config_model.h`
 - `components/config_model/include/config_model.h` — deklaruje model
@@ -92,6 +94,8 @@ JSON z rezerwą na zamknięcie. Parser MAC trafia do `config_model`, a wspólne
   treningu; → bez kodu: usunięcie workout_service_set_log_cb; zależy od: brak
 - `components/workout_service/CMakeLists.txt` — rejestruje usługę treningu;
   zależy od: `components/app_log/CMakeLists.txt`
+- `README.md` — opisuje projekt; → bez kodu: drzewo Architecture o json_list,
+  app_log i parser MAC w config_model; zależy od: brak
 
 ---
 
@@ -158,6 +162,9 @@ przez `RUN_TEST`):
 - `test_normal_accepted_after_reset` — push safety 1.6 t=0, `write_done`
   t=50, `cmdq_reset`, push normal 2.0 t=100; wynik: `write_count` 2,
   `log_count` 0.
+- `test_normal_rejected_while_stop_unconfirmed` — push `stop_command()` t=0,
+  `write_done` t=50, push normal 2.0 t=100; wynik: `write_count` 1,
+  `log_count` 1, `log_levels[0]` `'W'`.
 
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
@@ -177,6 +184,12 @@ po niepotwierdzonej safety (asercja `write_count` i `log_count`).
 - Incline, start i stop nie są blokowane; safety nadal kasuje czekające
   zwykłe jak dziś.
 - Komentarz nad funkcją po angielsku, log po polsku.
+
+**Ograniczenie (świadome, poza zakresem):** `cmdq_push` zwraca void, więc
+odrzucenia nie widzi wywołujący: `POST` prędkości z panelu
+(`web_server.c:365`) odpowiada sukcesem, a w `workout.c:183-186`
+`command_speed` ustawia `target_kmh` na odrzuconą prędkość do następnej
+przyjętej komendy. Jedynym sygnałem jest log W; tl-aqt tego nie zmienia.
 
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
@@ -213,6 +226,7 @@ git add components/cmd_queue/cmd_queue.c test/test_cmd_queue/test_main.c &&
 - Zmodyfikuj: `components/web_server/web_log.c:53-78`
 - Zmodyfikuj: `components/web_server/web_server.c:188-214`
 - Zmodyfikuj: `components/web_server/CMakeLists.txt:1-6`
+- Zmodyfikuj: `README.md:197-213`
 - Test: `test/test_json_list/test_main.c`
 
 **Interfejsy:**
@@ -288,6 +302,8 @@ Oczekiwany wynik: kod niezerowy, bo brak `json_list.h` i wpisu `lib_deps`.
 - `handler_scan_results`: to samo na `buf[1200]`; `httpd_resp_send` dostaje
   długość z `json_list_end`.
 - `components/web_server/CMakeLists.txt`: `json_list` w `REQUIRES`.
+- `README.md`: w drzewie Architecture linia `json_list/` z opisem
+  `# JSON array in a fixed buffer, never past its end`.
 
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
@@ -302,7 +318,7 @@ Oczekiwany wynik: kod 0, testy przechodzą, firmware się buduje.
 
 ```bash
 git add components/json_list test/test_json_list platformio.ini &&
-  git add components/web_server &&
+  git add components/web_server README.md &&
   git commit -m "tl-e2x: listy JSON logu i skanu bez wyjścia poza bufor"
 ```
 
@@ -320,6 +336,7 @@ git add components/json_list test/test_json_list platformio.ini &&
 - Zmodyfikuj: `components/config_model/config_model.c`
 - Zmodyfikuj: `components/web_server/web_server.c:216-270`
 - Zmodyfikuj: `main/main.c:129-141`
+- Zmodyfikuj: `README.md:203`
 - Test: `test/test_config_model/test_main.c`
 
 **Interfejsy:**
@@ -328,8 +345,9 @@ git add components/json_list test/test_json_list platformio.ini &&
 
 ```c
 #define CONFIG_MAC_TEXT_SIZE 18
-// "AA:BB:CC:DD:EE:FF" -> addr in NimBLE order (addr[0] = last byte);
-// false for any other text
+// "AA:BB:CC:DD:EE:FF" -> addr in NimBLE order (addr[0] = last byte).
+// Same sscanf("%02X:...") as before: false when fewer than 6 hex fields
+// parse; trailing text and 1-digit fields are accepted
 bool config_model_parse_mac(const char *text, uint8_t addr[6]);
 // addr in NimBLE order -> "AA:BB:CC:DD:EE:FF"
 void config_model_format_mac(const uint8_t addr[6],
@@ -375,12 +393,14 @@ Oczekiwany wynik: kod niezerowy, bo brak `config_model_parse_mac`.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
-- Treść `parse_addr` przenieś do `config_model_parse_mac`; usuń `parse_addr`
+- Treść `parse_addr` przenieś 1:1 (ten sam `sscanf`, bez zaostrzania
+  walidacji) do `config_model_parse_mac`; usuń `parse_addr`
   z `web_server.c`, `handler_connect` woła nową funkcję.
 - `snprintf` formatu MAC w `handler_connect` zastąp
   `config_model_format_mac(addr, cfg.treadmill_addr)`.
 - `auto_connect_saved_treadmill` w `main.c` woła
   `config_model_parse_mac(s_config.treadmill_addr, addr)` zamiast `sscanf`.
+- `README.md`: opis `config_model/` uzupełnij o `MAC text parsing`.
 
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
@@ -396,7 +416,7 @@ Oczekiwany wynik: kod 0, testy przechodzą, brak kopii parsera, build ok.
 
 ```bash
 git add components/config_model test/test_config_model/test_main.c &&
-  git add components/web_server/web_server.c main/main.c &&
+  git add components/web_server/web_server.c main/main.c README.md &&
   git commit -m "tl-jwa: jeden parser MAC w config_model"
 ```
 
@@ -412,16 +432,17 @@ git add components/config_model test/test_config_model/test_main.c &&
 - Utwórz: `components/app_log/include/app_log.h`
 - Utwórz: `components/app_log/app_log.c`
 - Utwórz: `components/app_log/CMakeLists.txt`
-- Zmodyfikuj: `components/ble_ftms_client/ftms_cmd.c:15-95`
+- Zmodyfikuj: `components/ble_ftms_client/ftms_cmd.c:15-135`
 - Zmodyfikuj: `components/ble_ftms_client/include/ftms_cmd.h:1-23`
-- Zmodyfikuj: `components/ble_ftms_client/ble_ftms_client.c:36-44`
+- Zmodyfikuj: `components/ble_ftms_client/ble_ftms_client.c:36-282`
 - Zmodyfikuj: `components/ble_ftms_client/include/ble_ftms_client.h:1-55`
 - Zmodyfikuj: `components/ble_ftms_client/CMakeLists.txt:1-5`
-- Zmodyfikuj: `components/workout_service/workout_service.c:15-99`
+- Zmodyfikuj: `components/workout_service/workout_service.c:15-155`
 - Zmodyfikuj: `components/workout_service/include/workout_service.h:1-29`
 - Zmodyfikuj: `components/workout_service/CMakeLists.txt:1-5`
-- Zmodyfikuj: `main/main.c:115-125`
+- Zmodyfikuj: `main/main.c:115-218`
 - Zmodyfikuj: `main/CMakeLists.txt:1-5`
+- Zmodyfikuj: `README.md:197-213`
 
 **Interfejsy:**
 
@@ -469,8 +490,14 @@ logu bez zmian, weryfikacja buildem i brakiem starych nazw.
 - Wszystkie `s_web_log_fn(...)` w trzech plikach na `app_log(...)`;
   `log_to_web` na `app_log_text`; `now_ms()` na `app_log_now_ms()`;
   usuń statyczne `s_web_log_fn`, `now_ms`, `log_to_web` i settery.
-- `main.c`: jedno `app_log_set_sink(web_log)` przed `ftms_client_init`
-  (najwcześniejsze dzisiejsze ustawienie), usuń trzy wywołania setterów.
+  Usuń też martwe strażniki `if (s_web_log_fn)` w `ble_ftms_client.c:253,277,280`
+  i `s_web_log_fn == NULL` w `workout_service.c:35,60`.
+- `main.c`: jedno `app_log_set_sink(web_log)` na początku `start_web_server()`,
+  przed `web_server_init()` (dziś najwcześniej `ftms_cmd_set_log_cb` w
+  `main.c:123`, przed `web_server_start()`; `web_log` sam pomija wpisy przed
+  `web_log_init`); usuń trzy wywołania setterów (`main.c:123,125,218`).
+- `README.md`: w drzewie Architecture linia `app_log/` z opisem
+  `# Shared panel log sink and ms clock`.
 
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
@@ -492,7 +519,7 @@ Oczekiwany wynik: kod 0, brak starych nazw, firmware i testy przechodzą.
 
 ```bash
 git add components/app_log components/ble_ftms_client &&
-  git add components/workout_service main &&
+  git add components/workout_service main README.md &&
   git commit -m "tl-jwa: wspólne ujście logu app_log"
 ```
 
@@ -531,14 +558,18 @@ spleciony z Task 3 w tym samym pliku.
 testów native wymaga ostrożności.
 
 **Bez TDD:** web_server zależy od esp_http_server, niedostępnego w native;
-weryfikacja buildem i ręcznym połączeniem z panelu po wgraniu.
+podział handlera nie zmienia zachowania, a zerowanie to jedna linia obok pięciu
+istniejących w tym samym bloku — wydzielenie czystej funkcji i stubów dla
+jednego pola nie jest warte kosztu. Weryfikacja buildem i ręcznie po wgraniu
+(sekcja „Po wydaniu”).
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
 - Wydziel z `handler_connect` kroki: odczyt żądania (adres, typ, nazwa) do
   struktury, zapis do konfiguracji wraz z cache wyświetlania, start
   połączenia z odpowiedzią; kolejność i treści odpowiedzi bez zmian.
-- Commit `refactor:` osobno od zerowania `distance_m`.
+- Najpierw sam podział, Krok 4 i commit `refactor:` (Krok 5a); potem
+  zerowanie `distance_m`, Krok 4 i commit 5b.
 - `web_server_set_connection_status`: przy rozłączeniu zeruj też
   `s_live_data.distance_m`.
 
@@ -553,12 +584,24 @@ Oczekiwany wynik: kod 0, firmware się buduje, testy native bez zmian.
 
 - [ ] **Krok 5: Commit**
 
+5a, po podziale handlera i zielonym Kroku 4:
+
 ```bash
 git add components/web_server/web_server.c &&
-  git commit -m "tl-jwa: krótki handler_connect, distance_m zerowane"
+  git commit -m "refactor: tl-jwa: handler_connect podzielony na kroki"
+```
+
+5b, po zerowaniu `distance_m` i zielonym Kroku 4:
+
+```bash
+git add components/web_server/web_server.c &&
+  git commit -m "tl-jwa: distance_m zerowane przy rozłączeniu"
 ```
 
 ## Po wydaniu
 
 - Wgraj firmware (skill flash-firmware), połącz bieżnię z panelu i sprawdź
   log panelu oraz listę skanu.
+- `POST /api/connect` bez `addr` → 400 `missing_addr`; z `"XYZ"` → 400
+  `bad_addr`; z poprawnym MAC → `{"status":"connecting"}` i połączenie.
+- Po rozłączeniu bieżni status panelu pokazuje `distance_m` = 0.
