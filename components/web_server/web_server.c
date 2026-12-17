@@ -215,65 +215,75 @@ static esp_err_t handler_scan_results(httpd_req_t *req)
     return ESP_OK;
 }
 
+typedef struct {
+    uint8_t addr[6];
+    uint8_t addr_type;
+    char name[32];
+} connect_request_t;
+
+// false with the 400 body in *error_body when addr is missing or malformed
+static bool read_connect_request(const cJSON *json, connect_request_t *request,
+                                 const char **error_body)
+{
+    const cJSON *addr_item = cJSON_GetObjectItem(json, "addr");
+    if (!cJSON_IsString(addr_item)) {
+        *error_body = "{\"error\":\"missing_addr\"}";
+        return false;
+    }
+    if (!config_model_parse_mac(addr_item->valuestring, request->addr)) {
+        *error_body = "{\"error\":\"bad_addr\"}";
+        return false;
+    }
+
+    const cJSON *type_item = cJSON_GetObjectItem(json, "addr_type");
+    request->addr_type = cJSON_IsNumber(type_item) ? (uint8_t)type_item->valuedouble : 0;
+    const cJSON *name_item = cJSON_GetObjectItem(json, "name");
+    if (cJSON_IsString(name_item) && name_item->valuestring[0] != '\0') {
+        strncpy(request->name, name_item->valuestring, sizeof(request->name) - 1);
+    }
+    return true;
+}
+
+// Saved for auto-connect after reboot and cached for the panel's status
+static void save_treadmill(const connect_request_t *request)
+{
+    treadlink_config_t cfg;
+    config_store_load(&cfg);
+    config_model_format_mac(request->addr, cfg.treadmill_addr);
+    cfg.treadmill_addr_type = request->addr_type;
+    strncpy(cfg.treadmill_name, request->name, sizeof(cfg.treadmill_name) - 1);
+    config_store_save(&cfg);
+
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    strncpy(s_live_data.treadmill_name, request->name, sizeof(s_live_data.treadmill_name) - 1);
+    strncpy(s_live_data.treadmill_addr, cfg.treadmill_addr, sizeof(s_live_data.treadmill_addr) - 1);
+    xSemaphoreGive(s_mutex);
+}
+
+static esp_err_t start_connection(httpd_req_t *req, const connect_request_t *request)
+{
+    web_log('I', "Connecting to %s...", request->name[0] ? request->name : "treadmill");
+    if (ftms_client_connect(request->addr, request->addr_type) == ESP_OK) {
+        return http_json_send(req, "200 OK", "{\"status\":\"connecting\"}");
+    }
+    web_log('E', "Connect request failed");
+    return http_json_send(req, "500 Internal Server Error", "{\"error\":\"connect_failed\"}");
+}
+
 static esp_err_t handler_connect(httpd_req_t *req)
 {
     char buf[256];
     cJSON *json = http_json_receive(req, buf, sizeof(buf));
     if (!json) return ESP_OK;
 
-    const cJSON *addr_item = cJSON_GetObjectItem(json, "addr");
-    const cJSON *type_item = cJSON_GetObjectItem(json, "addr_type");
-
-    if (!cJSON_IsString(addr_item)) {
-        cJSON_Delete(json);
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"missing_addr\"}");
-        return ESP_OK;
-    }
-
-    uint8_t addr[6];
-    if (!config_model_parse_mac(addr_item->valuestring, addr)) {
-        cJSON_Delete(json);
-        httpd_resp_set_status(req, "400 Bad Request");
-        httpd_resp_sendstr(req, "{\"error\":\"bad_addr\"}");
-        return ESP_OK;
-    }
-
-    uint8_t addr_type = cJSON_IsNumber(type_item) ? (uint8_t)type_item->valuedouble : 0;
-    const cJSON *name_item = cJSON_GetObjectItem(json, "name");
-    char treadmill_name[32] = {0};
-    if (cJSON_IsString(name_item) && name_item->valuestring[0] != '\0') {
-        strncpy(treadmill_name, name_item->valuestring, sizeof(treadmill_name) - 1);
-    }
+    connect_request_t request = {0};
+    const char *error_body = NULL;
+    bool valid = read_connect_request(json, &request, &error_body);
     cJSON_Delete(json);
+    if (!valid) return http_json_send(req, "400 Bad Request", error_body);
 
-    // Save treadmill address + name for auto-connect and UI display
-    {
-        treadlink_config_t cfg;
-        config_store_load(&cfg);
-        config_model_format_mac(addr, cfg.treadmill_addr);
-        cfg.treadmill_addr_type = addr_type;
-        strncpy(cfg.treadmill_name, treadmill_name, sizeof(cfg.treadmill_name) - 1);
-        config_store_save(&cfg);
-
-        // Update cached display info
-        xSemaphoreTake(s_mutex, portMAX_DELAY);
-        strncpy(s_live_data.treadmill_name, treadmill_name, sizeof(s_live_data.treadmill_name) - 1);
-        strncpy(s_live_data.treadmill_addr, cfg.treadmill_addr, sizeof(s_live_data.treadmill_addr) - 1);
-        xSemaphoreGive(s_mutex);
-    }
-
-    web_log('I', "Connecting to %s...", treadmill_name[0] ? treadmill_name : "treadmill");
-    esp_err_t err = ftms_client_connect(addr, addr_type);
-    httpd_resp_set_type(req, "application/json");
-    if (err == ESP_OK) {
-        httpd_resp_sendstr(req, "{\"status\":\"connecting\"}");
-    } else {
-        web_log('E', "Connect request failed");
-        httpd_resp_set_status(req, "500 Internal Server Error");
-        httpd_resp_sendstr(req, "{\"error\":\"connect_failed\"}");
-    }
-    return ESP_OK;
+    save_treadmill(&request);
+    return start_connection(req, &request);
 }
 
 static esp_err_t handler_disconnect(httpd_req_t *req)
