@@ -560,8 +560,18 @@ testów native wymaga ostrożności.
 **Bez TDD:** web_server zależy od esp_http_server, niedostępnego w native;
 podział handlera nie zmienia zachowania, a zerowanie to jedna linia obok pięciu
 istniejących w tym samym bloku — wydzielenie czystej funkcji i stubów dla
-jednego pola nie jest warte kosztu. Weryfikacja buildem i ręcznie po wgraniu
-(sekcja „Po wydaniu”).
+jednego pola nie jest warte kosztu. Wykonawca weryfikuje tylko buildem;
+ręczne sprawdzenie niżej robi użytkownik po wgraniu i nie blokuje commitów
+5a/5b.
+
+**Ręcznie po wgraniu (nie w tym tasku):**
+
+- `POST /api/connect` bez `addr` → 400 `missing_addr`; z `"XYZ"` → 400
+  `bad_addr`; z poprawnym MAC → `{"status":"connecting"}` i połączenie.
+- Bieg z `distance_m` > 0, rozłącz bieżnię, połącz ponownie i odczytaj status
+  panelu zaraz po połączeniu, przed pierwszą telemetrią: `distance_m` = 0.
+  Odczyt w stanie rozłączonym nic nie mówi — `snapshot_visible_live_data`
+  (`web_server.c:129`) już wtedy zeruje pole.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
@@ -602,6 +612,4 @@ git add components/web_server/web_server.c &&
 
 - Wgraj firmware (skill flash-firmware), połącz bieżnię z panelu i sprawdź
   log panelu oraz listę skanu.
-- `POST /api/connect` bez `addr` → 400 `missing_addr`; z `"XYZ"` → 400
-  `bad_addr`; z poprawnym MAC → `{"status":"connecting"}` i połączenie.
-- Po rozłączeniu bieżni status panelu pokazuje `distance_m` = 0.
+- Ręczne sprawdzenia z Task 5 („Ręcznie po wgraniu”).
