@@ -1,11 +1,23 @@
 #include "wifi_manager.h"
+#include "esp_check.h"
 #include "esp_wifi.h"
 #include "esp_netif.h"
 #include "esp_event.h"
 #include "esp_log.h"
+#include "mdns.h"
+#include "sdkconfig.h"
 #include <string.h>
 
 static const char *TAG = "wifi_mgr";
+
+// web_server starts httpd with HTTPD_DEFAULT_CONFIG(), i.e. on port 80
+static const uint16_t PANEL_HTTP_PORT = 80;
+
+// esp_netif rejects longer names (ESP_NETIF_HOSTNAME_MAX_SIZE in
+// esp_netif_lwip.c), and the STA path would then abort on every boot
+_Static_assert(sizeof(CONFIG_TREADLINK_HOSTNAME) > 1 &&
+                   sizeof(CONFIG_TREADLINK_HOSTNAME) <= 32 + 1,
+               "CONFIG_TREADLINK_HOSTNAME must be 1-32 characters");
 
 static esp_netif_t *s_netif_ap;
 static esp_netif_t *s_netif_sta;
@@ -39,6 +51,24 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base,
     }
 }
 
+// Announces <hostname>.local with the panel service.
+// mDNS follows the AP and STA netifs by itself.
+static esp_err_t start_mdns(void)
+{
+    const char *host = CONFIG_TREADLINK_HOSTNAME;
+
+    ESP_RETURN_ON_ERROR(mdns_init(), TAG, "mDNS init failed");
+    ESP_RETURN_ON_ERROR(mdns_hostname_set(host), TAG,
+                        "mDNS hostname failed");
+    ESP_RETURN_ON_ERROR(mdns_instance_name_set("TreadLink"), TAG,
+                        "mDNS instance name failed");
+    ESP_RETURN_ON_ERROR(mdns_service_add(NULL, "_http", "_tcp",
+                                         PANEL_HTTP_PORT, NULL, 0),
+                        TAG, "mDNS service failed");
+    ESP_LOGI(TAG, "mDNS: %s.local", host);
+    return ESP_OK;
+}
+
 esp_err_t wifi_manager_init(void)
 {
     ESP_ERROR_CHECK(esp_netif_init());
@@ -54,6 +84,11 @@ esp_err_t wifi_manager_init(void)
                                                          wifi_event_handler, NULL, NULL));
     ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
                                                          wifi_event_handler, NULL, NULL));
+
+    // The panel stays reachable by IP, so a mDNS failure is not fatal
+    if (start_mdns() != ESP_OK) {
+        ESP_LOGW(TAG, "Continuing without mDNS");
+    }
 
     ESP_LOGI(TAG, "WiFi manager initialized");
     return ESP_OK;
@@ -75,7 +110,8 @@ esp_err_t wifi_manager_start_ap(void)
         },
     };
 
-    esp_netif_set_hostname(s_netif_ap, "treadlink"); // best-effort, may fail on AP
+    // best-effort, may fail on AP
+    esp_netif_set_hostname(s_netif_ap, CONFIG_TREADLINK_HOSTNAME);
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
@@ -90,7 +126,8 @@ esp_err_t wifi_manager_start_sta(const char *ssid, const char *pass)
     strncpy((char *)wifi_config.sta.ssid, ssid, sizeof(wifi_config.sta.ssid) - 1);
     strncpy((char *)wifi_config.sta.password, pass, sizeof(wifi_config.sta.password) - 1);
 
-    ESP_ERROR_CHECK(esp_netif_set_hostname(s_netif_sta, "treadlink"));
+    ESP_ERROR_CHECK(esp_netif_set_hostname(s_netif_sta,
+                                           CONFIG_TREADLINK_HOSTNAME));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
