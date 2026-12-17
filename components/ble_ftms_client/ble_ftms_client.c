@@ -56,6 +56,7 @@ static uint32_t s_reconnect_delay_ms;
 static uint16_t s_reconnect_attempts;
 static bool s_had_working_connection; // true if we were streaming before disconnect
 static volatile bool s_new_session; // set by ftms_client_connect, cleared once the connection is reported
+static volatile uint32_t s_connect_count; // successful connections, lets a refused connect see one it raced
 #define RECONNECT_FAST_MS     2000    // first attempt after real disconnect
 #define RECONNECT_INITIAL_MS  5000    // first attempt after failed connect
 #define RECONNECT_MAX_MS      60000
@@ -391,6 +392,7 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
 
             if (s_conn_cb) s_conn_cb(true);
             s_new_session = false;
+            s_connect_count++;
         } else {
             s_reconnect_attempts++;
             ESP_LOGE(TAG, "Connection failed: %d (attempt %d)", event->connect.status, s_reconnect_attempts);
@@ -548,11 +550,13 @@ esp_err_t ftms_client_scan_stop(void)
 
 esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type)
 {
+    uint32_t connects_before = s_connect_count;
     bool was_new = s_new_session;
     s_new_session = true;
     esp_err_t err = connect_to(addr, addr_type);
-    // A refused connect (e.g. link already up or pending) keeps the flag of the earlier one
-    if (err != ESP_OK) s_new_session = was_new;
+    // A refused connect (e.g. link already up or pending) keeps the flag of the earlier one,
+    // unless that earlier connection was reported meanwhile (NimBLE runs in another task)
+    if (err != ESP_OK) s_new_session = (s_connect_count == connects_before) ? was_new : false;
     return err;
 }
 
