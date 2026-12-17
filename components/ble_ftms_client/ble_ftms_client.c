@@ -55,7 +55,7 @@ static bool s_should_reconnect;
 static uint32_t s_reconnect_delay_ms;
 static uint16_t s_reconnect_attempts;
 static bool s_had_working_connection; // true if we were streaming before disconnect
-static bool s_new_session; // set by ftms_client_connect, cleared once the connection is reported
+static volatile bool s_new_session; // set by ftms_client_connect, cleared once the connection is reported
 #define RECONNECT_FAST_MS     2000    // first attempt after real disconnect
 #define RECONNECT_INITIAL_MS  5000    // first attempt after failed connect
 #define RECONNECT_MAX_MS      60000
@@ -549,7 +549,10 @@ esp_err_t ftms_client_scan_stop(void)
 esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type)
 {
     s_new_session = true;
-    return connect_to(addr, addr_type);
+    esp_err_t err = connect_to(addr, addr_type);
+    // A connect refused outright (e.g. link already up) must not mark a later reconnect as new
+    if (err != ESP_OK) s_new_session = false;
+    return err;
 }
 
 bool ftms_client_connection_is_new(void)

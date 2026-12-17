@@ -8,13 +8,13 @@
 // A longer gap between packets (lost link, paused stream) is not integrated
 #define MAX_INTEGRATION_GAP_S 5.0f
 
-static float speed_kmh_from(const telemetry_config_t *config, uint16_t speed_001)
+static float convert_speed_to_kmh(const telemetry_config_t *config, uint16_t speed_001)
 {
     float speed = speed_001 / 100.0f;
     return config->speed_is_mph ? speed * MPH_TO_KMH : speed;
 }
 
-static uint8_t cadence_from(const telemetry_config_t *config, float speed_kmh)
+static uint8_t estimate_cadence(const telemetry_config_t *config, float speed_kmh)
 {
     if (speed_kmh <= MOVING_THRESHOLD_KMH) return 0;
     float cadence = speed_kmh * config->cadence_factor + config->cadence_offset;
@@ -73,7 +73,10 @@ uint16_t telemetry_kmh_to_treadmill_units(float speed_kmh, bool treadmill_uses_m
     if (speed_kmh <= 0.0f) return 0;
 
     float speed = treadmill_uses_mph ? speed_kmh / MPH_TO_KMH : speed_kmh;
-    return (uint16_t)(speed * 100.0f + 0.5f);
+    float units = speed * 100.0f + 0.5f;
+    // Casting a float above the uint16_t range is undefined behaviour
+    if (units >= (float)UINT16_MAX) return UINT16_MAX;
+    return (uint16_t)units;
 }
 
 telemetry_config_t telemetry_config_from(const treadlink_config_t *config)
@@ -106,12 +109,12 @@ telemetry_sample_t telemetry_update(treadmill_telemetry_t *t, const ftms_treadmi
                                     uint32_t now_ms)
 {
     telemetry_sample_t sample = {0};
-    sample.speed_kmh = speed_kmh_from(&t->config, ftms->speed_001kmh);
+    sample.speed_kmh = convert_speed_to_kmh(&t->config, ftms->speed_001kmh);
     float speed_mps = sample.speed_kmh / 3.6f;
 
     sample.rsc.speed_256ths_mps = (uint16_t)(speed_mps * 256.0f);
     sample.rsc.is_running = sample.speed_kmh > RUNNING_THRESHOLD_KMH;
-    sample.rsc.cadence_spm = cadence_from(&t->config, sample.speed_kmh);
+    sample.rsc.cadence_spm = estimate_cadence(&t->config, sample.speed_kmh);
 
     update_distance(t, ftms, speed_mps, now_ms);
     sample.rsc.total_distance_dm = (uint32_t)(t->distance_m * 10.0f);

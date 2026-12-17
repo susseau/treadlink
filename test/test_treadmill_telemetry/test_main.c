@@ -250,6 +250,15 @@ static void test_reset_distance_starts_from_zero(void)
     TEST_ASSERT_EQUAL_UINT32(0, update_at_speed(0, 3000).distance_m);
 }
 
+static void test_reset_distance_restarts_integration(void)
+{
+    update_at_speed(360, 1000);
+    telemetry_reset_distance(&s_telemetry);
+
+    TEST_ASSERT_EQUAL_UINT32(0, update_at_speed(360, 2000).rsc.total_distance_dm);
+    TEST_ASSERT_EQUAL_UINT32(10, update_at_speed(360, 3000).rsc.total_distance_dm);
+}
+
 static void test_set_config_switches_to_mph(void)
 {
     telemetry_config_t mph_config = KMH_CONFIG;
@@ -280,6 +289,11 @@ static void test_units_round_to_nearest(void)
 static void test_units_negative_gives_zero(void)
 {
     TEST_ASSERT_EQUAL_UINT16(0, telemetry_kmh_to_treadmill_units(-1.0f, false));
+}
+
+static void test_units_saturate_at_max(void)
+{
+    TEST_ASSERT_EQUAL_UINT16(UINT16_MAX, telemetry_kmh_to_treadmill_units(1000.0f, false));
 }
 
 static void test_simulated_kmh_round_trips_in_mph_mode(void)
@@ -317,11 +331,13 @@ int main(void)
     RUN_TEST(test_odometer_time_not_integrated_again);
     RUN_TEST(test_distance_never_decreases);
     RUN_TEST(test_reset_distance_starts_from_zero);
+    RUN_TEST(test_reset_distance_restarts_integration);
     RUN_TEST(test_set_config_switches_to_mph);
     RUN_TEST(test_units_in_mph_mode);
     RUN_TEST(test_units_in_kmh_mode);
     RUN_TEST(test_units_round_to_nearest);
     RUN_TEST(test_units_negative_gives_zero);
+    RUN_TEST(test_units_saturate_at_max);
     RUN_TEST(test_simulated_kmh_round_trips_in_mph_mode);
     return UNITY_END();
 }
