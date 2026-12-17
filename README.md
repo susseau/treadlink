@@ -89,10 +89,10 @@ current token.
 The device answers at `tread.local` (mDNS) on Linux and macOS, so that name
 works as the host. To change it, edit `CONFIG_TREADLINK_HOSTNAME` in
 `sdkconfig.seeed_xiao_esp32s3` (or run `pio run -t menuconfig`, menu
-"TreadLink network") and rebuild; the same name goes to DHCP. Android does
-not resolve `.local` names: use the IP address or a DNS entry there.
+"TreadLink network") and rebuild; the same name goes to DHCP. Android before
+12 does not resolve `.local` names: use the IP address or a DNS entry there.
 
-After that, build from scratch and upload from the repository root:
+Once the token is set, build from scratch and upload from the repository root:
 
 ```bash
 tools/flash/wifi.sh [host]

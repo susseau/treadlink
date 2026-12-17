@@ -5,6 +5,6 @@ menu "TreadLink network"
         default "tread"
         help
             Hostname sent to DHCP and announced over mDNS, so the device
-            answers at <name>.local. Use letters, digits and hyphens only.
+            answers at <name>.local. Use 1-32 letters, digits and hyphens.
 
 endmenu

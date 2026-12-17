@@ -13,6 +13,12 @@ static const char *TAG = "wifi_mgr";
 // web_server starts httpd with HTTPD_DEFAULT_CONFIG(), i.e. on port 80
 static const uint16_t PANEL_HTTP_PORT = 80;
 
+// esp_netif rejects longer names (ESP_NETIF_HOSTNAME_MAX_SIZE in
+// esp_netif_lwip.c), and the STA path would then abort on every boot
+_Static_assert(sizeof(CONFIG_TREADLINK_HOSTNAME) > 1 &&
+                   sizeof(CONFIG_TREADLINK_HOSTNAME) <= 32 + 1,
+               "CONFIG_TREADLINK_HOSTNAME must be 1-32 characters");
+
 static esp_netif_t *s_netif_ap;
 static esp_netif_t *s_netif_sta;
 static bool s_sta_connected;
