@@ -3,8 +3,9 @@
 #include <unity.h>
 #include "api_json.h"
 #include "cJSON.h"
+#include "workout.h"
 
-#define PRINTED_MAX 256
+#define PRINTED_MAX 512
 
 static char s_printed[PRINTED_MAX];
 
@@ -38,10 +39,152 @@ static void test_control_status_all_false(void)
     TEST_ASSERT_EQUAL_STRING("{\"has_control\":false,\"connected\":false}", printed);
 }
 
+static api_status_t base_status(void)
+{
+    return (api_status_t){
+        .version = "0.1.3",
+        .treadmill_connected = true,
+        .garmin_connected = true,
+        .speed_kmh = 3.4f,
+        .cadence_spm = 120,
+        .distance_m = 150,
+        .incline_pct = 2.5f,
+        .hr_bpm = 72,
+        .elapsed_s = 130,
+        .speed_is_mph = false,
+        .treadmill_name = "Centr",
+        .treadmill_addr = "AA:BB:CC:DD:EE:FF",
+        .has_control = true,
+        .reconnecting = false,
+        .reconnect_attempts = 0,
+    };
+}
+
+static cJSON *idle_workout(void)
+{
+    const workout_status_t idle = {.state = WORKOUT_IDLE};
+    return api_json_workout(&idle, 0);
+}
+
+static workout_status_t running_workout(void)
+{
+    return (workout_status_t){
+        .state = WORKOUT_RUNNING,
+        .hr_low = 120,
+        .hr_high = 140,
+        .remaining_s = 600,
+        .has_target = false,
+    };
+}
+
+// Parses the printed object back, so numbers are checked as the panel sees them.
+static cJSON *print_and_parse(cJSON *obj)
+{
+    cJSON *parsed = cJSON_Parse(print_and_delete(obj));
+    TEST_ASSERT_NOT_NULL(parsed);
+    return parsed;
+}
+
+static void test_status_keeps_panel_keys(void)
+{
+    const api_status_t status = base_status();
+
+    const char *printed = print_and_delete(api_json_status(&status, idle_workout()));
+
+    TEST_ASSERT_EQUAL_STRING(
+        "{\"version\":\"0.1.3\",\"treadmill_connected\":true,\"garmin_connected\":true,"
+        "\"speed_kmh\":3.4,\"cadence_spm\":120,\"distance_m\":150,\"incline_pct\":2.5,"
+        "\"hr_bpm\":72,\"elapsed_s\":130,\"speed_is_mph\":false,\"treadmill_name\":\"Centr\","
+        "\"treadmill_addr\":\"AA:BB:CC:DD:EE:FF\",\"has_control\":true,\"reconnecting\":false,"
+        "\"reconnect_attempts\":0,\"workout\":{\"state\":\"idle\",\"hr_low\":null,"
+        "\"hr_high\":null,\"remaining_s\":null,\"target_kmh\":null,\"trace_rows\":0}}",
+        printed);
+}
+
+static void test_status_rounds_speed_to_two_decimals(void)
+{
+    api_status_t status = base_status();
+    status.speed_kmh = 3.456f;
+
+    cJSON *parsed = print_and_parse(api_json_status(&status, idle_workout()));
+
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(parsed, "speed_kmh");
+    TEST_ASSERT_NOT_NULL(item);
+    TEST_ASSERT_TRUE(item->valuedouble == 3.46);
+    cJSON_Delete(parsed);
+}
+
+static void test_status_rounds_incline_to_one_decimal(void)
+{
+    api_status_t status = base_status();
+    status.incline_pct = 2.46f;
+
+    cJSON *parsed = print_and_parse(api_json_status(&status, idle_workout()));
+
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(parsed, "incline_pct");
+    TEST_ASSERT_NOT_NULL(item);
+    TEST_ASSERT_TRUE(item->valuedouble == 2.5);
+    cJSON_Delete(parsed);
+}
+
+static void test_status_escapes_quote_and_control_chars(void)
+{
+    const char *name = "Run\"R\\x\x01";
+    api_status_t status = base_status();
+    status.treadmill_name = name;
+
+    cJSON *parsed = print_and_parse(api_json_status(&status, idle_workout()));
+
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(parsed, "treadmill_name");
+    TEST_ASSERT_TRUE(cJSON_IsString(item));
+    TEST_ASSERT_EQUAL_STRING(name, item->valuestring);
+    cJSON_Delete(parsed);
+}
+
+static void test_status_without_workout_is_null(void)
+{
+    const api_status_t status = base_status();
+
+    TEST_ASSERT_NULL(api_json_status(&status, NULL));
+}
+
+static void test_workout_without_target(void)
+{
+    const workout_status_t workout = running_workout();
+
+    const char *printed = print_and_delete(api_json_workout(&workout, 5));
+
+    TEST_ASSERT_EQUAL_STRING(
+        "{\"state\":\"running\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":600,"
+        "\"target_kmh\":null,\"trace_rows\":5}",
+        printed);
+}
+
+static void test_workout_with_target_rounds_to_one_decimal(void)
+{
+    workout_status_t workout = running_workout();
+    workout.has_target = true;
+    workout.target_kmh = 5.25f;
+
+    cJSON *parsed = print_and_parse(api_json_workout(&workout, 5));
+
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(parsed, "target_kmh");
+    TEST_ASSERT_NOT_NULL(item);
+    TEST_ASSERT_TRUE(item->valuedouble == 5.3);
+    cJSON_Delete(parsed);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_control_status_reports_both_flags);
     RUN_TEST(test_control_status_all_false);
+    RUN_TEST(test_status_keeps_panel_keys);
+    RUN_TEST(test_status_rounds_speed_to_two_decimals);
+    RUN_TEST(test_status_rounds_incline_to_one_decimal);
+    RUN_TEST(test_status_escapes_quote_and_control_chars);
+    RUN_TEST(test_status_without_workout_is_null);
+    RUN_TEST(test_workout_without_target);
+    RUN_TEST(test_workout_with_target_rounds_to_one_decimal);
     return UNITY_END();
 }
