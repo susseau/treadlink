@@ -6,7 +6,6 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdarg.h>
-#include <stdbool.h>
 
 #define LOG_MAX_LEN 128
 

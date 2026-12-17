@@ -15,16 +15,12 @@ void json_list_begin(json_list_t *list, char *buf, size_t size)
 bool json_list_add(json_list_t *list, const char *fmt, ...)
 {
     size_t pos = list->len;
-    // One byte stays free for the closing "]"; vsnprintf reserves the NUL.
-    size_t limit = list->size - pos - 1;
-
     if (list->count > 0) {
-        if (limit < 2) {
-            return false;
-        }
         list->buf[pos++] = ',';
-        limit--;
     }
+    // One byte stays free for the closing "]"; vsnprintf reserves the NUL.
+    // A failed add restores the NUL at len, which also drops the comma.
+    size_t limit = list->size - pos - 1;
 
     va_list args;
     va_start(args, fmt);
