@@ -86,6 +86,12 @@ are rejected; the token is never shown again, leaving the field empty keeps
 it. Changing the token or ticking "Wyłącz OTA" (turn OTA off) needs the
 current token.
 
+The device answers at `tread.local` (mDNS) on Linux and macOS, so that name
+works as the host. To change it, edit `CONFIG_TREADLINK_HOSTNAME` in
+`sdkconfig.seeed_xiao_esp32s3` (or run `pio run -t menuconfig`, menu
+"TreadLink network") and rebuild; the same name goes to DHCP. Android does
+not resolve `.local` names: use the IP address or a DNS entry there.
+
 After that, build from scratch and upload from the repository root:
 
 ```bash
@@ -131,13 +137,13 @@ next upload is accepted once the image is kept.
 1. Flash firmware via the
    [web installer](https://nathanmarlor.github.io/treadlink/) or PlatformIO
 2. Connect to the **TreadLink** WiFi AP (password: `treadlink`)
-3. Browse to `192.168.4.1`
+3. Browse to `192.168.4.1` (or `http://tread.local`)
 4. Scan for your treadmill and connect
 5. On your Garmin watch: Settings > Sensors > Add > search for "TreadLink"
 6. Start a treadmill run on Garmin — speed and cadence data will flow automatically
 
 To use your home WiFi instead of AP mode, configure WiFi STA credentials in
-the web UI settings.
+the web UI settings. The panel then stays at `http://tread.local`.
 
 ## Web UI
 

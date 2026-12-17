@@ -1,0 +1,10 @@
+menu "TreadLink network"
+
+    config TREADLINK_HOSTNAME
+        string "Device name on the network"
+        default "tread"
+        help
+            Hostname sent to DHCP and announced over mDNS, so the device
+            answers at <name>.local. Use letters, digits and hyphens only.
+
+endmenu
