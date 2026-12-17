@@ -79,7 +79,7 @@ istniejących danych)
 - Zmodyfikuj: `sdkconfig.seeed_xiao_esp32s3` — wpisy dopisuje build
 - Zmodyfikuj: `README.md:89`
 - Zmodyfikuj: `README.md:134-140`
-- Zmodyfikuj: `skills/flash-firmware/SKILL.md:18-21`
+- Zmodyfikuj: `skills/flash-firmware/SKILL.md:18-22`
 
 **Interfejsy:**
 
@@ -247,7 +247,7 @@ To use your home WiFi instead of AP mode, configure WiFi STA credentials in
 the web UI settings. The panel then stays at `http://tread.local`.
 ```
 
-W `skills/flash-firmware/SKILL.md` zastąp krok 2 (linie 18-21):
+W `skills/flash-firmware/SKILL.md` zastąp krok 2 (linie 18-22):
 
 ```markdown
 2. **Wgraj przez Wi-Fi:** `tools/flash/wifi.sh [host]`. Host bierze
@@ -336,9 +336,21 @@ getent hosts tread.local &&
 
 Oczekiwany output: `getent` zwraca IP urządzenia, `ping` 3 odpowiedzi, `curl`
 JSON z polem `version` równym wersji z Kroku 1, `avahi-browse` linię
-z `TreadLink` i portem `80`. Porażka `getent` albo `ping` przy działającym
-`curl` po IP: zapisz w raporcie, że sieć blokuje multicast, i nie wykonuj
-Kroku 3.
+z `TreadLink` i portem `80`.
+
+Przy porażce `getent` albo `ping` sprawdź urządzenie po IP (plik hosta nadal
+je zawiera):
+
+```bash
+IP="$(head -n 1 "$HOME/.config/treadlink/host")" &&
+  curl -fsS "http://$IP/api/status" &&
+  curl -fsS "http://$IP/api/log" | grep -i mdns
+```
+
+`mDNS: tread.local` w logu przy działającym `curl` po IP: zapisz w raporcie,
+że sieć blokuje multicast. `Continuing without mDNS`: zapisz, że responder
+nie wystartował. Brak obu linii (bufor logu się przewinął): zapisz to.
+W każdym z tych przypadków nie wykonuj Kroku 3.
 
 - [ ] **Krok 3: Przełącz host OTA na nazwę**
 
