@@ -212,6 +212,19 @@ static void test_zero_odometer_falls_back_to_integration(void)
     TEST_ASSERT_EQUAL_UINT32(521, sample.distance_m);
 }
 
+// Time already covered by the odometer (1000-4000 ms) is not integrated again after it drops to zero
+static void test_odometer_time_not_integrated_again(void)
+{
+    update_at_speed(360, 1000);
+    update_with_odometer(100, 360, 2000);
+    update_with_odometer(101, 360, 3000);
+    telemetry_sample_t sample = update_with_odometer(0, 360, 4000);
+
+    TEST_ASSERT_EQUAL_UINT32(101, sample.distance_m);
+    TEST_ASSERT_EQUAL_UINT32(1010, sample.rsc.total_distance_dm);
+    TEST_ASSERT_EQUAL_UINT32(1020, update_with_odometer(0, 360, 5000).rsc.total_distance_dm);
+}
+
 static void test_distance_never_decreases(void)
 {
     const uint32_t odometer_m[] = {100, 150, 0, 20, 40};
@@ -267,6 +280,7 @@ int main(void)
     RUN_TEST(test_integration_keeps_fraction_of_decimetre);
     RUN_TEST(test_odometer_reset_keeps_distance_growing);
     RUN_TEST(test_zero_odometer_falls_back_to_integration);
+    RUN_TEST(test_odometer_time_not_integrated_again);
     RUN_TEST(test_distance_never_decreases);
     RUN_TEST(test_reset_distance_starts_from_zero);
     RUN_TEST(test_set_config_switches_to_mph);
