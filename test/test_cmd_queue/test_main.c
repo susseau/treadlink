@@ -163,15 +163,82 @@ static void test_new_safety_replaces_waiting_safety(void)
     TEST_ASSERT_EQUAL_INT(CMDQ_STOP, writes[1].kind);
 }
 
-static void test_normal_after_safety_is_accepted(void)
+// A normal speed must not displace a safety command still waiting for telemetry
+static void test_normal_rejected_while_safety_unconfirmed(void)
 {
     cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 0);
     cmdq_on_write_done(&queue, 50);
     cmdq_push(&queue, speed_command(2.0f, CMDQ_NORMAL), 100);
 
+    TEST_ASSERT_EQUAL_INT(1, write_count);
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    TEST_ASSERT_EQUAL_CHAR('W', log_levels[0]);
+    TEST_ASSERT_NOT_NULL(strstr(log_texts[0], "2.0"));
+
+    cmdq_tick(&queue, 6000);
+
     TEST_ASSERT_EQUAL_INT(2, write_count);
-    assert_speed_write(0, 1.6f);
+    assert_speed_write(1, 1.6f);
+}
+
+static void test_normal_rejected_while_safety_write_in_progress(void)
+{
+    cmdq_push(&queue, speed_command(5.0f, CMDQ_NORMAL), 0);
+    cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 100);
+    cmdq_push(&queue, speed_command(3.0f, CMDQ_NORMAL), 200);
+    cmdq_on_write_done(&queue, 300);
+    cmdq_on_write_done(&queue, 350);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_speed_write(0, 5.0f);
+    assert_speed_write(1, 1.6f);
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    TEST_ASSERT_EQUAL_CHAR('W', log_levels[0]);
+}
+
+static void test_normal_accepted_after_safety_confirmed(void)
+{
+    cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_on_telemetry(&queue, 1.6f, 10, 1000);
+    cmdq_push(&queue, speed_command(2.0f, CMDQ_NORMAL), 1100);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
     assert_speed_write(1, 2.0f);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+}
+
+static void test_incline_accepted_while_safety_unconfirmed(void)
+{
+    cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_push(&queue, incline_command(20), 100);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    TEST_ASSERT_EQUAL_INT(CMDQ_SET_INCLINE, writes[1].kind);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+}
+
+static void test_normal_accepted_after_reset(void)
+{
+    cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_reset(&queue);
+    cmdq_push(&queue, speed_command(2.0f, CMDQ_NORMAL), 100);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+}
+
+static void test_normal_rejected_while_stop_unconfirmed(void)
+{
+    cmdq_push(&queue, stop_command(), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_push(&queue, speed_command(2.0f, CMDQ_NORMAL), 100);
+
+    TEST_ASSERT_EQUAL_INT(1, write_count);
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    TEST_ASSERT_EQUAL_CHAR('W', log_levels[0]);
 }
 
 static void test_stop_confirmed_when_elapsed_stalls_at_zero_speed(void)
@@ -278,7 +345,12 @@ int main(void)
     RUN_TEST(test_normal_retried_once_then_warns);
     RUN_TEST(test_newer_speed_replaces_waiting_normal);
     RUN_TEST(test_new_safety_replaces_waiting_safety);
-    RUN_TEST(test_normal_after_safety_is_accepted);
+    RUN_TEST(test_normal_rejected_while_safety_unconfirmed);
+    RUN_TEST(test_normal_rejected_while_safety_write_in_progress);
+    RUN_TEST(test_normal_accepted_after_safety_confirmed);
+    RUN_TEST(test_incline_accepted_while_safety_unconfirmed);
+    RUN_TEST(test_normal_accepted_after_reset);
+    RUN_TEST(test_normal_rejected_while_stop_unconfirmed);
     RUN_TEST(test_stop_confirmed_when_elapsed_stalls_at_zero_speed);
     RUN_TEST(test_failed_write_start_is_retried_on_tick);
     RUN_TEST(test_incline_waits_behind_speed);
