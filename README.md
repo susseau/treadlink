@@ -45,13 +45,14 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 
 - Seeed Studio XIAO ESP32-S3
 - USB-C cable for power and initial flashing
-- Optional: 3D printed case (see [`case/`](case/))
+- Optional: 3D printed case (see [3D Printed Case](#3d-printed-case))
 
 ## 3D Printed Case
 
-A printable enclosure is provided in the `case/` directory:
-
-- **`TreadLink.3mf`** — ready-to-print 3MF file for the XIAO ESP32-S3
+The XIAO ESP32-S3 fits the case **"Seeed ESP32-C3/C6/S3 case with room for
+antenna"** by **Choffa** on MakerWorld (it also holds the included antenna).
+It is not redistributed here because of its MakerWorld license; get it from
+[MakerWorld](https://makerworld.com/en/search/models?keyword=Seeed%20ESP32-C3%2FC6%2FS3%20case%20with%20room%20for%20antenna).
 
 ## Building
 
