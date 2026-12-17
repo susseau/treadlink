@@ -112,18 +112,16 @@ static esp_err_t handler_log(httpd_req_t *req)
         }
     }
 
-    // httpd's 6144 B stack cannot hold WEB_LOG_MAX_ENTRIES entries
+    // The httpd task stack (config.stack_size) cannot hold WEB_LOG_MAX_ENTRIES entries
     api_log_entry_t *entries = malloc(WEB_LOG_MAX_ENTRIES * sizeof(api_log_entry_t));
     if (!entries) {
-        httpd_resp_set_status(req, "500 Internal Server Error");
-        httpd_resp_sendstr(req, "{\"error\":\"oom\"}");
-        return ESP_OK;
+        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"oom\"}");
     }
 
     size_t count = web_log_snapshot(after_id, entries, WEB_LOG_MAX_ENTRIES);
-    cJSON *log = api_json_log(entries, count);
+    cJSON *log_json = api_json_log(entries, count);
     free(entries);
-    return http_json_send_obj(req, "200 OK", log);
+    return http_json_send_obj(req, "200 OK", log_json);
 }
 
 static esp_err_t handler_scan(httpd_req_t *req)
