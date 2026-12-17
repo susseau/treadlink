@@ -9,12 +9,9 @@ Built for the [Seeed Studio XIAO ESP32-S3](https://www.seeedstudio.com/XIAO-ESP3
 
 ## Install
 
-Flash directly from your browser — no tools required:
-
-**[Install TreadLink](https://nathanmarlor.github.io/treadlink/)**
-(Chrome/Edge, USB-C cable)
-
-Or download the binaries from the [latest release](https://github.com/nathanmarlor/treadlink/releases/latest).
+Build and flash over USB with PlatformIO (`tools/flash/usb.sh`, see
+[Building](#building)), or download the binaries from the
+[latest release](https://github.com/susseau/treadlink/releases/latest).
 
 ## What it does
 
@@ -128,8 +125,7 @@ next upload is accepted once the image is kept.
 
 ## Setup
 
-1. Flash firmware via the
-   [web installer](https://nathanmarlor.github.io/treadlink/) or PlatformIO
+1. Flash firmware over USB (`tools/flash/usb.sh`)
 2. Connect to the **TreadLink** WiFi AP (password: `treadlink`)
 3. Browse to `192.168.4.1`
 4. Scan for your treadmill and connect
