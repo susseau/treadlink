@@ -38,8 +38,26 @@ static void fill_slot(cmdq_slot_t *slot, cmdq_command_t cmd, uint8_t attempts_ma
     slot->attempts_made = attempts_made;
 }
 
+// A normal speed sent now would override the safety command before the treadmill confirms it
+static bool is_safety_pending(const cmdq_t *q)
+{
+    return q->safety_slot.waiting || (q->tracking && q->tracked.priority == CMDQ_SAFETY);
+}
+
+static void log_rejected_speed(const cmdq_t *q, float speed_kmh)
+{
+    char text[LOG_TEXT_SIZE];
+    snprintf(text, sizeof(text), "Pominięto prędkość %.1f km/h: czeka komenda bezpieczeństwa",
+             (double)speed_kmh);
+    q->io.log('W', text, q->io.ctx);
+}
+
 void cmdq_push(cmdq_t *q, cmdq_command_t cmd, uint32_t now_ms)
 {
+    if (cmd.kind == CMDQ_SET_SPEED && cmd.priority == CMDQ_NORMAL && is_safety_pending(q)) {
+        log_rejected_speed(q, cmd.speed_kmh);
+        return;
+    }
     if (cmd.priority == CMDQ_SAFETY) {
         fill_slot(&q->safety_slot, cmd, 0);
         q->speed_slot.waiting = false;
