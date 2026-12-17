@@ -7,7 +7,7 @@
 #include "config_api.h"
 #include "ota_api.h"
 #include "config_store.h"
-#include "data_bridge.h"
+#include "telemetry_service.h"
 #include "ble_ftms_client.h"
 #include "ftms_cmd.h"
 #include "speed_limits.h"
@@ -118,7 +118,7 @@ static int render_live_fields(char *buf, size_t size)
         (double)live.incline_pct,
         (unsigned)live.hr_bpm,
         (unsigned)live.elapsed_s,
-        data_bridge_is_mph_mode() ? "true" : "false",
+        telemetry_service_is_mph() ? "true" : "false",
         live.treadmill_name,
         live.treadmill_addr,
         ftms_client_has_control() ? "true" : "false",
@@ -515,16 +515,16 @@ esp_err_t web_server_start(void)
     return ESP_OK;
 }
 
-void web_server_update_data(const ftms_treadmill_data_t *ftms, const rsc_data_t *rsc,
-                            bool treadmill_connected, bool garmin_connected)
+void web_server_update_data(const telemetry_sample_t *sample, bool treadmill_connected,
+                            bool garmin_connected)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    s_live_data.speed_kmh = data_bridge_get_display_speed_kmh();
-    s_live_data.cadence_spm = rsc->cadence_spm;
-    s_live_data.distance_m = rsc->total_distance_dm / 10;
-    s_live_data.incline_pct = ftms->has_incline ? ftms->incline_01pct / 10.0f : 0.0f;
-    s_live_data.hr_bpm = ftms->has_hr ? ftms->hr_bpm : 0;
-    s_live_data.elapsed_s = ftms->has_elapsed ? ftms->elapsed_s : 0;
+    s_live_data.speed_kmh = sample->speed_kmh;
+    s_live_data.cadence_spm = sample->rsc.cadence_spm;
+    s_live_data.distance_m = sample->distance_m;
+    s_live_data.incline_pct = sample->incline_pct;
+    s_live_data.hr_bpm = sample->hr_bpm;
+    s_live_data.elapsed_s = sample->elapsed_s;
     s_live_data.treadmill_connected = treadmill_connected;
     s_live_data.garmin_connected = garmin_connected;
     xSemaphoreGive(s_mutex);

@@ -1,7 +1,7 @@
 #include "ble_ftms_client.h"
 #include "ftms_parse.h"
 #include "speed_limits.h"
-#include "data_bridge.h"
+#include "telemetry_service.h"
 #include "app_log.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
@@ -624,7 +624,7 @@ esp_err_t ftms_client_set_target_speed(float speed_kmh)
         return ESP_ERR_INVALID_STATE;
     }
 
-    uint16_t speed_units = speed_limits_to_treadmill_units(speed_kmh, data_bridge_is_mph_mode());
+    uint16_t speed_units = speed_limits_to_treadmill_units(speed_kmh, telemetry_service_is_mph());
     uint8_t cmd[3];
     cmd[0] = FTMS_CP_SET_TARGET_SPEED;
     cmd[1] = speed_units & 0xFF;

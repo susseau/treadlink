@@ -1,7 +1,7 @@
 #pragma once
 
 #include "esp_err.h"
-#include "data_bridge.h"
+#include "treadmill_telemetry.h"
 #include <stdbool.h>
 #include <stdint.h>
 
