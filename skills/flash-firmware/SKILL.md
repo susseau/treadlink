@@ -15,11 +15,12 @@ zera, więc obraz ma aktualną wersję; ustawienia urządzenia zostają.
 1. **Wybierz drogę:** USB przy pierwszym wgraniu, po zmianie `partitions.csv`,
    gdy urządzenie nie odpowiada w sieci albo nikt nie zna tokenu OTA; w
    pozostałych przypadkach Wi-Fi.
-2. **Wgraj przez Wi-Fi:** `tools/flash/wifi.sh [host]`. Host bierze z argumentu
-   albo `~/.config/treadlink/host`, token z `TREADLINK_OTA_TOKEN` albo
-   `~/.config/treadlink/ota-token`. Kod 2 z `Missing`/`Empty <plik>`: zapytaj
-   użytkownika o adres albo token i zapisz go w tym pliku (token z
-   `chmod 600`), potem ponów.
+2. **Wgraj przez Wi-Fi:** `tools/flash/wifi.sh [host]`. Host bierze
+   z argumentu albo `~/.config/treadlink/host`, token z `TREADLINK_OTA_TOKEN`
+   albo `~/.config/treadlink/ota-token`. Urządzenie odpowiada na
+   `tread.local` (nazwa z `CONFIG_TREADLINK_HOSTNAME`), więc to dobry host.
+   Kod 2 z `Missing`/`Empty <plik>`: zapytaj użytkownika o adres albo token
+   i zapisz go w tym pliku (token z `chmod 600`), potem ponów.
 3. **Odczytaj wynik Wi-Fi:**
    - `Running <wersja>`: gotowe; urządzenie zatrzyma obraz po 30 s pracy z
      siecią, log pokaże `Firmware confirmed`.
