@@ -195,6 +195,47 @@ static void test_ota_token_disable_needs_current(void)
     TEST_ASSERT_EQUAL(OTA_TOKEN_CLEAR, config_model_ota_token_change("", "", "", true));
 }
 
+static void test_parse_mac_reverses_byte_order(void)
+{
+    const uint8_t expected[6] = {0x01, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA};
+    uint8_t addr[6] = {0};
+
+    TEST_ASSERT_TRUE(config_model_parse_mac("AA:BB:CC:DD:EE:01", addr));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, addr, 6);
+}
+
+static void test_parse_mac_accepts_lowercase(void)
+{
+    const uint8_t expected[6] = {0x01, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA};
+    uint8_t addr[6] = {0};
+
+    TEST_ASSERT_TRUE(config_model_parse_mac("aa:bb:cc:dd:ee:01", addr));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, addr, 6);
+}
+
+static void test_parse_mac_rejects_short(void)
+{
+    uint8_t addr[6] = {0};
+
+    TEST_ASSERT_FALSE(config_model_parse_mac("AA:BB:CC", addr));
+}
+
+static void test_parse_mac_rejects_empty(void)
+{
+    uint8_t addr[6] = {0};
+
+    TEST_ASSERT_FALSE(config_model_parse_mac("", addr));
+}
+
+static void test_format_mac_round_trip(void)
+{
+    const uint8_t addr[6] = {0x01, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA};
+    char text[18];
+
+    config_model_format_mac(addr, text);
+    TEST_ASSERT_EQUAL_STRING("AA:BB:CC:DD:EE:01", text);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -214,5 +255,10 @@ int main(void)
     RUN_TEST(test_ota_token_change_first_token_needs_no_current);
     RUN_TEST(test_ota_token_change_of_stored_token_needs_current);
     RUN_TEST(test_ota_token_disable_needs_current);
+    RUN_TEST(test_parse_mac_reverses_byte_order);
+    RUN_TEST(test_parse_mac_accepts_lowercase);
+    RUN_TEST(test_parse_mac_rejects_short);
+    RUN_TEST(test_parse_mac_rejects_empty);
+    RUN_TEST(test_format_mac_round_trip);
     return UNITY_END();
 }
