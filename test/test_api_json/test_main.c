@@ -3,6 +3,7 @@
 #include <unity.h>
 #include "api_json.h"
 #include "cJSON.h"
+#include "config_model.h"
 #include "workout.h"
 
 #define PRINTED_MAX 512
@@ -174,6 +175,86 @@ static void test_workout_with_target_rounds_to_one_decimal(void)
     cJSON_Delete(parsed);
 }
 
+static treadlink_config_t base_config(void)
+{
+    treadlink_config_t config;
+    config_model_defaults(&config);
+    strcpy(config.treadmill_addr, "AA:BB:CC:DD:EE:FF");
+    strcpy(config.treadmill_name, "Centr");
+    strcpy(config.wifi_ssid, "Dom");
+    strcpy(config.wifi_pass, "sekret123");
+    config.auto_connect = true;
+    config.wifi_mode = 1;
+    return config;
+}
+
+static void test_config_keeps_panel_keys(void)
+{
+    const treadlink_config_t config = base_config();
+
+    cJSON *parsed = print_and_parse(api_json_config(&config, false));
+
+    static const char *const keys[] = {
+        "treadmill_addr", "treadmill_name", "auto_connect", "cadence_factor",
+        "cadence_offset", "speed_is_mph", "wifi_mode", "wifi_ssid",
+        "speed_max_kmh", "speed_min_kmh", "hr_max_bpm", "ota_token_set",
+    };
+    const cJSON *child = parsed->child;
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+        TEST_ASSERT_NOT_NULL(child);
+        TEST_ASSERT_EQUAL_STRING(keys[i], child->string);
+        child = child->next;
+    }
+    TEST_ASSERT_NULL(child);
+    TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(parsed, "ota_token_set")));
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetObjectItemCaseSensitive(parsed, "wifi_mode")->valueint);
+    cJSON_Delete(parsed);
+}
+
+static void test_config_omits_wifi_password(void)
+{
+    const treadlink_config_t config = base_config();
+
+    cJSON *obj = api_json_config(&config, false);
+    TEST_ASSERT_NOT_NULL(obj);
+    TEST_ASSERT_NULL(cJSON_GetObjectItem(obj, "wifi_pass"));
+    const char *printed = print_and_delete(obj);
+
+    TEST_ASSERT_NULL(strstr(printed, "sekret123"));
+}
+
+static void test_config_escapes_name_and_ssid(void)
+{
+    const char *name = "A\"B\x02";
+    const char *ssid = "x\\y\x1f";
+    treadlink_config_t config = base_config();
+    strcpy(config.treadmill_name, name);
+    strcpy(config.wifi_ssid, ssid);
+
+    cJSON *parsed = print_and_parse(api_json_config(&config, false));
+
+    const cJSON *name_item = cJSON_GetObjectItemCaseSensitive(parsed, "treadmill_name");
+    const cJSON *ssid_item = cJSON_GetObjectItemCaseSensitive(parsed, "wifi_ssid");
+    TEST_ASSERT_TRUE(cJSON_IsString(name_item));
+    TEST_ASSERT_TRUE(cJSON_IsString(ssid_item));
+    TEST_ASSERT_EQUAL_STRING(name, name_item->valuestring);
+    TEST_ASSERT_EQUAL_STRING(ssid, ssid_item->valuestring);
+    cJSON_Delete(parsed);
+}
+
+static void test_config_rounds_cadence_factor(void)
+{
+    treadlink_config_t config = base_config();
+    config.cadence_factor = 1.456f;
+
+    cJSON *parsed = print_and_parse(api_json_config(&config, false));
+
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(parsed, "cadence_factor");
+    TEST_ASSERT_NOT_NULL(item);
+    TEST_ASSERT_TRUE(item->valuedouble == 1.46);
+    cJSON_Delete(parsed);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -186,5 +267,9 @@ int main(void)
     RUN_TEST(test_status_without_workout_is_null);
     RUN_TEST(test_workout_without_target);
     RUN_TEST(test_workout_with_target_rounds_to_one_decimal);
+    RUN_TEST(test_config_keeps_panel_keys);
+    RUN_TEST(test_config_omits_wifi_password);
+    RUN_TEST(test_config_escapes_name_and_ssid);
+    RUN_TEST(test_config_rounds_cadence_factor);
     return UNITY_END();
 }
