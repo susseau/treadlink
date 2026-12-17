@@ -2,7 +2,6 @@
 #include "api_json.h"
 #include "http_json.h"
 #include "http_routes.h"
-#include "json_list.h"
 #include "web_log.h"
 #include "workout_api.h"
 #include "config_api.h"
@@ -144,35 +143,20 @@ static esp_err_t handler_scan(httpd_req_t *req)
     return ESP_OK;
 }
 
-// false when the result no longer fits in the list
-static bool add_scan_result(json_list_t *list, const ftms_scan_result_t *result)
-{
-    char name_esc[64];
-    web_log_json_escape(name_esc, sizeof(name_esc), result->name);
-    char addr_text[CONFIG_MAC_TEXT_SIZE];
-    config_model_format_mac(result->addr, addr_text);
-    return json_list_add(list,
-        "{\"addr\":\"%s\",\"addr_type\":%u,\"name\":\"%s\",\"rssi\":%d}",
-        addr_text, (unsigned)result->addr_type, name_esc, result->rssi);
-}
-
 static esp_err_t handler_scan_results(httpd_req_t *req)
 {
     uint8_t count = 0;
     const ftms_scan_result_t *results = ftms_client_get_scan_results(&count);
 
-    // ~100 bytes per entry, max ~10 results
-    char buf[1200];
-    json_list_t list;
-    json_list_begin(&list, buf, sizeof(buf));
-    for (int i = 0; i < count; i++) {
-        if (!add_scan_result(&list, &results[i])) break;
+    // count never exceeds FTMS_MAX_SCAN_RESULTS, the scan stores no more
+    api_scan_entry_t entries[FTMS_MAX_SCAN_RESULTS];
+    for (uint8_t i = 0; i < count; i++) {
+        memcpy(entries[i].addr, results[i].addr, sizeof(entries[i].addr));
+        entries[i].addr_type = results[i].addr_type;
+        entries[i].name = results[i].name;
+        entries[i].rssi = results[i].rssi;
     }
-    size_t len = json_list_end(&list);
-
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, buf, len);
-    return ESP_OK;
+    return http_json_send_obj(req, "200 OK", api_json_scan_results(entries, count));
 }
 
 typedef struct {

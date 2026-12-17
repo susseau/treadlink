@@ -6,6 +6,7 @@ static bool add_connection_fields(cJSON *obj, const api_status_t *status);
 static bool add_workout_fields(cJSON *obj, const workout_status_t *status);
 static bool add_config_fields(cJSON *obj, const treadlink_config_t *config);
 static bool add_rounded(cJSON *obj, const char *name, float value, double scale);
+static cJSON *scan_entry_to_json(const api_scan_entry_t *entry);
 
 cJSON *api_json_control_status(bool has_control, bool connected)
 {
@@ -53,6 +54,36 @@ cJSON *api_json_config(const treadlink_config_t *config, bool ota_token_set)
     cJSON *obj = cJSON_CreateObject();
     if (!add_config_fields(obj, config)
         || !cJSON_AddBoolToObject(obj, "ota_token_set", ota_token_set)) {
+        cJSON_Delete(obj);
+        return NULL;
+    }
+    return obj;
+}
+
+cJSON *api_json_scan_results(const api_scan_entry_t *entries, size_t count)
+{
+    cJSON *array = cJSON_CreateArray();
+    for (size_t i = 0; i < count; i++) {
+        cJSON *item = scan_entry_to_json(&entries[i]);
+        if (!item || !cJSON_AddItemToArray(array, item)) {
+            cJSON_Delete(item);
+            cJSON_Delete(array);
+            return NULL;
+        }
+    }
+    return array;
+}
+
+static cJSON *scan_entry_to_json(const api_scan_entry_t *entry)
+{
+    char addr_text[CONFIG_MAC_TEXT_SIZE];
+    config_model_format_mac(entry->addr, addr_text);
+
+    cJSON *obj = cJSON_CreateObject();
+    if (!cJSON_AddStringToObject(obj, "addr", addr_text)
+        || !cJSON_AddNumberToObject(obj, "addr_type", entry->addr_type)
+        || !cJSON_AddStringToObject(obj, "name", entry->name)
+        || !cJSON_AddNumberToObject(obj, "rssi", entry->rssi)) {
         cJSON_Delete(obj);
         return NULL;
     }

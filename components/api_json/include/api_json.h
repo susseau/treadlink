@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "cJSON.h"
 #include "config_model.h"
@@ -35,3 +36,13 @@ cJSON *api_json_workout(const workout_status_t *status, unsigned trace_rows);
 cJSON *api_json_status(const api_status_t *status, cJSON *workout);
 // Panel settings; never contains wifi_pass; NULL when out of memory
 cJSON *api_json_config(const treadlink_config_t *config, bool ota_token_set);
+
+typedef struct {
+    uint8_t addr[6];      // NimBLE order, as in ftms_scan_result_t
+    uint8_t addr_type;
+    const char *name;
+    int8_t rssi;
+} api_scan_entry_t;
+
+// [{"addr":"AA:..","addr_type":n,"name":"..","rssi":n}, ...]; NULL on OOM
+cJSON *api_json_scan_results(const api_scan_entry_t *entries, size_t count);
