@@ -13,8 +13,10 @@ nazwa idzie do DHCP w AP i STA.
 
 **Spec:** brak — plan-only z ticketu tl-uvm
 
-**Waga review:** dwójka — T1: nie (`git grep '"treadlink"'` trafia tylko
-`components/wifi_manager/wifi_manager.c`); T1z: tak (hostname DHCP
+**Waga review:** dwójka — T1: nie (hostname `"treadlink"` ustawiają tylko
+`components/wifi_manager/wifi_manager.c:78,93`; pozostałe trafienia
+`git grep '"treadlink"'` — hasło AP `wifi_manager.c:68`, namespace NVS
+`config_store.c:7`, TAG `main/main.c:20` — to nie hostname i zostają); T1z: tak (hostname DHCP
 `treadlink` mogą znać router albo DNS na NAS); T2: nie (nowy responder, bez
 istniejących danych)
 
@@ -267,7 +269,7 @@ git) i dopisuje do `sdkconfig.seeed_xiao_esp32s3` opcję
 ```bash
 pio run &&
   grep -q 'CONFIG_TREADLINK_HOSTNAME="tread"' sdkconfig.seeed_xiao_esp32s3 &&
-  ! grep -q '"treadlink"' components/wifi_manager/wifi_manager.c &&
+  ! grep -q 'set_hostname(.*"treadlink"' components/wifi_manager/wifi_manager.c &&
   git status --short
 ```
 
