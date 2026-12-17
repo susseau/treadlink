@@ -2,6 +2,7 @@
 #include "ftms_parse.h"
 #include "speed_limits.h"
 #include "data_bridge.h"
+#include "app_log.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_gap.h"
@@ -34,14 +35,6 @@ static volatile ftms_state_t s_state = FTMS_STATE_IDLE;
 static ftms_data_cb_t s_data_cb;
 static ftms_conn_cb_t s_conn_cb;
 static ftms_scan_cb_t s_scan_cb;
-
-// Optional web log function (set externally)
-static void (*s_web_log_fn)(char level, const char *fmt, ...);
-
-void ftms_client_set_log_cb(void (*fn)(char, const char *, ...))
-{
-    s_web_log_fn = fn;
-}
 
 // Called after a speed/incline/start/stop Control Point write finishes
 static void (*s_cmd_write_cb)(void);
@@ -250,9 +243,7 @@ static void reconnect_task(void *arg)
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         if (s_should_reconnect && s_state == FTMS_STATE_RECONNECTING) {
             ESP_LOGI(TAG, "Attempting reconnection (attempt %d)...", s_reconnect_attempts + 1);
-            if (s_web_log_fn) {
-                s_web_log_fn('I', "Reconnecting to treadmill (attempt %d)...", s_reconnect_attempts + 1);
-            }
+            app_log('I', "Reconnecting to treadmill (attempt %d)...", s_reconnect_attempts + 1);
             ftms_client_connect(s_saved_addr, s_saved_addr_type);
         }
     }
@@ -274,10 +265,10 @@ static int ftms_on_mtu(uint16_t conn_handle, const struct ble_gatt_error *error,
 {
     if (error->status == 0) {
         ESP_LOGI(TAG, "MTU %d", mtu);
-        if (s_web_log_fn) s_web_log_fn('I', "MTU %d", mtu);
+        app_log('I', "MTU %d", mtu);
     } else {
         ESP_LOGW(TAG, "MTU exchange failed: %d", error->status);
-        if (s_web_log_fn) s_web_log_fn('W', "MTU exchange failed: %d", error->status);
+        app_log('W', "MTU exchange failed: %d", error->status);
     }
     start_service_discovery(conn_handle);
     return 0;
