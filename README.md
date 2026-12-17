@@ -1,7 +1,5 @@
 # TreadLink
 
-[![BuyMeCoffee][buymecoffeebadge]][buymecoffee]
-
 ESP32-S3 firmware that bridges a BLE treadmill (FTMS) to a Garmin watch by
 presenting as a Running Speed and Cadence (RSC) footpod sensor.
 
@@ -226,15 +224,14 @@ tools/
 | Double blink | Treadmill connected, waiting for Garmin |
 | Solid on | Both connected — data flowing |
 
-## Support
+## Credits
 
-If you find this useful, consider buying me a coffee:
-
-[![BuyMeCoffee][buymecoffeebadge]][buymecoffee]
+TreadLink started as a fork of
+[nathanmarlor/treadlink](https://github.com/nathanmarlor/treadlink) by Nathan
+Marlor. Many thanks to Nathan for the starting point: the FTMS → RSC bridge idea
+and the original firmware this project grew from.
 
 ## License
 
-MIT
-
-[buymecoffee]: https://www.buymeacoffee.com/nathanmarlor
-[buymecoffeebadge]: https://img.shields.io/badge/buy%20me%20a%20coffee-donate-yellow.svg?style=for-the-badge
+MIT — see [LICENSE](LICENSE). The original copyright notice is kept as the
+license requires.
