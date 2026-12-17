@@ -46,3 +46,14 @@ typedef struct {
 
 // [{"addr":"AA:..","addr_type":n,"name":"..","rssi":n}, ...]; NULL on OOM
 cJSON *api_json_scan_results(const api_scan_entry_t *entries, size_t count);
+
+#define API_LOG_TEXT_MAX 128
+
+typedef struct {
+    uint32_t id;
+    char level;                    // 'I', 'W', 'E'
+    char text[API_LOG_TEXT_MAX];   // NUL-terminated
+} api_log_entry_t;
+
+// [{"id":n,"level":"X","text":".."}, ...]; NULL on OOM
+cJSON *api_json_log(const api_log_entry_t *entries, size_t count);
