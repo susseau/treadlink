@@ -548,10 +548,11 @@ esp_err_t ftms_client_scan_stop(void)
 
 esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type)
 {
+    bool was_new = s_new_session;
     s_new_session = true;
     esp_err_t err = connect_to(addr, addr_type);
-    // A connect refused outright (e.g. link already up) must not mark a later reconnect as new
-    if (err != ESP_OK) s_new_session = false;
+    // A refused connect (e.g. link already up or pending) keeps the flag of the earlier one
+    if (err != ESP_OK) s_new_session = was_new;
     return err;
 }
 
