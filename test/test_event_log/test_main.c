@@ -21,11 +21,20 @@ static void append_info_texts(const char *const texts[], size_t count)
     }
 }
 
-static void assert_entry(uint32_t id, char level, const char *text, const event_log_entry_t *entry)
+static void append_numbered_infos(int count)
 {
-    TEST_ASSERT_EQUAL_UINT32(id, entry->id);
-    TEST_ASSERT_EQUAL_CHAR(level, entry->level);
-    TEST_ASSERT_EQUAL_STRING(text, entry->text);
+    for (int i = 1; i <= count; i++) {
+        char text[12];
+        snprintf(text, sizeof text, "e%d", i);
+        event_log_ring_append(&ring, 'I', text);
+    }
+}
+
+static void assert_entry(event_log_entry_t expected, const event_log_entry_t *actual)
+{
+    TEST_ASSERT_EQUAL_UINT32(expected.id, actual->id);
+    TEST_ASSERT_EQUAL_CHAR(expected.level, actual->level);
+    TEST_ASSERT_EQUAL_STRING(expected.text, actual->text);
 }
 
 void test_empty_ring_returns_nothing(void)
@@ -43,8 +52,8 @@ void test_entries_come_oldest_first_with_ids_from_one(void)
     size_t copied = event_log_ring_snapshot(&ring, 0, out, 50);
 
     TEST_ASSERT_EQUAL_size_t(2, copied);
-    assert_entry(1, 'I', "Scan", &out[0]);
-    assert_entry(2, 'W', "Lost", &out[1]);
+    assert_entry((event_log_entry_t){.id = 1, .level = 'I', .text = "Scan"}, &out[0]);
+    assert_entry((event_log_entry_t){.id = 2, .level = 'W', .text = "Lost"}, &out[1]);
 }
 
 void test_snapshot_skips_entries_up_to_after_id(void)
@@ -73,17 +82,34 @@ void test_snapshot_limited_to_max(void)
 
 void test_full_ring_overwrites_oldest(void)
 {
-    for (int i = 1; i <= 51; i++) {
-        char text[8];
-        snprintf(text, sizeof text, "e%d", i);
-        event_log_ring_append(&ring, 'I', text);
-    }
+    append_numbered_infos(51);
 
     size_t copied = event_log_ring_snapshot(&ring, 0, out, 50);
 
     TEST_ASSERT_EQUAL_size_t(50, copied);
-    assert_entry(2, 'I', "e2", &out[0]);
-    assert_entry(51, 'I', "e51", &out[49]);
+    assert_entry((event_log_entry_t){.id = 2, .level = 'I', .text = "e2"}, &out[0]);
+    assert_entry((event_log_entry_t){.id = 51, .level = 'I', .text = "e51"}, &out[49]);
+}
+
+void test_snapshot_after_id_in_wrapped_ring(void)
+{
+    append_numbered_infos(53);
+
+    size_t copied = event_log_ring_snapshot(&ring, 51, out, 50);
+
+    TEST_ASSERT_EQUAL_size_t(2, copied);
+    assert_entry((event_log_entry_t){.id = 52, .level = 'I', .text = "e52"}, &out[0]);
+    assert_entry((event_log_entry_t){.id = 53, .level = 'I', .text = "e53"}, &out[1]);
+}
+
+void test_snapshot_after_id_older_than_oldest_kept(void)
+{
+    append_numbered_infos(53);
+
+    size_t copied = event_log_ring_snapshot(&ring, 1, out, 50);
+
+    TEST_ASSERT_EQUAL_size_t(50, copied);
+    TEST_ASSERT_EQUAL_UINT32(4, out[0].id);
 }
 
 void test_long_text_truncated_to_limit(void)
@@ -107,6 +133,8 @@ int main(void)
     RUN_TEST(test_snapshot_skips_entries_up_to_after_id);
     RUN_TEST(test_snapshot_limited_to_max);
     RUN_TEST(test_full_ring_overwrites_oldest);
+    RUN_TEST(test_snapshot_after_id_in_wrapped_ring);
+    RUN_TEST(test_snapshot_after_id_older_than_oldest_kept);
     RUN_TEST(test_long_text_truncated_to_limit);
     return UNITY_END();
 }

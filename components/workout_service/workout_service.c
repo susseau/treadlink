@@ -21,7 +21,7 @@ static void log_refused(esp_err_t err, bool safety, const char *what)
 {
     if (err == ESP_OK) return;
     event_log(safety ? 'E' : 'W', "Bieżnia nie dostała komendy %s: %s",
-             what, esp_err_to_name(err));
+              what, esp_err_to_name(err));
 }
 
 static void send_speed(float speed_kmh, bool safety, void *ctx)
@@ -45,8 +45,8 @@ static void record_trace_row(const workout_trace_row_t *row, void *ctx)
 static void log_free_heap(workout_lifecycle_t event, void *ctx)
 {
     event_log('I', "Wolna pamięć: %lu KB (min %lu KB)",
-             (unsigned long)(esp_get_free_heap_size() / 1024),
-             (unsigned long)(esp_get_minimum_free_heap_size() / 1024));
+              (unsigned long)(esp_get_free_heap_size() / 1024),
+              (unsigned long)(esp_get_minimum_free_heap_size() / 1024));
 }
 
 static void tick_task(void *arg)
