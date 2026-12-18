@@ -2,7 +2,7 @@
 #include "api_json.h"
 #include "http_json.h"
 #include "http_routes.h"
-#include "web_log.h"
+#include "event_log.h"
 #include "workout_api.h"
 #include "treadmill_api.h"
 #include "config_api.h"
@@ -113,13 +113,13 @@ static esp_err_t handler_log(httpd_req_t *req)
         }
     }
 
-    // The httpd task stack (config.stack_size) cannot hold WEB_LOG_MAX_ENTRIES entries
-    api_log_entry_t *entries = malloc(WEB_LOG_MAX_ENTRIES * sizeof(api_log_entry_t));
+    // The httpd task stack (config.stack_size) cannot hold EVENT_LOG_CAPACITY entries
+    event_log_entry_t *entries = malloc(EVENT_LOG_CAPACITY * sizeof(event_log_entry_t));
     if (!entries) {
         return http_json_send(req, "500 Internal Server Error", "{\"error\":\"oom\"}");
     }
 
-    size_t count = web_log_snapshot(after_id, entries, WEB_LOG_MAX_ENTRIES);
+    size_t count = event_log_snapshot(after_id, entries, EVENT_LOG_CAPACITY);
     cJSON *log_json = api_json_log(entries, count);
     free(entries);
     return http_json_send_obj(req, "200 OK", log_json);
@@ -180,12 +180,12 @@ static esp_err_t run_control_action(const cJSON *json)
     }
     if (strcmp(action->valuestring, "start") == 0) {
         esp_err_t err = ftms_cmd_start();
-        web_log('I', "Treadmill start");
+        event_log('I', "Treadmill start");
         return err;
     }
     if (strcmp(action->valuestring, "stop") == 0) {
         esp_err_t err = ftms_cmd_stop();
-        web_log('I', "Treadmill stop");
+        event_log('I', "Treadmill stop");
         return err;
     }
     return ESP_OK;
@@ -278,10 +278,6 @@ esp_err_t web_server_init(void)
     if (s_mutex == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    esp_err_t err = web_log_init();
-    if (err != ESP_OK) {
-        return err;
-    }
     memset(&s_live_data, 0, sizeof(s_live_data));
 
     // Pre-load cached treadmill info from the settings
@@ -332,7 +328,7 @@ esp_err_t web_server_start(void)
     }
 
     ESP_LOGI(TAG, "Web server started");
-    web_log('I', "TreadLink started");
+    event_log('I', "TreadLink started");
     return ESP_OK;
 }
 

@@ -1,5 +1,5 @@
 #include "telemetry_service.h"
-#include "app_log.h"
+#include "event_log.h"
 #include "settings.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
@@ -33,7 +33,7 @@ void telemetry_service_set_config(const treadlink_config_t *config)
 telemetry_sample_t telemetry_service_on_ftms(const ftms_treadmill_data_t *ftms)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    telemetry_sample_t sample = telemetry_update(&s_telemetry, ftms, app_log_now_ms());
+    telemetry_sample_t sample = telemetry_update(&s_telemetry, ftms, event_log_now_ms());
     xSemaphoreGive(s_mutex);
     return sample;
 }

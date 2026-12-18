@@ -2,7 +2,7 @@
 #include "api_json.h"
 #include "http_json.h"
 #include "http_routes.h"
-#include "web_server.h"
+#include "event_log.h"
 #include "settings.h"
 #include "ble_ftms_client.h"
 #include "cJSON.h"
@@ -14,14 +14,14 @@ static esp_err_t handler_scan(httpd_req_t *req)
 {
     esp_err_t err = ftms_client_scan_start();
     if (err == ESP_OK) {
-        web_log('I', "Scanning for FTMS treadmills...");
+        event_log('I', "Scanning for FTMS treadmills...");
         return http_json_send(req, "200 OK", "{\"status\":\"scanning\"}");
     }
     if (err == ESP_ERR_INVALID_STATE) {
-        web_log('W', "Scan refused: treadmill connected");
+        event_log('W', "Scan refused: treadmill connected");
         return http_json_send(req, "409 Conflict", "{\"error\":\"treadmill_connected\"}");
     }
-    web_log('E', "Scan start failed");
+    event_log('E', "Scan start failed");
     return http_json_send(req, "500 Internal Server Error", "{\"error\":\"scan_failed\"}");
 }
 
@@ -78,7 +78,7 @@ static void save_treadmill(const connect_request_t *request)
     const settings_treadmill_t treadmill = {
         .addr = addr_text, .addr_type = request->addr_type, .name = request->name};
     if (settings_save_treadmill(&treadmill) != SETTINGS_OK) {
-        web_log('E', "Treadmill save failed");
+        event_log('E', "Treadmill save failed");
     }
 
     s_on_saved(request->name, addr_text);
@@ -86,11 +86,11 @@ static void save_treadmill(const connect_request_t *request)
 
 static esp_err_t start_connection(httpd_req_t *req, const connect_request_t *request)
 {
-    web_log('I', "Connecting to %s...", request->name[0] ? request->name : "treadmill");
+    event_log('I', "Connecting to %s...", request->name[0] ? request->name : "treadmill");
     if (ftms_client_connect(request->addr, request->addr_type) == ESP_OK) {
         return http_json_send(req, "200 OK", "{\"status\":\"connecting\"}");
     }
-    web_log('E', "Connect request failed");
+    event_log('E', "Connect request failed");
     return http_json_send(req, "500 Internal Server Error", "{\"error\":\"connect_failed\"}");
 }
 
@@ -113,7 +113,7 @@ static esp_err_t handler_connect(httpd_req_t *req)
 static esp_err_t handler_disconnect(httpd_req_t *req)
 {
     ftms_client_disconnect();
-    web_log('I', "Disconnecting from treadmill");
+    event_log('I', "Disconnecting from treadmill");
     return http_json_send(req, "200 OK", "{\"status\":\"disconnecting\"}");
 }
 
@@ -122,7 +122,7 @@ static esp_err_t handler_reconnect(httpd_req_t *req)
     if (ftms_client_reconnect_now() != ESP_OK) {
         return http_json_send(req, "409 Conflict", "{\"error\":\"not_reconnecting\"}");
     }
-    web_log('I', "Reconnecting now");
+    event_log('I', "Reconnecting now");
     return http_json_send(req, "200 OK", "{\"status\":\"connecting\"}");
 }
 

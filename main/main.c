@@ -7,7 +7,7 @@
 
 #include "settings.h"
 #include "led_status.h"
-#include "app_log.h"
+#include "event_log.h"
 #include "ble_common.h"
 #include "ble_ftms_client.h"
 #include "ftms_cmd.h"
@@ -20,11 +20,6 @@
 static const char *TAG = "treadlink";
 
 // --- Callbacks ---
-
-static void rsc_log_handler(char level, const char *msg)
-{
-    web_log(level, "%s", msg);
-}
 
 static void update_led_state(void)
 {
@@ -84,7 +79,7 @@ static void restart_rsc_adv_if_needed(void)
 static void on_treadmill_connection(bool connected)
 {
     ESP_LOGI(TAG, "Treadmill %s", connected ? "connected" : "disconnected");
-    web_log(connected ? 'I' : 'W', "Treadmill %s", connected ? "connected" : "disconnected");
+    event_log(connected ? 'I' : 'W', "Treadmill %s", connected ? "connected" : "disconnected");
     // Auto-reconnect keeps the distance: a treadmill without an odometer would drop it to 0 mid-run
     if (connected && ftms_client_connection_is_new()) {
         telemetry_service_reset_distance();
@@ -126,7 +121,6 @@ static void watchdog_task(void *arg)
 // so both must exist before the server accepts requests
 static void start_web_server(void)
 {
-    app_log_set_sink(web_log);
     ESP_ERROR_CHECK(web_server_init());
     web_server_set_simulate_callback(on_treadmill_data);
     ESP_ERROR_CHECK(ftms_cmd_init());
@@ -142,7 +136,7 @@ static void auto_connect_saved_treadmill(void)
     uint8_t addr[6];
     if (!config_model_parse_mac(config.treadmill_addr, addr)) return;
 
-    web_log('I', "Auto-connecting to %s", config.treadmill_addr);
+    event_log('I', "Auto-connecting to %s", config.treadmill_addr);
     ftms_client_connect(addr, config.treadmill_addr_type);
 }
 
@@ -181,7 +175,7 @@ static void confirm_image_task(void *arg)
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Firmware confirmation failed: %s", esp_err_to_name(err));
     } else {
-        web_log('I', "Firmware confirmed");
+        event_log('I', "Firmware confirmed");
     }
     vTaskDelete(NULL);
 }
@@ -196,6 +190,7 @@ static void start_image_confirmation(void)
 void app_main(void)
 {
     ESP_LOGI(TAG, "TreadLink starting...");
+    event_log('I', "TreadLink starting");
 
     // NVS + config
     ESP_ERROR_CHECK(settings_init());
@@ -219,7 +214,7 @@ void app_main(void)
 
     // BLE: configure stack, register all services, then start host
     ESP_ERROR_CHECK(ble_common_init());
-    ESP_ERROR_CHECK(rsc_server_init(on_garmin_connection, rsc_log_handler));
+    ESP_ERROR_CHECK(rsc_server_init(on_garmin_connection));
     ESP_ERROR_CHECK(ftms_client_init(on_ble_treadmill_data, on_treadmill_connection));
     ble_common_start();
     vTaskDelay(pdMS_TO_TICKS(200)); // wait for NimBLE host sync
@@ -231,6 +226,6 @@ void app_main(void)
     xTaskCreate(watchdog_task, "watchdog", 2048, NULL, 1, NULL);
 
     start_image_confirmation();
-    web_log('I', "TreadLink ready");
+    event_log('I', "TreadLink ready");
     ESP_LOGI(TAG, "TreadLink ready!");
 }

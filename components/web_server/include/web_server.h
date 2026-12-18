@@ -12,4 +12,3 @@ void web_server_set_simulate_callback(web_simulate_cb_t cb);
 void web_server_update_data(const telemetry_sample_t *sample, bool treadmill_connected,
                             bool garmin_connected);
 void web_server_set_connection_status(bool treadmill_connected, bool garmin_connected);
-void web_log(char level, const char *fmt, ...);

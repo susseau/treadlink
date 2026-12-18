@@ -1,5 +1,5 @@
 idf_component_register(
     SRCS "workout_service.c"
     INCLUDE_DIRS "include"
-    REQUIRES app_log workout workout_trace hr_regulator ble_ftms_client settings
+    REQUIRES event_log workout workout_trace hr_regulator ble_ftms_client settings
 )

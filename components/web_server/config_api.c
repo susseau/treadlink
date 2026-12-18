@@ -1,7 +1,7 @@
 #include "config_api.h"
 #include "api_json.h"
 #include "http_json.h"
-#include "web_server.h"
+#include "event_log.h"
 #include "workout_service.h"
 #include "settings.h"
 #include "cJSON.h"
@@ -53,10 +53,10 @@ static esp_err_t send_result(httpd_req_t *req, settings_result_t result)
         break;
     }
     if (!result.wifi_changed) {
-        web_log('I', "Config saved");
+        event_log('I', "Config saved");
         return http_json_send(req, "200 OK", "{\"status\":\"saved\"}");
     }
-    web_log('I', "WiFi config changed, restarting...");
+    event_log('I', "WiFi config changed, restarting...");
     return http_json_send_restart(req, "{\"status\":\"saved\",\"restart\":true}");
 }
 

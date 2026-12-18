@@ -5,6 +5,7 @@
 #include "api_json.h"
 #include "cJSON.h"
 #include "config_model.h"
+#include "event_log_ring.h"
 #include "settings_core.h"
 #include "workout.h"
 
@@ -302,7 +303,7 @@ static void test_log_empty(void)
 
 static void test_log_formats_entries(void)
 {
-    const api_log_entry_t entries[] = {
+    const event_log_entry_t entries[] = {
         {.id = 1, .level = 'I', .text = "Scan"},
         {.id = 2, .level = 'W', .text = "Lost"},
     };
@@ -318,7 +319,7 @@ static void test_log_formats_entries(void)
 static void test_log_escapes_text(void)
 {
     const char *text = "a\"b\\c\nd\x01";
-    const api_log_entry_t entry = {.id = 7, .level = 'E', .text = "a\"b\\c\nd\x01"};
+    const event_log_entry_t entry = {.id = 7, .level = 'E', .text = "a\"b\\c\nd\x01"};
 
     cJSON *parsed = print_and_parse(api_json_log(&entry, 1));
 
@@ -331,7 +332,7 @@ static void test_log_escapes_text(void)
 // Every quote doubles when escaped: the worst case for the printed size.
 static void test_log_keeps_full_entry_text(void)
 {
-    api_log_entry_t entry = {.id = 1, .level = 'I'};
+    event_log_entry_t entry = {.id = 1, .level = 'I'};
     memset(entry.text, '"', 127);
     entry.text[127] = '\0';
 
