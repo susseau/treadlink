@@ -450,14 +450,14 @@ esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type)
     uint32_t connects_before = s_connect_count;
     bool was_new = s_new_session;
     s_new_session = true;
+    // A user connect starts a new failure series, not the slow mode of an abandoned one;
+    // reset before connecting, so a failure reported meanwhile by NimBLE is not erased
+    reconnect_policy_reset(&s_reconnect_policy);
+    s_reconnect_attempts = 0;
     portEXIT_CRITICAL(&s_session_mux);
 
     esp_err_t err = connect_to(addr, addr_type);
-    if (err == ESP_OK) {
-        // A user connect starts a new failure series, not the slow mode of an abandoned one
-        reconnect_policy_reset(&s_reconnect_policy);
-        s_reconnect_attempts = 0;
-    } else {
+    if (err != ESP_OK) {
         // A refused connect (e.g. link already up or pending) keeps the flag of the earlier one,
         // unless that earlier connection was reported meanwhile
         portENTER_CRITICAL(&s_session_mux);
