@@ -12,12 +12,10 @@ static const char *NVS_NAMESPACE = "treadlink";
 
 static SemaphoreHandle_t s_mutex;
 static settings_core_t s_core;
-static settings_change_cb_t s_subscribers[SETTINGS_MAX_SUBSCRIBERS];
-static size_t s_subscriber_count;
+static settings_subscribers_t s_subscribers;
 
 static settings_io_status_t nvs_blob_get(void *ctx, const char *key, void *buf, size_t cap, size_t *len);
 static settings_io_status_t nvs_blob_set(void *ctx, const char *key, const void *buf, size_t len);
-static void notify_subscribers(const treadlink_config_t *config, size_t subscriber_count);
 
 esp_err_t settings_init(void)
 {
@@ -67,10 +65,7 @@ bool settings_ota_token_matches(const char *given)
 esp_err_t settings_on_change(settings_change_cb_t cb)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    bool has_slot = s_subscriber_count < SETTINGS_MAX_SUBSCRIBERS;
-    if (has_slot) {
-        s_subscribers[s_subscriber_count++] = cb;
-    }
+    bool has_slot = settings_subscribers_add(&s_subscribers, cb);
     xSemaphoreGive(s_mutex);
     return has_slot ? ESP_OK : ESP_ERR_NO_MEM;
 }
@@ -80,16 +75,14 @@ settings_result_t settings_apply(const settings_update_t *update, bool workout_a
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     settings_result_t result = settings_core_apply(&s_core, update, workout_active);
     treadlink_config_t config = s_core.config;
-    size_t subscriber_count = s_subscriber_count;
+    settings_subscribers_t subscribers = s_subscribers;
     xSemaphoreGive(s_mutex);
 
     if (result.restore_failed) {
         ESP_LOGE(TAG, "config restore failed after token save error");
     }
-    if (result.status != SETTINGS_OK) {
-        return result;
-    }
-    notify_subscribers(&config, subscriber_count);
+    // Outside the lock: a subscriber may call settings_get
+    settings_subscribers_notify(&subscribers, result.status, &config);
     return result;
 }
 
@@ -98,22 +91,12 @@ settings_status_t settings_save_treadmill(const settings_treadmill_t *treadmill)
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     settings_status_t status = settings_core_save_treadmill(&s_core, treadmill);
     treadlink_config_t config = s_core.config;
-    size_t subscriber_count = s_subscriber_count;
+    settings_subscribers_t subscribers = s_subscribers;
     xSemaphoreGive(s_mutex);
 
-    if (status != SETTINGS_OK) {
-        return status;
-    }
-    notify_subscribers(&config, subscriber_count);
+    // Outside the lock: a subscriber may call settings_get
+    settings_subscribers_notify(&subscribers, status, &config);
     return status;
-}
-
-// Called outside the lock: a subscriber may call settings_get
-static void notify_subscribers(const treadlink_config_t *config, size_t subscriber_count)
-{
-    for (size_t i = 0; i < subscriber_count; i++) {
-        s_subscribers[i](config);
-    }
 }
 
 // The token was saved as an NVS string by earlier firmware, so it keeps that entry type

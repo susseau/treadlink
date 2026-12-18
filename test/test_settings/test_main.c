@@ -648,6 +648,92 @@ static void test_save_treadmill_truncates_long_name(void)
     TEST_ASSERT_EQUAL_STRING("0123456789012345678901234567890", reload_from_store().config.treadmill_name);
 }
 
+static void test_load_unknown_wifi_mode_still_allows_other_changes(void)
+{
+    treadlink_config_t config = sta_config();
+    config.wifi_mode = 7;
+    store_put(SETTINGS_KEY_CONFIG, &config, sizeof(config));
+    load_core();
+    settings_update_t update = empty_update();
+    update.has_auto_connect = true;
+    update.auto_connect = true;
+
+    settings_result_t result = settings_core_apply(&s_core, &update, false);
+
+    TEST_ASSERT_EQUAL_INT(SETTINGS_OK, result.status);
+    TEST_ASSERT_EQUAL_UINT8(1, s_core.config.wifi_mode);
+    TEST_ASSERT_TRUE(reload_from_store().config.auto_connect);
+}
+
+static int s_first_calls;
+static int s_second_calls;
+static treadlink_config_t s_notified_config;
+
+static void first_subscriber(const treadlink_config_t *config)
+{
+    s_first_calls++;
+    s_notified_config = *config;
+}
+
+static void second_subscriber(const treadlink_config_t *config)
+{
+    (void)config;
+    s_second_calls++;
+}
+
+static settings_subscribers_t two_subscribers(void)
+{
+    s_first_calls = 0;
+    s_second_calls = 0;
+    settings_subscribers_t subscribers = {0};
+    settings_subscribers_add(&subscribers, first_subscriber);
+    settings_subscribers_add(&subscribers, second_subscriber);
+    return subscribers;
+}
+
+static void test_subscribers_add_rejects_fifth(void)
+{
+    settings_subscribers_t subscribers = {0};
+    for (int i = 0; i < 4; i++) {
+        TEST_ASSERT_TRUE(settings_subscribers_add(&subscribers, second_subscriber));
+    }
+
+    TEST_ASSERT_FALSE(settings_subscribers_add(&subscribers, second_subscriber));
+}
+
+static void test_subscribers_notified_once_with_new_config(void)
+{
+    settings_subscribers_t subscribers = two_subscribers();
+    treadlink_config_t config = sta_config();
+    config.speed_max_kmh = 11.0f;
+
+    settings_subscribers_notify(&subscribers, SETTINGS_OK, &config);
+
+    TEST_ASSERT_EQUAL_INT(1, s_first_calls);
+    TEST_ASSERT_EQUAL_INT(1, s_second_calls);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 11.0f, s_notified_config.speed_max_kmh);
+}
+
+static void test_subscribers_not_notified_after_rejection(void)
+{
+    settings_subscribers_t subscribers = two_subscribers();
+    treadlink_config_t config = sta_config();
+
+    settings_subscribers_notify(&subscribers, SETTINGS_INVALID_LIMITS, &config);
+
+    TEST_ASSERT_EQUAL_INT(0, s_first_calls + s_second_calls);
+}
+
+static void test_subscribers_not_notified_after_save_failure(void)
+{
+    settings_subscribers_t subscribers = two_subscribers();
+    treadlink_config_t config = sta_config();
+
+    settings_subscribers_notify(&subscribers, SETTINGS_SAVE_FAILED, &config);
+
+    TEST_ASSERT_EQUAL_INT(0, s_first_calls + s_second_calls);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -684,5 +770,10 @@ int main(void)
     RUN_TEST(test_save_treadmill_updates_ram_and_blob);
     RUN_TEST(test_save_treadmill_failure_keeps_ram);
     RUN_TEST(test_save_treadmill_truncates_long_name);
+    RUN_TEST(test_load_unknown_wifi_mode_still_allows_other_changes);
+    RUN_TEST(test_subscribers_add_rejects_fifth);
+    RUN_TEST(test_subscribers_notified_once_with_new_config);
+    RUN_TEST(test_subscribers_not_notified_after_rejection);
+    RUN_TEST(test_subscribers_not_notified_after_save_failure);
     return UNITY_END();
 }

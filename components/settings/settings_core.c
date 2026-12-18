@@ -217,3 +217,23 @@ settings_status_t settings_core_save_treadmill(settings_core_t *core, const sett
     core->config = config;
     return SETTINGS_OK;
 }
+
+bool settings_subscribers_add(settings_subscribers_t *subscribers, settings_change_cb_t cb)
+{
+    if (subscribers->count >= SETTINGS_MAX_SUBSCRIBERS) {
+        return false;
+    }
+    subscribers->callbacks[subscribers->count++] = cb;
+    return true;
+}
+
+void settings_subscribers_notify(const settings_subscribers_t *subscribers, settings_status_t status,
+                                 const treadlink_config_t *config)
+{
+    if (status != SETTINGS_OK) {
+        return;
+    }
+    for (size_t i = 0; i < subscribers->count; i++) {
+        subscribers->callbacks[i](config);
+    }
+}

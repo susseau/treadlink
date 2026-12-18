@@ -60,6 +60,9 @@ void config_model_sanitize(treadlink_config_t *config)
         config->speed_min_kmh = DEFAULT_SPEED_MIN_KMH;
         config->hr_max_bpm = DEFAULT_HR_MAX_BPM;
     }
+    // Older firmware saved any posted number; the device already starts STA for every non-zero mode
+    if (config->wifi_mode > 1)
+        config->wifi_mode = 1;
 }
 
 static bool cadence_factor_in_range(float cadence_factor)

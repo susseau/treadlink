@@ -78,3 +78,17 @@ typedef struct {
 // Saves the treadmill into the config blob; RAM changes only after a successful save.
 // SETTINGS_OK or SETTINGS_SAVE_FAILED
 settings_status_t settings_core_save_treadmill(settings_core_t *core, const settings_treadmill_t *treadmill);
+
+typedef void (*settings_change_cb_t)(const treadlink_config_t *config);
+#define SETTINGS_MAX_SUBSCRIBERS 4
+
+typedef struct {
+    settings_change_cb_t callbacks[SETTINGS_MAX_SUBSCRIBERS];
+    size_t count;
+} settings_subscribers_t;
+
+// false when all SETTINGS_MAX_SUBSCRIBERS slots are taken
+bool settings_subscribers_add(settings_subscribers_t *subscribers, settings_change_cb_t cb);
+// Calls every subscriber once with config when status is SETTINGS_OK; a rejected or failed change notifies nobody
+void settings_subscribers_notify(const settings_subscribers_t *subscribers, settings_status_t status,
+                                 const treadlink_config_t *config);
