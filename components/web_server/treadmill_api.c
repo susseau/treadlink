@@ -12,18 +12,17 @@ static treadmill_saved_cb_t s_on_saved;
 
 static esp_err_t handler_scan(httpd_req_t *req)
 {
-    ftms_client_clear_scan_results();
     esp_err_t err = ftms_client_scan_start();
-    httpd_resp_set_type(req, "application/json");
     if (err == ESP_OK) {
         web_log('I', "Scanning for FTMS treadmills...");
-        httpd_resp_sendstr(req, "{\"status\":\"scanning\"}");
-    } else {
-        web_log('E', "Scan start failed");
-        httpd_resp_set_status(req, "500 Internal Server Error");
-        httpd_resp_sendstr(req, "{\"error\":\"scan_failed\"}");
+        return http_json_send(req, "200 OK", "{\"status\":\"scanning\"}");
     }
-    return ESP_OK;
+    if (err == ESP_ERR_INVALID_STATE) {
+        web_log('W', "Scan refused: treadmill connected");
+        return http_json_send(req, "409 Conflict", "{\"error\":\"treadmill_connected\"}");
+    }
+    web_log('E', "Scan start failed");
+    return http_json_send(req, "500 Internal Server Error", "{\"error\":\"scan_failed\"}");
 }
 
 static esp_err_t handler_scan_results(httpd_req_t *req)
