@@ -486,6 +486,7 @@ git commit -m "tl-zn5: rzadsze ponawianie po 10 minutach"
 - Zmodyfikuj: `components/web_server/treadmill_api.c`
 - Zmodyfikuj: `components/web_server/treadmill_api.h`
 - Zmodyfikuj: `components/web_server/web/index.html:197-205`
+- Zmodyfikuj: `components/web_server/web/index.html:641-673`
 - Zmodyfikuj: `components/web_server/web/index.html:684-696`
 - Zmodyfikuj: `README.md:33`
 - Zmodyfikuj: `README.md:225-240`
@@ -551,6 +552,11 @@ Komentarz listy tras w `treadmill_api.h` dostaje `POST /api/reconnect`.
 `max_uri_handlers = 20` w `web_server.c` mieści 17 tras, bez zmiany.
 
 - [ ] **Krok 3: Panel**
+
+`doScan`: gdy odpowiedź `POST /api/scan` nie jest `ok`, pomija odpytywanie
+`/api/scan/results` i od razu przywraca przycisk; przy 409 lista skanu
+pokazuje „Treadmill is connecting”. Inaczej panel pokazałby wyniki
+poprzedniego skanu jako świeże (odmowa ich nie kasuje, Task 2).
 
 W `#tm-reconnecting` przed „Stop Reconnecting”:
 
@@ -650,14 +656,15 @@ kilku sekund, w `/api/log` wpis `Reconnecting now`.
 
 - [ ] **Krok 4: Rzadkie ponawianie**
 
-Użytkownik wyłącza bieżnię i zostawia ją na ≥ 16 min. Potem:
+Wpisy `/api/log` nie mają czasu, więc odstęp mierzy licznik prób. Użytkownik
+wyłącza bieżnię i zostawia ją na ≥ 12 min. Potem:
 
 ```bash
-curl -fsS "http://tread.local/api/log" | python3 -m json.tool | grep 'Reconnecting to treadmill'
+a=$(curl -fsS http://tread.local/api/status | python3 -c 'import json,sys; print(json.load(sys.stdin)["reconnect_attempts"])'); sleep 330; b=$(curl -fsS http://tread.local/api/status | python3 -c 'import json,sys; print(json.load(sys.stdin)["reconnect_attempts"])'); echo $((b - a))
 ```
 
-Oczekiwany wynik: wpisy prób gęste przez pierwsze ~10 min, potem odstęp ~5
-min. Wynik zapisz w notatce ticketu (`bd update tl-zn5 --append-notes`).
+Oczekiwany wynik: `1` albo `2` (próba co ~5 min); szybki backoff dałby ≥ 5.
+Wynik zapisz w notatce ticketu (`bd update tl-zn5 --append-notes`).
 
 ## Nierozwiązane pytania
 
