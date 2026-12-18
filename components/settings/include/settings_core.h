@@ -28,3 +28,42 @@ typedef struct {
 void settings_core_load(settings_core_t *core, const settings_io_t *io);
 bool settings_core_ota_enabled(const settings_core_t *core);
 bool settings_core_ota_token_matches(const settings_core_t *core, const char *given);
+
+typedef enum {
+    SETTINGS_OK,
+    SETTINGS_INVALID_LIMITS,
+    SETTINGS_INVALID_SETTINGS,
+    SETTINGS_INVALID_TOKEN,
+    SETTINGS_UNAUTHORIZED,
+    SETTINGS_WORKOUT_ACTIVE,
+    SETTINGS_SAVE_FAILED,
+} settings_status_t;
+
+typedef struct {
+    settings_status_t status;
+    bool wifi_changed;     // only with SETTINGS_OK: the device must restart
+    bool restore_failed;   // SAVE_FAILED and the old config blob was not written back
+} settings_result_t;
+
+// Fields posted by the panel; has_* false = keep the stored value
+typedef struct {
+    bool has_speed_max_kmh; float speed_max_kmh;
+    bool has_speed_min_kmh; float speed_min_kmh;
+    bool has_hr_max_bpm;    int hr_max_bpm;
+    bool has_cadence_factor; float cadence_factor;
+    bool has_cadence_offset; float cadence_offset;
+    bool has_wifi_mode;     int wifi_mode;
+    bool has_wifi_ssid;     char wifi_ssid[33];
+    bool has_wifi_pass;     char wifi_pass[65];   // "" keeps the stored password
+    bool has_auto_connect;  bool auto_connect;
+    bool has_speed_is_mph;  bool speed_is_mph;
+    // +2: a posted token longer than OTA_TOKEN_MAX_LEN stays too long and is rejected
+    char ota_token[OTA_TOKEN_MAX_LEN + 2];         // "" = none posted
+    char ota_token_current[OTA_TOKEN_MAX_LEN + 2];
+    bool ota_disable;
+} settings_update_t;
+
+// Validates and merges the update, saves the config blob and then a changed token.
+// RAM changes only when every save succeeded; a rejected update saves nothing.
+settings_result_t settings_core_apply(settings_core_t *core, const settings_update_t *update,
+                                      bool workout_active);
