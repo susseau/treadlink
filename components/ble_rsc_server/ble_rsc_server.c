@@ -10,7 +10,6 @@
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 #include <string.h>
-#include <stdio.h>
 
 static const char *TAG = "rsc_server";
 
