@@ -28,9 +28,6 @@ static const ble_uuid16_t FTMS_CONTROL_POINT_UUID = BLE_UUID16_INIT(0x2AD9);
 #define FTMS_CP_STOP_PAUSE        0x08
 #define FTMS_CP_RESPONSE          0x80
 
-// State machine
-static volatile ftms_state_t s_state = FTMS_STATE_IDLE;
-
 // Callbacks
 static ftms_data_cb_t s_data_cb;
 static ftms_conn_cb_t s_conn_cb;
@@ -78,14 +75,6 @@ static int ftms_on_cp_subscribe(uint16_t conn_handle, const struct ble_gatt_erro
                                 struct ble_gatt_attr *attr, void *arg);
 static int ftms_on_cp_write(uint16_t conn_handle, const struct ble_gatt_error *error,
                             struct ble_gatt_attr *attr, void *arg);
-
-void ftms_client_set_state(ftms_state_t new_state)
-{
-    if (s_state != new_state) {
-        ESP_LOGI(TAG, "State: %d -> %d", s_state, new_state);
-        s_state = new_state;
-    }
-}
 
 // GATT notification callback
 static int ftms_on_notify(uint16_t conn_handle, uint16_t attr_handle,
@@ -254,7 +243,7 @@ static void reconnect_task(void *arg)
 {
     while (1) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        if (s_should_reconnect && s_state == FTMS_STATE_RECONNECTING) {
+        if (s_should_reconnect && ftms_client_get_state() == FTMS_STATE_RECONNECTING) {
             ESP_LOGI(TAG, "Attempting reconnection (attempt %d)...", s_reconnect_attempts + 1);
             event_log('I', "Reconnecting to treadmill (attempt %d)...", s_reconnect_attempts + 1);
             if (connect_to(s_saved_addr, s_saved_addr_type) != ESP_OK) {
@@ -292,7 +281,8 @@ static int ftms_on_mtu(uint16_t conn_handle, const struct ble_gatt_error *error,
 // Discovery timeout — disconnect if stuck in discovery/subscribe
 static void discovery_timeout_cb(TimerHandle_t timer)
 {
-    if (s_state >= FTMS_STATE_DISCOVERING && s_state <= FTMS_STATE_SUBSCRIBING) {
+    ftms_state_t state = ftms_client_get_state();
+    if (state >= FTMS_STATE_DISCOVERING && state <= FTMS_STATE_SUBSCRIBING) {
         ESP_LOGW(TAG, "GATT discovery timed out, disconnecting");
         ble_gap_terminate(s_conn_handle, BLE_ERR_REM_USER_CONN_TERM);
     }
@@ -356,7 +346,7 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
     case BLE_GAP_EVENT_DISCONNECT:
         ESP_LOGW(TAG, "Disconnected from treadmill (reason=%d)", event->disconnect.reason);
         xTimerStop(s_discovery_timer, 0);
-        s_had_working_connection = (s_state == FTMS_STATE_STREAMING);
+        s_had_working_connection = (ftms_client_get_state() == FTMS_STATE_STREAMING);
         ftms_client_set_state(s_should_reconnect ? FTMS_STATE_RECONNECTING : FTMS_STATE_IDLE);
         s_treadmill_data_val_handle = 0;
         s_control_point_val_handle = 0;
@@ -413,7 +403,7 @@ esp_err_t ftms_client_init(ftms_data_cb_t data_cb, ftms_conn_cb_t conn_cb)
 {
     s_data_cb = data_cb;
     s_conn_cb = conn_cb;
-    s_state = FTMS_STATE_IDLE;
+    ftms_client_set_state(FTMS_STATE_IDLE);
     s_should_reconnect = false;
     s_treadmill_data_val_handle = 0;
     s_control_point_val_handle = 0;
@@ -476,7 +466,7 @@ bool ftms_client_connection_is_new(void)
 // manual attempt brings back the rare retries after 10 minutes
 esp_err_t ftms_client_reconnect_now(void)
 {
-    if (s_state != FTMS_STATE_RECONNECTING) {
+    if (ftms_client_get_state() != FTMS_STATE_RECONNECTING) {
         return ESP_ERR_INVALID_STATE;
     }
     xTimerStop(s_reconnect_timer, 0);
@@ -517,10 +507,11 @@ esp_err_t ftms_client_disconnect(void)
     xTimerStop(s_reconnect_timer, 0);
     xTimerStop(s_discovery_timer, 0);
 
-    if (s_state == FTMS_STATE_CONNECTING) {
+    ftms_state_t state = ftms_client_get_state();
+    if (state == FTMS_STATE_CONNECTING) {
         // No conn_handle yet — cancel the pending connect
         ble_gap_conn_cancel();
-    } else if (s_state >= FTMS_STATE_DISCOVERING && s_state <= FTMS_STATE_STREAMING) {
+    } else if (state >= FTMS_STATE_DISCOVERING && state <= FTMS_STATE_STREAMING) {
         int rc = ble_gap_terminate(s_conn_handle, BLE_ERR_REM_USER_CONN_TERM);
         if (rc != 0) {
             ESP_LOGE(TAG, "Disconnect failed: %d", rc);
@@ -529,16 +520,6 @@ esp_err_t ftms_client_disconnect(void)
     }
     ftms_client_set_state(FTMS_STATE_IDLE);
     return ESP_OK;
-}
-
-bool ftms_client_is_connected(void)
-{
-    return s_state >= FTMS_STATE_DISCOVERING && s_state <= FTMS_STATE_STREAMING;
-}
-
-ftms_state_t ftms_client_get_state(void)
-{
-    return s_state;
 }
 
 bool ftms_client_has_control(void)
