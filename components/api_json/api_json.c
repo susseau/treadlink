@@ -12,7 +12,7 @@ static cJSON *scan_entry_to_json(const api_scan_entry_t *entry);
 static cJSON *log_entry_to_json(const api_log_entry_t *entry);
 static bool add_rounded(cJSON *obj, const char *name, float value, double scale);
 static bool read_limits(const cJSON *json, settings_update_t *update);
-static bool read_float_limit(const cJSON *json, const char *key, bool *has, float *value);
+static bool is_number_or_absent(const cJSON *json, const char *key);
 static void read_settings(const cJSON *json, settings_update_t *update);
 static void read_wifi_mode(const cJSON *json, settings_update_t *update);
 static bool read_float(const cJSON *json, const char *key, float *value);
@@ -204,26 +204,22 @@ static bool add_rounded(cJSON *obj, const char *name, float value, double scale)
 // false when a posted limit has the wrong type; a missing limit keeps the stored one
 static bool read_limits(const cJSON *json, settings_update_t *update)
 {
-    if (!read_float_limit(json, "speed_max_kmh", &update->has_speed_max_kmh, &update->speed_max_kmh)
-        || !read_float_limit(json, "speed_min_kmh", &update->has_speed_min_kmh, &update->speed_min_kmh)) {
+    const cJSON *hr_max = cJSON_GetObjectItem(json, "hr_max_bpm");
+    if (!is_number_or_absent(json, "speed_max_kmh") || !is_number_or_absent(json, "speed_min_kmh")
+        || (hr_max && !is_integer(hr_max))) {
         return false;
     }
-    const cJSON *item = cJSON_GetObjectItem(json, "hr_max_bpm");
-    if (!item) return true;
-    if (!is_integer(item)) return false;
-    update->has_hr_max_bpm = true;
-    update->hr_max_bpm = item->valueint;
+    update->has_speed_max_kmh = read_float(json, "speed_max_kmh", &update->speed_max_kmh);
+    update->has_speed_min_kmh = read_float(json, "speed_min_kmh", &update->speed_min_kmh);
+    update->has_hr_max_bpm = hr_max != NULL;
+    if (hr_max) update->hr_max_bpm = hr_max->valueint;
     return true;
 }
 
-static bool read_float_limit(const cJSON *json, const char *key, bool *has, float *value)
+static bool is_number_or_absent(const cJSON *json, const char *key)
 {
     const cJSON *item = cJSON_GetObjectItem(json, key);
-    if (!item) return true;
-    if (!cJSON_IsNumber(item)) return false;
-    *has = true;
-    *value = (float)item->valuedouble;
-    return true;
+    return !item || cJSON_IsNumber(item);
 }
 
 // Fields with a wrong type are ignored, as if they were not posted

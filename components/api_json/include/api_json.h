@@ -8,7 +8,7 @@
 #include "settings_core.h"
 #include "workout.h"
 
-// Builds the JSON objects of the HTTP API from plain structs.
+// Builds the JSON objects of the HTTP API from plain structs and parses the POST /api/config body.
 // No ESP-IDF dependency; the caller owns the returned cJSON tree.
 
 typedef struct {

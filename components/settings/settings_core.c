@@ -51,6 +51,7 @@ typedef struct {
 
 static settings_status_t merge_update(const settings_update_t *update, treadlink_config_t *config);
 static settings_status_t token_change_status(config_model_ota_token_change_t change);
+static token_write_t token_write_for(config_model_ota_token_change_t change, const settings_update_t *update);
 static settings_result_t save_update(settings_core_t *core, const treadlink_config_t *config,
                                      const token_write_t *token);
 
@@ -79,11 +80,16 @@ settings_result_t settings_core_apply(settings_core_t *core, const settings_upda
     }
     config_model_sanitize(&merged);
 
-    token_write_t token = {
-        .changed = token_change == OTA_TOKEN_SET || token_change == OTA_TOKEN_CLEAR,
-        .value = token_change == OTA_TOKEN_SET ? update->ota_token : "",
-    };
+    const token_write_t token = token_write_for(token_change, update);
     return save_update(core, &merged, &token);
+}
+
+static token_write_t token_write_for(config_model_ota_token_change_t change, const settings_update_t *update)
+{
+    return (token_write_t){
+        .changed = change == OTA_TOKEN_SET || change == OTA_TOKEN_CLEAR,
+        .value = change == OTA_TOKEN_SET ? update->ota_token : "",
+    };
 }
 
 static bool merge_limits(const settings_update_t *update, treadlink_config_t *config);

@@ -17,6 +17,7 @@ static size_t s_subscriber_count;
 
 static settings_io_status_t nvs_blob_get(void *ctx, const char *key, void *buf, size_t cap, size_t *len);
 static settings_io_status_t nvs_blob_set(void *ctx, const char *key, const void *buf, size_t len);
+static void notify_subscribers(const treadlink_config_t *config, size_t subscriber_count);
 
 esp_err_t settings_init(void)
 {
@@ -88,10 +89,7 @@ settings_result_t settings_apply(const settings_update_t *update, bool workout_a
     if (result.status != SETTINGS_OK) {
         return result;
     }
-    // Outside the lock: a subscriber may call settings_get
-    for (size_t i = 0; i < subscriber_count; i++) {
-        s_subscribers[i](&config);
-    }
+    notify_subscribers(&config, subscriber_count);
     return result;
 }
 
@@ -106,11 +104,16 @@ settings_status_t settings_save_treadmill(const settings_treadmill_t *treadmill)
     if (status != SETTINGS_OK) {
         return status;
     }
-    // Outside the lock: a subscriber may call settings_get
-    for (size_t i = 0; i < subscriber_count; i++) {
-        s_subscribers[i](&config);
-    }
+    notify_subscribers(&config, subscriber_count);
     return status;
+}
+
+// Called outside the lock: a subscriber may call settings_get
+static void notify_subscribers(const treadlink_config_t *config, size_t subscriber_count)
+{
+    for (size_t i = 0; i < subscriber_count; i++) {
+        s_subscribers[i](config);
+    }
 }
 
 // The token was saved as an NVS string by earlier firmware, so it keeps that entry type
