@@ -34,6 +34,8 @@ typedef struct {
 } treadlink_config_t;
 
 void config_model_defaults(treadlink_config_t *config);
+// Accepts the v1 layout and any blob at least as long as the current one: newer firmware adds
+// fields only at the end of the layout, so its blob starts with the fields known here.
 // false: unknown blob size, *config gets defaults
 bool config_model_from_blob(const void *blob, size_t blob_len, treadlink_config_t *config);
 // Out-of-range cadence values and invalid limits fall back to their defaults

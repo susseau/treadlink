@@ -35,11 +35,12 @@ void config_model_defaults(treadlink_config_t *config)
 bool config_model_from_blob(const void *blob, size_t blob_len, treadlink_config_t *config)
 {
     config_model_defaults(config);
-    if (blob_len != sizeof(treadlink_config_t) && blob_len != sizeof(treadlink_config_v1_t)) {
+    if (blob_len != sizeof(treadlink_config_v1_t) && blob_len < sizeof(treadlink_config_t)) {
         return false;
     }
 
-    memcpy(config, blob, blob_len);
+    size_t known_len = blob_len < sizeof(treadlink_config_t) ? blob_len : sizeof(treadlink_config_t);
+    memcpy(config, blob, known_len);
     config_model_sanitize(config);
     return true;
 }
