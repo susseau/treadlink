@@ -1,5 +1,6 @@
 #include "ble_rsc_server.h"
 #include "rsc_measurement.h"
+#include "event_log.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_gap.h"
@@ -10,28 +11,15 @@
 #include "services/gatt/ble_svc_gatt.h"
 #include <string.h>
 #include <stdio.h>
-#include <stdarg.h>
 
 static const char *TAG = "rsc_server";
 
 static rsc_conn_cb_t s_conn_cb;
-static rsc_log_cb_t s_log_cb;
 static uint16_t s_conn_handle;
 static bool s_connected;
 static bool s_notifications_enabled;
 static uint16_t s_rsc_measurement_handle;
 static bool s_first_notify_logged;
-
-static void rsc_log(char level, const char *fmt, ...)
-{
-    if (!s_log_cb) return;
-    char buf[128];
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, args);
-    va_end(args);
-    s_log_cb(level, buf);
-}
 
 // RSC Feature: total distance (bit 1) + walk/run status (bit 2)
 static const uint16_t RSC_FEATURE_FLAGS = 0x0006;
@@ -143,7 +131,7 @@ static int rsc_gap_event(struct ble_gap_event *event, void *arg)
             s_conn_handle = event->connect.conn_handle;
             s_connected = true;
             s_notifications_enabled = false;
-            rsc_log('I', "Garmin connected");
+            event_log('I', "Garmin connected");
             if (s_conn_cb) s_conn_cb(true);
         } else {
             rsc_server_start_advertising();
@@ -161,7 +149,7 @@ static int rsc_gap_event(struct ble_gap_event *event, void *arg)
             case 0x06: reason_str = "key missing"; break;
             case 0x22: reason_str = "LL timeout"; break;
         }
-        rsc_log('W', "Garmin disconnected (0x%02X: %s)", reason, reason_str);
+        event_log('W', "Garmin disconnected (0x%02X: %s)", reason, reason_str);
         s_connected = false;
         s_notifications_enabled = false;
         s_first_notify_logged = false;
@@ -173,14 +161,14 @@ static int rsc_gap_event(struct ble_gap_event *event, void *arg)
     case BLE_GAP_EVENT_SUBSCRIBE:
         if (event->subscribe.attr_handle == s_rsc_measurement_handle) {
             s_notifications_enabled = event->subscribe.cur_notify;
-            rsc_log('I', "Garmin %s RSC notifications",
-                    event->subscribe.cur_notify ? "enabled" : "disabled");
+            event_log('I', "Garmin %s RSC notifications",
+                      event->subscribe.cur_notify ? "enabled" : "disabled");
         }
         break;
 
     case BLE_GAP_EVENT_ENC_CHANGE:
         if (event->enc_change.status != 0) {
-            rsc_log('E', "Encryption failed (status=%d)", event->enc_change.status);
+            event_log('E', "Encryption failed (status=%d)", event->enc_change.status);
         }
         break;
 
@@ -213,10 +201,9 @@ static int rsc_gap_event(struct ble_gap_event *event, void *arg)
     return 0;
 }
 
-esp_err_t rsc_server_init(rsc_conn_cb_t conn_cb, rsc_log_cb_t log_cb)
+esp_err_t rsc_server_init(rsc_conn_cb_t conn_cb)
 {
     s_conn_cb = conn_cb;
-    s_log_cb = log_cb;
     s_connected = false;
     s_notifications_enabled = false;
 
@@ -300,13 +287,13 @@ esp_err_t rsc_server_notify(const rsc_data_t *data)
     if (rc == 0) {
         if (!s_first_notify_logged) {
             s_first_notify_logged = true;
-            rsc_log('I', "RSC data flowing (spd=%d cad=%d)",
-                    data->speed_256ths_mps, data->cadence_spm);
+            event_log('I', "RSC data flowing (spd=%d cad=%d)",
+                      data->speed_256ths_mps, data->cadence_spm);
         }
     } else if (rc == BLE_HS_ENOMEM) {
         ESP_LOGD(TAG, "Notify backpressure, will retry next cycle");
     } else {
-        rsc_log('E', "RSC notify failed: %d", rc);
+        event_log('E', "RSC notify failed: %d", rc);
     }
 
     return rc == 0 ? ESP_OK : ESP_FAIL;

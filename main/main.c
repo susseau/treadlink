@@ -23,11 +23,6 @@ static treadlink_config_t s_config;
 
 // --- Callbacks ---
 
-static void rsc_log_handler(char level, const char *msg)
-{
-    event_log(level, "%s", msg);
-}
-
 static void update_led_state(void)
 {
     bool tm = ftms_client_is_connected();
@@ -196,6 +191,7 @@ static void start_image_confirmation(void)
 void app_main(void)
 {
     ESP_LOGI(TAG, "TreadLink starting...");
+    event_log('I', "TreadLink starting");
 
     // NVS + config
     ESP_ERROR_CHECK(config_store_init());
@@ -219,7 +215,7 @@ void app_main(void)
 
     // BLE: configure stack, register all services, then start host
     ESP_ERROR_CHECK(ble_common_init());
-    ESP_ERROR_CHECK(rsc_server_init(on_garmin_connection, rsc_log_handler));
+    ESP_ERROR_CHECK(rsc_server_init(on_garmin_connection));
     ESP_ERROR_CHECK(ftms_client_init(on_ble_treadmill_data, on_treadmill_connection));
     ble_common_start();
     vTaskDelay(pdMS_TO_TICKS(200)); // wait for NimBLE host sync
