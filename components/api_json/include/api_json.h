@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "cJSON.h"
 #include "config_model.h"
+#include "settings_core.h"
 #include "workout.h"
 
 // Builds the JSON objects of the HTTP API from plain structs.
@@ -36,6 +37,9 @@ cJSON *api_json_workout(const workout_status_t *status, unsigned trace_rows);
 cJSON *api_json_status(const api_status_t *status, cJSON *workout);
 // Panel settings; never contains wifi_pass; NULL when out of memory
 cJSON *api_json_config(const treadlink_config_t *config, bool ota_token_set);
+// Fills update from the POST /api/config body; false when a limit is malformed
+// (speed_* not a number, hr_max_bpm not an integer) -> invalid_limits
+bool api_json_config_update(const cJSON *json, settings_update_t *update);
 
 typedef struct {
     uint8_t addr[6];      // NimBLE order, as in ftms_scan_result_t

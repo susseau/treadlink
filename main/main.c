@@ -214,7 +214,7 @@ void app_main(void)
     }
     vTaskDelay(pdMS_TO_TICKS(100)); // brief settle for WiFi AP
 
-    telemetry_service_init(&config);
+    telemetry_service_init();
     start_web_server();
 
     // BLE: configure stack, register all services, then start host

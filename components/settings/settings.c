@@ -12,6 +12,8 @@ static const char *NVS_NAMESPACE = "treadlink";
 
 static SemaphoreHandle_t s_mutex;
 static settings_core_t s_core;
+static settings_change_cb_t s_subscribers[SETTINGS_MAX_SUBSCRIBERS];
+static size_t s_subscriber_count;
 
 static settings_io_status_t nvs_blob_get(void *ctx, const char *key, void *buf, size_t cap, size_t *len);
 static settings_io_status_t nvs_blob_set(void *ctx, const char *key, const void *buf, size_t len);
@@ -59,6 +61,38 @@ bool settings_ota_token_matches(const char *given)
     bool matches = settings_core_ota_token_matches(&s_core, given);
     xSemaphoreGive(s_mutex);
     return matches;
+}
+
+esp_err_t settings_on_change(settings_change_cb_t cb)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    bool has_slot = s_subscriber_count < SETTINGS_MAX_SUBSCRIBERS;
+    if (has_slot) {
+        s_subscribers[s_subscriber_count++] = cb;
+    }
+    xSemaphoreGive(s_mutex);
+    return has_slot ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+settings_result_t settings_apply(const settings_update_t *update, bool workout_active)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    settings_result_t result = settings_core_apply(&s_core, update, workout_active);
+    treadlink_config_t config = s_core.config;
+    size_t subscriber_count = s_subscriber_count;
+    xSemaphoreGive(s_mutex);
+
+    if (result.restore_failed) {
+        ESP_LOGE(TAG, "config restore failed after token save error");
+    }
+    if (result.status != SETTINGS_OK) {
+        return result;
+    }
+    // Outside the lock: a subscriber may call settings_get
+    for (size_t i = 0; i < subscriber_count; i++) {
+        s_subscribers[i](&config);
+    }
+    return result;
 }
 
 // The token was saved as an NVS string by earlier firmware, so it keeps that entry type

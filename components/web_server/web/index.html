@@ -764,6 +764,8 @@ async function saveConfig() {
       showToast('Settings saved, restarting...', true);
     } else if (d.error === 'invalid_limits') {
       showToast('Nieprawidłowe limity', false);
+    } else if (d.error === 'invalid_settings') {
+      showToast('Nieprawidłowe ustawienia', false);
     } else if (d.error === 'workout_active') {
       showToast('Trening trwa — limity zablokowane', false);
     } else if (d.error === 'invalid_ota_token') {
