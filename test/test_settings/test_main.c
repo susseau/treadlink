@@ -192,6 +192,26 @@ static void test_load_reads_ota_token(void)
     TEST_ASSERT_EQUAL_STRING("secret-token", s_core.ota_token);
 }
 
+static void test_ota_disabled_without_token(void)
+{
+    load_core();
+
+    TEST_ASSERT_FALSE(settings_core_ota_enabled(&s_core));
+    TEST_ASSERT_FALSE(settings_core_ota_token_matches(&s_core, ""));
+}
+
+static void test_ota_token_matches_stored(void)
+{
+    const char token[] = "secret-token";
+    store_put(SETTINGS_KEY_OTA_TOKEN, token, sizeof(token));
+
+    load_core();
+
+    TEST_ASSERT_TRUE(settings_core_ota_enabled(&s_core));
+    TEST_ASSERT_TRUE(settings_core_ota_token_matches(&s_core, "secret-token"));
+    TEST_ASSERT_FALSE(settings_core_ota_token_matches(&s_core, "secret-tokeN"));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -203,5 +223,7 @@ int main(void)
     RUN_TEST(test_load_blob_over_max_gives_defaults);
     RUN_TEST(test_load_read_error_gives_defaults);
     RUN_TEST(test_load_reads_ota_token);
+    RUN_TEST(test_ota_disabled_without_token);
+    RUN_TEST(test_ota_token_matches_stored);
     return UNITY_END();
 }
