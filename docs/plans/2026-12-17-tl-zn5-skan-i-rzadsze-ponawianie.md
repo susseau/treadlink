@@ -34,7 +34,8 @@ tylko panel z repo); T2: nie (bez stanu trwałego)
   IDLE.
 - Panel: w widoku ponownego łączenia przycisk „Connect now”; POST /api/reconnect
   próbuje od razu z adresem zapisanym w kliencie BLE, zachowuje dystans jak
-  auto-reconnect; bez zapisanej bieżni 409.
+  auto-reconnect; po nieudanym Connect now znów rzadkie próby; bez zapisanej
+  bieżni 409.
 - Build PlatformIO i testy native zielone.
 
 ## Odstępstwa
@@ -48,9 +49,11 @@ tylko panel z repo); T2: nie (bez stanu trwałego)
 ## File Structure
 
 - `components/ble_ftms_client/ftms_scan.c` (nowy) — skanuje ogłoszenia bieżni
-  FTMS; zależy od: `components/ble_ftms_client/ftms_client_internal.h`
+  FTMS; zależy od: `components/ble_ftms_client/ftms_client_internal.h`,
+  `components/ble_ftms_client/include/ble_ftms_client.h`
 - `components/ble_ftms_client/ftms_client_internal.h` (nowy) — kontrakt stanu
-  klienta dla plików komponentu; zależy od: brak
+  klienta dla plików komponentu; zależy od:
+  `components/ble_ftms_client/include/ble_ftms_client.h`
 - `components/ble_ftms_client/ble_ftms_client.c` — prowadzi połączenie GATT z
   bieżnią FTMS; druga odpowiedzialność: skan FTMS → podział: Task 1; zależy od:
   `components/ble_ftms_client/ftms_client_internal.h`,
@@ -86,8 +89,8 @@ tylko panel z repo); T2: nie (bez stanu trwałego)
   od: brak
 - `components/web_server/web/index.html` — panel WWW; zależy od:
   `components/web_server/treadmill_api.c`
-- `README.md` — opis projektu → bez kodu: opis auto-reconnect i trasa
-  /api/reconnect; zależy od: brak
+- `README.md` — opis projektu → bez kodu: opis auto-reconnect i komponent
+  reconnect_policy; zależy od: brak
 
 ---
 
@@ -150,11 +153,14 @@ jedna nowa gałąź w obszarze ze wzorcem.
 - [ ] **Krok 1: Wydziel skan (commit `refactor:`)**
 
 Bez TDD: kod NimBLE nie buduje się w env native, a odmowy nie da się
-sprawdzić skryptem bez radia; weryfikacją jest build.
+sprawdzić skryptem bez radia; weryfikacją jest build. Predykatu odmowy nie
+wydzielamy do modułu native: to jedno porównanie zakresu `ftms_state_t`
+(CONNECTING..STREAMING), a ryzyko błędu leży w przejściach stanu NimBLE,
+które sprawdza ręcznie Task 5 Krok 2.
 
 Do `ftms_scan.c` przenieś bez zmiany zachowania:
 
-- `s_scan_results`, `s_scan_count`, `s_scan_cb` (`ble_ftms_client.c:36`,
+- `s_scan_results`, `s_scan_count`, `s_scan_cb` (`ble_ftms_client.c:35`,
   `:67-69`);
 - gałęzie `BLE_GAP_EVENT_DISC` i `BLE_GAP_EVENT_DISC_COMPLETE`
   (`ble_ftms_client.c:301-367`) jako statyczny handler skanu
@@ -223,7 +229,7 @@ git commit -m "tl-zn5: skan odmawia przy połączonej bieżni"
 **Interfejsy:**
 
 - Konsumuje: `ftms_client_scan_start()` z `ESP_ERR_INVALID_STATE` przy
-  połączonej bieżni (`components/ble_ftms_client/ble_ftms_client.h`, zachowanie
+  połączonej bieżni (`components/ble_ftms_client/include/ble_ftms_client.h`, zachowanie
   z Tasku 1); `http_json_send`, `http_json_send_obj`, `http_json_receive` z
   `components/web_server/http_json.h`; `http_routes_register` z
   `components/web_server/http_routes.h`.
@@ -301,8 +307,8 @@ git commit -m "refactor: tl-zn5 trasy połączenia w treadmill_api.c"
   `http_json_send(req, "409 Conflict", "{\"error\":\"treadmill_connected\"}")`;
 - inny błąd → jak dziś `500` `{"error":"scan_failed"}`.
 
-`ftms_client_clear_scan_results()` woła się dopiero po `ESP_OK`, więc odmowa
-nie kasuje wyników poprzedniego skanu. Odpowiedzi wysyłaj przez
+`handler_scan` nie woła `ftms_client_clear_scan_results()`: udany
+`ftms_client_scan_start` sam zeruje wyniki, a odmowa zostawia je bez zmian. Odpowiedzi wysyłaj przez
 `http_json_send` zamiast `httpd_resp_set_type` + `httpd_resp_sendstr`.
 
 - [ ] **Krok 3: Zbuduj**
@@ -403,8 +409,6 @@ Plik `test/test_reconnect_policy/test_main.c`, `setUp` woła
 - `test_clock_wraps` — pierwsza porażka w `0xFFFFF000u`, kolejna w
   `0xFFFFF000u + 600000u` (przepełnienie `uint32_t`); wynik `300000`.
 
-Dodaj `symlink://components/reconnect_policy` do `lib_deps` env native.
-
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
 ```bash
@@ -416,6 +420,9 @@ Oczekiwany wynik: kod niezerowy, bo test nie kompiluje się bez
 0, więc Krok 1 musi go utworzyć przed uruchomieniem.
 
 - [ ] **Krok 3: Zaimplementuj**
+
+Dodaj `symlink://components/reconnect_policy` do `lib_deps` env native razem
+z `library.json`.
 
 Polityka:
 
@@ -436,7 +443,7 @@ Klient w `ble_ftms_client.c`:
 - `BLE_GAP_EVENT_CONNECT` sukces: `reconnect_policy_reset` zamiast zerowania
   opóźnienia; porażka z `s_should_reconnect`: `s_reconnect_attempts++` i
   `schedule_reconnect(reconnect_policy_after_failure(&s_reconnect_policy,
-  now_ms))`, gdzie `now_ms = pdTICKS_TO_MS(xTaskGetTickCount())`.
+  now_ms))`, gdzie `now_ms = app_log_now_ms()` (`app_log.h`, już dołączony).
 - `BLE_GAP_EVENT_DISCONNECT`: `reconnect_policy_reset`, opóźnienie
   `RECONNECT_FAST_MS` po działającym połączeniu, inaczej
   `RECONNECT_POLICY_INITIAL_MS`.
@@ -485,8 +492,8 @@ git commit -m "tl-zn5: rzadsze ponawianie po 10 minutach"
 **Interfejsy:**
 
 - Konsumuje: `treadmill_api_register` i `handler_*` z
-  `components/web_server/treadmill_api.c` (Task 2); `s_reconnect_policy`,
-  `reconnect_policy_reset` (Task 3) i `reconnect_task` w `ble_ftms_client.c`.
+  `components/web_server/treadmill_api.c` (Task 2); `s_reconnect_timer`
+  i `reconnect_task` w `ble_ftms_client.c`.
 - Produkuje (`ble_ftms_client.h`):
 
 ```c
@@ -501,8 +508,8 @@ esp_err_t ftms_client_reconnect_now(void);
 
 **Wzorce:**
 
-- `components/web_server/treadmill_api.c` `handler_disconnect` — handler bez
-  body z `web_log` i `http_json_send`.
+- `components/web_server/treadmill_api.c` `handler_scan` (po Tasku 2) — handler
+  bez body z `web_log` i `http_json_send`.
 - `components/web_server/web/index.html:688-690` `doStopReconnect` — `fetch`
   POST z cichym `catch`.
 
@@ -526,10 +533,11 @@ weryfikacją jest build i Task 5.
 `ftms_client_reconnect_now`:
 
 - poza `FTMS_STATE_RECONNECTING` zwraca `ESP_ERR_INVALID_STATE` bez skutków;
-- w RECONNECTING: `xTimerStop(s_reconnect_timer, 0)`,
-  `reconnect_policy_reset(&s_reconnect_policy)` (porażka ręcznej próby wraca do
-  szybkiego backoffu, bo użytkownik stoi przy bieżni), `xTaskNotifyGive`
+- w RECONNECTING: `xTimerStop(s_reconnect_timer, 0)`, `xTaskNotifyGive`
   dla `s_reconnect_task_handle`, `ESP_OK`;
+- nie woła `reconnect_policy_reset`: porażka ręcznej próby liczy się jak każda
+  inna, więc po 10 min nieudanych prób wraca rytm co 5 min (decyzja: „potem
+  znów rzadkie próby”);
 - nie woła `ftms_client_connect`, więc `s_new_session` się nie zmienia i
   trening zachowuje dystans.
 
