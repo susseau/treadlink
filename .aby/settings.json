@@ -16,7 +16,7 @@
     }
   },
   "review": {
-    "agents": ["claude", "codex"],
+    "agents": ["codex", "claude"],
     "timeout": { "min_minutes": 10, "estimate_factor": 3 },
     "plan_light": { "max_tasks": 1, "max_files": 5 },
     "spec_light": { "max_criteria": 3, "max_lines": 80 },
