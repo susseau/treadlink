@@ -68,6 +68,24 @@ static void test_current_blob_round_trips_limits(void)
     assert_limits(12.5f, 2.0f, 180, &config);
 }
 
+// A blob of a newer firmware (OTA rollback): fields this firmware knows are a prefix
+static void test_longer_blob_keeps_known_fields(void)
+{
+    treadlink_config_t known;
+    config_model_defaults(&known);
+    known.wifi_mode = 1;
+    strcpy(known.wifi_ssid, "dom");
+    uint8_t blob[sizeof(treadlink_config_t) + 16];
+    memset(blob, 0xAA, sizeof(blob));
+    memcpy(blob, &known, sizeof(known));
+    treadlink_config_t config;
+    fill_with_garbage(&config);
+
+    TEST_ASSERT_TRUE(config_model_from_blob(blob, sizeof(blob), &config));
+
+    TEST_ASSERT_EQUAL_STRING("dom", config.wifi_ssid);
+}
+
 static void test_unknown_blob_size_gives_defaults(void)
 {
     const uint8_t blob[100] = {0};
@@ -242,6 +260,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_v1_blob_keeps_fields_and_gets_default_limits);
     RUN_TEST(test_current_blob_round_trips_limits);
+    RUN_TEST(test_longer_blob_keeps_known_fields);
     RUN_TEST(test_unknown_blob_size_gives_defaults);
     RUN_TEST(test_stored_invalid_limits_fall_back_to_defaults);
     RUN_TEST(test_limits_valid_accepts_defaults_and_edges);
