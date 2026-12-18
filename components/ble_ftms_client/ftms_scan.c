@@ -15,6 +15,7 @@ static uint8_t s_scan_count;
 static ftms_scan_cb_t s_scan_cb;
 
 static int scan_gap_event(struct ble_gap_event *event, void *arg);
+static int start_discovery(void);
 
 void ftms_client_set_scan_cb(ftms_scan_cb_t cb)
 {
@@ -42,7 +43,17 @@ esp_err_t ftms_client_scan_start(void)
 
     s_scan_count = 0;
     ftms_client_set_state(FTMS_STATE_SCANNING);
+    if (start_discovery() != 0) {
+        ftms_client_set_state(FTMS_STATE_IDLE);
+        return ESP_FAIL;
+    }
 
+    ESP_LOGI(TAG, "Scanning for FTMS devices (%ds)...", SCAN_DURATION_MS / 1000);
+    return ESP_OK;
+}
+
+static int start_discovery(void)
+{
     struct ble_gap_disc_params disc_params = {
         .itvl = 0,
         .window = 0,
@@ -56,12 +67,8 @@ esp_err_t ftms_client_scan_start(void)
                            scan_gap_event, NULL);
     if (rc != 0) {
         ESP_LOGE(TAG, "Scan start failed: %d", rc);
-        ftms_client_set_state(FTMS_STATE_IDLE);
-        return ESP_FAIL;
     }
-
-    ESP_LOGI(TAG, "Scanning for FTMS devices (10s)...");
-    return ESP_OK;
+    return rc;
 }
 
 esp_err_t ftms_client_scan_stop(void)

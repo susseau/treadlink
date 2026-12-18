@@ -113,9 +113,7 @@ static esp_err_t handler_disconnect(httpd_req_t *req)
 {
     ftms_client_disconnect();
     web_log('I', "Disconnecting from treadmill");
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_sendstr(req, "{\"status\":\"disconnecting\"}");
-    return ESP_OK;
+    return http_json_send(req, "200 OK", "{\"status\":\"disconnecting\"}");
 }
 
 static esp_err_t handler_reconnect(httpd_req_t *req)
