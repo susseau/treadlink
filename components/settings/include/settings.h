@@ -20,3 +20,5 @@ typedef void (*settings_change_cb_t)(const treadlink_config_t *config);
 esp_err_t settings_on_change(settings_change_cb_t cb);
 // Validates, saves and loads the update into RAM, then notifies the subscribers outside the lock
 settings_result_t settings_apply(const settings_update_t *update, bool workout_active);
+// Saves the treadmill chosen in the panel; notifies the subscribers on SETTINGS_OK
+settings_status_t settings_save_treadmill(const settings_treadmill_t *treadmill);

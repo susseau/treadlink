@@ -197,3 +197,17 @@ static bool is_wifi_changed(const treadlink_config_t *stored, const treadlink_co
            strcmp(stored->wifi_ssid, config->wifi_ssid) != 0 ||
            strcmp(stored->wifi_pass, config->wifi_pass) != 0;
 }
+
+settings_status_t settings_core_save_treadmill(settings_core_t *core, const settings_treadmill_t *treadmill)
+{
+    treadlink_config_t config = core->config;
+    snprintf(config.treadmill_addr, sizeof(config.treadmill_addr), "%s", treadmill->addr);
+    config.treadmill_addr_type = treadmill->addr_type;
+    snprintf(config.treadmill_name, sizeof(config.treadmill_name), "%s", treadmill->name);
+    config_model_sanitize(&config);
+    if (!save_config_blob(core, &config)) {
+        return SETTINGS_SAVE_FAILED;
+    }
+    core->config = config;
+    return SETTINGS_OK;
+}

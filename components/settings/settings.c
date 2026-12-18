@@ -95,6 +95,24 @@ settings_result_t settings_apply(const settings_update_t *update, bool workout_a
     return result;
 }
 
+settings_status_t settings_save_treadmill(const settings_treadmill_t *treadmill)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    settings_status_t status = settings_core_save_treadmill(&s_core, treadmill);
+    treadlink_config_t config = s_core.config;
+    size_t subscriber_count = s_subscriber_count;
+    xSemaphoreGive(s_mutex);
+
+    if (status != SETTINGS_OK) {
+        return status;
+    }
+    // Outside the lock: a subscriber may call settings_get
+    for (size_t i = 0; i < subscriber_count; i++) {
+        s_subscribers[i](&config);
+    }
+    return status;
+}
+
 // The token was saved as an NVS string by earlier firmware, so it keeps that entry type
 static bool is_string_key(const char *key)
 {

@@ -3,6 +3,7 @@
 #include "config_model.h"
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #define SETTINGS_KEY_CONFIG "config"
 #define SETTINGS_KEY_OTA_TOKEN "ota_token"
@@ -67,3 +68,13 @@ typedef struct {
 // RAM changes only when every save succeeded; a rejected update saves nothing.
 settings_result_t settings_core_apply(settings_core_t *core, const settings_update_t *update,
                                       bool workout_active);
+
+typedef struct {
+    const char *addr;    // "AA:BB:CC:DD:EE:FF"
+    uint8_t addr_type;
+    const char *name;
+} settings_treadmill_t;
+
+// Saves the treadmill into the config blob; RAM changes only after a successful save.
+// SETTINGS_OK or SETTINGS_SAVE_FAILED
+settings_status_t settings_core_save_treadmill(settings_core_t *core, const settings_treadmill_t *treadmill);
