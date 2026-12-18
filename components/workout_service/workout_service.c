@@ -1,7 +1,7 @@
 #include "workout_service.h"
 #include "ble_ftms_client.h"
-#include "config_store.h"
 #include "ftms_cmd.h"
+#include "settings.h"
 #include "event_log.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -79,8 +79,7 @@ esp_err_t workout_service_init(void)
 
 workout_start_result_t workout_service_start(const workout_plan_t *plan)
 {
-    treadlink_config_t config;
-    config_store_load(&config);
+    treadlink_config_t config = settings_get();
     const workout_limits_t limits = {
         .speed_max_kmh = config.speed_max_kmh,
         .speed_min_kmh = config.speed_min_kmh,

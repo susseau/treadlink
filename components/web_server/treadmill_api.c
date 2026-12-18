@@ -3,7 +3,7 @@
 #include "http_json.h"
 #include "http_routes.h"
 #include "event_log.h"
-#include "config_store.h"
+#include "settings.h"
 #include "ble_ftms_client.h"
 #include "cJSON.h"
 #include <string.h>
@@ -73,14 +73,15 @@ static bool read_connect_request(const cJSON *json, connect_request_t *request,
 // Saved for auto-connect after reboot and cached for the panel's status
 static void save_treadmill(const connect_request_t *request)
 {
-    treadlink_config_t cfg;
-    config_store_load(&cfg);
-    config_model_format_mac(request->addr, cfg.treadmill_addr);
-    cfg.treadmill_addr_type = request->addr_type;
-    strncpy(cfg.treadmill_name, request->name, sizeof(cfg.treadmill_name) - 1);
-    config_store_save(&cfg);
+    char addr_text[CONFIG_MAC_TEXT_SIZE];
+    config_model_format_mac(request->addr, addr_text);
+    const settings_treadmill_t treadmill = {
+        .addr = addr_text, .addr_type = request->addr_type, .name = request->name};
+    if (settings_save_treadmill(&treadmill) != SETTINGS_OK) {
+        event_log('E', "Treadmill save failed");
+    }
 
-    s_on_saved(request->name, cfg.treadmill_addr);
+    s_on_saved(request->name, addr_text);
 }
 
 static esp_err_t start_connection(httpd_req_t *req, const connect_request_t *request)
