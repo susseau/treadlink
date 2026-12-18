@@ -597,6 +597,57 @@ static void test_apply_disable_ota_clears_token(void)
     TEST_ASSERT_FALSE(settings_core_ota_enabled(&s_core));
 }
 
+static settings_treadmill_t treadmill_input(const char *name)
+{
+    return (settings_treadmill_t){.addr = "AA:BB:CC:DD:EE:01", .addr_type = 1, .name = name};
+}
+
+static void test_save_treadmill_updates_ram_and_blob(void)
+{
+    load_default_config();
+    settings_core_t before = s_core;
+    settings_treadmill_t treadmill = treadmill_input("CENTR-T3");
+
+    settings_status_t status = settings_core_save_treadmill(&s_core, &treadmill);
+
+    TEST_ASSERT_EQUAL_INT(SETTINGS_OK, status);
+    treadlink_config_t stored = reload_from_store().config;
+    TEST_ASSERT_EQUAL_STRING("AA:BB:CC:DD:EE:01", s_core.config.treadmill_addr);
+    TEST_ASSERT_EQUAL_UINT8(1, s_core.config.treadmill_addr_type);
+    TEST_ASSERT_EQUAL_STRING("CENTR-T3", s_core.config.treadmill_name);
+    TEST_ASSERT_EQUAL_STRING("AA:BB:CC:DD:EE:01", stored.treadmill_addr);
+    TEST_ASSERT_EQUAL_UINT8(1, stored.treadmill_addr_type);
+    TEST_ASSERT_EQUAL_STRING("CENTR-T3", stored.treadmill_name);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, before.config.speed_max_kmh, stored.speed_max_kmh);
+    TEST_ASSERT_EQUAL_UINT8(before.config.wifi_mode, stored.wifi_mode);
+    TEST_ASSERT_EQUAL_STRING(before.config.wifi_ssid, stored.wifi_ssid);
+}
+
+static void test_save_treadmill_failure_keeps_ram(void)
+{
+    load_default_config();
+    settings_core_t before = s_core;
+    fail_write(SETTINGS_KEY_CONFIG, 1);
+    settings_treadmill_t treadmill = treadmill_input("CENTR-T3");
+
+    settings_status_t status = settings_core_save_treadmill(&s_core, &treadmill);
+
+    TEST_ASSERT_EQUAL_INT(SETTINGS_SAVE_FAILED, status);
+    assert_ram_unchanged(&before);
+}
+
+static void test_save_treadmill_truncates_long_name(void)
+{
+    load_default_config();
+    settings_treadmill_t treadmill = treadmill_input("0123456789012345678901234567890123456789");
+
+    settings_status_t status = settings_core_save_treadmill(&s_core, &treadmill);
+
+    TEST_ASSERT_EQUAL_INT(SETTINGS_OK, status);
+    TEST_ASSERT_EQUAL_STRING("0123456789012345678901234567890", s_core.config.treadmill_name);
+    TEST_ASSERT_EQUAL_STRING("0123456789012345678901234567890", reload_from_store().config.treadmill_name);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -630,5 +681,8 @@ int main(void)
     RUN_TEST(test_apply_token_save_failure_restores_config);
     RUN_TEST(test_apply_reports_failed_restore);
     RUN_TEST(test_apply_disable_ota_clears_token);
+    RUN_TEST(test_save_treadmill_updates_ram_and_blob);
+    RUN_TEST(test_save_treadmill_failure_keeps_ram);
+    RUN_TEST(test_save_treadmill_truncates_long_name);
     return UNITY_END();
 }
