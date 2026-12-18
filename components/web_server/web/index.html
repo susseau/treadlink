@@ -646,6 +646,8 @@ async function doScan() {
     const scan = await fetch('/api/scan', {method:'POST'});
     if (scan.status === 409) {
       $('scan-list').innerHTML = '<li class="scan-item">Treadmill is connecting</li>';
+    } else if (!scan.ok) {
+      $('scan-list').innerHTML = '<li class="scan-item">Scan failed, try again</li>';
     }
     // A refused scan keeps the previous results, so polling them would show stale devices
     for (let i = 0; scan.ok && i < 5; i++) {

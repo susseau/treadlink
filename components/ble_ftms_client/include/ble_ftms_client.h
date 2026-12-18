@@ -32,6 +32,7 @@ esp_err_t ftms_client_init(ftms_data_cb_t data_cb, ftms_conn_cb_t conn_cb);
 void ftms_client_set_scan_cb(ftms_scan_cb_t cb);
 esp_err_t ftms_client_scan_start(void);
 esp_err_t ftms_client_scan_stop(void);
+// Starts a new reconnect backoff series (attempt counter and fast retries from zero)
 esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type);
 // Valid in the connect callback: true when this connection starts a new session (boot or panel connect, also after failed attempts); false for reconnect after a working link was lost
 bool ftms_client_connection_is_new(void);
