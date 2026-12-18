@@ -27,9 +27,14 @@ typedef struct {
 typedef void (*ftms_data_cb_t)(const ftms_treadmill_data_t *data);
 typedef void (*ftms_conn_cb_t)(bool connected);
 typedef void (*ftms_scan_cb_t)(const ftms_scan_result_t *result);
+// Gets the new state after every actual change; ftms_client_get_state() already returns it.
+// Runs in the task that made the change (NimBLE host, ftms_recon or an HTTP handler),
+// so it must not block.
+typedef void (*ftms_state_cb_t)(ftms_state_t state);
 
 esp_err_t ftms_client_init(ftms_data_cb_t data_cb, ftms_conn_cb_t conn_cb);
 void ftms_client_set_scan_cb(ftms_scan_cb_t cb);
+void ftms_client_set_state_cb(ftms_state_cb_t cb);
 esp_err_t ftms_client_scan_start(void);
 esp_err_t ftms_client_scan_stop(void);
 // Starts a new reconnect backoff series (attempt counter and fast retries from zero)
