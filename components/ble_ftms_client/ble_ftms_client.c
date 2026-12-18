@@ -1,6 +1,7 @@
 #include "ble_ftms_client.h"
 #include "ftms_client_internal.h"
 #include "ftms_parse.h"
+#include "reconnect_policy.h"
 #include "app_log.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
@@ -52,7 +53,7 @@ static TimerHandle_t s_discovery_timer;
 static uint8_t s_saved_addr[6];
 static uint8_t s_saved_addr_type;
 static bool s_should_reconnect;
-static uint32_t s_reconnect_delay_ms;
+static reconnect_policy_t s_reconnect_policy;
 static uint16_t s_reconnect_attempts;
 static bool s_had_working_connection; // true if we were streaming before disconnect
 static volatile bool s_new_session; // set by ftms_client_connect, cleared once the connection is reported
@@ -60,8 +61,6 @@ static volatile uint32_t s_connect_count; // successful connections, lets a refu
 // Guards s_new_session and s_connect_count: the HTTP/main task and the NimBLE host task share them
 static portMUX_TYPE s_session_mux = portMUX_INITIALIZER_UNLOCKED;
 #define RECONNECT_FAST_MS     2000    // first attempt after real disconnect
-#define RECONNECT_INITIAL_MS  5000    // first attempt after failed connect
-#define RECONNECT_MAX_MS      60000
 #define DISCOVERY_TIMEOUT_MS  10000
 
 // Forward declarations
@@ -236,6 +235,21 @@ static int ftms_on_svc_discovered(uint16_t conn_handle, const struct ble_gatt_er
 // Reconnect task — runs BLE GAP calls on its own stack (not timer service task)
 static TaskHandle_t s_reconnect_task_handle;
 
+// The only place that plans the next reconnect attempt
+static void schedule_reconnect(uint32_t delay_ms)
+{
+    ftms_client_set_state(FTMS_STATE_RECONNECTING);
+    xTimerChangePeriod(s_reconnect_timer, pdMS_TO_TICKS(delay_ms), 0);
+    xTimerStart(s_reconnect_timer, 0);
+    ESP_LOGI(TAG, "Reconnect in %lums (attempt %d)", (unsigned long)delay_ms, s_reconnect_attempts + 1);
+}
+
+static void schedule_reconnect_after_failure(void)
+{
+    s_reconnect_attempts++;
+    schedule_reconnect(reconnect_policy_after_failure(&s_reconnect_policy, app_log_now_ms()));
+}
+
 static void reconnect_task(void *arg)
 {
     while (1) {
@@ -243,7 +257,9 @@ static void reconnect_task(void *arg)
         if (s_should_reconnect && s_state == FTMS_STATE_RECONNECTING) {
             ESP_LOGI(TAG, "Attempting reconnection (attempt %d)...", s_reconnect_attempts + 1);
             app_log('I', "Reconnecting to treadmill (attempt %d)...", s_reconnect_attempts + 1);
-            connect_to(s_saved_addr, s_saved_addr_type);
+            if (connect_to(s_saved_addr, s_saved_addr_type) != ESP_OK) {
+                schedule_reconnect_after_failure();
+            }
         }
     }
 }
@@ -298,7 +314,7 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
         if (event->connect.status == 0) {
             s_conn_handle = event->connect.conn_handle;
             ftms_client_set_state(FTMS_STATE_DISCOVERING);
-            s_reconnect_delay_ms = RECONNECT_INITIAL_MS;
+            reconnect_policy_reset(&s_reconnect_policy);
             s_reconnect_attempts = 0;
             xTimerStart(s_discovery_timer, 0);
             ESP_LOGI(TAG, "Connected to treadmill (handle=%d)", s_conn_handle);
@@ -327,20 +343,12 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
             s_new_session = false;
             portEXIT_CRITICAL(&s_session_mux);
         } else {
-            s_reconnect_attempts++;
-            ESP_LOGE(TAG, "Connection failed: %d (attempt %d)", event->connect.status, s_reconnect_attempts);
-            ftms_client_set_state(s_should_reconnect ? FTMS_STATE_RECONNECTING : FTMS_STATE_IDLE);
+            ESP_LOGE(TAG, "Connection failed: %d (attempt %d)", event->connect.status, s_reconnect_attempts + 1);
             if (s_should_reconnect) {
-                // Exponential backoff: 5s -> 10s -> 20s -> 40s -> 60s max
-                xTimerChangePeriod(s_reconnect_timer, pdMS_TO_TICKS(s_reconnect_delay_ms), 0);
-                xTimerStart(s_reconnect_timer, 0);
-                ESP_LOGI(TAG, "Reconnect in %lums (attempt %d)", (unsigned long)s_reconnect_delay_ms, s_reconnect_attempts + 1);
-                if (s_reconnect_delay_ms < RECONNECT_MAX_MS) {
-                    s_reconnect_delay_ms *= 2;
-                    if (s_reconnect_delay_ms > RECONNECT_MAX_MS) {
-                        s_reconnect_delay_ms = RECONNECT_MAX_MS;
-                    }
-                }
+                schedule_reconnect_after_failure();
+            } else {
+                s_reconnect_attempts++;
+                ftms_client_set_state(FTMS_STATE_IDLE);
             }
         }
         break;
@@ -357,14 +365,10 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
         if (s_conn_cb) s_conn_cb(false);
 
         if (s_should_reconnect) {
-            // Fast first reconnect (2s) after a working connection dropped,
-            // otherwise use the backoff delay
-            uint32_t delay = s_had_working_connection ? RECONNECT_FAST_MS : s_reconnect_delay_ms;
+            // Fast first reconnect (2s) after a working connection dropped
             s_reconnect_attempts = 0;
-            s_reconnect_delay_ms = RECONNECT_INITIAL_MS;
-            xTimerChangePeriod(s_reconnect_timer, pdMS_TO_TICKS(delay), 0);
-            xTimerStart(s_reconnect_timer, 0);
-            ESP_LOGI(TAG, "Reconnect in %lums", (unsigned long)delay);
+            reconnect_policy_reset(&s_reconnect_policy);
+            schedule_reconnect(s_had_working_connection ? RECONNECT_FAST_MS : RECONNECT_POLICY_INITIAL_MS);
         }
         break;
 
@@ -414,11 +418,11 @@ esp_err_t ftms_client_init(ftms_data_cb_t data_cb, ftms_conn_cb_t conn_cb)
     s_treadmill_data_val_handle = 0;
     s_control_point_val_handle = 0;
     s_control_acquired = false;
-    s_reconnect_delay_ms = RECONNECT_INITIAL_MS;
+    reconnect_policy_reset(&s_reconnect_policy);
     s_reconnect_attempts = 0;
     s_had_working_connection = false;
 
-    s_reconnect_timer = xTimerCreate("ftms_recon", pdMS_TO_TICKS(RECONNECT_INITIAL_MS),
+    s_reconnect_timer = xTimerCreate("ftms_recon", pdMS_TO_TICKS(RECONNECT_POLICY_INITIAL_MS),
                                       pdFALSE, NULL, reconnect_timer_cb);
     s_discovery_timer = xTimerCreate("ftms_disc", pdMS_TO_TICKS(DISCOVERY_TIMEOUT_MS),
                                       pdFALSE, NULL, discovery_timeout_cb);
