@@ -308,7 +308,8 @@ git commit -m "refactor: tl-zn5 trasy połączenia w treadmill_api.c"
 - inny błąd → jak dziś `500` `{"error":"scan_failed"}`.
 
 `handler_scan` nie woła `ftms_client_clear_scan_results()`: udany
-`ftms_client_scan_start` sam zeruje wyniki, a odmowa zostawia je bez zmian. Odpowiedzi wysyłaj przez
+`ftms_client_scan_start` sam zeruje wyniki, a odmowa zostawia je bez zmian.
+Odpowiedzi wysyłaj przez
 `http_json_send` zamiast `httpd_resp_set_type` + `httpd_resp_sendstr`.
 
 - [ ] **Krok 3: Zbuduj**
