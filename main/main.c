@@ -142,6 +142,20 @@ static void auto_connect_saved_treadmill(void)
     ftms_client_connect(addr, config.treadmill_addr_type);
 }
 
+// Advertising stops when the host resets, so it returns on every sync. The
+// FTMS client re-establishes the treadmill link itself after a reset
+// (disconnect -> retry), and a second connect would interfere with it.
+static void on_ble_ready(void)
+{
+    static bool first_sync = true;
+
+    rsc_server_start_advertising();
+    if (!first_sync) return;
+
+    first_sync = false;
+    auto_connect_saved_treadmill();
+}
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "TreadLink starting...");
@@ -168,11 +182,7 @@ void app_main(void)
     ESP_ERROR_CHECK(ble_common_init());
     ESP_ERROR_CHECK(rsc_server_init(on_garmin_connection));
     ESP_ERROR_CHECK(ftms_client_init(on_ble_treadmill_data, on_treadmill_connection));
-    ble_common_start();
-    vTaskDelay(pdMS_TO_TICKS(200)); // wait for NimBLE host sync
-    rsc_server_start_advertising();
-
-    auto_connect_saved_treadmill();
+    ble_host_start(on_ble_ready);
 
     // Watchdog task — monitors system health
     xTaskCreate(watchdog_task, "watchdog", 2048, NULL, 1, NULL);

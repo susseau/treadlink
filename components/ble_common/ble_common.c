@@ -10,6 +10,8 @@
 
 static const char *TAG = "ble_common";
 
+static ble_host_ready_cb_t s_on_ready;
+
 static void ble_on_sync(void)
 {
     int rc;
@@ -27,6 +29,8 @@ static void ble_on_sync(void)
         ESP_LOGI(TAG, "BLE address: %02X:%02X:%02X:%02X:%02X:%02X",
                  addr[5], addr[4], addr[3], addr[2], addr[1], addr[0]);
     }
+
+    if (s_on_ready) s_on_ready();
 }
 
 static void ble_on_reset(int reason)
@@ -73,8 +77,10 @@ esp_err_t ble_common_init(void)
     return ESP_OK;
 }
 
-void ble_common_start(void)
+void ble_host_start(ble_host_ready_cb_t on_ready)
 {
+    // Set before the host task starts: sync can fire right after it
+    s_on_ready = on_ready;
     nimble_port_freertos_init(ble_host_task);
     ESP_LOGI(TAG, "NimBLE host started");
 }
