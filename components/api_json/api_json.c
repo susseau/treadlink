@@ -1,5 +1,7 @@
 #include "api_json.h"
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 
 static bool add_workout_fields(cJSON *obj, const workout_status_t *status);
 static bool add_live_fields(cJSON *obj, const api_status_t *status);
@@ -9,6 +11,14 @@ static cJSON *append_or_drop(cJSON *array, cJSON *item);
 static cJSON *scan_entry_to_json(const api_scan_entry_t *entry);
 static cJSON *log_entry_to_json(const api_log_entry_t *entry);
 static bool add_rounded(cJSON *obj, const char *name, float value, double scale);
+static bool read_limits(const cJSON *json, settings_update_t *update);
+static bool is_number_or_absent(const cJSON *json, const char *key);
+static void read_settings(const cJSON *json, settings_update_t *update);
+static void read_wifi_mode(const cJSON *json, settings_update_t *update);
+static bool read_float(const cJSON *json, const char *key, float *value);
+static bool read_bool(const cJSON *json, const char *key, bool *value);
+static bool read_string(const cJSON *json, const char *key, char *buf, size_t size);
+static bool is_integer(const cJSON *item);
 
 cJSON *api_json_control_status(bool has_control, bool connected)
 {
@@ -60,6 +70,18 @@ cJSON *api_json_config(const treadlink_config_t *config, bool ota_token_set)
         return NULL;
     }
     return obj;
+}
+
+bool api_json_config_update(const cJSON *json, settings_update_t *update)
+{
+    memset(update, 0, sizeof(*update));
+    if (!read_limits(json, update)) return false;
+
+    read_settings(json, update);
+    read_string(json, "ota_token", update->ota_token, sizeof(update->ota_token));
+    read_string(json, "ota_token_current", update->ota_token_current, sizeof(update->ota_token_current));
+    update->ota_disable = cJSON_IsTrue(cJSON_GetObjectItem(json, "ota_disable"));
+    return true;
 }
 
 cJSON *api_json_scan_results(const api_scan_entry_t *entries, size_t count)
@@ -177,4 +199,78 @@ static cJSON *log_entry_to_json(const api_log_entry_t *entry)
 static bool add_rounded(cJSON *obj, const char *name, float value, double scale)
 {
     return cJSON_AddNumberToObject(obj, name, round((double)value * scale) / scale);
+}
+
+// false when a posted limit has the wrong type; a missing limit keeps the stored one
+static bool read_limits(const cJSON *json, settings_update_t *update)
+{
+    const cJSON *hr_max = cJSON_GetObjectItem(json, "hr_max_bpm");
+    if (!is_number_or_absent(json, "speed_max_kmh") || !is_number_or_absent(json, "speed_min_kmh")
+        || (hr_max && !is_integer(hr_max))) {
+        return false;
+    }
+    update->has_speed_max_kmh = read_float(json, "speed_max_kmh", &update->speed_max_kmh);
+    update->has_speed_min_kmh = read_float(json, "speed_min_kmh", &update->speed_min_kmh);
+    update->has_hr_max_bpm = hr_max != NULL;
+    if (hr_max) update->hr_max_bpm = hr_max->valueint;
+    return true;
+}
+
+static bool is_number_or_absent(const cJSON *json, const char *key)
+{
+    const cJSON *item = cJSON_GetObjectItem(json, key);
+    return !item || cJSON_IsNumber(item);
+}
+
+// Fields with a wrong type are ignored, as if they were not posted
+static void read_settings(const cJSON *json, settings_update_t *update)
+{
+    update->has_cadence_factor = read_float(json, "cadence_factor", &update->cadence_factor);
+    update->has_cadence_offset = read_float(json, "cadence_offset", &update->cadence_offset);
+    read_wifi_mode(json, update);
+    update->has_wifi_ssid = read_string(json, "wifi_ssid", update->wifi_ssid, sizeof(update->wifi_ssid));
+    update->has_wifi_pass = read_string(json, "wifi_pass", update->wifi_pass, sizeof(update->wifi_pass));
+    update->has_auto_connect = read_bool(json, "auto_connect", &update->auto_connect);
+    update->has_speed_is_mph = read_bool(json, "speed_is_mph", &update->speed_is_mph);
+}
+
+// A fractional mode becomes -1, so settings rejects it instead of rounding it to a valid one
+static void read_wifi_mode(const cJSON *json, settings_update_t *update)
+{
+    const cJSON *item = cJSON_GetObjectItem(json, "wifi_mode");
+    if (!cJSON_IsNumber(item)) return;
+    update->has_wifi_mode = true;
+    update->wifi_mode = is_integer(item) ? item->valueint : -1;
+}
+
+static bool read_float(const cJSON *json, const char *key, float *value)
+{
+    const cJSON *item = cJSON_GetObjectItem(json, key);
+    if (!cJSON_IsNumber(item)) return false;
+    *value = (float)item->valuedouble;
+    return true;
+}
+
+static bool read_bool(const cJSON *json, const char *key, bool *value)
+{
+    const cJSON *item = cJSON_GetObjectItem(json, key);
+    if (!cJSON_IsBool(item)) return false;
+    *value = cJSON_IsTrue(item);
+    return true;
+}
+
+// Truncates to buf; NUL-terminated
+static bool read_string(const cJSON *json, const char *key, char *buf, size_t size)
+{
+    const cJSON *item = cJSON_GetObjectItem(json, key);
+    if (!cJSON_IsString(item)) return false;
+    snprintf(buf, size, "%s", item->valuestring);
+    return true;
+}
+
+// Copy of http_json_is_integer (web_server), which api_json cannot use: http_json depends on httpd.
+// cJSON saturates valueint, so a fraction or an out-of-int value differs from valuedouble
+static bool is_integer(const cJSON *item)
+{
+    return cJSON_IsNumber(item) && (double)item->valueint == item->valuedouble;
 }

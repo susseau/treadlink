@@ -5,7 +5,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#include "config_store.h"
+#include "settings.h"
 #include "led_status.h"
 #include "app_log.h"
 #include "ble_common.h"
@@ -18,8 +18,6 @@
 #include "workout_service.h"
 
 static const char *TAG = "treadlink";
-
-static treadlink_config_t s_config;
 
 // --- Callbacks ---
 
@@ -138,13 +136,14 @@ static void start_web_server(void)
 
 static void auto_connect_saved_treadmill(void)
 {
-    if (!s_config.auto_connect || s_config.treadmill_addr[0] == '\0') return;
+    treadlink_config_t config = settings_get();
+    if (!config.auto_connect || config.treadmill_addr[0] == '\0') return;
 
     uint8_t addr[6];
-    if (!config_model_parse_mac(s_config.treadmill_addr, addr)) return;
+    if (!config_model_parse_mac(config.treadmill_addr, addr)) return;
 
-    web_log('I', "Auto-connecting to %s", s_config.treadmill_addr);
-    ftms_client_connect(addr, s_config.treadmill_addr_type);
+    web_log('I', "Auto-connecting to %s", config.treadmill_addr);
+    ftms_client_connect(addr, config.treadmill_addr_type);
 }
 
 // A new OTA image stays pending until it proves it works; a reset before that rolls it back
@@ -163,7 +162,7 @@ static bool is_image_pending(void)
 // in AP mode the device is the network
 static bool is_network_ready(void)
 {
-    return s_config.wifi_mode == 0 || wifi_manager_is_connected();
+    return settings_get().wifi_mode == 0 || wifi_manager_is_connected();
 }
 
 static void confirm_image_task(void *arg)
@@ -199,8 +198,8 @@ void app_main(void)
     ESP_LOGI(TAG, "TreadLink starting...");
 
     // NVS + config
-    ESP_ERROR_CHECK(config_store_init());
-    config_store_load(&s_config);
+    ESP_ERROR_CHECK(settings_init());
+    treadlink_config_t config = settings_get();
 
     // LED
     ESP_ERROR_CHECK(led_status_init());
@@ -208,14 +207,14 @@ void app_main(void)
 
     // WiFi
     wifi_manager_init();
-    if (s_config.wifi_mode == 0) {
+    if (config.wifi_mode == 0) {
         wifi_manager_start_ap();
     } else {
-        wifi_manager_start_sta(s_config.wifi_ssid, s_config.wifi_pass);
+        wifi_manager_start_sta(config.wifi_ssid, config.wifi_pass);
     }
     vTaskDelay(pdMS_TO_TICKS(100)); // brief settle for WiFi AP
 
-    telemetry_service_init(&s_config);
+    telemetry_service_init();
     start_web_server();
 
     // BLE: configure stack, register all services, then start host

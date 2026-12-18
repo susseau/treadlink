@@ -1,9 +1,11 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unity.h>
 #include "api_json.h"
 #include "cJSON.h"
 #include "config_model.h"
+#include "settings_core.h"
 #include "workout.h"
 
 #define PRINTED_MAX 512
@@ -341,6 +343,124 @@ static void test_log_keeps_full_entry_text(void)
     cJSON_Delete(parsed);
 }
 
+// Parses body and fills update; returns the parser result.
+static bool parse_update(const char *body, settings_update_t *update)
+{
+    cJSON *json = cJSON_Parse(body);
+    TEST_ASSERT_NOT_NULL(json);
+    bool ok = api_json_config_update(json, update);
+    cJSON_Delete(json);
+    return ok;
+}
+
+static void test_update_rejects_string_speed(void)
+{
+    settings_update_t update;
+
+    TEST_ASSERT_FALSE(parse_update("{\"speed_max_kmh\":\"x\"}", &update));
+}
+
+static void test_update_rejects_fractional_hr(void)
+{
+    settings_update_t update;
+
+    TEST_ASSERT_FALSE(parse_update("{\"hr_max_bpm\":175.5}", &update));
+}
+
+static void test_update_reads_limits(void)
+{
+    settings_update_t update;
+
+    TEST_ASSERT_TRUE(parse_update("{\"speed_max_kmh\":12.5,\"hr_max_bpm\":180}", &update));
+
+    TEST_ASSERT_TRUE(update.has_speed_max_kmh);
+    TEST_ASSERT_EQUAL_FLOAT(12.5f, update.speed_max_kmh);
+    TEST_ASSERT_TRUE(update.has_hr_max_bpm);
+    TEST_ASSERT_EQUAL_INT(180, update.hr_max_bpm);
+    TEST_ASSERT_FALSE(update.has_speed_min_kmh);
+    TEST_ASSERT_FALSE(update.has_cadence_factor);
+    TEST_ASSERT_FALSE(update.has_cadence_offset);
+    TEST_ASSERT_FALSE(update.has_wifi_mode);
+    TEST_ASSERT_FALSE(update.has_wifi_ssid);
+    TEST_ASSERT_FALSE(update.has_wifi_pass);
+    TEST_ASSERT_FALSE(update.has_auto_connect);
+    TEST_ASSERT_FALSE(update.has_speed_is_mph);
+}
+
+static void test_update_reads_wifi_mode(void)
+{
+    settings_update_t update;
+
+    TEST_ASSERT_TRUE(parse_update("{\"wifi_mode\":1}", &update));
+
+    TEST_ASSERT_TRUE(update.has_wifi_mode);
+    TEST_ASSERT_EQUAL_INT(1, update.wifi_mode);
+}
+
+static void test_update_fractional_wifi_mode_is_invalid(void)
+{
+    settings_update_t update;
+
+    TEST_ASSERT_TRUE(parse_update("{\"wifi_mode\":1.5}", &update));
+
+    TEST_ASSERT_TRUE(update.has_wifi_mode);
+    TEST_ASSERT_EQUAL_INT(-1, update.wifi_mode);
+}
+
+static void test_update_ignores_non_number_wifi_mode(void)
+{
+    settings_update_t string_update;
+    settings_update_t bool_update;
+
+    TEST_ASSERT_TRUE(parse_update("{\"wifi_mode\":\"1\"}", &string_update));
+    TEST_ASSERT_TRUE(parse_update("{\"wifi_mode\":true}", &bool_update));
+
+    TEST_ASSERT_FALSE(string_update.has_wifi_mode);
+    TEST_ASSERT_FALSE(bool_update.has_wifi_mode);
+}
+
+static void test_update_ignores_wrong_type_cadence(void)
+{
+    settings_update_t update;
+
+    TEST_ASSERT_TRUE(parse_update("{\"cadence_factor\":\"x\"}", &update));
+
+    TEST_ASSERT_FALSE(update.has_cadence_factor);
+}
+
+static void test_update_reads_empty_wifi_pass(void)
+{
+    settings_update_t update;
+
+    TEST_ASSERT_TRUE(parse_update("{\"wifi_pass\":\"\"}", &update));
+
+    TEST_ASSERT_TRUE(update.has_wifi_pass);
+    TEST_ASSERT_EQUAL_STRING("", update.wifi_pass);
+}
+
+static void test_update_keeps_too_long_token_detectable(void)
+{
+    char body[128];
+    char token[71];
+    memset(token, 'a', 70);
+    token[70] = '\0';
+    snprintf(body, sizeof(body), "{\"ota_token\":\"%s\"}", token);
+    settings_update_t update;
+
+    TEST_ASSERT_TRUE(parse_update(body, &update));
+
+    TEST_ASSERT_TRUE(strlen(update.ota_token) > OTA_TOKEN_MAX_LEN);
+}
+
+static void test_update_reads_ota_disable(void)
+{
+    settings_update_t update;
+
+    TEST_ASSERT_TRUE(parse_update("{\"ota_disable\":true}", &update));
+
+    TEST_ASSERT_TRUE(update.ota_disable);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -364,5 +484,15 @@ int main(void)
     RUN_TEST(test_log_formats_entries);
     RUN_TEST(test_log_escapes_text);
     RUN_TEST(test_log_keeps_full_entry_text);
+    RUN_TEST(test_update_rejects_string_speed);
+    RUN_TEST(test_update_rejects_fractional_hr);
+    RUN_TEST(test_update_reads_limits);
+    RUN_TEST(test_update_reads_wifi_mode);
+    RUN_TEST(test_update_fractional_wifi_mode_is_invalid);
+    RUN_TEST(test_update_ignores_non_number_wifi_mode);
+    RUN_TEST(test_update_ignores_wrong_type_cadence);
+    RUN_TEST(test_update_reads_empty_wifi_pass);
+    RUN_TEST(test_update_keeps_too_long_token_detectable);
+    RUN_TEST(test_update_reads_ota_disable);
     return UNITY_END();
 }

@@ -7,7 +7,7 @@
 #include "treadmill_api.h"
 #include "config_api.h"
 #include "ota_api.h"
-#include "config_store.h"
+#include "settings.h"
 #include "telemetry_service.h"
 #include "ble_ftms_client.h"
 #include "ftms_cmd.h"
@@ -193,8 +193,7 @@ static esp_err_t run_control_action(const cJSON *json)
 
 static esp_err_t set_limited_speed(double requested_kmh)
 {
-    treadlink_config_t cfg;
-    config_store_load(&cfg);
+    treadlink_config_t cfg = settings_get();
     float clamped = speed_limits_clamp_kmh((float)requested_kmh, cfg.speed_min_kmh, cfg.speed_max_kmh);
     return ftms_cmd_set_speed(clamped, CMDQ_NORMAL);
 }
@@ -285,9 +284,8 @@ esp_err_t web_server_init(void)
     }
     memset(&s_live_data, 0, sizeof(s_live_data));
 
-    // Pre-load cached treadmill info from NVS
-    treadlink_config_t cfg;
-    config_store_load(&cfg);
+    // Pre-load cached treadmill info from the settings
+    treadlink_config_t cfg = settings_get();
     strncpy(s_live_data.treadmill_name, cfg.treadmill_name, sizeof(s_live_data.treadmill_name) - 1);
     strncpy(s_live_data.treadmill_addr, cfg.treadmill_addr, sizeof(s_live_data.treadmill_addr) - 1);
 

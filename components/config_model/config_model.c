@@ -20,6 +20,9 @@ _Static_assert(offsetof(treadlink_config_t, wifi_pass) == offsetof(treadlink_con
 _Static_assert(offsetof(treadlink_config_t, speed_max_kmh) >= sizeof(treadlink_config_v1_t),
                "limits must lie behind the v1 fields");
 
+static bool cadence_factor_in_range(float cadence_factor);
+static bool cadence_offset_in_range(float cadence_offset);
+
 void config_model_defaults(treadlink_config_t *config)
 {
     memset(config, 0, sizeof(*config));
@@ -35,20 +38,21 @@ void config_model_defaults(treadlink_config_t *config)
 bool config_model_from_blob(const void *blob, size_t blob_len, treadlink_config_t *config)
 {
     config_model_defaults(config);
-    if (blob_len != sizeof(treadlink_config_t) && blob_len != sizeof(treadlink_config_v1_t)) {
+    if (blob_len != sizeof(treadlink_config_v1_t) && blob_len < sizeof(treadlink_config_t)) {
         return false;
     }
 
-    memcpy(config, blob, blob_len);
+    size_t known_len = blob_len < sizeof(treadlink_config_t) ? blob_len : sizeof(treadlink_config_t);
+    memcpy(config, blob, known_len);
     config_model_sanitize(config);
     return true;
 }
 
 void config_model_sanitize(treadlink_config_t *config)
 {
-    if (!isfinite(config->cadence_factor) || config->cadence_factor < 0.0f || config->cadence_factor > MAX_CADENCE_FACTOR)
+    if (!cadence_factor_in_range(config->cadence_factor))
         config->cadence_factor = DEFAULT_CADENCE_FACTOR;
-    if (!isfinite(config->cadence_offset) || config->cadence_offset < 0.0f || config->cadence_offset > MAX_CADENCE_OFFSET)
+    if (!cadence_offset_in_range(config->cadence_offset))
         config->cadence_offset = DEFAULT_CADENCE_OFFSET;
 
     if (!config_model_limits_valid(config->speed_max_kmh, config->speed_min_kmh, config->hr_max_bpm)) {
@@ -56,6 +60,25 @@ void config_model_sanitize(treadlink_config_t *config)
         config->speed_min_kmh = DEFAULT_SPEED_MIN_KMH;
         config->hr_max_bpm = DEFAULT_HR_MAX_BPM;
     }
+    // Older firmware saved any posted number; the device already starts STA for every non-zero mode
+    if (config->wifi_mode > 1)
+        config->wifi_mode = 1;
+}
+
+static bool cadence_factor_in_range(float cadence_factor)
+{
+    return isfinite(cadence_factor) && cadence_factor >= 0.0f && cadence_factor <= MAX_CADENCE_FACTOR;
+}
+
+static bool cadence_offset_in_range(float cadence_offset)
+{
+    return isfinite(cadence_offset) && cadence_offset >= 0.0f && cadence_offset <= MAX_CADENCE_OFFSET;
+}
+
+bool config_model_settings_valid(float cadence_factor, float cadence_offset, int wifi_mode)
+{
+    bool wifi_mode_known = wifi_mode == 0 || wifi_mode == 1;
+    return cadence_factor_in_range(cadence_factor) && cadence_offset_in_range(cadence_offset) && wifi_mode_known;
 }
 
 // Comparisons are written so that NaN fails every range check

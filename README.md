@@ -235,7 +235,7 @@ components/
 ├── workout/             # Workout state machine and safety reactions
 ├── workout_service/     # Runs the workout on telemetry and a 1 s tick
 ├── workout_trace/       # Workout trace rows in RAM and their CSV format
-├── config_store/        # NVS persistent configuration
+├── settings/            # Settings in RAM, change rules and NVS (core tested native)
 ├── wifi_manager/        # WiFi AP/STA management
 ├── web_server/          # HTTP REST API + embedded HTML UI
 └── led_status/          # Status LED blink patterns
