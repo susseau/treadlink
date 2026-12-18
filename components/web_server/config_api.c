@@ -1,7 +1,7 @@
 #include "config_api.h"
 #include "api_json.h"
 #include "http_json.h"
-#include "web_server.h"
+#include "event_log.h"
 #include "workout_service.h"
 #include "config_store.h"
 #include "config_model.h"
@@ -172,10 +172,10 @@ static esp_err_t save_config(httpd_req_t *req, const treadlink_config_t *config,
     telemetry_service_set_config(config);
 
     if (!wifi_changed) {
-        web_log('I', "Config saved");
+        event_log('I', "Config saved");
         return http_json_send(req, "200 OK", "{\"status\":\"saved\"}");
     }
-    web_log('I', "WiFi config changed, restarting...");
+    event_log('I', "WiFi config changed, restarting...");
     return http_json_send_restart(req, "{\"status\":\"saved\",\"restart\":true}");
 }
 

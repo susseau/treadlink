@@ -7,7 +7,7 @@ static bool add_connection_fields(cJSON *obj, const api_status_t *status);
 static bool add_config_fields(cJSON *obj, const treadlink_config_t *config);
 static cJSON *append_or_drop(cJSON *array, cJSON *item);
 static cJSON *scan_entry_to_json(const api_scan_entry_t *entry);
-static cJSON *log_entry_to_json(const api_log_entry_t *entry);
+static cJSON *log_entry_to_json(const event_log_entry_t *entry);
 static bool add_rounded(cJSON *obj, const char *name, float value, double scale);
 
 cJSON *api_json_control_status(bool has_control, bool connected)
@@ -71,7 +71,7 @@ cJSON *api_json_scan_results(const api_scan_entry_t *entries, size_t count)
     return array;
 }
 
-cJSON *api_json_log(const api_log_entry_t *entries, size_t count)
+cJSON *api_json_log(const event_log_entry_t *entries, size_t count)
 {
     cJSON *array = cJSON_CreateArray();
     for (size_t i = 0; i < count && array; i++) {
@@ -159,7 +159,7 @@ static cJSON *scan_entry_to_json(const api_scan_entry_t *entry)
     return obj;
 }
 
-static cJSON *log_entry_to_json(const api_log_entry_t *entry)
+static cJSON *log_entry_to_json(const event_log_entry_t *entry)
 {
     const char level_text[2] = {entry->level, '\0'};
 

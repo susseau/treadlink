@@ -25,7 +25,7 @@ static treadlink_config_t s_config;
 
 static void rsc_log_handler(char level, const char *msg)
 {
-    web_log(level, "%s", msg);
+    event_log(level, "%s", msg);
 }
 
 static void update_led_state(void)
@@ -86,7 +86,7 @@ static void restart_rsc_adv_if_needed(void)
 static void on_treadmill_connection(bool connected)
 {
     ESP_LOGI(TAG, "Treadmill %s", connected ? "connected" : "disconnected");
-    web_log(connected ? 'I' : 'W', "Treadmill %s", connected ? "connected" : "disconnected");
+    event_log(connected ? 'I' : 'W', "Treadmill %s", connected ? "connected" : "disconnected");
     // Auto-reconnect keeps the distance: a treadmill without an odometer would drop it to 0 mid-run
     if (connected && ftms_client_connection_is_new()) {
         telemetry_service_reset_distance();
@@ -128,7 +128,6 @@ static void watchdog_task(void *arg)
 // so both must exist before the server accepts requests
 static void start_web_server(void)
 {
-    event_log_set_sink(web_log);
     ESP_ERROR_CHECK(web_server_init());
     web_server_set_simulate_callback(on_treadmill_data);
     ESP_ERROR_CHECK(ftms_cmd_init());
@@ -143,7 +142,7 @@ static void auto_connect_saved_treadmill(void)
     uint8_t addr[6];
     if (!config_model_parse_mac(s_config.treadmill_addr, addr)) return;
 
-    web_log('I', "Auto-connecting to %s", s_config.treadmill_addr);
+    event_log('I', "Auto-connecting to %s", s_config.treadmill_addr);
     ftms_client_connect(addr, s_config.treadmill_addr_type);
 }
 
@@ -182,7 +181,7 @@ static void confirm_image_task(void *arg)
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Firmware confirmation failed: %s", esp_err_to_name(err));
     } else {
-        web_log('I', "Firmware confirmed");
+        event_log('I', "Firmware confirmed");
     }
     vTaskDelete(NULL);
 }
@@ -232,6 +231,6 @@ void app_main(void)
     xTaskCreate(watchdog_task, "watchdog", 2048, NULL, 1, NULL);
 
     start_image_confirmation();
-    web_log('I', "TreadLink ready");
+    event_log('I', "TreadLink ready");
     ESP_LOGI(TAG, "TreadLink ready!");
 }

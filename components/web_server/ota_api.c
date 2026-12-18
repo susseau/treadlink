@@ -3,7 +3,7 @@
 #include "config_store.h"
 #include "config_model.h"
 #include "workout_service.h"
-#include "web_server.h"
+#include "event_log.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include <stdbool.h>
@@ -68,7 +68,7 @@ static esp_err_t write_image(httpd_req_t *req, const esp_partition_t *target)
 static esp_err_t send_write_error(httpd_req_t *req, esp_err_t err)
 {
     ESP_LOGE(TAG, "Firmware update failed: %s", esp_err_to_name(err));
-    web_log('E', "Firmware update failed: %s", esp_err_to_name(err));
+    event_log('E', "Firmware update failed: %s", esp_err_to_name(err));
     if (err == ESP_ERR_OTA_VALIDATE_FAILED) {
         return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_image\"}");
     }
@@ -91,7 +91,7 @@ static bool reject_unauthorized(httpd_req_t *req)
     char given[OTA_TOKEN_HEADER_BUF] = "";
     httpd_req_get_hdr_value_str(req, OTA_TOKEN_HEADER, given, sizeof(given));
     if (!config_model_ota_token_matches(stored, given)) {
-        web_log('W', "Firmware update rejected: wrong token");
+        event_log('W', "Firmware update rejected: wrong token");
         http_json_send(req, "401 Unauthorized", "{\"error\":\"invalid_token\"}");
         return true;
     }
@@ -115,12 +115,12 @@ static esp_err_t handler_ota(httpd_req_t *req)
         return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_size\"}");
     }
 
-    web_log('I', "Firmware update started (%u bytes)", (unsigned)req->content_len);
+    event_log('I', "Firmware update started (%u bytes)", (unsigned)req->content_len);
     esp_err_t err = write_image(req, target);
     if (err != ESP_OK) {
         return send_write_error(req, err);
     }
-    web_log('I', "Firmware updated, restarting...");
+    event_log('I', "Firmware updated, restarting...");
     return http_json_send_restart(req, "{\"status\":\"updated\",\"restart\":true}");
 }
 
