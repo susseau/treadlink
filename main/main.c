@@ -154,13 +154,10 @@ void app_main(void)
     led_status_set(LED_STATE_NO_CONNECTION);
 
     // WiFi
-    wifi_manager_init();
-    if (config.wifi_mode == 0) {
-        wifi_manager_start_ap();
-    } else {
-        wifi_manager_start_sta(config.wifi_ssid, config.wifi_pass);
+    esp_err_t err = wifi_manager_start(&config);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "WiFi start failed: %s", esp_err_to_name(err));
     }
-    vTaskDelay(pdMS_TO_TICKS(100)); // brief settle for WiFi AP
 
     telemetry_service_init();
     start_web_server();

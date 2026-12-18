@@ -240,7 +240,8 @@ components/
 ├── web_server/          # HTTP REST API + embedded HTML UI
 └── led_status/          # Status LED blink patterns
 main/
-└── main.c               # Orchestration + callbacks
+├── main.c               # Orchestration + callbacks
+└── image_confirmation.c # Keeps or rolls back a new OTA image
 test/                    # Native PC tests: pio test -e native
 tools/
 ├── flash/               # Build and flash over USB or Wi-Fi (OTA), with tests

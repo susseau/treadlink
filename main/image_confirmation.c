@@ -5,7 +5,6 @@
 #include "freertos/task.h"
 
 #include "event_log.h"
-#include "settings.h"
 #include "wifi_manager.h"
 
 static const char *TAG = "image_confirm";
@@ -22,18 +21,11 @@ static bool is_image_pending(void)
         && state == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
-// The next update arrives over the network: in STA mode that needs an IP from the router,
-// in AP mode the device is the network
-static bool is_network_ready(void)
-{
-    return settings_get().wifi_mode == 0 || wifi_manager_is_connected();
-}
-
 static void confirm_image_task(void *arg)
 {
     for (int waited_ms = 0; ; waited_ms += IMAGE_CHECK_INTERVAL_MS) {
         vTaskDelay(pdMS_TO_TICKS(IMAGE_CHECK_INTERVAL_MS));
-        if (waited_ms >= IMAGE_TRIAL_RUN_MS && is_network_ready()) {
+        if (waited_ms >= IMAGE_TRIAL_RUN_MS && wifi_manager_network_ready()) {
             break;
         }
         if (waited_ms >= IMAGE_NETWORK_DEADLINE_MS) {

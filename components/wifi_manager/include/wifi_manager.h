@@ -3,8 +3,11 @@
 #include "esp_err.h"
 #include <stdbool.h>
 
-esp_err_t wifi_manager_init(void);
-esp_err_t wifi_manager_start_ap(void);
-esp_err_t wifi_manager_start_sta(const char *ssid, const char *pass);
-bool wifi_manager_is_connected(void);
-esp_err_t wifi_manager_get_ip(char *buf, size_t len);
+#include "config_model.h"
+
+// Brings up the device network chosen in config (AP or STA) with mDNS.
+// Returns the first esp_wifi/esp_netif error; never aborts the device.
+esp_err_t wifi_manager_start(const treadlink_config_t *config);
+// The panel and the next OTA upload can reach the device:
+// AP mode, or STA with an IP
+bool wifi_manager_network_ready(void);
