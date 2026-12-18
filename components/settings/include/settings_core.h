@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config_model.h"
+#include <stdbool.h>
 #include <stddef.h>
 
 #define SETTINGS_KEY_CONFIG "config"
@@ -25,3 +26,5 @@ typedef struct {
 } settings_core_t;
 
 void settings_core_load(settings_core_t *core, const settings_io_t *io);
+bool settings_core_ota_enabled(const settings_core_t *core);
+bool settings_core_ota_token_matches(const settings_core_t *core, const char *given);

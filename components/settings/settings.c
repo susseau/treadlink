@@ -45,6 +45,22 @@ treadlink_config_t settings_get(void)
     return config;
 }
 
+bool settings_ota_enabled(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    bool enabled = settings_core_ota_enabled(&s_core);
+    xSemaphoreGive(s_mutex);
+    return enabled;
+}
+
+bool settings_ota_token_matches(const char *given)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    bool matches = settings_core_ota_token_matches(&s_core, given);
+    xSemaphoreGive(s_mutex);
+    return matches;
+}
+
 // The token was saved as an NVS string by earlier firmware, so it keeps that entry type
 static bool is_string_key(const char *key)
 {

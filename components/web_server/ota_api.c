@@ -1,6 +1,6 @@
 #include "ota_api.h"
 #include "http_json.h"
-#include "config_store.h"
+#include "settings.h"
 #include "config_model.h"
 #include "workout_service.h"
 #include "web_server.h"
@@ -81,16 +81,14 @@ static esp_err_t send_write_error(httpd_req_t *req, esp_err_t err)
 // Sends 403 (no token set) or 401 (wrong or missing token) and returns true when it rejected the request
 static bool reject_unauthorized(httpd_req_t *req)
 {
-    char stored[OTA_TOKEN_MAX_LEN + 1];
-    config_store_load_ota_token(stored, sizeof(stored));
-    if (stored[0] == '\0') {
+    if (!settings_ota_enabled()) {
         http_json_send(req, "403 Forbidden", "{\"error\":\"ota_disabled\"}");
         return true;
     }
 
     char given[OTA_TOKEN_HEADER_BUF] = "";
     httpd_req_get_hdr_value_str(req, OTA_TOKEN_HEADER, given, sizeof(given));
-    if (!config_model_ota_token_matches(stored, given)) {
+    if (!settings_ota_token_matches(given)) {
         web_log('W', "Firmware update rejected: wrong token");
         http_json_send(req, "401 Unauthorized", "{\"error\":\"invalid_token\"}");
         return true;

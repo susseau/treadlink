@@ -32,3 +32,13 @@ void settings_core_load(settings_core_t *core, const settings_io_t *io)
     load_config(core);
     load_ota_token(core);
 }
+
+bool settings_core_ota_enabled(const settings_core_t *core)
+{
+    return core->ota_token[0] != '\0';
+}
+
+bool settings_core_ota_token_matches(const settings_core_t *core, const char *given)
+{
+    return config_model_ota_token_matches(core->ota_token, given);
+}

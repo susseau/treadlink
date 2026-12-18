@@ -4,6 +4,7 @@
 #include "web_server.h"
 #include "workout_service.h"
 #include "config_store.h"
+#include "settings.h"
 #include "config_model.h"
 #include "telemetry_service.h"
 #include "cJSON.h"
@@ -16,12 +17,8 @@
 
 static esp_err_t handler_config_get(httpd_req_t *req)
 {
-    treadlink_config_t config;
-    config_store_load(&config);
-    char ota_token[OTA_TOKEN_MAX_LEN + 1];
-    config_store_load_ota_token(ota_token, sizeof(ota_token));
-
-    return http_json_send_obj(req, "200 OK", api_json_config(&config, ota_token[0] != '\0'));
+    treadlink_config_t config = settings_get();
+    return http_json_send_obj(req, "200 OK", api_json_config(&config, settings_ota_enabled()));
 }
 
 typedef struct {
