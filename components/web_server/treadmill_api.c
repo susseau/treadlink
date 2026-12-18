@@ -118,6 +118,15 @@ static esp_err_t handler_disconnect(httpd_req_t *req)
     return ESP_OK;
 }
 
+static esp_err_t handler_reconnect(httpd_req_t *req)
+{
+    if (ftms_client_reconnect_now() != ESP_OK) {
+        return http_json_send(req, "409 Conflict", "{\"error\":\"not_reconnecting\"}");
+    }
+    web_log('I', "Reconnecting now");
+    return http_json_send(req, "200 OK", "{\"status\":\"connecting\"}");
+}
+
 static const httpd_uri_t uri_scan = {
     .uri = "/api/scan", .method = HTTP_POST, .handler = handler_scan
 };
@@ -130,12 +139,15 @@ static const httpd_uri_t uri_connect = {
 static const httpd_uri_t uri_disconnect = {
     .uri = "/api/disconnect", .method = HTTP_POST, .handler = handler_disconnect
 };
+static const httpd_uri_t uri_reconnect = {
+    .uri = "/api/reconnect", .method = HTTP_POST, .handler = handler_reconnect
+};
 
 esp_err_t treadmill_api_register(httpd_handle_t server, treadmill_saved_cb_t on_saved)
 {
     s_on_saved = on_saved;
     static const httpd_uri_t *const routes[] = {
-        &uri_scan, &uri_scan_results, &uri_connect, &uri_disconnect,
+        &uri_scan, &uri_scan_results, &uri_connect, &uri_disconnect, &uri_reconnect,
     };
     return http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }

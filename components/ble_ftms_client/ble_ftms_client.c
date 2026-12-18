@@ -468,6 +468,18 @@ bool ftms_client_connection_is_new(void)
     return s_new_session;
 }
 
+// Wakes reconnect_task like the timer does: the policy keeps counting failures, so a failed
+// manual attempt brings back the rare retries after 10 minutes
+esp_err_t ftms_client_reconnect_now(void)
+{
+    if (s_state != FTMS_STATE_RECONNECTING) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    xTimerStop(s_reconnect_timer, 0);
+    xTaskNotifyGive(s_reconnect_task_handle);
+    return ESP_OK;
+}
+
 // Reconnects go here directly, so they keep the session of the connection they restore
 static esp_err_t connect_to(const uint8_t addr[6], uint8_t addr_type)
 {
