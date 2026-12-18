@@ -200,7 +200,8 @@ input:focus,select:focus{border-color:var(--accent)}
       <div class="connected-name" id="recon-name"></div>
       <div class="connected-addr" id="recon-status" style="color:var(--yellow)"></div>
     </div>
-    <button class="btn btn-danger" onclick="doStopReconnect()" style="margin-top:12px">Stop Reconnecting</button>
+    <button class="btn btn-accent" onclick="doReconnectNow()" style="margin-top:12px">Connect now</button>
+    <button class="btn btn-danger" onclick="doStopReconnect()" style="margin-top:8px">Stop Reconnecting</button>
     <button class="btn-link" onclick="doStopAndScan()" style="display:block;text-align:center;width:100%">Scan for different treadmill</button>
   </div>
   <!-- Connected: treadmill info -->
@@ -642,8 +643,14 @@ async function doScan() {
   $('btn-scan').textContent = 'Scanning\u2026';
   $('scan-list').innerHTML = '';
   try {
-    await fetch('/api/scan', {method:'POST'});
-    for (let i = 0; i < 5; i++) {
+    const scan = await fetch('/api/scan', {method:'POST'});
+    if (scan.status === 409) {
+      $('scan-list').innerHTML = '<li class="scan-item">Treadmill is connecting</li>';
+    } else if (!scan.ok) {
+      $('scan-list').innerHTML = '<li class="scan-item">Scan failed, try again</li>';
+    }
+    // A refused scan keeps the previous results, so polling them would show stale devices
+    for (let i = 0; scan.ok && i < 5; i++) {
       await new Promise(r => setTimeout(r, 2000));
       const r = await fetch('/api/scan/results');
       if (!r.ok) continue;
@@ -687,6 +694,10 @@ async function doDisconnect() {
 
 async function doStopReconnect() {
   try { await fetch('/api/disconnect', {method:'POST'}); } catch(e) {}
+}
+
+async function doReconnectNow() {
+  try { await fetch('/api/reconnect', {method:'POST'}); } catch(e) {}
 }
 
 async function doStopAndScan() {

@@ -1,5 +1,7 @@
 #include "ble_ftms_client.h"
+#include "ftms_client_internal.h"
 #include "ftms_parse.h"
+#include "reconnect_policy.h"
 #include "app_log.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
@@ -32,7 +34,6 @@ static volatile ftms_state_t s_state = FTMS_STATE_IDLE;
 // Callbacks
 static ftms_data_cb_t s_data_cb;
 static ftms_conn_cb_t s_conn_cb;
-static ftms_scan_cb_t s_scan_cb;
 
 // Called after a speed/incline/start/stop Control Point write finishes
 static void (*s_cmd_write_cb)(void);
@@ -52,7 +53,7 @@ static TimerHandle_t s_discovery_timer;
 static uint8_t s_saved_addr[6];
 static uint8_t s_saved_addr_type;
 static bool s_should_reconnect;
-static uint32_t s_reconnect_delay_ms;
+static reconnect_policy_t s_reconnect_policy;
 static uint16_t s_reconnect_attempts;
 static bool s_had_working_connection; // true if we were streaming before disconnect
 static volatile bool s_new_session; // set by ftms_client_connect, cleared once the connection is reported
@@ -60,13 +61,7 @@ static volatile uint32_t s_connect_count; // successful connections, lets a refu
 // Guards s_new_session and s_connect_count: the HTTP/main task and the NimBLE host task share them
 static portMUX_TYPE s_session_mux = portMUX_INITIALIZER_UNLOCKED;
 #define RECONNECT_FAST_MS     2000    // first attempt after real disconnect
-#define RECONNECT_INITIAL_MS  5000    // first attempt after failed connect
-#define RECONNECT_MAX_MS      60000
 #define DISCOVERY_TIMEOUT_MS  10000
-
-// Scan results
-static ftms_scan_result_t s_scan_results[FTMS_MAX_SCAN_RESULTS];
-static uint8_t s_scan_count;
 
 // Forward declarations
 static esp_err_t connect_to(const uint8_t addr[6], uint8_t addr_type);
@@ -84,7 +79,7 @@ static int ftms_on_cp_subscribe(uint16_t conn_handle, const struct ble_gatt_erro
 static int ftms_on_cp_write(uint16_t conn_handle, const struct ble_gatt_error *error,
                             struct ble_gatt_attr *attr, void *arg);
 
-static void set_state(ftms_state_t new_state)
+void ftms_client_set_state(ftms_state_t new_state)
 {
     if (s_state != new_state) {
         ESP_LOGI(TAG, "State: %d -> %d", s_state, new_state);
@@ -113,13 +108,13 @@ static int ftms_on_notify(uint16_t conn_handle, uint16_t attr_handle,
 // Subscribe to treadmill data notifications
 static void subscribe_treadmill_data(uint16_t conn_handle, uint16_t val_handle)
 {
-    set_state(FTMS_STATE_SUBSCRIBING);
+    ftms_client_set_state(FTMS_STATE_SUBSCRIBING);
     uint8_t value[2] = {1, 0};
     int rc = ble_gattc_write_flat(conn_handle, val_handle + 1, value, sizeof(value),
                                   ftms_on_subscribe, NULL);
     if (rc != 0) {
         ESP_LOGE(TAG, "Subscribe write failed: %d", rc);
-        set_state(FTMS_STATE_DISCOVERING); // stay in discovery state on failure
+        ftms_client_set_state(FTMS_STATE_DISCOVERING); // stay in discovery state on failure
     }
 }
 
@@ -128,7 +123,7 @@ static int ftms_on_subscribe(uint16_t conn_handle, const struct ble_gatt_error *
 {
     if (error->status == 0) {
         ESP_LOGI(TAG, "Subscribed to treadmill data notifications");
-        set_state(FTMS_STATE_STREAMING);
+        ftms_client_set_state(FTMS_STATE_STREAMING);
         xTimerStop(s_discovery_timer, 0);
 
         // Also subscribe to Control Point indications if available
@@ -240,6 +235,21 @@ static int ftms_on_svc_discovered(uint16_t conn_handle, const struct ble_gatt_er
 // Reconnect task — runs BLE GAP calls on its own stack (not timer service task)
 static TaskHandle_t s_reconnect_task_handle;
 
+// The only place that plans the next reconnect attempt
+static void schedule_reconnect(uint32_t delay_ms)
+{
+    ftms_client_set_state(FTMS_STATE_RECONNECTING);
+    xTimerChangePeriod(s_reconnect_timer, pdMS_TO_TICKS(delay_ms), 0);
+    xTimerStart(s_reconnect_timer, 0);
+    ESP_LOGI(TAG, "Reconnect in %lums (attempt %d)", (unsigned long)delay_ms, s_reconnect_attempts + 1);
+}
+
+static void schedule_reconnect_after_failure(void)
+{
+    s_reconnect_attempts++;
+    schedule_reconnect(reconnect_policy_after_failure(&s_reconnect_policy, app_log_now_ms()));
+}
+
 static void reconnect_task(void *arg)
 {
     while (1) {
@@ -247,7 +257,9 @@ static void reconnect_task(void *arg)
         if (s_should_reconnect && s_state == FTMS_STATE_RECONNECTING) {
             ESP_LOGI(TAG, "Attempting reconnection (attempt %d)...", s_reconnect_attempts + 1);
             app_log('I', "Reconnecting to treadmill (attempt %d)...", s_reconnect_attempts + 1);
-            connect_to(s_saved_addr, s_saved_addr_type);
+            if (connect_to(s_saved_addr, s_saved_addr_type) != ESP_OK) {
+                schedule_reconnect_after_failure();
+            }
         }
     }
 }
@@ -298,79 +310,11 @@ static void reconnect_timer_cb(TimerHandle_t timer)
 static int ftms_gap_event(struct ble_gap_event *event, void *arg)
 {
     switch (event->type) {
-    case BLE_GAP_EVENT_DISC: {
-        struct ble_hs_adv_fields fields;
-        int rc = ble_hs_adv_parse_fields(&fields, event->disc.data,
-                                          event->disc.length_data);
-        if (rc != 0) break;
-
-        bool has_ftms = false;
-        for (int i = 0; i < fields.num_uuids16; i++) {
-            if (ble_uuid_u16(&fields.uuids16[i].u) == 0x1826) {
-                has_ftms = true;
-                break;
-            }
-        }
-        if (!has_ftms) break;
-
-        // Check for duplicate — update name/RSSI if found
-        bool duplicate = false;
-        for (int i = 0; i < s_scan_count; i++) {
-            if (memcmp(s_scan_results[i].addr, event->disc.addr.val, 6) == 0) {
-                duplicate = true;
-                if (fields.name != NULL && fields.name_len > 0 &&
-                    s_scan_results[i].name[0] == '\0') {
-                    size_t copy_len = fields.name_len < sizeof(s_scan_results[i].name) - 1 ?
-                                      fields.name_len : sizeof(s_scan_results[i].name) - 1;
-                    memcpy(s_scan_results[i].name, fields.name, copy_len);
-                    s_scan_results[i].name[copy_len] = '\0';
-                }
-                if (event->disc.rssi > s_scan_results[i].rssi) {
-                    s_scan_results[i].rssi = event->disc.rssi;
-                }
-                break;
-            }
-        }
-        if (duplicate) break;
-
-        // Add new result
-        if (s_scan_count < FTMS_MAX_SCAN_RESULTS) {
-            ftms_scan_result_t *r = &s_scan_results[s_scan_count];
-            memcpy(r->addr, event->disc.addr.val, 6);
-            r->addr_type = event->disc.addr.type;
-            r->rssi = event->disc.rssi;
-
-            if (fields.name != NULL && fields.name_len > 0) {
-                size_t copy_len = fields.name_len < sizeof(r->name) - 1 ?
-                                  fields.name_len : sizeof(r->name) - 1;
-                memcpy(r->name, fields.name, copy_len);
-                r->name[copy_len] = '\0';
-            } else {
-                r->name[0] = '\0';
-            }
-
-            ESP_LOGI(TAG, "Found FTMS device: %s (RSSI: %d)", r->name, r->rssi);
-            s_scan_count++;
-
-            if (s_scan_cb) {
-                s_scan_cb(r);
-            }
-        }
-        break;
-    }
-
-    case BLE_GAP_EVENT_DISC_COMPLETE:
-        ESP_LOGI(TAG, "Scan complete, found %d devices", s_scan_count);
-        if (s_state == FTMS_STATE_SCANNING) {
-            set_state(FTMS_STATE_IDLE);
-        }
-        break;
-
     case BLE_GAP_EVENT_CONNECT:
         if (event->connect.status == 0) {
             s_conn_handle = event->connect.conn_handle;
-            set_state(FTMS_STATE_DISCOVERING);
-            s_reconnect_delay_ms = RECONNECT_INITIAL_MS;
+            ftms_client_set_state(FTMS_STATE_DISCOVERING);
+            reconnect_policy_reset(&s_reconnect_policy);
             s_reconnect_attempts = 0;
             xTimerStart(s_discovery_timer, 0);
             ESP_LOGI(TAG, "Connected to treadmill (handle=%d)", s_conn_handle);
@@ -399,20 +343,12 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
             s_new_session = false;
             portEXIT_CRITICAL(&s_session_mux);
         } else {
-            s_reconnect_attempts++;
-            ESP_LOGE(TAG, "Connection failed: %d (attempt %d)", event->connect.status, s_reconnect_attempts);
-            set_state(s_should_reconnect ? FTMS_STATE_RECONNECTING : FTMS_STATE_IDLE);
+            ESP_LOGE(TAG, "Connection failed: %d (attempt %d)", event->connect.status, s_reconnect_attempts + 1);
             if (s_should_reconnect) {
-                // Exponential backoff: 5s -> 10s -> 20s -> 40s -> 60s max
-                xTimerChangePeriod(s_reconnect_timer, pdMS_TO_TICKS(s_reconnect_delay_ms), 0);
-                xTimerStart(s_reconnect_timer, 0);
-                ESP_LOGI(TAG, "Reconnect in %lums (attempt %d)", (unsigned long)s_reconnect_delay_ms, s_reconnect_attempts + 1);
-                if (s_reconnect_delay_ms < RECONNECT_MAX_MS) {
-                    s_reconnect_delay_ms *= 2;
-                    if (s_reconnect_delay_ms > RECONNECT_MAX_MS) {
-                        s_reconnect_delay_ms = RECONNECT_MAX_MS;
-                    }
-                }
+                schedule_reconnect_after_failure();
+            } else {
+                s_reconnect_attempts++;
+                ftms_client_set_state(FTMS_STATE_IDLE);
             }
         }
         break;
@@ -421,7 +357,7 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
         ESP_LOGW(TAG, "Disconnected from treadmill (reason=%d)", event->disconnect.reason);
         xTimerStop(s_discovery_timer, 0);
         s_had_working_connection = (s_state == FTMS_STATE_STREAMING);
-        set_state(s_should_reconnect ? FTMS_STATE_RECONNECTING : FTMS_STATE_IDLE);
+        ftms_client_set_state(s_should_reconnect ? FTMS_STATE_RECONNECTING : FTMS_STATE_IDLE);
         s_treadmill_data_val_handle = 0;
         s_control_point_val_handle = 0;
         s_control_acquired = false;
@@ -429,14 +365,10 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
         if (s_conn_cb) s_conn_cb(false);
 
         if (s_should_reconnect) {
-            // Fast first reconnect (2s) after a working connection dropped,
-            // otherwise use the backoff delay
-            uint32_t delay = s_had_working_connection ? RECONNECT_FAST_MS : s_reconnect_delay_ms;
+            // Fast first reconnect (2s) after a working connection dropped
             s_reconnect_attempts = 0;
-            s_reconnect_delay_ms = RECONNECT_INITIAL_MS;
-            xTimerChangePeriod(s_reconnect_timer, pdMS_TO_TICKS(delay), 0);
-            xTimerStart(s_reconnect_timer, 0);
-            ESP_LOGI(TAG, "Reconnect in %lums", (unsigned long)delay);
+            reconnect_policy_reset(&s_reconnect_policy);
+            schedule_reconnect(s_had_working_connection ? RECONNECT_FAST_MS : RECONNECT_POLICY_INITIAL_MS);
         }
         break;
 
@@ -481,17 +413,16 @@ esp_err_t ftms_client_init(ftms_data_cb_t data_cb, ftms_conn_cb_t conn_cb)
 {
     s_data_cb = data_cb;
     s_conn_cb = conn_cb;
-    s_scan_count = 0;
     s_state = FTMS_STATE_IDLE;
     s_should_reconnect = false;
     s_treadmill_data_val_handle = 0;
     s_control_point_val_handle = 0;
     s_control_acquired = false;
-    s_reconnect_delay_ms = RECONNECT_INITIAL_MS;
+    reconnect_policy_reset(&s_reconnect_policy);
     s_reconnect_attempts = 0;
     s_had_working_connection = false;
 
-    s_reconnect_timer = xTimerCreate("ftms_recon", pdMS_TO_TICKS(RECONNECT_INITIAL_MS),
+    s_reconnect_timer = xTimerCreate("ftms_recon", pdMS_TO_TICKS(RECONNECT_POLICY_INITIAL_MS),
                                       pdFALSE, NULL, reconnect_timer_cb);
     s_discovery_timer = xTimerCreate("ftms_disc", pdMS_TO_TICKS(DISCOVERY_TIMEOUT_MS),
                                       pdFALSE, NULL, discovery_timeout_cb);
@@ -502,55 +433,15 @@ esp_err_t ftms_client_init(ftms_data_cb_t data_cb, ftms_conn_cb_t conn_cb)
     return ESP_OK;
 }
 
-void ftms_client_set_scan_cb(ftms_scan_cb_t cb)
-{
-    s_scan_cb = cb;
-}
-
 uint16_t ftms_client_get_reconnect_attempts(void)
 {
     return s_reconnect_attempts;
 }
 
-esp_err_t ftms_client_scan_start(void)
+void ftms_client_cancel_reconnect(void)
 {
-    // Stop any active reconnect before scanning
-    if (s_state == FTMS_STATE_RECONNECTING) {
-        xTimerStop(s_reconnect_timer, 0);
-        s_should_reconnect = false;
-    }
-
-    s_scan_count = 0;
-    set_state(FTMS_STATE_SCANNING);
-
-    struct ble_gap_disc_params disc_params = {
-        .itvl = 0,
-        .window = 0,
-        .filter_policy = BLE_HCI_CONN_FILT_NO_WL,
-        .limited = 0,
-        .passive = 0,
-        .filter_duplicates = 0,
-    };
-
-    int rc = ble_gap_disc(BLE_OWN_ADDR_PUBLIC, 10000, &disc_params,
-                           ftms_gap_event, NULL);
-    if (rc != 0) {
-        ESP_LOGE(TAG, "Scan start failed: %d", rc);
-        set_state(FTMS_STATE_IDLE);
-        return ESP_FAIL;
-    }
-
-    ESP_LOGI(TAG, "Scanning for FTMS devices (10s)...");
-    return ESP_OK;
-}
-
-esp_err_t ftms_client_scan_stop(void)
-{
-    ble_gap_disc_cancel();
-    if (s_state == FTMS_STATE_SCANNING) {
-        set_state(FTMS_STATE_IDLE);
-    }
-    return ESP_OK;
+    xTimerStop(s_reconnect_timer, 0);
+    s_should_reconnect = false;
 }
 
 esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type)
@@ -559,6 +450,10 @@ esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type)
     uint32_t connects_before = s_connect_count;
     bool was_new = s_new_session;
     s_new_session = true;
+    // A user connect starts a new failure series, not the slow mode of an abandoned one;
+    // reset before connecting, so a failure reported meanwhile by NimBLE is not erased
+    reconnect_policy_reset(&s_reconnect_policy);
+    s_reconnect_attempts = 0;
     portEXIT_CRITICAL(&s_session_mux);
 
     esp_err_t err = connect_to(addr, addr_type);
@@ -577,11 +472,23 @@ bool ftms_client_connection_is_new(void)
     return s_new_session;
 }
 
+// Wakes reconnect_task like the timer does: the policy keeps counting failures, so a failed
+// manual attempt brings back the rare retries after 10 minutes
+esp_err_t ftms_client_reconnect_now(void)
+{
+    if (s_state != FTMS_STATE_RECONNECTING) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    xTimerStop(s_reconnect_timer, 0);
+    xTaskNotifyGive(s_reconnect_task_handle);
+    return ESP_OK;
+}
+
 // Reconnects go here directly, so they keep the session of the connection they restore
 static esp_err_t connect_to(const uint8_t addr[6], uint8_t addr_type)
 {
     ble_gap_disc_cancel();
-    set_state(FTMS_STATE_CONNECTING);
+    ftms_client_set_state(FTMS_STATE_CONNECTING);
 
     ble_addr_t peer_addr;
     peer_addr.type = addr_type;
@@ -595,7 +502,7 @@ static esp_err_t connect_to(const uint8_t addr[6], uint8_t addr_type)
                               NULL, ftms_gap_event, NULL);
     if (rc != 0) {
         ESP_LOGE(TAG, "Connect failed: %d", rc);
-        set_state(FTMS_STATE_IDLE);
+        ftms_client_set_state(FTMS_STATE_IDLE);
         return ESP_FAIL;
     }
 
@@ -620,7 +527,7 @@ esp_err_t ftms_client_disconnect(void)
             return ESP_FAIL;
         }
     }
-    set_state(FTMS_STATE_IDLE);
+    ftms_client_set_state(FTMS_STATE_IDLE);
     return ESP_OK;
 }
 
@@ -632,17 +539,6 @@ bool ftms_client_is_connected(void)
 ftms_state_t ftms_client_get_state(void)
 {
     return s_state;
-}
-
-const ftms_scan_result_t *ftms_client_get_scan_results(uint8_t *count)
-{
-    *count = s_scan_count;
-    return s_scan_results;
-}
-
-void ftms_client_clear_scan_results(void)
-{
-    s_scan_count = 0;
 }
 
 bool ftms_client_has_control(void)
