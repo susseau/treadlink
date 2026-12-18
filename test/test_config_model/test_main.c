@@ -1,3 +1,4 @@
+#include <math.h>
 #include <string.h>
 #include <unity.h>
 #include "config_model.h"
@@ -134,6 +135,22 @@ static void test_limits_valid_rejects_min_not_below_max(void)
     TEST_ASSERT_FALSE(config_model_limits_valid(2.0f, 2.0f, 175));
 }
 
+static void test_settings_valid_accepts_edges(void)
+{
+    TEST_ASSERT_TRUE(config_model_settings_valid(0.0f, 0.0f, 0));
+    TEST_ASSERT_TRUE(config_model_settings_valid(10.0f, 250.0f, 1));
+}
+
+static void test_settings_valid_rejects_out_of_range(void)
+{
+    TEST_ASSERT_FALSE(config_model_settings_valid(10.5f, 120.0f, 0));
+    TEST_ASSERT_FALSE(config_model_settings_valid(1.4f, -1.0f, 0));
+    TEST_ASSERT_FALSE(config_model_settings_valid(1.4f, 251.0f, 0));
+    TEST_ASSERT_FALSE(config_model_settings_valid(NAN, 120.0f, 0));
+    TEST_ASSERT_FALSE(config_model_settings_valid(1.4f, 120.0f, 2));
+    TEST_ASSERT_FALSE(config_model_settings_valid(1.4f, 120.0f, -1));
+}
+
 static void test_limits_equal_detects_hr_change(void)
 {
     treadlink_config_t base;
@@ -266,6 +283,8 @@ int main(void)
     RUN_TEST(test_limits_valid_accepts_defaults_and_edges);
     RUN_TEST(test_limits_valid_rejects_out_of_range);
     RUN_TEST(test_limits_valid_rejects_min_not_below_max);
+    RUN_TEST(test_settings_valid_accepts_edges);
+    RUN_TEST(test_settings_valid_rejects_out_of_range);
     RUN_TEST(test_limits_equal_detects_hr_change);
     RUN_TEST(test_ota_token_valid_accepts_printable_8_to_64_chars);
     RUN_TEST(test_ota_token_valid_rejects_length_and_characters);
