@@ -2,7 +2,7 @@
 #include "ble_ftms_client.h"
 #include "config_store.h"
 #include "ftms_cmd.h"
-#include "app_log.h"
+#include "event_log.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -20,7 +20,7 @@ static workout_trace_t s_trace;
 static void log_refused(esp_err_t err, bool safety, const char *what)
 {
     if (err == ESP_OK) return;
-    app_log(safety ? 'E' : 'W', "Bieżnia nie dostała komendy %s: %s",
+    event_log(safety ? 'E' : 'W', "Bieżnia nie dostała komendy %s: %s",
              what, esp_err_to_name(err));
 }
 
@@ -44,7 +44,7 @@ static void record_trace_row(const workout_trace_row_t *row, void *ctx)
 // The heap during a workout was never measured: both ends of it go to the log
 static void log_free_heap(workout_lifecycle_t event, void *ctx)
 {
-    app_log('I', "Wolna pamięć: %lu KB (min %lu KB)",
+    event_log('I', "Wolna pamięć: %lu KB (min %lu KB)",
              (unsigned long)(esp_get_free_heap_size() / 1024),
              (unsigned long)(esp_get_minimum_free_heap_size() / 1024));
 }
@@ -54,7 +54,7 @@ static void tick_task(void *arg)
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(TICK_PERIOD_MS));
         xSemaphoreTake(s_mutex, portMAX_DELAY);
-        workout_tick(&s_workout, app_log_now_ms());
+        workout_tick(&s_workout, event_log_now_ms());
         xSemaphoreGive(s_mutex);
     }
 }
@@ -66,7 +66,7 @@ esp_err_t workout_service_init(void)
         return ESP_ERR_NO_MEM;
     }
     const workout_io_t io = {
-        .set_speed = send_speed, .stop = send_stop, .log = app_log_text,
+        .set_speed = send_speed, .stop = send_stop, .log = event_log_text,
         .trace = record_trace_row, .lifecycle = log_free_heap, .ctx = NULL,
     };
     workout_init(&s_workout, &io, &HR_REG_DEFAULT_PARAMS);
@@ -89,7 +89,7 @@ workout_start_result_t workout_service_start(const workout_plan_t *plan)
     bool has_control = ftms_client_has_control();
 
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    workout_start_result_t result = workout_start(&s_workout, plan, &limits, has_control, app_log_now_ms());
+    workout_start_result_t result = workout_start(&s_workout, plan, &limits, has_control, event_log_now_ms());
     if (result == WORKOUT_START_OK) {
         workout_trace_clear(&s_trace);
     }
@@ -115,7 +115,7 @@ void workout_service_on_telemetry(const ftms_treadmill_data_t *ftms, float speed
         .has_elapsed = ftms->has_elapsed,
     };
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    workout_on_telemetry(&s_workout, &telemetry, app_log_now_ms());
+    workout_on_telemetry(&s_workout, &telemetry, event_log_now_ms());
     xSemaphoreGive(s_mutex);
 }
 
@@ -129,7 +129,7 @@ void workout_service_on_disconnect(void)
 workout_status_t workout_service_get_status(void)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    workout_status_t status = workout_get_status(&s_workout, app_log_now_ms());
+    workout_status_t status = workout_get_status(&s_workout, event_log_now_ms());
     xSemaphoreGive(s_mutex);
     return status;
 }

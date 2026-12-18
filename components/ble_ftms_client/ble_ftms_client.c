@@ -2,7 +2,7 @@
 #include "ftms_client_internal.h"
 #include "ftms_parse.h"
 #include "reconnect_policy.h"
-#include "app_log.h"
+#include "event_log.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_gap.h"
@@ -247,7 +247,7 @@ static void schedule_reconnect(uint32_t delay_ms)
 static void schedule_reconnect_after_failure(void)
 {
     s_reconnect_attempts++;
-    schedule_reconnect(reconnect_policy_after_failure(&s_reconnect_policy, app_log_now_ms()));
+    schedule_reconnect(reconnect_policy_after_failure(&s_reconnect_policy, event_log_now_ms()));
 }
 
 static void reconnect_task(void *arg)
@@ -256,7 +256,7 @@ static void reconnect_task(void *arg)
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         if (s_should_reconnect && s_state == FTMS_STATE_RECONNECTING) {
             ESP_LOGI(TAG, "Attempting reconnection (attempt %d)...", s_reconnect_attempts + 1);
-            app_log('I', "Reconnecting to treadmill (attempt %d)...", s_reconnect_attempts + 1);
+            event_log('I', "Reconnecting to treadmill (attempt %d)...", s_reconnect_attempts + 1);
             if (connect_to(s_saved_addr, s_saved_addr_type) != ESP_OK) {
                 schedule_reconnect_after_failure();
             }
@@ -280,10 +280,10 @@ static int ftms_on_mtu(uint16_t conn_handle, const struct ble_gatt_error *error,
 {
     if (error->status == 0) {
         ESP_LOGI(TAG, "MTU %d", mtu);
-        app_log('I', "MTU %d", mtu);
+        event_log('I', "MTU %d", mtu);
     } else {
         ESP_LOGW(TAG, "MTU exchange failed: %d", error->status);
-        app_log('W', "MTU exchange failed: %d", error->status);
+        event_log('W', "MTU exchange failed: %d", error->status);
     }
     start_service_discovery(conn_handle);
     return 0;

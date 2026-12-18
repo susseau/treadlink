@@ -219,7 +219,7 @@ The web interface provides:
 
 ```text
 components/
-├── app_log/             # Shared panel log sink and ms clock
+├── event_log/           # Device event log and ms clock
 ├── ble_common/          # Shared NimBLE stack init
 ├── ble_ftms_client/     # GATT client — connects to treadmill
 ├── ble_rsc_server/      # GATT server — advertises as footpod

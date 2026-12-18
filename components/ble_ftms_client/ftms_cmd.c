@@ -1,7 +1,7 @@
 #include "ftms_cmd.h"
 #include "ble_ftms_client.h"
 #include "telemetry_service.h"
-#include "app_log.h"
+#include "event_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -34,7 +34,7 @@ static bool write_command(const cmdq_command_t *cmd, void *ctx)
 static void on_write_done(void)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    cmdq_on_write_done(&s_queue, app_log_now_ms());
+    cmdq_on_write_done(&s_queue, event_log_now_ms());
     xSemaphoreGive(s_mutex);
 }
 
@@ -44,7 +44,7 @@ static void tick_task(void *arg)
     while (1) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         xSemaphoreTake(s_mutex, portMAX_DELAY);
-        cmdq_tick(&s_queue, app_log_now_ms());
+        cmdq_tick(&s_queue, event_log_now_ms());
         xSemaphoreGive(s_mutex);
     }
 }
@@ -60,7 +60,7 @@ esp_err_t ftms_cmd_init(void)
     if (s_mutex == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    const cmdq_io_t io = { .write = write_command, .log = app_log_text, .ctx = NULL };
+    const cmdq_io_t io = { .write = write_command, .log = event_log_text, .ctx = NULL };
     cmdq_init(&s_queue, &io);
     ftms_client_set_cmd_write_cb(on_write_done);
 
@@ -82,7 +82,7 @@ static esp_err_t push(cmdq_command_t cmd)
         return ESP_ERR_INVALID_STATE;
     }
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    cmdq_push(&s_queue, cmd, app_log_now_ms());
+    cmdq_push(&s_queue, cmd, event_log_now_ms());
     xSemaphoreGive(s_mutex);
     return ESP_OK;
 }
@@ -112,7 +112,7 @@ esp_err_t ftms_cmd_start(void)
 void ftms_cmd_on_telemetry(float speed_kmh, uint16_t elapsed_s)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    cmdq_on_telemetry(&s_queue, speed_kmh, elapsed_s, app_log_now_ms());
+    cmdq_on_telemetry(&s_queue, speed_kmh, elapsed_s, event_log_now_ms());
     xSemaphoreGive(s_mutex);
 }
 

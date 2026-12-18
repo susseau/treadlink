@@ -7,7 +7,7 @@
 
 #include "config_store.h"
 #include "led_status.h"
-#include "app_log.h"
+#include "event_log.h"
 #include "ble_common.h"
 #include "ble_ftms_client.h"
 #include "ftms_cmd.h"
@@ -128,7 +128,7 @@ static void watchdog_task(void *arg)
 // so both must exist before the server accepts requests
 static void start_web_server(void)
 {
-    app_log_set_sink(web_log);
+    event_log_set_sink(web_log);
     ESP_ERROR_CHECK(web_server_init());
     web_server_set_simulate_callback(on_treadmill_data);
     ESP_ERROR_CHECK(ftms_cmd_init());
