@@ -120,6 +120,7 @@ static settings_io_status_t io_status_from(esp_err_t err, const char *key)
 
 static settings_io_status_t nvs_blob_get(void *ctx, const char *key, void *buf, size_t cap, size_t *len)
 {
+    (void)ctx; // NVS needs no context; the seam passes one for the test fake
     nvs_handle_t handle;
     // A missing namespace (nothing saved yet) is reported as ESP_ERR_NVS_NOT_FOUND
     esp_err_t err = nvs_open(NVS_NAMESPACE, NVS_READONLY, &handle);
@@ -148,6 +149,7 @@ static settings_io_status_t nvs_blob_get(void *ctx, const char *key, void *buf, 
 
 static settings_io_status_t nvs_blob_set(void *ctx, const char *key, const void *buf, size_t len)
 {
+    (void)ctx; // NVS needs no context; the seam passes one for the test fake
     nvs_handle_t handle;
     esp_err_t err = nvs_open(NVS_NAMESPACE, NVS_READWRITE, &handle);
     if (err != ESP_OK) {
