@@ -8,3 +8,5 @@ void ftms_state_init(void);
 void ftms_client_set_state(ftms_state_t new_state);
 // Stops the reconnect timer and forgets the reconnect target
 void ftms_client_cancel_reconnect(void);
+// Stops the discovery timeout once Treadmill Data streams
+void ftms_client_discovery_done(void);
