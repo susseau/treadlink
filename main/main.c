@@ -65,17 +65,14 @@ static void on_ble_treadmill_data(const ftms_treadmill_data_t *ftms)
     workout_service_on_telemetry(ftms, sample.speed_kmh);
 }
 
-static void restart_rsc_adv_if_needed(void)
+static bool is_central_busy(ftms_state_t state)
 {
-    // FTMS operations (scan, connect, reconnect) stop BLE advertising.
-    // Restart RSC advertising so Garmin can still discover/connect.
-    // Don't restart during active scan/connect — it would cancel the GAP procedure.
-    ftms_state_t state = ftms_client_get_state();
-    if (!rsc_server_is_connected() &&
-        state != FTMS_STATE_SCANNING &&
-        state != FTMS_STATE_CONNECTING) {
-        rsc_server_start_advertising();
-    }
+    return state == FTMS_STATE_SCANNING || state == FTMS_STATE_CONNECTING;
+}
+
+static void on_treadmill_state(ftms_state_t state)
+{
+    rsc_server_on_central_state(is_central_busy(state));
 }
 
 static void on_treadmill_connection(bool connected)
@@ -92,7 +89,6 @@ static void on_treadmill_connection(bool connected)
     }
     update_led_state();
     web_server_set_connection_status(ftms_client_is_connected(), rsc_server_is_connected());
-    restart_rsc_adv_if_needed();
 }
 
 static void on_garmin_connection(bool connected)
@@ -112,7 +108,6 @@ static void watchdog_task(void *arg)
     while (1) {
         esp_task_wdt_reset();
         update_led_state();
-        restart_rsc_adv_if_needed();
         vTaskDelay(pdMS_TO_TICKS(2000));
     }
 }
@@ -142,6 +137,20 @@ static void auto_connect_saved_treadmill(void)
     ftms_client_connect(addr, config.treadmill_addr_type);
 }
 
+// Advertising stops when the host resets, so it returns on every sync. The
+// FTMS client re-establishes the treadmill link itself after a reset
+// (disconnect -> retry), and a second connect would interfere with it.
+static void on_ble_ready(void)
+{
+    static bool first_sync = true;
+
+    ftms_client_resend_state();
+    if (!first_sync) return;
+
+    first_sync = false;
+    auto_connect_saved_treadmill();
+}
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "TreadLink starting...");
@@ -168,11 +177,8 @@ void app_main(void)
     ESP_ERROR_CHECK(ble_common_init());
     ESP_ERROR_CHECK(rsc_server_init(on_garmin_connection));
     ESP_ERROR_CHECK(ftms_client_init(on_ble_treadmill_data, on_treadmill_connection));
-    ble_common_start();
-    vTaskDelay(pdMS_TO_TICKS(200)); // wait for NimBLE host sync
-    rsc_server_start_advertising();
-
-    auto_connect_saved_treadmill();
+    ftms_client_set_state_cb(on_treadmill_state);
+    ble_host_start(on_ble_ready);
 
     // Watchdog task — monitors system health
     xTaskCreate(watchdog_task, "watchdog", 2048, NULL, 1, NULL);

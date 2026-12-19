@@ -1,0 +1,10 @@
+#pragma once
+
+// Native stand-in for ESP-IDF logging: messages are dropped
+static inline void esp_log_stub(const char *tag, const char *format, ...)
+{
+    (void)tag;
+    (void)format;
+}
+
+#define ESP_LOGI(tag, ...) esp_log_stub(tag, __VA_ARGS__)

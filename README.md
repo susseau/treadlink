@@ -238,6 +238,7 @@ components/
 ├── hr_regulator/        # Heart rate → speed regulator
 ├── reconnect_policy/    # Treadmill reconnect delays (pure, tested native)
 ├── wifi_policy/         # Fallback AP rule (pure, tested native)
+├── rsc_adv_policy/      # When to advertise RSC to Garmin (pure, tested native)
 ├── workout/             # Workout state machine and safety reactions
 ├── workout_service/     # Runs the workout on telemetry and a 1 s tick
 ├── workout_trace/       # Workout trace rows in RAM and their CSV format

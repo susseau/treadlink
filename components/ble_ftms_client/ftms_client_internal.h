@@ -2,7 +2,11 @@
 
 #include "ble_ftms_client.h"
 
+// Creates the state lock; called before any other state function
+void ftms_state_init(void);
 // State of the FTMS client shared by the files of the ble_ftms_client component
 void ftms_client_set_state(ftms_state_t new_state);
 // Stops the reconnect timer and forgets the reconnect target
 void ftms_client_cancel_reconnect(void);
+// Stops the discovery timeout once Treadmill Data streams
+void ftms_client_discovery_done(void);

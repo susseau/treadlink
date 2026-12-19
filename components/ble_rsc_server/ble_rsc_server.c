@@ -1,4 +1,5 @@
 #include "ble_rsc_server.h"
+#include "rsc_adv_policy.h"
 #include "rsc_measurement.h"
 #include "event_log.h"
 #include "esp_log.h"
@@ -19,6 +20,7 @@ static bool s_connected;
 static bool s_notifications_enabled;
 static uint16_t s_rsc_measurement_handle;
 static bool s_first_notify_logged;
+static volatile bool s_central_busy;
 
 // RSC Feature: total distance (bit 1) + walk/run status (bit 2)
 static const uint16_t RSC_FEATURE_FLAGS = 0x0006;
@@ -121,6 +123,8 @@ static const struct ble_gatt_svc_def rsc_svcs[] = {
     {0},
 };
 
+static void advertise_if_allowed(void);
+
 // GAP event handler
 static int rsc_gap_event(struct ble_gap_event *event, void *arg)
 {
@@ -133,7 +137,7 @@ static int rsc_gap_event(struct ble_gap_event *event, void *arg)
             event_log('I', "Garmin connected");
             if (s_conn_cb) s_conn_cb(true);
         } else {
-            rsc_server_start_advertising();
+            advertise_if_allowed();
         }
         break;
 
@@ -153,7 +157,7 @@ static int rsc_gap_event(struct ble_gap_event *event, void *arg)
         s_notifications_enabled = false;
         s_first_notify_logged = false;
         if (s_conn_cb) s_conn_cb(false);
-        rsc_server_start_advertising();
+        advertise_if_allowed();
         break;
     }
 
@@ -190,7 +194,7 @@ static int rsc_gap_event(struct ble_gap_event *event, void *arg)
     }
 
     case BLE_GAP_EVENT_ADV_COMPLETE:
-        rsc_server_start_advertising();
+        advertise_if_allowed();
         break;
 
     default:
@@ -222,7 +226,7 @@ esp_err_t rsc_server_init(rsc_conn_cb_t conn_cb)
     return ESP_OK;
 }
 
-esp_err_t rsc_server_start_advertising(void)
+static esp_err_t start_advertising(void)
 {
     struct ble_gap_adv_params adv_params = {
         .conn_mode = BLE_GAP_CONN_MODE_UND,
@@ -236,7 +240,7 @@ esp_err_t rsc_server_start_advertising(void)
     adv_fields.uuids16 = (ble_uuid16_t[]){BLE_UUID16_INIT(0x1814)};
     adv_fields.num_uuids16 = 1;
     adv_fields.uuids16_is_complete = 1;
-    adv_fields.appearance = 0x0441;
+    adv_fields.appearance = ble_svc_gap_device_appearance();
     adv_fields.appearance_is_present = 1;
 
     int rc = ble_gap_adv_set_fields(&adv_fields);
@@ -264,6 +268,19 @@ esp_err_t rsc_server_start_advertising(void)
     }
 
     return ESP_OK;
+}
+
+static void advertise_if_allowed(void)
+{
+    if (rsc_adv_policy_should_advertise(s_connected, s_central_busy)) {
+        start_advertising();
+    }
+}
+
+void rsc_server_on_central_state(bool central_busy)
+{
+    s_central_busy = central_busy;
+    advertise_if_allowed();
 }
 
 esp_err_t rsc_server_notify(const rsc_data_t *data)
