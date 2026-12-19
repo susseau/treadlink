@@ -112,7 +112,8 @@ TREADLINK_OTA_TOKEN=<token> tools/flash/ota_upload.sh 192.168.4.1
 The script sends `.pio/build/seeed_xiao_esp32s3/firmware.bin` (or the file
 given as the second argument) and waits until `/api/status` reports the
 version stored in the image. It refuses an image whose version the device
-already runs: after a rollback the result could not be told apart, so commit the change first.
+already runs: after a rollback the result could not be told apart, so commit
+the change first.
 
 The version comes from the `VERSION` file. A build of the commit that last
 changed it, in a full clone without local changes, reports that version
