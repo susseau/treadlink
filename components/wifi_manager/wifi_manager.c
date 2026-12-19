@@ -192,7 +192,10 @@ static void start_fallback_ap(void)
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Fallback AP config failed: %s, retrying", esp_err_to_name(err));
         // Without its config the AP would run open under the default ESP name
-        esp_wifi_set_mode(WIFI_MODE_STA);
+        err = esp_wifi_set_mode(WIFI_MODE_STA);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "Fallback AP rollback failed: %s", esp_err_to_name(err));
+        }
         return;
     }
 
@@ -205,7 +208,7 @@ static void stop_fallback_ap(void)
 {
     esp_err_t err = esp_wifi_set_mode(WIFI_MODE_STA);
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "Fallback AP stop failed: %s", esp_err_to_name(err));
+        ESP_LOGW(TAG, "Fallback AP stop failed: %s, retrying", esp_err_to_name(err));
         return;
     }
 
@@ -229,10 +232,7 @@ static void apply_ip_events(sta_link_t *link, uint32_t events, uint32_t now_ms)
     // disconnect, because only this task starts the next attempt
     if (events & NOTIFY_GOT_IP) {
         s_sta_connected = true;
-        // The AP is not on when every start of it has failed so far
-        if (wifi_policy_got_ip(&link->policy) == WIFI_POLICY_STOP_AP && s_ap_fallback) {
-            stop_fallback_ap();
-        }
+        wifi_policy_got_ip(&link->policy);
     }
     if (events & NOTIFY_LOST_IP) {
         s_sta_connected = false;
@@ -242,13 +242,16 @@ static void apply_ip_events(sta_link_t *link, uint32_t events, uint32_t now_ms)
     }
 }
 
-static void start_fallback_ap_when_due(sta_link_t *link, uint32_t now_ms)
+static void switch_fallback_ap_when_due(sta_link_t *link, uint32_t now_ms)
 {
-    // The policy reports START_AP only once, so a failed AP start is retried
-    // from the policy state on every pass
+    // The policy reports START_AP and STOP_AP only once, so a failed switch
+    // is retried from the policy state on every pass
     wifi_policy_tick(&link->policy, now_ms);
-    if (wifi_policy_ap_fallback(&link->policy) && !s_ap_fallback) {
+    bool ap_wanted = wifi_policy_ap_fallback(&link->policy);
+    if (ap_wanted && !s_ap_fallback) {
         start_fallback_ap();
+    } else if (!ap_wanted && s_ap_fallback) {
+        stop_fallback_ap();
     }
 }
 
@@ -273,7 +276,7 @@ static void sta_task(void *arg)
     while (1) {
         uint32_t now_ms = event_log_now_ms();
         apply_ip_events(&link, events, now_ms);
-        start_fallback_ap_when_due(&link, now_ms);
+        switch_fallback_ap_when_due(&link, now_ms);
         connect_sta_when_due(&link, now_ms);
 
         if (xTaskNotifyWait(0, UINT32_MAX, &events,
@@ -293,28 +296,34 @@ static esp_err_t start_sta_task(const char *ssid)
     return ESP_OK;
 }
 
+static esp_err_t start_sta_with_task(const treadlink_config_t *config)
+{
+    ESP_RETURN_ON_ERROR(start_sta(config->wifi_ssid, config->wifi_pass), TAG,
+                        "STA start failed");
+    return start_sta_task(config->wifi_ssid);
+}
+
+static esp_err_t start_ap_after_failed_sta(const char *ssid, esp_err_t sta_err)
+{
+    // Without the AP a device with a broken STA setup could only be fixed over USB
+    ESP_LOGE(TAG, "STA start failed: %s, starting AP", esp_err_to_name(sta_err));
+    event_log('W', "WiFi %s failed to start, AP TreadLink on", ssid);
+    ESP_RETURN_ON_ERROR(start_ap(), TAG, "AP after failed STA start failed");
+    s_ap_fallback = true;
+    return ESP_OK;
+}
+
 esp_err_t wifi_manager_start(const treadlink_config_t *config)
 {
-    esp_err_t err = init_network();
-    if (err != ESP_OK) {
-        return err;
-    }
+    ESP_RETURN_ON_ERROR(init_network(), TAG, "Network init failed");
     if (config->wifi_mode == 0) {
         return start_ap();
     }
 
-    err = start_sta(config->wifi_ssid, config->wifi_pass);
-    if (err == ESP_OK) {
-        err = start_sta_task(config->wifi_ssid);
+    esp_err_t err = start_sta_with_task(config);
+    if (err != ESP_OK) {
+        return start_ap_after_failed_sta(config->wifi_ssid, err);
     }
-    if (err == ESP_OK) {
-        return ESP_OK;
-    }
-    // Without the AP a device with a broken STA setup could only be fixed over USB
-    ESP_LOGE(TAG, "STA start failed: %s, starting AP", esp_err_to_name(err));
-    event_log('W', "WiFi %s failed to start, AP TreadLink on", config->wifi_ssid);
-    ESP_RETURN_ON_ERROR(start_ap(), TAG, "AP after failed STA start failed");
-    s_ap_fallback = true;
     return ESP_OK;
 }
 
