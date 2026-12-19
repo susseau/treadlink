@@ -28,6 +28,8 @@ typedef struct {
     bool has_control;
     bool reconnecting;
     uint16_t reconnect_attempts;
+    const char *wifi_state;  // wifi_state_name()
+    const char *wifi_ssid;   // "" in AP mode
 } api_status_t;
 
 // {"has_control":<bool>,"connected":<bool>}; NULL when out of memory

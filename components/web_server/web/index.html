@@ -16,6 +16,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,sa
 .conn-row{display:flex;align-items:center;gap:10px;padding:6px 0}
 .conn-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .conn-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}.conn-dot.off{background:var(--red);opacity:0.6}
+.conn-dot.warn{background:var(--yellow)}.conn-dot.idle{background:var(--text-sec)}
 .conn-label{font-size:0.9em;flex:1}.conn-status{font-size:0.85em;color:var(--text-sec)}
 .data-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .data-cell{text-align:center;padding:14px 8px;background:var(--bg);border-radius:8px}
@@ -139,6 +140,11 @@ input:focus,select:focus{border-color:var(--accent)}
     <span class="conn-dot" id="dot-gm"></span>
     <span class="conn-label">Garmin Watch</span>
     <span class="conn-status" id="st-gm">Disconnected</span>
+  </div>
+  <div class="conn-row">
+    <span class="conn-dot idle" id="dot-wifi"></span>
+    <span class="conn-label">WiFi</span>
+    <span class="conn-status" id="st-wifi">--</span>
   </div>
 </div>
 
@@ -552,6 +558,20 @@ function renderConnectionStatus(d) {
   }
   $('dot-gm').className = 'conn-dot ' + (d.garmin_connected ? 'on' : 'off');
   $('st-gm').textContent = d.garmin_connected ? 'Connected' : 'Disconnected';
+  renderWifiStatus(d);
+}
+
+// A state outside the table (e.g. older firmware without wifi_state) shows as AP mode
+function renderWifiStatus(d) {
+  const ssid = d.wifi_ssid;
+  const byState = {
+    connected: ['on', 'Connected to ' + ssid],
+    connecting: ['warn', 'Connecting to ' + ssid + '\u2026'],
+    ap_fallback: ['warn', 'No connection to ' + ssid + ' \u2014 TreadLink AP on'],
+  };
+  const [dot, text] = byState[d.wifi_state] || ['idle', 'TreadLink AP'];
+  $('dot-wifi').className = 'conn-dot ' + dot;
+  $('st-wifi').textContent = text;
 }
 
 function renderTreadmillCard(d) {

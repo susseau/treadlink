@@ -147,6 +147,11 @@ router off), it also opens the **TreadLink** AP, so the panel stays at
 `192.168.4.1`. It keeps trying your WiFi every minute and closes the AP once
 connected.
 
+The **WiFi** row in the panel's connection card shows the network state:
+grey "TreadLink AP" in AP mode, green "Connected to" your network, yellow
+"Connecting to" your network while waiting for an IP, and yellow "No
+connection to … — TreadLink AP on" once the fallback AP is up.
+
 ### HTTPS through a reverse proxy
 
 The device serves plain HTTP only, and no public certificate authority signs

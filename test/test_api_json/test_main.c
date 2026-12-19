@@ -61,6 +61,8 @@ static api_status_t base_status(void)
         .has_control = true,
         .reconnecting = false,
         .reconnect_attempts = 0,
+        .wifi_state = "connected",
+        .wifi_ssid = "Home",
     };
 }
 
@@ -100,9 +102,55 @@ static void test_status_keeps_panel_keys(void)
         "\"speed_kmh\":3.4,\"cadence_spm\":120,\"distance_m\":150,\"incline_pct\":2.5,"
         "\"hr_bpm\":72,\"elapsed_s\":130,\"speed_is_mph\":false,\"treadmill_name\":\"Centr\","
         "\"treadmill_addr\":\"AA:BB:CC:DD:EE:FF\",\"has_control\":true,\"reconnecting\":false,"
-        "\"reconnect_attempts\":0,\"workout\":{\"state\":\"idle\",\"hr_low\":null,"
+        "\"reconnect_attempts\":0,\"wifi_state\":\"connected\",\"wifi_ssid\":\"Home\","
+        "\"workout\":{\"state\":\"idle\",\"hr_low\":null,"
         "\"hr_high\":null,\"remaining_s\":null,\"target_kmh\":null,\"trace_rows\":0}}",
         printed);
+}
+
+static void assert_wifi_fields(const cJSON *parsed, const char *state, const char *ssid)
+{
+    const cJSON *state_item = cJSON_GetObjectItemCaseSensitive(parsed, "wifi_state");
+    const cJSON *ssid_item = cJSON_GetObjectItemCaseSensitive(parsed, "wifi_ssid");
+    TEST_ASSERT_TRUE(cJSON_IsString(state_item));
+    TEST_ASSERT_TRUE(cJSON_IsString(ssid_item));
+    TEST_ASSERT_EQUAL_STRING(state, state_item->valuestring);
+    TEST_ASSERT_EQUAL_STRING(ssid, ssid_item->valuestring);
+}
+
+static void test_status_reports_connecting_with_ssid(void)
+{
+    api_status_t status = base_status();
+    status.wifi_state = "connecting";
+
+    cJSON *parsed = print_and_parse(api_json_status(&status, idle_workout()));
+
+    assert_wifi_fields(parsed, "connecting", "Home");
+    cJSON_Delete(parsed);
+}
+
+static void test_status_reports_ap_fallback_with_ssid(void)
+{
+    api_status_t status = base_status();
+    status.wifi_state = "ap_fallback";
+    status.wifi_ssid = "Pix";
+
+    cJSON *parsed = print_and_parse(api_json_status(&status, idle_workout()));
+
+    assert_wifi_fields(parsed, "ap_fallback", "Pix");
+    cJSON_Delete(parsed);
+}
+
+static void test_status_reports_ap_with_empty_ssid(void)
+{
+    api_status_t status = base_status();
+    status.wifi_state = "ap";
+    status.wifi_ssid = "";
+
+    cJSON *parsed = print_and_parse(api_json_status(&status, idle_workout()));
+
+    assert_wifi_fields(parsed, "ap", "");
+    cJSON_Delete(parsed);
 }
 
 static void test_status_rounds_speed_to_two_decimals(void)
@@ -468,6 +516,9 @@ int main(void)
     RUN_TEST(test_control_status_reports_both_flags);
     RUN_TEST(test_control_status_all_false);
     RUN_TEST(test_status_keeps_panel_keys);
+    RUN_TEST(test_status_reports_connecting_with_ssid);
+    RUN_TEST(test_status_reports_ap_fallback_with_ssid);
+    RUN_TEST(test_status_reports_ap_with_empty_ssid);
     RUN_TEST(test_status_rounds_speed_to_two_decimals);
     RUN_TEST(test_status_rounds_incline_to_one_decimal);
     RUN_TEST(test_status_escapes_quote_and_control_chars);
