@@ -271,8 +271,13 @@ Oczekiwany wynik: kod niezerowy, bo kompilacja testów pada na nieznanych
   interfejsu.
 - `api_json`: dwa pola na końcu `api_status_t`; `add_connection_fields`
   dopisuje je `cJSON_AddStringToObject` po `reconnect_attempts`.
+- `wifi_manager.h` dołącza `wifi_policy.h` i deklaruje
+  `wifi_manager_state()` oraz `wifi_manager_sta_ssid()` według interfejsu.
 - `wifi_manager_state()` zwraca
   `wifi_state_select(s_ap_mode, s_ap_fallback, s_sta_connected)`.
+- `wifi_manager_sta_ssid()` zwraca `s_sta_ssid`: statyczny bufor startuje
+  wyzerowany, a zapis jest tylko przy starcie STA, więc w trybie AP to `""`,
+  nigdy `NULL`.
 - SSID zapisz do `s_sta_ssid` na początku `start_sta_with_task`, przed
   `start_sta`, i usuń zapis z `start_sta_task`; dziś nieudany start STA
   zostawia `s_sta_ssid` pusty, a panel pokazałby „No connection to  — …”.
