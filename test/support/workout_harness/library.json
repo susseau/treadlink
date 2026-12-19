@@ -1,0 +1,5 @@
+{
+  "name": "workout_harness",
+  "version": "0.0.0",
+  "build": { "srcDir": ".", "includeDir": ".", "srcFilter": ["+<*.c>"] }
+}
