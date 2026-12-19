@@ -70,7 +70,7 @@ config_model_ota_token_change_t config_model_ota_token_change(const char *stored
 #define CONFIG_MAC_TEXT_SIZE 18
 
 // "AA:BB:CC:DD:EE:FF" -> addr in NimBLE order (addr[0] = last byte).
-// false when fewer than 6 hex fields parse; trailing text and 1-digit fields are accepted
+// false unless text is exactly six 2-digit hex fields separated by ':', nothing more
 bool config_model_parse_mac(const char *text, uint8_t addr[6]);
 // addr in NimBLE order -> "AA:BB:CC:DD:EE:FF"
 void config_model_format_mac(const uint8_t addr[6], char text[CONFIG_MAC_TEXT_SIZE]);

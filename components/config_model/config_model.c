@@ -144,15 +144,32 @@ config_model_ota_token_change_t config_model_ota_token_change(const char *stored
     return config_model_ota_token_valid(posted) ? OTA_TOKEN_SET : OTA_TOKEN_INVALID;
 }
 
+static int hex_digit_value(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+// Hand-written instead of sscanf: "%02X" accepts single digits, signs and leading spaces,
+// and sscanf ignores whatever follows the last byte.
 bool config_model_parse_mac(const char *text, uint8_t addr[6])
 {
-    unsigned int a[6];
-    if (sscanf(text, "%02X:%02X:%02X:%02X:%02X:%02X",
-               &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) != 6) {
-        return false;
-    }
+    if (strlen(text) != CONFIG_MAC_TEXT_SIZE - 1) return false;
+
+    uint8_t parsed[6];
     for (int i = 0; i < 6; i++) {
-        addr[i] = (uint8_t)a[5 - i];
+        const char *byte_text = text + i * 3;
+        int high = hex_digit_value(byte_text[0]);
+        int low = hex_digit_value(byte_text[1]);
+        bool separator_ok = i == 5 || byte_text[2] == ':';
+        if (high < 0 || low < 0 || !separator_ok) return false;
+        parsed[i] = (uint8_t)(high << 4 | low);
+    }
+    // Text is most significant byte first, NimBLE addresses are little-endian
+    for (int i = 0; i < 6; i++) {
+        addr[i] = parsed[5 - i];
     }
     return true;
 }
