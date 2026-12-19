@@ -15,7 +15,6 @@ static const ble_uuid16_t FTMS_CONTROL_POINT_UUID = BLE_UUID16_INIT(0x2AD9);
 
 // FTMS Control Point op codes
 #define FTMS_CP_REQUEST_CONTROL   0x00
-#define FTMS_CP_RESET             0x01
 #define FTMS_CP_SET_TARGET_SPEED  0x02
 #define FTMS_CP_SET_TARGET_INCLINE 0x03
 #define FTMS_CP_START_RESUME      0x07
@@ -50,21 +49,19 @@ static int ftms_on_cp_write(uint16_t conn_handle, const struct ble_gatt_error *e
                             struct ble_gatt_attr *attr, void *arg);
 
 // GATT notification callback
-static int ftms_on_notify(uint16_t conn_handle, uint16_t attr_handle,
-                          struct os_mbuf *om, void *arg)
+static void ftms_on_notify(struct os_mbuf *om)
 {
     uint16_t len = OS_MBUF_PKTLEN(om);
     uint8_t buf[64];
     if (len > sizeof(buf)) len = sizeof(buf);
 
     int rc = ble_hs_mbuf_to_flat(om, buf, len, NULL);
-    if (rc != 0) return 0;
+    if (rc != 0) return;
 
     ftms_treadmill_data_t td;
     if (ftms_parse_treadmill_data(buf, len, &td) && s_data_cb) {
         s_data_cb(&td);
     }
-    return 0;
 }
 
 // Subscribe to treadmill data notifications
@@ -267,9 +264,7 @@ void ftms_gatt_on_notify_rx(const struct ble_gap_event *event)
             }
         }
     } else {
-        ftms_on_notify(event->notify_rx.conn_handle,
-                       event->notify_rx.attr_handle,
-                       event->notify_rx.om, NULL);
+        ftms_on_notify(event->notify_rx.om);
     }
 }
 
