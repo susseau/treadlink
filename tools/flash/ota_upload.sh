@@ -65,7 +65,7 @@ main() {
   expected="$(image_version "$firmware")"
   # A rolled-back device would report the same version, so success could not be told apart
   if [[ "$(device_version "$host" || true)" == "$expected" ]]; then
-    echo "Device already runs $expected; commit or set version.txt so the result can be verified" >&2
+    echo "Device already runs $expected; commit the change so the image gets a new version" >&2
     exit 1
   fi
   echo "Uploading $firmware ($expected) to $host..."

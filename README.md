@@ -98,9 +98,10 @@ tools/flash/wifi.sh [host]
 
 It reads the host from `~/.config/treadlink/host` when no argument is given,
 and the token from `TREADLINK_OTA_TOKEN` or `~/.config/treadlink/ota-token`
-(keep that file `chmod 600`). The clean build matters: the version stored in
-the image is cached and would not change after a new commit. Agents use the
-project skill `skills/flash-firmware` (linked from `.claude/skills`).
+(keep that file `chmod 600`). The clean build matters: CMake computes the
+version stored in the image only when it configures, so without it the version
+would not change after a new commit. Agents use the project skill
+`skills/flash-firmware` (linked from `.claude/skills`).
 
 To upload a ready image, call the upload script directly:
 
@@ -112,7 +113,17 @@ The script sends `.pio/build/seeed_xiao_esp32s3/firmware.bin` (or the file
 given as the second argument) and waits until `/api/status` reports the
 version stored in the image. It refuses an image whose version the device
 already runs: after a rollback the result could not be told apart, so commit
-or set the version in `version.txt` first. A plain request works too:
+the change first.
+
+The version comes from the `VERSION` file. A build of the commit that last
+changed it, in a full clone without local changes, reports that version
+alone (`0.1.11`); any other build with git history, including a shallow
+clone, adds the commit (`0.1.11-g72c1705`) and `-dirty`
+for uncommitted changes, so every clean commit uploads as a new version.
+Without git, or when a git query fails, the build warns and uses the
+`VERSION` file alone.
+
+A plain request works too:
 
 ```bash
 curl -H "X-OTA-Token: <token>" \
