@@ -380,7 +380,7 @@ function(_read_git_state prefix source_dir)
   endif()
   _run_git(last_version_change "${source_dir}" log -1 --format=%H -- VERSION)
   _run_git(shallow "${source_dir}" rev-parse --is-shallow-repository)
-  _run_git(changes "${source_dir}" status --porcelain)
+  _run_git(changes "${source_dir}" status --porcelain --untracked-files=normal)
   if(git_failed)
     return()
   endif()
@@ -486,8 +486,9 @@ It refuses an image whose version the device already runs: after a rollback
 the result could not be told apart, so commit the change first.
 
 The version comes from the `VERSION` file. A build of the commit that last
-changed it, without local changes, reports that version alone (`0.1.11`);
-a build with git history adds the commit (`0.1.11-g72c1705`) and `-dirty`
+changed it, in a full clone without local changes, reports that version
+alone (`0.1.11`); any other build with git history, including a shallow
+clone, adds the commit (`0.1.11-g72c1705`) and `-dirty`
 for uncommitted changes, so every clean commit uploads as a new version.
 Without git, or when a git query fails, the build warns and uses the
 `VERSION` file alone.
