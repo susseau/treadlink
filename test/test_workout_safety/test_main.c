@@ -1,7 +1,4 @@
-#include <stdio.h>
-#include <string.h>
 #include <unity.h>
-#include "hr_regulator.h"
 #include "workout.h"
 #include "workout_harness.h"
 
