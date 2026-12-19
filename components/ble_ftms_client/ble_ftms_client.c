@@ -403,6 +403,7 @@ esp_err_t ftms_client_init(ftms_data_cb_t data_cb, ftms_conn_cb_t conn_cb)
 {
     s_data_cb = data_cb;
     s_conn_cb = conn_cb;
+    ftms_state_init();
     ftms_client_set_state(FTMS_STATE_IDLE);
     s_should_reconnect = false;
     s_treadmill_data_val_handle = 0;

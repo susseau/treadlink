@@ -6,16 +6,19 @@
 static int s_calls;
 static ftms_state_t s_reported_state;
 static ftms_state_t s_state_seen_in_callback;
+static int s_lock_held_in_callback;
 
 static void record_state_change(ftms_state_t state)
 {
     s_calls++;
     s_reported_state = state;
     s_state_seen_in_callback = ftms_client_get_state();
+    s_lock_held_in_callback = s_state_lock_buf.held;
 }
 
 void setUp(void)
 {
+    ftms_state_init();
     ftms_client_set_state_cb(NULL);
     ftms_client_set_state(FTMS_STATE_IDLE);
     s_calls = 0;
@@ -61,6 +64,38 @@ void test_no_callback_is_safe(void)
     TEST_ASSERT_EQUAL_INT(FTMS_STATE_CONNECTING, ftms_client_get_state());
 }
 
+// Changes come from several tasks; the lock keeps each state write and its report together,
+// so reports cannot arrive in an order other than the writes
+void test_reports_change_under_lock(void)
+{
+    ftms_client_set_state_cb(record_state_change);
+
+    ftms_client_set_state(FTMS_STATE_SCANNING);
+
+    TEST_ASSERT_EQUAL_INT(1, s_lock_held_in_callback);
+    TEST_ASSERT_EQUAL_INT(0, s_state_lock_buf.held);
+}
+
+void test_resend_reports_current_state_under_lock(void)
+{
+    ftms_client_set_state(FTMS_STATE_STREAMING);
+    ftms_client_set_state_cb(record_state_change);
+
+    ftms_client_resend_state();
+
+    TEST_ASSERT_EQUAL_INT(1, s_calls);
+    TEST_ASSERT_EQUAL_INT(FTMS_STATE_STREAMING, s_reported_state);
+    TEST_ASSERT_EQUAL_INT(1, s_lock_held_in_callback);
+    TEST_ASSERT_EQUAL_INT(0, s_state_lock_buf.held);
+}
+
+void test_resend_without_callback_is_safe(void)
+{
+    ftms_client_resend_state();
+
+    TEST_ASSERT_EQUAL_INT(0, s_state_lock_buf.held);
+}
+
 void test_connected_states(void)
 {
     const ftms_state_t connected[] = {
@@ -87,6 +122,9 @@ int main(void)
     RUN_TEST(test_silent_on_same_state);
     RUN_TEST(test_state_visible_inside_callback);
     RUN_TEST(test_no_callback_is_safe);
+    RUN_TEST(test_reports_change_under_lock);
+    RUN_TEST(test_resend_reports_current_state_under_lock);
+    RUN_TEST(test_resend_without_callback_is_safe);
     RUN_TEST(test_connected_states);
     return UNITY_END();
 }

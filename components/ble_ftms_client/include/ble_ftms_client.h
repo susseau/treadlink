@@ -35,6 +35,8 @@ typedef void (*ftms_state_cb_t)(ftms_state_t state);
 esp_err_t ftms_client_init(ftms_data_cb_t data_cb, ftms_conn_cb_t conn_cb);
 void ftms_client_set_scan_cb(ftms_scan_cb_t cb);
 void ftms_client_set_state_cb(ftms_state_cb_t cb);
+// Calls the state callback with the current state, in order with the reports of changes
+void ftms_client_resend_state(void);
 esp_err_t ftms_client_scan_start(void);
 esp_err_t ftms_client_scan_stop(void);
 // Starts a new reconnect backoff series (attempt counter and fast retries from zero)

@@ -144,7 +144,7 @@ static void on_ble_ready(void)
 {
     static bool first_sync = true;
 
-    rsc_server_on_central_state(is_central_busy(ftms_client_get_state()));
+    ftms_client_resend_state();
     if (!first_sync) return;
 
     first_sync = false;
