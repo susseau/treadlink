@@ -33,6 +33,13 @@ origin nie ma tagów)
 - Tag `v1.0.0` usunąć lokalnie, nie tworzyć nowych tagów.
 - `ota_upload.sh` dalej działa dla kolejnych commitów brancha.
 - README bez nieaktualnych odwołań do `version.txt` i `git describe`.
+- Wersję liczy CMake tylko przy konfiguracji, jak dziś `git describe`:
+  build przyrostowy PlatformIO po nowym commicie zachowuje starą wersję.
+  Decyzja planu: zostaje udokumentowany czysty build (`clean_build.sh`,
+  `wifi.sh`, skill `flash-firmware`) jako jedyna droga wgrania;
+  `ota_upload.sh` odrzuca obraz z wersją, którą urządzenie już ma, więc
+  nieświeży obraz nie przejdzie po cichu. Kroki planu sprawdzające wersję
+  w obrazie budują od zera.
 
 ## File Structure
 
@@ -42,8 +49,8 @@ origin nie ma tagów)
   tymczasowych repozytoriach git; zależy od: `cmake/project_version.cmake`
 - `CMakeLists.txt` — konfiguruje projekt ESP-IDF; zależy od:
   `cmake/project_version.cmake`
-- `.github/workflows/build.yml` — weryfikuje zmianę w CI i przygotowuje
-  artefakt firmware; zależy
+- `.github/workflows/build.yml` — potwierdza w CI, że push daje
+  sprawdzony obraz firmware; zależy
   od: `cmake/project_version.test.sh`
 - `tools/flash/clean_build.sh` — buduje firmware od zera; → bez kodu:
   komentarz o źródle wersji; zależy od: brak
@@ -279,6 +286,12 @@ test_too_long_version_stops() {
   check_error "too long VERSION" "VERSION must hold MAJOR.MINOR.PATCH" "$WORK/too-long"
 }
 
+test_extra_line_stops() {
+  mkdir "$WORK/extra-line"
+  printf '0.1.11\nnotes\n' > "$WORK/extra-line/VERSION"
+  check_error "VERSION with an extra line" "VERSION must hold MAJOR.MINOR.PATCH" "$WORK/extra-line"
+}
+
 test_git_failure_gives_plain_version() {
   local repo argument
   repo="$(make_repo git-failure)"
@@ -297,6 +310,7 @@ test_without_git_gives_plain_version
 test_longest_version_fits_image
 test_malformed_version_stops
 test_too_long_version_stops
+test_extra_line_stops
 test_git_failure_gives_plain_version
 
 if [[ "$failures" -gt 0 ]]; then
@@ -312,9 +326,9 @@ echo "All checks passed"
 bash cmake/project_version.test.sh
 ```
 
-Oczekiwany output: 14 linii `FAIL …`, każda ze stderr
+Oczekiwany output: 15 linii `FAIL …`, każda ze stderr
 `include could not find requested file` (moduł nie istnieje),
-`14 check(s) failed`, exit 1. Linia `SETUP ERROR` znaczy błąd przygotowania
+`15 check(s) failed`, exit 1. Linia `SETUP ERROR` znaczy błąd przygotowania
 repozytorium testowego, nie modułu: zatrzymaj się i zgłoś.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
@@ -322,25 +336,25 @@ repozytorium testowego, nie modułu: zatrzymaj się i zgłoś.
 Utwórz `cmake/project_version.cmake`:
 
 ```cmake
-# Firmware version for PROJECT_VER: the VERSION file, plus the commit for any build other
-# than the clean commit that last changed VERSION (the version bump)
+# Firmware version for PROJECT_VER: the VERSION file; when git state can be read, plus the
+# commit for any build other than the clean commit that last changed VERSION (the bump)
 
 # Sets out_var to the version string of the project in source_dir
 function(treadlink_project_version out_var source_dir)
   _read_version_file(version "${source_dir}")
-  _read_git_state("${source_dir}")
+  _read_git_state(git "${source_dir}")
   if(git_ok)
-    _compose_version(version "${version}" "${head}" "${last_version_change}" "${shallow}"
-                     "${changes}")
+    _compose_version(version "${version}" git)
   endif()
   set(${out_var} "${version}" PARENT_SCOPE)
 endfunction()
 
-# Sets out_var to the version in source_dir/VERSION; stops the configuration unless it is
-# MAJOR.MINOR.PATCH of at most 16 characters, so with -g<sha7>-dirty it fits the 31
-# characters ESP-IDF stores
+# Sets out_var to the version in source_dir/VERSION; stops the configuration unless the
+# whole file is one MAJOR.MINOR.PATCH line of at most 16 characters, so with -g<sha7>-dirty
+# it fits the 31 characters ESP-IDF stores
 function(_read_version_file out_var source_dir)
-  file(STRINGS "${source_dir}/VERSION" version LIMIT_COUNT 1)
+  file(READ "${source_dir}/VERSION" version)
+  string(STRIP "${version}" version)
   string(LENGTH "${version}" length)
   if(NOT version MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$" OR length GREATER 16)
     message(FATAL_ERROR
@@ -349,10 +363,11 @@ function(_read_version_file out_var source_dir)
   set(${out_var} "${version}" PARENT_SCOPE)
 endfunction()
 
-# Sets head, last_version_change, shallow and changes in the caller from git in source_dir,
-# and git_ok to whether git was found and every query succeeded
-function(_read_git_state source_dir)
-  set(git_ok FALSE PARENT_SCOPE)
+# Sets <prefix>_head, <prefix>_last_version_change, <prefix>_shallow and <prefix>_changes
+# in the caller from git in source_dir, and <prefix>_ok to whether git was found and every
+# query succeeded
+function(_read_git_state prefix source_dir)
+  set(${prefix}_ok FALSE PARENT_SCOPE)
   find_package(Git QUIET)
   if(NOT GIT_FOUND)
     message(WARNING "git not found; the firmware version is VERSION alone")
@@ -369,11 +384,11 @@ function(_read_git_state source_dir)
   if(git_failed)
     return()
   endif()
-  set(head "${head}" PARENT_SCOPE)
-  set(last_version_change "${last_version_change}" PARENT_SCOPE)
-  set(shallow "${shallow}" PARENT_SCOPE)
-  set(changes "${changes}" PARENT_SCOPE)
-  set(git_ok TRUE PARENT_SCOPE)
+  set(${prefix}_head "${head}" PARENT_SCOPE)
+  set(${prefix}_last_version_change "${last_version_change}" PARENT_SCOPE)
+  set(${prefix}_shallow "${shallow}" PARENT_SCOPE)
+  set(${prefix}_changes "${changes}" PARENT_SCOPE)
+  set(${prefix}_ok TRUE PARENT_SCOPE)
 endfunction()
 
 # Runs git in source_dir with the remaining arguments and sets out_var to its trimmed output;
@@ -396,10 +411,12 @@ function(_run_git out_var source_dir)
 endfunction()
 
 # Sets out_var to version alone for the clean bump commit, else to version-g<sha7>, with
-# -dirty for local changes; a shallow clone shows its oldest commit as adding VERSION, so
-# it cannot prove a bump
-function(_compose_version out_var version head last_version_change shallow changes)
-  if("${head}" STREQUAL "${last_version_change}" AND "${shallow}" STREQUAL "false"
+# -dirty for local changes; git is the prefix of the state set by _read_git_state. A shallow
+# clone shows its oldest commit as adding VERSION, so it cannot prove a bump
+function(_compose_version out_var version git)
+  set(head "${${git}_head}")
+  set(changes "${${git}_changes}")
+  if("${head}" STREQUAL "${${git}_last_version_change}" AND "${${git}_shallow}" STREQUAL "false"
      AND "${changes}" STREQUAL "")
     set(${out_var} "${version}" PARENT_SCOPE)
     return()
@@ -589,16 +606,41 @@ git add components/web_server/web/index.html &&
 
 ---
 
-## Po wydaniu
+## Task 3: Usunięcie lokalnego tagu v1.0.0
 
-Wykonawca planu po mergu, w głównym repo
-(`git -C "$(git rev-parse --path-format=absolute --git-common-dir)/.."`
-z worktree; tagi są wspólne dla wszystkich worktree, origin ich nie ma),
-usuwa lokalny tag `v1.0.0` z projektu upstream i zapisuje dowód w tickecie:
+**Pliki:** brak (zmiana refów gita).
+
+**Interfejsy:**
+
+- Konsumuje: lokalny tag `v1.0.0` z projektu upstream we wspólnym repo
+  wszystkich worktree (`git rev-parse --git-common-dir`); origin nie ma tagów.
+- Produkuje: brak refa `refs/tags/v1.0.0` i notatka z dowodem w tl-9i4.
+
+**Tryb wykonania (rekomendacja):** inline-batch — jedna komenda.
+
+**Wykonawca (rekomendacja):** claude / trivial — plan podaje komendę.
+
+**Bez TDD:** zmiana refa, nie kodu; weryfikacja w komendzie.
+
+- [ ] **Krok 3: Zaimplementuj minimalnie**
+
+Z worktree zadania. `REPO` to katalog gita wspólny z głównym repo, więc
+usunięcie działa dla wszystkich worktree; komenda najpierw wypisuje go do
+sprawdzenia:
 
 ```bash
-if git rev-parse -q --verify refs/tags/v1.0.0 > /dev/null; then git tag -d v1.0.0; else echo "tag v1.0.0 already absent"; fi && ! git rev-parse -q --verify refs/tags/v1.0.0 && bd update tl-9i4 --append-notes "Tag v1.0.0 usunięty lokalnie: git rev-parse --verify refs/tags/v1.0.0 nie znajduje refa."
+REPO="$(git rev-parse --path-format=absolute --git-common-dir)" && echo "repo: $REPO" && if git -C "$REPO" rev-parse -q --verify refs/tags/v1.0.0 > /dev/null; then git -C "$REPO" tag -d v1.0.0; else echo "tag v1.0.0 already absent"; fi
 ```
 
-Niezerowy exit `git tag -d` albo znaleziony ref po usunięciu: zatrzymaj się
-i zgłoś.
+Oczekiwany output: `repo: /home/michal/projects/treadlink/.git`, potem
+`Deleted tag 'v1.0.0' (was …)` albo `tag v1.0.0 already absent`, exit 0.
+Inna ścieżka repo albo niezerowy exit: zatrzymaj się i zgłoś.
+
+- [ ] **Krok 4: Uruchom, potwierdź pass**
+
+```bash
+REPO="$(git rev-parse --path-format=absolute --git-common-dir)" && ! git -C "$REPO" rev-parse -q --verify refs/tags/v1.0.0 && bd update tl-9i4 --append-notes "Tag v1.0.0 usunięty lokalnie w $REPO: rev-parse --verify refs/tags/v1.0.0 nie znajduje refa."
+```
+
+Oczekiwany output: brak błędu `bd`, exit 0. Krok bez commitu: refy nie są
+plikami brancha.
