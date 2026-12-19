@@ -37,9 +37,9 @@ origin nie ma tagów)
   build przyrostowy PlatformIO po nowym commicie zachowuje starą wersję.
   Decyzja planu: zostaje udokumentowany czysty build (`clean_build.sh`,
   `wifi.sh`, skill `flash-firmware`) jako jedyna droga wgrania;
-  `ota_upload.sh` odrzuca obraz z wersją, którą urządzenie już ma, więc
-  nieświeży obraz nie przejdzie po cichu. Kroki planu sprawdzające wersję
-  w obrazie budują od zera.
+  `ota_upload.sh` odrzuca tylko obraz z wersją równą wersji urządzenia,
+  więc nie wykrywa nieświeżej wersji w obrazie. Kroki planu sprawdzające
+  wersję w obrazie budują od zera.
 
 ## File Structure
 
@@ -49,8 +49,8 @@ origin nie ma tagów)
   tymczasowych repozytoriach git; zależy od: `cmake/project_version.cmake`
 - `CMakeLists.txt` — konfiguruje projekt ESP-IDF; zależy od:
   `cmake/project_version.cmake`
-- `.github/workflows/build.yml` — potwierdza w CI, że push daje
-  sprawdzony obraz firmware; zależy
+- `.github/workflows/build.yml` — orkiestruje zadanie CI dla `main`
+  (push i PR); zależy
   od: `cmake/project_version.test.sh`
 - `tools/flash/clean_build.sh` — buduje firmware od zera; → bez kodu:
   komentarz o źródle wersji; zależy od: brak
@@ -354,7 +354,7 @@ endfunction()
 # it fits the 31 characters ESP-IDF stores
 function(_read_version_file out_var source_dir)
   file(READ "${source_dir}/VERSION" version)
-  string(STRIP "${version}" version)
+  string(REGEX REPLACE "\n$" "" version "${version}")
   string(LENGTH "${version}" length)
   if(NOT version MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$" OR length GREATER 16)
     message(FATAL_ERROR
@@ -620,8 +620,8 @@ git add components/web_server/web/index.html &&
 
 **Reguły stosowalne:**
 
-- `bledy-fail-fast` — inna ścieżka repo albo błąd `git tag -d` zatrzymuje
-  task.
+- `bledy-fail-fast` — inna ścieżka repo, błąd odczytu refa albo
+  `git tag -d` zatrzymuje task.
 
 **Tryb wykonania (rekomendacja):** inline-batch — jedna komenda.
 
@@ -631,22 +631,22 @@ git add components/web_server/web/index.html &&
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
-Z worktree zadania. `REPO` to katalog gita wspólny z głównym repo, więc
-usunięcie działa dla wszystkich worktree; komenda najpierw wypisuje go do
-sprawdzenia:
+Z worktree zadania. `REPO` to katalog gita wspólny dla wszystkich worktree;
+komenda porównuje go z głównym repo przed usunięciem, a `for-each-ref`
+odróżnia brak tagu (pusty wynik) od błędu odczytu (niezerowy exit):
 
 ```bash
-REPO="$(git rev-parse --path-format=absolute --git-common-dir)" && echo "repo: $REPO" && if git -C "$REPO" rev-parse -q --verify refs/tags/v1.0.0 > /dev/null; then git -C "$REPO" tag -d v1.0.0; else echo "tag v1.0.0 already absent"; fi
+REPO="$(git rev-parse --path-format=absolute --git-common-dir)" && [[ "$REPO" == /home/michal/projects/treadlink/.git ]] && TAG="$(git -C "$REPO" for-each-ref refs/tags/v1.0.0)" && if [[ -n "$TAG" ]]; then git -C "$REPO" tag -d v1.0.0; else echo "tag v1.0.0 already absent"; fi
 ```
 
-Oczekiwany output: `repo: /home/michal/projects/treadlink/.git`, potem
-`Deleted tag 'v1.0.0' (was …)` albo `tag v1.0.0 already absent`, exit 0.
-Inna ścieżka repo albo niezerowy exit: zatrzymaj się i zgłoś.
+Oczekiwany output: `Deleted tag 'v1.0.0' (was …)` albo
+`tag v1.0.0 already absent`, exit 0. Niezerowy exit (inne repo, błąd
+odczytu albo usunięcia): zatrzymaj się i zgłoś.
 
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
 ```bash
-REPO="$(git rev-parse --path-format=absolute --git-common-dir)" && ! git -C "$REPO" rev-parse -q --verify refs/tags/v1.0.0 && bd update tl-9i4 --append-notes "Tag v1.0.0 usunięty lokalnie w $REPO: rev-parse --verify refs/tags/v1.0.0 nie znajduje refa."
+REPO="$(git rev-parse --path-format=absolute --git-common-dir)" && [[ "$REPO" == /home/michal/projects/treadlink/.git ]] && TAG="$(git -C "$REPO" for-each-ref refs/tags/v1.0.0)" && [[ -z "$TAG" ]] && bd update tl-9i4 --append-notes "Tag v1.0.0 usunięty lokalnie w $REPO: for-each-ref refs/tags/v1.0.0 pusty."
 ```
 
 Oczekiwany output: brak błędu `bd`, exit 0. Krok bez commitu: refy nie są
