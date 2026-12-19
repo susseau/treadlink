@@ -1,0 +1,131 @@
+#include <stdio.h>
+#include <string.h>
+#include <unity.h>
+#include "hr_regulator.h"
+#include "workout_harness.h"
+
+harness_state_t harness;
+
+const workout_limits_t HARNESS_LIMITS = { .speed_max_kmh = 11.0f, .speed_min_kmh = 1.6f, .hr_max_bpm = 175 };
+const workout_plan_t HARNESS_TEN_MINUTE_PLAN = { .hr_low = 117, .hr_high = 137, .duration_s = 600 };
+const workout_plan_t HARNESS_ONE_MINUTE_PLAN = { .hr_low = 117, .hr_high = 137, .duration_s = 60 };
+
+static void fake_set_speed(float speed_kmh, bool safety, void *ctx)
+{
+    (void)ctx;
+    if (harness.speed_command_count < HARNESS_MAX_RECORDED) {
+        harness.speed_commands[harness.speed_command_count] =
+            (harness_speed_command_t){ .speed_kmh = speed_kmh, .safety = safety };
+    }
+    harness.speed_command_count++;
+}
+
+static void fake_stop(void *ctx)
+{
+    (void)ctx;
+    harness.stop_count++;
+}
+
+static void fake_log(char level, const char *text, void *ctx)
+{
+    (void)ctx;
+    if (harness.log_count < HARNESS_MAX_RECORDED) {
+        harness.log_levels[harness.log_count] = level;
+        snprintf(harness.log_texts[harness.log_count], HARNESS_LOG_TEXT_SIZE, "%s", text);
+    }
+    harness.log_count++;
+}
+
+static void fake_trace(const workout_trace_row_t *row, void *ctx)
+{
+    (void)ctx;
+    if (harness.trace_row_count < HARNESS_MAX_TRACE_ROWS) {
+        harness.trace_rows[harness.trace_row_count] = *row;
+    }
+    harness.trace_row_count++;
+}
+
+static void fake_lifecycle(workout_lifecycle_t event, void *ctx)
+{
+    (void)ctx;
+    if (harness.lifecycle_event_count < HARNESS_MAX_RECORDED) {
+        harness.lifecycle_events[harness.lifecycle_event_count] = event;
+    }
+    harness.lifecycle_event_count++;
+}
+
+const workout_io_t harness_io = {
+    .set_speed = fake_set_speed, .stop = fake_stop, .log = fake_log,
+    .trace = fake_trace, .lifecycle = fake_lifecycle, .ctx = NULL,
+};
+
+void harness_reset(void)
+{
+    memset(&harness, 0, sizeof(harness));
+    harness.now_ms = 1000;
+    workout_init(&harness.workout, &harness_io, &HR_REG_DEFAULT_PARAMS);
+}
+
+workout_start_result_t harness_start_workout(const workout_plan_t *plan)
+{
+    return workout_start(&harness.workout, plan, &HARNESS_LIMITS, true, harness.now_ms);
+}
+
+workout_status_t harness_status(void)
+{
+    return workout_get_status(&harness.workout, harness.now_ms);
+}
+
+static void pass_one_second(float speed_kmh, uint8_t hr_bpm)
+{
+    harness.now_ms += HARNESS_FEED_PERIOD_MS;
+    workout_telemetry_t telemetry = {
+        .speed_kmh = speed_kmh, .hr_bpm = hr_bpm, .elapsed_s = harness.elapsed_s, .has_elapsed = true,
+    };
+    workout_on_telemetry(&harness.workout, &telemetry, harness.now_ms);
+    workout_tick(&harness.workout, harness.now_ms);
+}
+
+// One second with the belt moving: the treadmill's elapsed time grows
+void harness_feed_moving(float speed_kmh, uint8_t hr_bpm)
+{
+    harness.elapsed_s++;
+    pass_one_second(speed_kmh, hr_bpm);
+}
+
+// One second with the belt standing: the treadmill's elapsed time stays
+void harness_feed_standing(float speed_kmh, uint8_t hr_bpm)
+{
+    pass_one_second(speed_kmh, hr_bpm);
+}
+
+void harness_start_running(const workout_plan_t *plan, float speed_kmh)
+{
+    TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, harness_start_workout(plan));
+    harness_feed_standing(speed_kmh, 0);
+    harness_feed_moving(speed_kmh, 0);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, harness_status().state);
+}
+
+// The belt starts at the chosen speed and the workout adopts it as a confirmed target
+void harness_run_with_confirmed_target(float target_kmh)
+{
+    harness_start_running(&HARNESS_TEN_MINUTE_PLAN, target_kmh);
+    harness_feed_moving(target_kmh, 0);
+    harness_feed_moving(target_kmh, 0);
+    harness_feed_moving(target_kmh, 0);
+    TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, target_kmh, harness_status().target_kmh);
+}
+
+void harness_assert_speed_command(int index, float speed_kmh, bool safety)
+{
+    TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, speed_kmh, harness.speed_commands[index].speed_kmh);
+    TEST_ASSERT_EQUAL_INT(safety, harness.speed_commands[index].safety);
+}
+
+void harness_assert_last_log(char level, const char *text)
+{
+    TEST_ASSERT_GREATER_THAN_INT(0, harness.log_count);
+    TEST_ASSERT_EQUAL_CHAR(level, harness.log_levels[harness.log_count - 1]);
+    TEST_ASSERT_EQUAL_STRING(text, harness.log_texts[harness.log_count - 1]);
+}
