@@ -124,8 +124,8 @@ The web installer writes the firmware to the first slot and switches the
 device back to it, keeping the saved settings.
 
 The upload is refused (409) while a heart-rate workout runs. A new image is
-kept once it has run for 30 seconds with the network up (an IP from the router
-in station mode). One that resets earlier goes back to the previous image; one
+kept once it has run for 30 seconds with the network up (in station mode an IP
+from the router, or the fallback access point). One that resets earlier goes back to the previous image; one
 without network after 2 minutes does too. The script then reports the old
 version and fails, unless the reset comes after it saw the new version. The
 next upload is accepted once the image is kept.
@@ -141,6 +141,11 @@ next upload is accepted once the image is kept.
 
 To use your home WiFi instead of AP mode, configure WiFi STA credentials in
 the web UI settings. The panel then stays at `http://tread.local`.
+
+If the device gets no IP from your home WiFi for 30 seconds (wrong password,
+router off), it also opens the **TreadLink** AP, so the panel stays at
+`192.168.4.1`. It keeps trying your WiFi every minute and closes the AP once
+connected.
 
 ### HTTPS through a reverse proxy
 
@@ -232,6 +237,7 @@ components/
 ├── api_json/           # JSON objects of the HTTP API (pure, tested native)
 ├── hr_regulator/        # Heart rate → speed regulator
 ├── reconnect_policy/    # Treadmill reconnect delays (pure, tested native)
+├── wifi_policy/         # Fallback AP rule (pure, tested native)
 ├── workout/             # Workout state machine and safety reactions
 ├── workout_service/     # Runs the workout on telemetry and a 1 s tick
 ├── workout_trace/       # Workout trace rows in RAM and their CSV format
@@ -255,6 +261,7 @@ tools/
 | Slow blink (1s) | No connection |
 | Fast blink (100ms) | Scanning / connecting |
 | Double blink | Treadmill connected, waiting for Garmin |
+| Triple blink | Home WiFi unreachable, TreadLink AP on, nothing connected |
 | Solid on | Both connected — data flowing |
 
 ## Credits

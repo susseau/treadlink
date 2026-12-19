@@ -35,6 +35,8 @@ static void update_led_state(void)
         led_status_set(LED_STATE_SCANNING);
     } else if (ftms_state == FTMS_STATE_CONNECTING || ftms_state == FTMS_STATE_RECONNECTING) {
         led_status_set(LED_STATE_SCANNING); // fast blink while connecting
+    } else if (!gm && wifi_manager_ap_fallback_active()) {
+        led_status_set(LED_STATE_WIFI_AP);
     } else {
         led_status_set(LED_STATE_NO_CONNECTION);
     }
