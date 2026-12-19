@@ -104,7 +104,6 @@ w całości.
 
 - [ ] **Krok 1: Napisz failing test**
 
-
 Utwórz katalog `cmake/` (`mkdir -p cmake`), potem `cmake/project_version.test.sh`:
 
 ```bash
