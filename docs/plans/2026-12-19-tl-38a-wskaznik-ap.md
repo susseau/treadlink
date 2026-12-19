@@ -8,10 +8,11 @@
 powrót do AP „TreadLink” po nieudanym połączeniu z siecią domową.
 
 **Architektura:** `wifi_policy` (czysty C, test native) wybiera stan Wi-Fi
-z flag i nazywa go tekstem; `wifi_manager` oddaje ten stan i SSID sieci STA. `web_server` wkłada je do `api_status_t`, a `api_json`
-serializuje jako `wifi_state` i `wifi_ssid` w `/api/status`. Panel rysuje
-wiersz WiFi z kropką i tekstem dla czterech stanów. Sterowanie bieżnią wychodzi
-z `web_server.c` do `control_api.c` przed zmianą.
+z flag i nazywa go tekstem; `wifi_manager` oddaje ten stan i SSID sieci STA.
+`web_server` wkłada je do `api_status_t`, a `api_json` serializuje jako
+`wifi_state` i `wifi_ssid` w `/api/status`. Panel rysuje wiersz WiFi z kropką
+i tekstem dla czterech stanów. Sterowanie bieżnią wychodzi z `web_server.c` do
+`control_api.c` przed zmianą.
 
 **Stack:** C11, ESP-IDF 5 (esp_http_server, cJSON), PlatformIO, Unity
 (`pio test -e native`), HTML/JS panelu bez testów.
@@ -115,7 +116,8 @@ nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
   - `typedef enum { … } wifi_state_t;` z wartościami w tej kolejności:
     `WIFI_STATE_AP`, `WIFI_STATE_CONNECTING`, `WIFI_STATE_CONNECTED`,
     `WIFI_STATE_AP_FALLBACK`.
-  - `wifi_state_t wifi_state_select(bool ap_mode, bool ap_fallback, bool sta_connected);`
+  - `wifi_state_select(ap_mode, ap_fallback, sta_connected)`, sygnatura
+    `wifi_state_t (bool, bool, bool)`
     — `ap_fallback` → `WIFI_STATE_AP_FALLBACK` (także gdy `ap_mode`, czyli po
     nieudanym starcie STA), inaczej `ap_mode` → `WIFI_STATE_AP`, inaczej
     `sta_connected` → `WIFI_STATE_CONNECTED`, inaczej `WIFI_STATE_CONNECTING`.
@@ -189,7 +191,8 @@ wynik, jak dziś wynik `http_routes_register`: błąd każdej trasy loguje już
 `http_routes.c`, a start trwa. `web_server_start` nie zwraca nowego błędu,
 więc `main/main.c:130` zachowuje się jak przed zmianą. Trasy sterowania
 rejestrują się teraz po `/api/simulate`; URI bez wildcardów się nie
-pokrywają, więc dopasowanie żądań się nie zmienia. Dopisz `"control_api.c"` do `SRCS` w `CMakeLists.txt`.
+pokrywają, więc dopasowanie żądań się nie zmienia.
+Dopisz `"control_api.c"` do `SRCS` w `CMakeLists.txt`.
 Include'y `ftms_cmd.h` i `speed_limits.h` usuń z `web_server.c`, jeśli nic
 poza przeniesionym kodem ich nie używa.
 
