@@ -76,6 +76,40 @@ void test_clock_wraps(void)
     TEST_ASSERT_EQUAL_INT(WIFI_POLICY_START_AP, wifi_policy_tick(&policy, 0xFFFFF000u + 30000u));
 }
 
+void test_state_ap_mode(void)
+{
+    TEST_ASSERT_EQUAL_INT(WIFI_STATE_AP, wifi_state_select(true, false, false));
+}
+
+void test_state_sta_without_ip(void)
+{
+    TEST_ASSERT_EQUAL_INT(WIFI_STATE_CONNECTING, wifi_state_select(false, false, false));
+}
+
+void test_state_sta_with_ip(void)
+{
+    TEST_ASSERT_EQUAL_INT(WIFI_STATE_CONNECTED, wifi_state_select(false, false, true));
+}
+
+void test_state_fallback_after_timeout(void)
+{
+    TEST_ASSERT_EQUAL_INT(WIFI_STATE_AP_FALLBACK, wifi_state_select(false, true, false));
+}
+
+void test_state_fallback_after_failed_sta_start(void)
+{
+    TEST_ASSERT_EQUAL_INT(WIFI_STATE_AP_FALLBACK, wifi_state_select(true, true, false));
+}
+
+void test_state_names(void)
+{
+    TEST_ASSERT_EQUAL_STRING("ap", wifi_state_name(WIFI_STATE_AP));
+    TEST_ASSERT_EQUAL_STRING("connecting", wifi_state_name(WIFI_STATE_CONNECTING));
+    TEST_ASSERT_EQUAL_STRING("connected", wifi_state_name(WIFI_STATE_CONNECTED));
+    TEST_ASSERT_EQUAL_STRING("ap_fallback", wifi_state_name(WIFI_STATE_AP_FALLBACK));
+    TEST_ASSERT_EQUAL_STRING("ap", wifi_state_name((wifi_state_t)99));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -88,5 +122,11 @@ int main(void)
     RUN_TEST(test_lost_ip_restarts_clock);
     RUN_TEST(test_retry_delay);
     RUN_TEST(test_clock_wraps);
+    RUN_TEST(test_state_ap_mode);
+    RUN_TEST(test_state_sta_without_ip);
+    RUN_TEST(test_state_sta_with_ip);
+    RUN_TEST(test_state_fallback_after_timeout);
+    RUN_TEST(test_state_fallback_after_failed_sta_start);
+    RUN_TEST(test_state_names);
     return UNITY_END();
 }
