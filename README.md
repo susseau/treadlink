@@ -125,8 +125,8 @@ device back to it, keeping the saved settings.
 
 The upload is refused (409) while a heart-rate workout runs. A new image is
 kept once it has run for 30 seconds with the network up (in station mode an IP
-from the router, or the fallback access point). One that resets earlier goes back to the previous image; one
-without network after 2 minutes does too. The script then reports the old
+from the router, or the fallback access point). One that resets earlier goes
+back to the previous image; one without network after 2 minutes does too. The script then reports the old
 version and fails, unless the reset comes after it saw the new version. The
 next upload is accepted once the image is kept.
 
