@@ -47,6 +47,9 @@ static char s_sta_ssid[33];
 // (s_ap_fallback also once at startup, before any reader, when STA fails to start)
 static volatile bool s_sta_connected;
 static volatile bool s_ap_fallback;
+// Owned by sta_task: APSTA is on but the AP config failed, so the AP may run
+// open under the default ESP name until the switch back to STA succeeds
+static bool s_ap_rollback_pending;
 
 static void notify_sta_task(uint32_t notification)
 {
@@ -179,6 +182,15 @@ static esp_err_t start_sta(const char *ssid, const char *pass)
     return ESP_OK;
 }
 
+static void roll_back_unconfigured_ap(void)
+{
+    esp_err_t err = esp_wifi_set_mode(WIFI_MODE_STA);
+    s_ap_rollback_pending = (err != ESP_OK);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Fallback AP rollback failed: %s, retrying", esp_err_to_name(err));
+    }
+}
+
 static void start_fallback_ap(void)
 {
     wifi_config_t wifi_config = build_ap_config();
@@ -191,11 +203,7 @@ static void start_fallback_ap(void)
     err = esp_wifi_set_config(WIFI_IF_AP, &wifi_config);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Fallback AP config failed: %s, retrying", esp_err_to_name(err));
-        // Without its config the AP would run open under the default ESP name
-        err = esp_wifi_set_mode(WIFI_MODE_STA);
-        if (err != ESP_OK) {
-            ESP_LOGW(TAG, "Fallback AP rollback failed: %s", esp_err_to_name(err));
-        }
+        roll_back_unconfigured_ap();
         return;
     }
 
@@ -247,6 +255,10 @@ static void switch_fallback_ap_when_due(sta_link_t *link, uint32_t now_ms)
     // The policy reports START_AP and STOP_AP only once, so a failed switch
     // is retried from the policy state on every pass
     wifi_policy_tick(&link->policy, now_ms);
+    if (s_ap_rollback_pending) {
+        roll_back_unconfigured_ap();
+        return;
+    }
     bool ap_wanted = wifi_policy_ap_fallback(&link->policy);
     if (ap_wanted && !s_ap_fallback) {
         start_fallback_ap();
