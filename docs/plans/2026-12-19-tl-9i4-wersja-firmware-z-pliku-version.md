@@ -608,13 +608,20 @@ git add components/web_server/web/index.html &&
 
 ## Task 3: Usunięcie lokalnego tagu v1.0.0
 
-**Pliki:** brak (zmiana refów gita).
+**Pliki:** brak nowych/zmienionych (zmiana refów gita).
 
 **Interfejsy:**
 
 - Konsumuje: lokalny tag `v1.0.0` z projektu upstream we wspólnym repo
   wszystkich worktree (`git rev-parse --git-common-dir`); origin nie ma tagów.
 - Produkuje: brak refa `refs/tags/v1.0.0` i notatka z dowodem w tl-9i4.
+
+**Wzorce:** brak — jednorazowa zmiana refa.
+
+**Reguły stosowalne:**
+
+- `bledy-fail-fast` — inna ścieżka repo albo błąd `git tag -d` zatrzymuje
+  task.
 
 **Tryb wykonania (rekomendacja):** inline-batch — jedna komenda.
 
