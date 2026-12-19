@@ -20,7 +20,9 @@ z `web_server.c` do `control_api.c` przed zmianą.
 
 **Waga review:** solo — T1: nie (`git grep api/status`: poza plikami planu
 tylko `tools/flash/ota_upload.sh` i `skills/flash-firmware/SKILL.md`, czytają
-`version`, nowe pola ich nie dotyczą; trasy `/api/control*` bez zmian); T1z:
+`version`, nowe pola ich nie dotyczą; trasy `/api/control*` bez zmian;
+`main/main.c:130` `ESP_ERROR_CHECK(web_server_start())` bez zmiany, bo błąd
+rejestracji tras sterowania dalej tylko trafia do logu, a start trwa); T1z:
 nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
 
 ## Global constraints
@@ -51,8 +53,10 @@ nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
   panelu; ponad progiem: 276 linii → jeden moduł: serializacja i odczyt
   ustawień zmieniają się razem przy każdym nowym polu, interfejs to 8 funkcji
   nad cJSON; zależy od: `components/api_json/include/api_json.h`
-- `test/test_api_json/test_main.c` — dowodzi kształtu JSON API panelu; zależy
-  od: `components/api_json/api_json.c`
+- `test/test_api_json/test_main.c` — dowodzi kształtu JSON API panelu; ponad
+  progiem: 499 linii → jeden moduł: jeden zestaw Unity dla jednego interfejsu
+  `api_json`, przypadki dopisuje się obok wzorca; zależy od:
+  `components/api_json/include/api_json.h`, `components/api_json/api_json.c`
 - `components/web_server/control_api.h` (nowy) — kontrakt rejestracji tras
   sterowania bieżnią; zależy od: brak
 - `components/web_server/control_api.c` (nowy) — obsługuje sterowanie bieżnią
@@ -66,33 +70,37 @@ nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
   `components/api_json/include/api_json.h`
 - `components/web_server/CMakeLists.txt` — deklaruje źródła i zależności
   komponentu → bez kodu: nowy plik w `SRCS`, `wifi_manager` w `REQUIRES`;
-  zależy od: brak
-- `components/web_server/web/index.html` — panel WWW urządzenia; zależy od:
-  `components/api_json/api_json.c`
+  zależy od: `components/web_server/control_api.c`
+- `components/web_server/web/index.html` — panel WWW urządzenia; ponad
+  progiem: 1116 linii → jeden moduł: jedna strona wbudowana w firmware jako
+  jeden plik gzip, wiersz dochodzi do istniejącej karty; podział strony poza
+  zakresem ticketu; zależy od: `components/api_json/api_json.c`
 - `README.md` — opisuje panel i Wi-Fi dla użytkownika; zależy od: brak
 
 ---
 
-## Task 1: `/api/status` zwraca stan Wi-Fi i SSID
+## Task 1: Panel pokazuje wiersz WiFi ze stanem z `/api/status`
 
 **Pliki:**
 
 - Utwórz: `components/web_server/control_api.h`
 - Utwórz: `components/web_server/control_api.c`
-- Zmodyfikuj: `components/web_server/web_server.c:25-26,64-85,137-212,254-273,305-307`
+- Zmodyfikuj: `components/web_server/web_server.c:25-26,64-85,137-212,254-273,305-308`
 - Zmodyfikuj: `components/web_server/CMakeLists.txt:2-5`
 - Zmodyfikuj: `components/wifi_manager/include/wifi_manager.h:15`
 - Zmodyfikuj: `components/wifi_manager/wifi_manager.c:300-350`
 - Zmodyfikuj: `components/api_json/include/api_json.h:15-31`
 - Zmodyfikuj: `components/api_json/api_json.c:133-140`
+- Zmodyfikuj: `components/web_server/web/index.html:16-19,132-143,540-555`
+- Zmodyfikuj: `README.md:141-148`
 - Test: `test/test_api_json/test_main.c`
 
 **Interfejsy:**
 
 - Produkuje (`components/web_server/control_api.h`):
   `esp_err_t control_api_register(httpd_handle_t server);` — rejestruje
-  `POST /api/control` i `GET /api/control/status`; zwraca pierwszy błąd
-  `http_routes_register`.
+  `POST /api/control` i `GET /api/control/status`; zwraca wynik
+  `http_routes_register` (pierwszy błąd). Reakcję na błąd wybiera wywołujący.
 - Produkuje (`components/wifi_manager/include/wifi_manager.h`):
   - `typedef enum { … } wifi_state_t;` z wartościami w tej kolejności:
     `WIFI_STATE_AP`, `WIFI_STATE_CONNECTING`, `WIFI_STATE_CONNECTED`,
@@ -106,7 +114,9 @@ nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
   `const char *wifi_state;` i `const char *wifi_ssid;` na końcu `api_status_t`;
   `api_json_status` dopisuje je po `reconnect_attempts` jako klucze
   `"wifi_state"` i `"wifi_ssid"`, przed `"workout"`.
-- Task 2 czyta z `/api/status` klucze `wifi_state` i `wifi_ssid`.
+- Produkuje (`/api/status`): klucze `wifi_state` (`"ap"`, `"connecting"`,
+  `"connected"`, `"ap_fallback"`) i `wifi_ssid` (string, `""` w trybie AP);
+  Task 2 czyta je na urządzeniu.
 
 **Wzorce:**
 
@@ -115,7 +125,13 @@ nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
   w katalogu komponentu (nie `include/`).
 - `components/workout/include/workout.h:91` — `workout_state_name` jako
   mapowanie enuma na nazwę dla JSON.
-- `test/test_api_json/test_main.c:92-106` — porównanie całego JSON literałem.
+- `test/test_api_json/test_main.c:92-106` — porównanie całego JSON literałem;
+  `test/test_api_json/test_main.c:108-118` — przypadek z `base_status()`
+  i `print_and_parse`.
+- `components/web_server/web/index.html:540-555` — `renderConnectionStatus`:
+  klasa kropki `conn-dot on|off`, tekst w `conn-status`.
+- `components/web_server/web/index.html:85` — `.wk-state.warn` w kolorze
+  `var(--yellow)`.
 
 **Reguły stosowalne:**
 
@@ -127,9 +143,11 @@ nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
   `api_json`.
 - `pokayoke-bledy-niemozliwe` — stan Wi-Fi to jeden enum, nie kilka booli,
   więc sprzeczna kombinacja nie istnieje.
+- `standard-wzorce-repo` — wiersz WiFi powtarza układ wierszy Treadmill
+  i Garmin Watch (`conn-row`, `conn-dot`, `conn-label`, `conn-status`).
 
 **Tryb wykonania (rekomendacja):** subagent-per-task — kod C ze wzorcami
-w repo i testem native.
+w repo i testem native, panel według wzorca.
 
 **Wykonawca (rekomendacja):** claude / standard — kod według przypadków
 i wzorców repo, bez nowego algorytmu.
@@ -141,18 +159,25 @@ Przenieś bez zmiany zachowania z `web_server.c` do `control_api.c`:
 `run_control_action`, `set_limited_speed`, `set_limited_incline`,
 `handler_control_status` (linie 137-212), definicje `uri_control`
 i `uri_control_status` (linie 265-273). Usuń `&uri_control`
-i `&uri_control_status` z tablicy `routes` w `web_server_start`, a po
-`treadmill_api_register` wywołaj `control_api_register(server)` z tą samą
-obsługą błędu co pozostałe rejestracje i logiem
-`"Control API registration failed: %s"`. Dopisz `"control_api.c"` do `SRCS`
-w `CMakeLists.txt`. Include'y `ftms_cmd.h` i `speed_limits.h` usuń
-z `web_server.c`, jeśli nic poza przeniesionym kodem ich nie używa.
+i `&uri_control_status` z tablicy `routes` w `web_server_start`. Zaraz po
+`http_routes_register(server, routes, …)` (linia 308), przed
+`treadmill_api_register`, wywołaj `control_api_register(server)`; jego błąd
+zaloguj `ESP_LOGE(TAG, "Control API registration failed: %s", …)` i kontynuuj
+start bez `return`, jak dziś przy zignorowanym wyniku `http_routes_register`.
+`web_server_start` nie zwraca nowego błędu, więc `main/main.c:130` zachowuje
+się jak przed zmianą. Dopisz `"control_api.c"` do `SRCS` w `CMakeLists.txt`.
+Include'y `ftms_cmd.h` i `speed_limits.h` usuń z `web_server.c`, jeśli nic
+poza przeniesionym kodem ich nie używa.
+
+`web_server.c` nie ma testów native; dowodem przeniesienia jest build tu
+i odpowiedź `GET /api/control/status` na urządzeniu w Task 2.
 
 ```bash
-pio run -e seeed_xiao_esp32s3
+pio run -e seeed_xiao_esp32s3 && pio test -e native
 ```
 
-Oczekiwany wynik: kod 0, firmware buduje się z nowym plikiem.
+Oczekiwany wynik: kod 0, firmware buduje się z nowym plikiem, testy native
+zielone jak przed przeniesieniem.
 
 ```bash
 git add components/web_server/control_api.h components/web_server/control_api.c components/web_server/web_server.c components/web_server/CMakeLists.txt
@@ -167,14 +192,20 @@ Plik `test/test_api_json/test_main.c`; `base_status()` dostaje
 - `test_status_keeps_panel_keys` — wejście: `base_status()`; wynik: dotychczasowy
   literał z `,"wifi_state":"connected","wifi_ssid":"Home"` po
   `"reconnect_attempts":0`, przed `,"workout":`.
+- `test_status_reports_connecting_with_ssid` — wejście: `base_status()`
+  z `.wifi_state = "connecting"`; wynik po `print_and_parse`: `wifi_state`
+  i `wifi_ssid` to stringi (`cJSON_IsString`) równe `"connecting"` i `"Home"`.
 - `test_status_reports_ap_fallback_with_ssid` — wejście: `base_status()`
   z `.wifi_state = "ap_fallback"`, `.wifi_ssid = "Pix"`; wynik po
-  `print_and_parse`: `wifi_state` == `"ap_fallback"`, `wifi_ssid` == `"Pix"`.
-- `test_status_reports_ap_with_empty_ssid` — wejście: `.wifi_state = "ap"`,
-  `.wifi_ssid = ""`; wynik: `wifi_state` == `"ap"`, `wifi_ssid` == `""`.
+  `print_and_parse`: stringi `wifi_state` == `"ap_fallback"`,
+  `wifi_ssid` == `"Pix"`.
+- `test_status_reports_ap_with_empty_ssid` — wejście: `base_status()`
+  z `.wifi_state = "ap"`, `.wifi_ssid = ""`; wynik po `print_and_parse`:
+  stringi `wifi_state` == `"ap"`, `wifi_ssid` == `""`.
 
-Nowe testy zarejestruj w `main` testu. Gdy literał nie mieści się
-w `PRINTED_MAX` (512), podnieś stałą do 1024.
+Nowe testy zarejestruj `RUN_TEST` w `main` testu, po
+`test_status_keeps_panel_keys`. Gdy literał nie mieści się w `PRINTED_MAX`
+(512), podnieś stałą do 1024.
 
 - [ ] **Krok 3: Uruchom, potwierdź fail**
 
@@ -210,51 +241,18 @@ pio test -e native -f test_api_json && pio run -e seeed_xiao_esp32s3
 Oczekiwany wynik: kod 0, przechodzą przypadki z Kroku 2, a firmware buduje się
 z `wifi_manager` w `web_server`.
 
-- [ ] **Krok 6: Commit**
+- [ ] **Krok 6: Dodaj wiersz WiFi w panelu**
 
-```bash
-git add components/wifi_manager/include/wifi_manager.h components/wifi_manager/wifi_manager.c components/api_json/include/api_json.h components/api_json/api_json.c components/web_server/web_server.c components/web_server/CMakeLists.txt test/test_api_json/test_main.c
-git commit -m "tl-38a: /api/status zwraca stan Wi-Fi i SSID"
-```
-
-## Task 2: Panel pokazuje wiersz WiFi
-
-**Pliki:**
-
-- Zmodyfikuj: `components/web_server/web/index.html:16-19,132-143,540-555`
-- Zmodyfikuj: `README.md:141-148`
-
-**Interfejsy:**
-
-- Konsumuje: `/api/status` z kluczami `wifi_state` (`"ap"`, `"connecting"`,
-  `"connected"`, `"ap_fallback"`) i `wifi_ssid` (string, `""` w trybie AP).
-
-**Wzorce:**
-
-- `components/web_server/web/index.html:540-555` — `renderConnectionStatus`:
-  klasa kropki `conn-dot on|off`, tekst w `conn-status`.
-- `components/web_server/web/index.html:85` — `.wk-state.warn` w kolorze
-  `var(--yellow)`.
-
-**Reguły stosowalne:**
-
-- `standard-wzorce-repo` — wiersz WiFi powtarza układ wierszy Treadmill
-  i Garmin Watch (`conn-row`, `conn-dot`, `conn-label`, `conn-status`).
-
-**Tryb wykonania (rekomendacja):** subagent-per-task — zmiana HTML/CSS/JS
-i prozy według wzorca.
-
-**Wykonawca (rekomendacja):** claude / cheap — mechaniczna zmiana według
-wzorca, teksty podane dosłownie.
-
-Bez TDD: panel nie ma testów JS; render sprawdza Task 3 na urządzeniu.
-
-- [ ] **Krok 1: Zaimplementuj wiersz**
+Bez testu JS: panel nie ma testów JS, a użytkownik wybrał sprawdzenie renderu
+na urządzeniu (Task 2) zamiast podglądu z atrapą JSON.
 
 - CSS obok `.conn-dot.on`/`.conn-dot.off`: `.conn-dot.warn` z tłem
   `var(--yellow)` i `.conn-dot.idle` z tłem `var(--text-sec)`.
-- Trzeci `conn-row` w karcie połączeń, pod Garmin Watch: kropka `id="dot-wifi"`,
-  etykieta `WiFi`, status `id="st-wifi"`.
+- Trzeci `conn-row` w karcie połączeń, pod Garmin Watch: kropka
+  `class="conn-dot idle" id="dot-wifi"`, etykieta `WiFi`, status
+  `id="st-wifi"` z tekstem `--`. Ten stan widać przed pierwszym poprawnym
+  odczytem `/api/status`; po błędzie pobrania `poll()` wraca przed renderem,
+  więc wiersz zostaje z ostatnim stanem, jak Treadmill i Garmin Watch.
 - Na końcu `renderConnectionStatus(d)` ustaw kropkę i tekst
   (`<SSID>` to `d.wifi_ssid`, tekst przez `textContent`):
 
@@ -267,7 +265,7 @@ Bez TDD: panel nie ma testów JS; render sprawdza Task 3 na urządzeniu.
 
 - Wartość spoza tabeli (np. stary firmware bez pola) traktuj jak `ap`.
 
-- [ ] **Krok 2: Opisz wiersz w README**
+- [ ] **Krok 7: Opisz wiersz w README**
 
 Po akapicie „If the device gets no IP from your home WiFi for 30 seconds…”
 dopisz akapit:
@@ -279,29 +277,30 @@ grey "TreadLink AP" in AP mode, green "Connected to" your network, yellow
 connection to … — TreadLink AP on" once the fallback AP is up.
 ```
 
-- [ ] **Krok 3: Uruchom weryfikację**
+- [ ] **Krok 8: Uruchom weryfikację**
 
 ```bash
 pio run -e seeed_xiao_esp32s3 && grep -q 'id="st-wifi"' components/web_server/web/index.html && grep -q 'ap_fallback' components/web_server/web/index.html && bunx markdownlint-cli2 README.md
 ```
 
 Oczekiwany wynik: kod 0 — panel spakowany do firmware, wiersz i obsługa
-`ap_fallback` w panelu, README bez błędów lint.
+`ap_fallback` w panelu, README bez błędów lint. Render sprawdza Task 2.
 
-- [ ] **Krok 4: Commit**
+- [ ] **Krok 9: Commit**
 
 ```bash
-git add components/web_server/web/index.html README.md
-git commit -m "tl-38a: panel pokazuje wiersz WiFi"
+git add components/wifi_manager/include/wifi_manager.h components/wifi_manager/wifi_manager.c components/api_json/include/api_json.h components/api_json/api_json.c components/web_server/web_server.c components/web_server/CMakeLists.txt components/web_server/web/index.html README.md test/test_api_json/test_main.c
+git commit -m "tl-38a: panel pokazuje wiersz WiFi ze stanem z /api/status"
 ```
 
-## Task 3: Weryfikacja na urządzeniu
+## Task 2: Weryfikacja na urządzeniu
 
 **Pliki:** brak nowych/zmienionych — wynik: raport tasku
 
 **Interfejsy:**
 
-- Konsumuje: firmware z Task 1-2; `/api/status` z `wifi_state` i `wifi_ssid`.
+- Konsumuje: firmware z Task 1; `/api/status` z `wifi_state` i `wifi_ssid`;
+  `GET /api/control/status` z Task 1 Krok 1.
 
 **Wzorce:**
 
@@ -316,24 +315,50 @@ git commit -m "tl-38a: panel pokazuje wiersz WiFi"
 **Wykonawca (rekomendacja):** claude / cheap — komendy podane, ocena wyniku
 przez użytkownika.
 
-- [ ] **Krok 1: Wgraj firmware i sprawdź stan „connected”**
+- [ ] **Krok 1: Wgraj firmware**
+
+Warunki startowe: urządzenie w sieci domowej pod `tread.local`, token OTA
+w `TREADLINK_OTA_TOKEN` albo `~/.config/treadlink/ota-token`, wersja
+z commitu Task 1 inna niż na urządzeniu.
 
 ```bash
-tools/flash/wifi.sh tread.local && curl -fsS http://tread.local/api/status
+tools/flash/wifi.sh tread.local
 ```
 
-Oczekiwany wynik: kod 0, `Running <wersja>`, a JSON ma `"wifi_state":"connected"`
-i `"wifi_ssid"` z nazwą sieci domowej. Użytkownik potwierdza w panelu zieloną
-kropkę i „Connected to `<SSID>`”.
+Oczekiwany wynik: kod 0 i `Running <wersja>`. Kod 1 z „Device already runs”
+znaczy, że ten obraz już działa: przejdź do Kroku 2 bez ponownego OTA.
 
-- [ ] **Krok 2: Sprawdź AP z powrotu**
+- [ ] **Krok 2: Sprawdź stan „connected” i sterowanie**
 
-Użytkownik ustawia w panelu sieć `Pix` (hotspot telefonu), restartuje
-urządzenie, wyłącza hotspot, po 30 s łączy się z AP „TreadLink” i otwiera
-`http://192.168.4.1`. Oczekiwany wynik: żółta kropka i „No connection to Pix —
-TreadLink AP on”. Potem przywraca sieć domową w ustawieniach.
+```bash
+curl -fsS http://tread.local/api/status && curl -fsS http://tread.local/api/control/status
+```
 
-- [ ] **Krok 3: Zapisz wynik**
+Oczekiwany wynik: kod 0; pierwszy JSON ma `"wifi_state":"connected"`
+i `"wifi_ssid"` z nazwą sieci domowej, drugi ma klucze `has_control`
+i `connected` (trasy sterowania zarejestrowane po przeniesieniu). Użytkownik
+potwierdza w panelu zieloną kropkę i „Connected to `<SSID>`”.
 
-Wynik obu stanów (potwierdzenie albo opis rozbieżności) w raporcie tasku;
-rozbieżność to finding do poprawki w Task 2.
+- [ ] **Krok 3: Sprawdź AP z powrotu**
+
+Użytkownik:
+
+1. Włącza hotspot `Pix` w telefonie, zapisuje w ustawieniach panelu sieć `Pix`
+   z hasłem hotspotu.
+2. Wyłącza hotspot, potem restartuje urządzenie.
+3. Czeka, aż pojawi się sieć „TreadLink” (około 30 s od startu), łączy się
+   z nią i otwiera `http://192.168.4.1`.
+4. Zapisuje JSON z `http://192.168.4.1/api/status` i widok wiersza.
+
+Oczekiwany wynik: JSON ma `"wifi_state":"ap_fallback"` i `"wifi_ssid":"Pix"`,
+panel pokazuje żółtą kropkę i „No connection to Pix — TreadLink AP on”.
+
+Potem użytkownik zapisuje w ustawieniach sieć domową i restartuje urządzenie;
+po restarcie panel odpowiada pod `http://tread.local`.
+
+- [ ] **Krok 4: Zapisz wynik**
+
+W raporcie tasku dla obu prób: JSON i widok wiersza (potwierdzenie albo opis
+rozbieżności). Zły JSON (`wifi_state`, `wifi_ssid`) albo brak
+`/api/control/status` to finding do backendu Task 1 (Kroki 1-5); poprawny
+JSON ze złym widokiem to finding do panelu Task 1 (Krok 6).
