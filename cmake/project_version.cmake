@@ -16,7 +16,7 @@ endfunction()
 # it fits the 31 characters ESP-IDF stores
 function(_read_version_file out_var source_dir)
   file(READ "${source_dir}/VERSION" version)
-  string(REGEX REPLACE "\n$" "" version "${version}")
+  string(REGEX REPLACE "\r?\n$" "" version "${version}")
   string(LENGTH "${version}" length)
   if(NOT version MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$" OR length GREATER 16)
     message(FATAL_ERROR

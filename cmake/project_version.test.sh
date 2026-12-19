@@ -150,6 +150,12 @@ test_without_git_gives_plain_version() {
   check_version "no repository" "0.1.11" "$WORK/no-git"
 }
 
+test_crlf_line_ending_is_accepted() {
+  mkdir "$WORK/crlf"
+  printf '0.1.11\r\n' > "$WORK/crlf/VERSION"
+  check_version "VERSION with a CRLF line ending" "0.1.11" "$WORK/crlf"
+}
+
 test_longest_version_fits_image() {
   local repo sha
   repo="$(make_repo longest 12345.12345.1234)"
@@ -180,7 +186,7 @@ test_git_failure_gives_plain_version() {
   local repo argument
   repo="$(make_repo git-failure)"
   commit_code "$repo"
-  for argument in log --is-shallow-repository status; do
+  for argument in HEAD log --is-shallow-repository status; do
     PATH="$WORK/failing-git:$PATH" FAIL_ON="$argument" check_version "failing git $argument" "0.1.11" "$repo"
     check_git_warning "warning for failing git $argument" "$argument"
   done
@@ -191,6 +197,7 @@ test_later_commit_appends_commit
 test_uncommitted_change_appends_dirty
 test_shallow_clone_appends_commit
 test_without_git_gives_plain_version
+test_crlf_line_ending_is_accepted
 test_longest_version_fits_image
 test_malformed_version_stops
 test_too_long_version_stops
