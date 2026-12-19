@@ -23,8 +23,8 @@ jobs:
       - name: Test on PC
         run: pio test -e native
 
-      - name: Test OTA scripts
-        run: bash tools/flash/ota_upload.test.sh && bash tools/flash/wifi.test.sh
+      - name: Test scripts
+        run: bash tools/flash/ota_upload.test.sh && bash tools/flash/wifi.test.sh && bash cmake/project_version.test.sh
 
       - name: Build firmware
         run: pio run
