@@ -33,3 +33,15 @@ wifi_policy_action_t wifi_policy_tick(wifi_policy_t *policy, uint32_t now_ms);
 // Delay before the next STA attempt after a failure: 0 without fallback, 60 s with it
 uint32_t wifi_policy_retry_delay_ms(const wifi_policy_t *policy);
 bool wifi_policy_ap_fallback(const wifi_policy_t *policy);
+
+// What the panel shows about the network; one value, so no contradictory combination exists
+typedef enum {
+    WIFI_STATE_AP = 0,
+    WIFI_STATE_CONNECTING,
+    WIFI_STATE_CONNECTED,
+    WIFI_STATE_AP_FALLBACK,
+} wifi_state_t;
+
+// ap_fallback wins over ap_mode: a failed STA start sets both
+wifi_state_t wifi_state_select(bool ap_mode, bool ap_fallback, bool sta_connected);
+const char *wifi_state_name(wifi_state_t state);  // "ap", "connecting", "connected", "ap_fallback"; unknown -> "ap"

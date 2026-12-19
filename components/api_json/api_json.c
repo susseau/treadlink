@@ -136,7 +136,9 @@ static bool add_connection_fields(cJSON *obj, const api_status_t *status)
         && cJSON_AddStringToObject(obj, "treadmill_addr", status->treadmill_addr)
         && cJSON_AddBoolToObject(obj, "has_control", status->has_control)
         && cJSON_AddBoolToObject(obj, "reconnecting", status->reconnecting)
-        && cJSON_AddNumberToObject(obj, "reconnect_attempts", status->reconnect_attempts);
+        && cJSON_AddNumberToObject(obj, "reconnect_attempts", status->reconnect_attempts)
+        && cJSON_AddStringToObject(obj, "wifi_state", status->wifi_state)
+        && cJSON_AddStringToObject(obj, "wifi_ssid", status->wifi_ssid);
 }
 
 static bool add_config_fields(cJSON *obj, const treadlink_config_t *config)

@@ -46,3 +46,25 @@ bool wifi_policy_ap_fallback(const wifi_policy_t *policy)
 {
     return policy->ap_fallback;
 }
+
+wifi_state_t wifi_state_select(bool ap_mode, bool ap_fallback, bool sta_connected)
+{
+    if (ap_fallback) {
+        return WIFI_STATE_AP_FALLBACK;
+    }
+    if (ap_mode) {
+        return WIFI_STATE_AP;
+    }
+    return sta_connected ? WIFI_STATE_CONNECTED : WIFI_STATE_CONNECTING;
+}
+
+const char *wifi_state_name(wifi_state_t state)
+{
+    switch (state) {
+    case WIFI_STATE_CONNECTING: return "connecting";
+    case WIFI_STATE_CONNECTED: return "connected";
+    case WIFI_STATE_AP_FALLBACK: return "ap_fallback";
+    case WIFI_STATE_AP:
+    default: return "ap";
+    }
+}

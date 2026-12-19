@@ -11,6 +11,7 @@
 #include "settings.h"
 #include "telemetry_service.h"
 #include "ble_ftms_client.h"
+#include "wifi_manager.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_app_desc.h"
@@ -76,6 +77,8 @@ static esp_err_t handler_status(httpd_req_t *req)
         .has_control = ftms_client_has_control(),
         .reconnecting = ftms_client_get_state() == FTMS_STATE_RECONNECTING,
         .reconnect_attempts = ftms_client_get_reconnect_attempts(),
+        .wifi_state = wifi_state_name(wifi_manager_state()),
+        .wifi_ssid = wifi_manager_sta_ssid(),
     };
     return http_json_send_obj(req, "200 OK", api_json_status(&status, workout_api_status_json()));
 }

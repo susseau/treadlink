@@ -298,9 +298,8 @@ static void sta_task(void *arg)
     }
 }
 
-static esp_err_t start_sta_task(const char *ssid)
+static esp_err_t start_sta_task(void)
 {
-    strlcpy(s_sta_ssid, ssid, sizeof(s_sta_ssid));
     if (xTaskCreate(sta_task, "wifi_mgr", 3072, NULL, 5, &s_sta_task_handle) != pdPASS) {
         ESP_LOGE(TAG, "WiFi task creation failed");
         return ESP_ERR_NO_MEM;
@@ -310,9 +309,11 @@ static esp_err_t start_sta_task(const char *ssid)
 
 static esp_err_t start_sta_with_task(const treadlink_config_t *config)
 {
+    // Before start_sta, so the panel names the network also after a failed start
+    strlcpy(s_sta_ssid, config->wifi_ssid, sizeof(s_sta_ssid));
     ESP_RETURN_ON_ERROR(start_sta(config->wifi_ssid, config->wifi_pass), TAG,
                         "STA start failed");
-    return start_sta_task(config->wifi_ssid);
+    return start_sta_task();
 }
 
 static esp_err_t start_ap_after_failed_sta(const char *ssid, esp_err_t sta_err)
@@ -347,4 +348,14 @@ bool wifi_manager_network_ready(void)
 bool wifi_manager_ap_fallback_active(void)
 {
     return s_ap_fallback;
+}
+
+wifi_state_t wifi_manager_state(void)
+{
+    return wifi_state_select(s_ap_mode, s_ap_fallback, s_sta_connected);
+}
+
+const char *wifi_manager_sta_ssid(void)
+{
+    return s_sta_ssid;
 }
