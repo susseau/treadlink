@@ -42,7 +42,8 @@ origin nie ma tagów)
   tymczasowych repozytoriach git; zależy od: `cmake/project_version.cmake`
 - `CMakeLists.txt` — konfiguruje projekt ESP-IDF; zależy od:
   `cmake/project_version.cmake`
-- `.github/workflows/build.yml` — buduje i testuje firmware w CI; zależy
+- `.github/workflows/build.yml` — weryfikuje zmianę w CI i przygotowuje
+  artefakt firmware; zależy
   od: `cmake/project_version.test.sh`
 - `tools/flash/clean_build.sh` — buduje firmware od zera; → bez kodu:
   komentarz o źródle wersji; zależy od: brak
@@ -88,8 +89,9 @@ origin nie ma tagów)
 
 - `tdd` — test napisu wersji powstaje przed modułem i najpierw nie
   przechodzi.
-- `clean-code` — moduł CMake ma funkcje z jednozdaniowym opisem, bez flag;
-  błąd gita prowadzi jawnie do samej wersji z pliku.
+- `clean-code` — moduł CMake od publicznej funkcji do szczegółów: odczyt
+  `VERSION` z walidacją, odczyt stanu gita, czysta decyzja `_compose_version`;
+  błąd gita daje ostrzeżenie z komendą i samą wersję z pliku.
 - `documentation` — README opisuje źródło wersji i usuwa odesłanie do
   `version.txt`.
 - `languages` — komentarze, komunikaty i README po angielsku jak otoczenie.
@@ -102,12 +104,15 @@ w całości.
 
 - [ ] **Krok 1: Napisz failing test**
 
-Utwórz `cmake/project_version.test.sh`:
+
+Utwórz katalog `cmake/` (`mkdir -p cmake`), potem `cmake/project_version.test.sh`:
 
 ```bash
 #!/usr/bin/env bash
 # Tests cmake/project_version.cmake on throwaway git repositories. Run: bash cmake/project_version.test.sh
-set -uo pipefail
+set -euo pipefail
+shopt -s inherit_errexit
+trap 'echo "SETUP ERROR: line $LINENO exited with $?" >&2' ERR
 
 MODULE="$(cd "$(dirname "$0")" && pwd)/project_version.cmake"
 CMAKE="${CMAKE:-$(command -v cmake || echo "$HOME/.platformio/packages/tool-cmake/bin/cmake")}"
@@ -115,29 +120,59 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 # Keeps git from finding a repository above the throwaway ones
 export GIT_CEILING_DIRECTORIES="$WORK"
+# Keeps the user's git settings (e.g. commit signing) out of the throwaway repositories
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+REAL_GIT="$(command -v git)"
+export REAL_GIT
 failures=0
 
-cat > "$WORK/print_version.cmake" <<'EOF'
+cat > "$WORK/print_version.cmake" <<'CMAKE'
 include("${MODULE}")
 treadlink_project_version(version "${SOURCE_DIR}")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E echo "${version}")
-EOF
+CMAKE
 
-# Prints the version the module computes for a project directory
+# A git found first on PATH that fails any command with the argument in FAIL_ON
+mkdir "$WORK/failing-git"
+cat > "$WORK/failing-git/git" <<'GIT'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  if [[ "$arg" == "${FAIL_ON:-}" ]]; then
+    echo "simulated failure" >&2
+    exit 1
+  fi
+done
+exec "$REAL_GIT" "$@"
+GIT
+chmod +x "$WORK/failing-git/git"
+
+# Prints the version the module computes for a project directory; its stderr goes to $WORK/stderr
 project_version() {
-  "$CMAKE" -DMODULE="$MODULE" -DSOURCE_DIR="$1" -P "$WORK/print_version.cmake"
+  "$CMAKE" -DMODULE="$MODULE" -DSOURCE_DIR="$1" -P "$WORK/print_version.cmake" 2>"$WORK/stderr"
 }
 
-# Creates a repository whose only commit adds VERSION 0.1.11 and prints its path
+# Prints $WORK/stderr on one line, since CMake wraps long messages
+stderr_line() {
+  tr -s '[:space:]' ' ' < "$WORK/stderr"
+}
+
+# Creates a repository whose only commit adds VERSION (0.1.11 unless given) and prints its path
 make_repo() {
-  local dir="$WORK/$1"
+  local dir="$WORK/$1" version="${2:-0.1.11}"
   git init -q "$dir"
   git -C "$dir" config user.email test@example.com
   git -C "$dir" config user.name test
-  echo "0.1.11" > "$dir/VERSION"
+  echo "$version" > "$dir/VERSION"
   git -C "$dir" add VERSION
   git -C "$dir" commit -q -m "chore: bump patch"
   echo "$dir"
+}
+
+# Adds a commit that does not touch VERSION
+commit_code() {
+  echo "code" > "$1/main.c"
+  git -C "$1" add main.c
+  git -C "$1" commit -q -m "feat: code"
 }
 
 # Prints the first 7 characters of the HEAD commit hash
@@ -147,49 +182,112 @@ short_head() {
   echo "${sha:0:7}"
 }
 
-check() {
-  local name="$1" expected="$2" actual="$3"
-  if [[ "$actual" == "$expected" ]]; then
-    echo "PASS $name"
+pass() {
+  echo "PASS $1"
+}
+
+fail() {
+  echo "FAIL $1"
+  failures=$((failures + 1))
+}
+
+# Passes when the module exits 0 and prints the expected version for a project directory
+check_version() {
+  local name="$1" expected="$2" dir="$3" actual=""
+  if actual="$(project_version "$dir")" && [[ "$actual" == "$expected" ]]; then
+    pass "$name"
   else
-    echo "FAIL $name: expected '$expected', got '$actual'"
-    failures=$((failures + 1))
+    fail "$name: expected '$expected', got '$actual' (stderr: $(stderr_line))"
+  fi
+}
+
+# Passes when the module stops with an error containing the expected text
+check_error() {
+  local name="$1" expected="$2" dir="$3"
+  if project_version "$dir" > /dev/null; then
+    fail "$name: expected an error, got exit 0"
+  elif [[ "$(stderr_line)" == *"$expected"* ]]; then
+    pass "$name"
+  else
+    fail "$name: expected an error with '$expected' (stderr: $(stderr_line))"
+  fi
+}
+
+# Passes when the last module run warned that the git command with the given argument failed
+check_git_warning() {
+  local name="$1" argument="$2" stderr
+  stderr="$(stderr_line)"
+  if [[ "$stderr" == *"$argument"* && "$stderr" == *"failed (simulated failure)"* ]]; then
+    pass "$name"
+  else
+    fail "$name: expected a warning about '$argument' (stderr: $stderr)"
   fi
 }
 
 test_clean_bump_commit_gives_plain_version() {
   local repo
   repo="$(make_repo bump)"
-  check "bump commit" "0.1.11" "$(project_version "$repo")"
+  check_version "bump commit" "0.1.11" "$repo"
 }
 
 test_later_commit_appends_commit() {
-  local repo
+  local repo sha
   repo="$(make_repo later)"
-  echo "code" > "$repo/main.c"
-  git -C "$repo" add main.c
-  git -C "$repo" commit -q -m "feat: code"
-  check "later commit" "0.1.11-g$(short_head "$repo")" "$(project_version "$repo")"
+  commit_code "$repo"
+  sha="$(short_head "$repo")"
+  check_version "later commit" "0.1.11-g$sha" "$repo"
 }
 
 test_uncommitted_change_appends_dirty() {
-  local repo
+  local repo sha
   repo="$(make_repo dirty)"
   echo "code" > "$repo/main.c"
-  check "uncommitted change" "0.1.11-g$(short_head "$repo")-dirty" "$(project_version "$repo")"
+  sha="$(short_head "$repo")"
+  check_version "uncommitted change" "0.1.11-g$sha-dirty" "$repo"
 }
 
 test_shallow_clone_appends_commit() {
-  local origin
+  local origin sha
   origin="$(make_repo shallow-origin)"
   git clone -q --depth 1 "file://$origin" "$WORK/shallow"
-  check "shallow clone" "0.1.11-g$(short_head "$WORK/shallow")" "$(project_version "$WORK/shallow")"
+  sha="$(short_head "$WORK/shallow")"
+  check_version "shallow clone" "0.1.11-g$sha" "$WORK/shallow"
 }
 
 test_without_git_gives_plain_version() {
   mkdir "$WORK/no-git"
   echo "0.1.11" > "$WORK/no-git/VERSION"
-  check "no repository" "0.1.11" "$(project_version "$WORK/no-git")"
+  check_version "no repository" "0.1.11" "$WORK/no-git"
+}
+
+test_longest_version_fits_image() {
+  local repo sha
+  repo="$(make_repo longest 12345.12345.1234)"
+  echo "code" > "$repo/main.c"
+  sha="$(short_head "$repo")"
+  check_version "longest version (31 characters)" "12345.12345.1234-g$sha-dirty" "$repo"
+}
+
+test_malformed_version_stops() {
+  mkdir "$WORK/malformed"
+  echo "v1.0" > "$WORK/malformed/VERSION"
+  check_error "malformed VERSION" "VERSION must hold MAJOR.MINOR.PATCH" "$WORK/malformed"
+}
+
+test_too_long_version_stops() {
+  mkdir "$WORK/too-long"
+  echo "123456.12345.1234" > "$WORK/too-long/VERSION"
+  check_error "too long VERSION" "VERSION must hold MAJOR.MINOR.PATCH" "$WORK/too-long"
+}
+
+test_git_failure_gives_plain_version() {
+  local repo argument
+  repo="$(make_repo git-failure)"
+  commit_code "$repo"
+  for argument in log --is-shallow-repository status; do
+    PATH="$WORK/failing-git:$PATH" FAIL_ON="$argument" check_version "failing git $argument" "0.1.11" "$repo"
+    check_git_warning "warning for failing git $argument" "$argument"
+  done
 }
 
 test_clean_bump_commit_gives_plain_version
@@ -197,6 +295,10 @@ test_later_commit_appends_commit
 test_uncommitted_change_appends_dirty
 test_shallow_clone_appends_commit
 test_without_git_gives_plain_version
+test_longest_version_fits_image
+test_malformed_version_stops
+test_too_long_version_stops
+test_git_failure_gives_plain_version
 
 if [[ "$failures" -gt 0 ]]; then
   echo "$failures check(s) failed"
@@ -211,9 +313,10 @@ echo "All checks passed"
 bash cmake/project_version.test.sh
 ```
 
-Oczekiwany output: błędy CMake `include could not find requested file`
-(moduł nie istnieje), pięć linii `FAIL …: expected '…', got ''`,
-`5 check(s) failed`, exit 1.
+Oczekiwany output: 14 linii `FAIL …`, każda ze stderr
+`include could not find requested file` (moduł nie istnieje),
+`14 check(s) failed`, exit 1. Linia `SETUP ERROR` znaczy błąd przygotowania
+repozytorium testowego, nie modułu: zatrzymaj się i zgłoś.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
@@ -223,45 +326,85 @@ Utwórz `cmake/project_version.cmake`:
 # Firmware version for PROJECT_VER: the VERSION file, plus the commit for any build other
 # than the clean commit that last changed VERSION (the version bump)
 
-# Runs git in source_dir with the remaining arguments; out_var gets its trimmed output,
-# or an empty string when git fails
-function(_treadlink_git out_var source_dir)
+# Sets out_var to the version string of the project in source_dir
+function(treadlink_project_version out_var source_dir)
+  _read_version_file(version "${source_dir}")
+  _read_git_state("${source_dir}")
+  if(git_ok)
+    _compose_version(version "${version}" "${head}" "${last_version_change}" "${shallow}"
+                     "${changes}")
+  endif()
+  set(${out_var} "${version}" PARENT_SCOPE)
+endfunction()
+
+# Sets out_var to the version in source_dir/VERSION; stops the configuration unless it is
+# MAJOR.MINOR.PATCH of at most 16 characters, so with -g<sha7>-dirty it fits the 31
+# characters ESP-IDF stores
+function(_read_version_file out_var source_dir)
+  file(STRINGS "${source_dir}/VERSION" version LIMIT_COUNT 1)
+  string(LENGTH "${version}" length)
+  if(NOT version MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$" OR length GREATER 16)
+    message(FATAL_ERROR
+      "VERSION must hold MAJOR.MINOR.PATCH of at most 16 characters, got '${version}'")
+  endif()
+  set(${out_var} "${version}" PARENT_SCOPE)
+endfunction()
+
+# Sets head, last_version_change, shallow and changes in the caller from git in source_dir,
+# and git_ok to whether git was found and every query succeeded
+function(_read_git_state source_dir)
+  set(git_ok FALSE PARENT_SCOPE)
+  find_package(Git QUIET)
+  if(NOT GIT_FOUND)
+    message(WARNING "git not found; the firmware version is VERSION alone")
+    return()
+  endif()
+  set(git_failed FALSE)
+  _run_git(head "${source_dir}" rev-parse HEAD)
+  if(git_failed)
+    return()
+  endif()
+  _run_git(last_version_change "${source_dir}" log -1 --format=%H -- VERSION)
+  _run_git(shallow "${source_dir}" rev-parse --is-shallow-repository)
+  _run_git(changes "${source_dir}" status --porcelain)
+  if(git_failed)
+    return()
+  endif()
+  set(head "${head}" PARENT_SCOPE)
+  set(last_version_change "${last_version_change}" PARENT_SCOPE)
+  set(shallow "${shallow}" PARENT_SCOPE)
+  set(changes "${changes}" PARENT_SCOPE)
+  set(git_ok TRUE PARENT_SCOPE)
+endfunction()
+
+# Runs git in source_dir with the remaining arguments and sets out_var to its trimmed output;
+# on failure warns with the command and its error and sets git_failed in the caller
+function(_run_git out_var source_dir)
   execute_process(
     COMMAND "${GIT_EXECUTABLE}" ${ARGN}
     WORKING_DIRECTORY "${source_dir}"
     RESULT_VARIABLE exit_code
     OUTPUT_VARIABLE output
-    ERROR_QUIET
-    OUTPUT_STRIP_TRAILING_WHITESPACE)
+    ERROR_VARIABLE error
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_STRIP_TRAILING_WHITESPACE)
   if(NOT exit_code EQUAL 0)
-    set(output "")
+    string(JOIN " " command ${ARGN})
+    message(WARNING "git ${command} failed (${error}); the firmware version is VERSION alone")
+    set(git_failed TRUE PARENT_SCOPE)
   endif()
   set(${out_var} "${output}" PARENT_SCOPE)
 endfunction()
 
-# Sets out_var to the version string of the project in source_dir
-function(treadlink_project_version out_var source_dir)
-  file(STRINGS "${source_dir}/VERSION" version LIMIT_COUNT 1)
-  set(head "")
-  find_package(Git QUIET)
-  if(GIT_FOUND)
-    _treadlink_git(head "${source_dir}" rev-parse HEAD)
-  endif()
-  if("${head}" STREQUAL "")
-    set(${out_var} "${version}" PARENT_SCOPE)
-    return()
-  endif()
-
-  _treadlink_git(last_version_change "${source_dir}" log -1 --format=%H -- VERSION)
-  # A shallow clone shows its oldest commit as adding VERSION, so it cannot prove a bump
-  _treadlink_git(shallow "${source_dir}" rev-parse --is-shallow-repository)
-  _treadlink_git(changes "${source_dir}" status --porcelain)
+# Sets out_var to version alone for the clean bump commit, else to version-g<sha7>, with
+# -dirty for local changes; a shallow clone shows its oldest commit as adding VERSION, so
+# it cannot prove a bump
+function(_compose_version out_var version head last_version_change shallow changes)
   if("${head}" STREQUAL "${last_version_change}" AND "${shallow}" STREQUAL "false"
      AND "${changes}" STREQUAL "")
     set(${out_var} "${version}" PARENT_SCOPE)
     return()
   endif()
-
   string(SUBSTRING "${head}" 0 7 short_head)
   set(result "${version}-g${short_head}")
   if(NOT "${changes}" STREQUAL "")
@@ -328,8 +471,10 @@ the result could not be told apart, so commit the change first.
 
 The version comes from the `VERSION` file. A build of the commit that last
 changed it, without local changes, reports that version alone (`0.1.11`);
-any other build adds the commit (`0.1.11-g72c1705`) and `-dirty` for
-uncommitted changes, so every commit uploads as a new version.
+a build with git history adds the commit (`0.1.11-g72c1705`) and `-dirty`
+for uncommitted changes, so every clean commit uploads as a new version.
+Without git, or when a git query fails, the build warns and uses the
+`VERSION` file alone.
 ```
 
 Zdanie `A plain request works too:` przed blokiem `curl` zostaje jako
@@ -341,7 +486,8 @@ osobny akapit po nowym tekście.
 bash cmake/project_version.test.sh &&
   bash tools/flash/ota_upload.test.sh &&
   bash tools/flash/wifi.test.sh &&
-  ! grep -q 'version.txt' README.md tools/flash/ota_upload.sh &&
+  ! tr -s '[:space:]' ' ' < README.md | grep -q -e 'version.txt' -e 'git describe' &&
+  ! grep -q 'version.txt' tools/flash/ota_upload.sh &&
   ! grep -q 'git describe' tools/flash/clean_build.sh
 ```
 
@@ -382,7 +528,8 @@ git add cmake/project_version.cmake cmake/project_version.test.sh CMakeLists.txt
 - Konsumuje: pole `version` (string, np. `0.1.11-g72c1705`) w odpowiedzi
   `/api/status` z Task 1; `updateStatus(d)` dostaje sparsowaną odpowiedź
   przy każdym `poll()` (`index.html:606-622`).
-- Produkuje: element `#fw-version` z napisem `v<version>`.
+- Produkuje: element `#fw-version` z napisem `<version>` bez prefiksu, ten
+  sam co w logu startu i `/api/status`.
 
 **Wzorce:**
 
@@ -417,7 +564,7 @@ W `updateStatus(d)` (linie 528-538) dodaj pierwszą linię ciała funkcji:
 
 ```javascript
 function updateStatus(d) {
-  $('fw-version').textContent = 'v' + d.version;
+  $('fw-version').textContent = d.version;
   tmConnected = d.treadmill_connected;
 ```
 
@@ -428,7 +575,7 @@ Reszta funkcji bez zmian.
 ```bash
 ! grep -q 'v1.0.0' components/web_server/web/index.html &&
   grep -q '<div class="version" id="fw-version"></div>' components/web_server/web/index.html &&
-  grep -A1 '^function updateStatus(d) {$' components/web_server/web/index.html | grep -q "\$('fw-version').textContent = 'v' + d.version;" &&
+  grep -A1 '^function updateStatus(d) {$' components/web_server/web/index.html | grep -q "\$('fw-version').textContent = d.version;" &&
   pio run
 ```
 
@@ -445,9 +592,14 @@ git add components/web_server/web/index.html &&
 
 ## Po wydaniu
 
-Lokalny tag `v1.0.0` z projektu upstream jest wspólny dla wszystkich
-worktree, więc usuwamy go po mergu w głównym repo; origin go nie ma.
+Wykonawca planu po mergu, w głównym repo
+(`git -C "$(git rev-parse --path-format=absolute --git-common-dir)/.."`
+z worktree; tagi są wspólne dla wszystkich worktree, origin ich nie ma),
+usuwa lokalny tag `v1.0.0` z projektu upstream i zapisuje dowód w tickecie:
 
 ```bash
-set -o pipefail; git tag -d v1.0.0 2>/dev/null; ! git rev-parse -q --verify refs/tags/v1.0.0
+if git rev-parse -q --verify refs/tags/v1.0.0 > /dev/null; then git tag -d v1.0.0; else echo "tag v1.0.0 already absent"; fi && ! git rev-parse -q --verify refs/tags/v1.0.0 && bd update tl-9i4 --append-notes "Tag v1.0.0 usunięty lokalnie: git rev-parse --verify refs/tags/v1.0.0 nie znajduje refa."
 ```
+
+Niezerowy exit `git tag -d` albo znaleziony ref po usunięciu: zatrzymaj się
+i zgłoś.
