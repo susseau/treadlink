@@ -262,6 +262,20 @@ static void test_parse_mac_rejects_empty(void)
     TEST_ASSERT_FALSE(config_model_parse_mac("", addr));
 }
 
+static void test_parse_mac_rejects_malformed(void)
+{
+    static const char *const malformed[] = {
+        "AA:BB:CC:DD:EE:FFjunk", "AA:BB:CC:DD:EE:FF:", "A:B:C:D:E:F",  "AA:BB:CC:DD:EE:F",
+        "AA-BB-CC-DD-EE-FF",     " A:BB:CC:DD:EE:FF",  "+A:BB:CC:DD:EE:FF", "AA:BB:CC:DD:EE:GG",
+        "AA:BB:CC:DD:EE:0x",
+    };
+    uint8_t addr[6] = {0};
+
+    for (size_t i = 0; i < sizeof(malformed) / sizeof(malformed[0]); i++) {
+        TEST_ASSERT_FALSE_MESSAGE(config_model_parse_mac(malformed[i], addr), malformed[i]);
+    }
+}
+
 static void test_format_mac_round_trip(void)
 {
     uint8_t addr[6];
@@ -298,6 +312,7 @@ int main(void)
     RUN_TEST(test_parse_mac_accepts_lowercase);
     RUN_TEST(test_parse_mac_rejects_short);
     RUN_TEST(test_parse_mac_rejects_empty);
+    RUN_TEST(test_parse_mac_rejects_malformed);
     RUN_TEST(test_format_mac_round_trip);
     return UNITY_END();
 }
