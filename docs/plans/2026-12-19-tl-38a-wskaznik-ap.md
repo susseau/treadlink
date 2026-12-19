@@ -7,8 +7,8 @@
 **Cel:** panel WWW pokazuje w karcie połączeń stan Wi-Fi urządzenia, także
 powrót do AP „TreadLink” po nieudanym połączeniu z siecią domową.
 
-**Architektura:** `wifi_manager` oddaje stan Wi-Fi jako enum z nazwą tekstową
-i SSID sieci STA. `web_server` wkłada je do `api_status_t`, a `api_json`
+**Architektura:** `wifi_policy` (czysty C, test native) wybiera stan Wi-Fi
+z flag i nazywa go tekstem; `wifi_manager` oddaje ten stan i SSID sieci STA. `web_server` wkłada je do `api_status_t`, a `api_json`
 serializuje jako `wifi_state` i `wifi_ssid` w `/api/status`. Panel rysuje
 wiersz WiFi z kropką i tekstem dla czterech stanów. Sterowanie bieżnią wychodzi
 z `web_server.c` do `control_api.c` przed zmianą.
@@ -40,8 +40,15 @@ nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
 
 ## File Structure
 
+- `components/wifi_policy/include/wifi_policy.h` — reguły powrotu do AP
+  i wyboru stanu Wi-Fi bez ESP-IDF; zależy od: brak
+- `components/wifi_policy/wifi_policy.c` — liczy powrót do AP i stan Wi-Fi
+  z flag; zależy od: `components/wifi_policy/include/wifi_policy.h`
+- `test/test_wifi_policy/test_main.c` — dowodzi reguł `wifi_policy`; zależy
+  od: `components/wifi_policy/include/wifi_policy.h`,
+  `components/wifi_policy/wifi_policy.c`
 - `components/wifi_manager/include/wifi_manager.h` — interfejs sieci Wi-Fi
-  urządzenia; zależy od: brak
+  urządzenia; zależy od: `components/wifi_policy/include/wifi_policy.h`
 - `components/wifi_manager/wifi_manager.c` — uruchamia sieć Wi-Fi urządzenia
   według ustawień; ponad progiem: 350 linii → jeden moduł: interfejs to kilka
   funkcji, a implementacja ukrywa esp_wifi, esp_netif, timery powrotu do AP i
@@ -51,7 +58,7 @@ nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
   od: brak
 - `components/api_json/api_json.c` — tłumaczy dane urządzenia na JSON API
   panelu; ponad progiem: 276 linii → jeden moduł: serializacja i odczyt
-  ustawień zmieniają się razem przy każdym nowym polu, interfejs to 8 funkcji
+  ustawień zmieniają się razem przy każdym nowym polu, interfejs to 7 funkcji
   nad cJSON; zależy od: `components/api_json/include/api_json.h`
 - `test/test_api_json/test_main.c` — dowodzi kształtu JSON API panelu; ponad
   progiem: 499 linii → jeden moduł: jeden zestaw Unity dla jednego interfejsu
@@ -87,12 +94,15 @@ nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
 - Utwórz: `components/web_server/control_api.c`
 - Zmodyfikuj: `components/web_server/web_server.c:25-26,64-85,137-212,254-273,305-308`
 - Zmodyfikuj: `components/web_server/CMakeLists.txt:2-5`
+- Zmodyfikuj: `components/wifi_policy/include/wifi_policy.h:35`
+- Zmodyfikuj: `components/wifi_policy/wifi_policy.c:48`
 - Zmodyfikuj: `components/wifi_manager/include/wifi_manager.h:15`
 - Zmodyfikuj: `components/wifi_manager/wifi_manager.c:300-350`
 - Zmodyfikuj: `components/api_json/include/api_json.h:15-31`
 - Zmodyfikuj: `components/api_json/api_json.c:133-140`
 - Zmodyfikuj: `components/web_server/web/index.html:16-19,132-143,540-555`
 - Zmodyfikuj: `README.md:141-148`
+- Test: `test/test_wifi_policy/test_main.c`
 - Test: `test/test_api_json/test_main.c`
 
 **Interfejsy:**
@@ -101,15 +111,24 @@ nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
   `esp_err_t control_api_register(httpd_handle_t server);` — rejestruje
   `POST /api/control` i `GET /api/control/status`; zwraca wynik
   `http_routes_register` (pierwszy błąd). Reakcję na błąd wybiera wywołujący.
-- Produkuje (`components/wifi_manager/include/wifi_manager.h`):
+- Produkuje (`components/wifi_policy/include/wifi_policy.h`):
   - `typedef enum { … } wifi_state_t;` z wartościami w tej kolejności:
     `WIFI_STATE_AP`, `WIFI_STATE_CONNECTING`, `WIFI_STATE_CONNECTED`,
     `WIFI_STATE_AP_FALLBACK`.
-  - `wifi_state_t wifi_manager_state(void);`
+  - `wifi_state_t wifi_state_select(bool ap_mode, bool ap_fallback, bool sta_connected);`
+    — `ap_fallback` → `WIFI_STATE_AP_FALLBACK` (także gdy `ap_mode`, czyli po
+    nieudanym starcie STA), inaczej `ap_mode` → `WIFI_STATE_AP`, inaczej
+    `sta_connected` → `WIFI_STATE_CONNECTED`, inaczej `WIFI_STATE_CONNECTING`.
   - `const char *wifi_state_name(wifi_state_t state);` — `"ap"`,
-    `"connecting"`, `"connected"`, `"ap_fallback"`; łańcuch statyczny.
+    `"connecting"`, `"connected"`, `"ap_fallback"`; łańcuch statyczny;
+    nieznana wartość → `"ap"`.
+- Produkuje (`components/wifi_manager/include/wifi_manager.h`, dołącza
+  `wifi_policy.h`):
+  - `wifi_state_t wifi_manager_state(void);` —
+    `wifi_state_select(s_ap_mode, s_ap_fallback, s_sta_connected)`.
   - `const char *wifi_manager_sta_ssid(void);` — SSID sieci STA z ustawień
-    przy starcie, `""` w trybie AP; nigdy `NULL`.
+    przy starcie (jak w `s_sta_ssid`, do 32 bajtów; sterownik dostaje dziś
+    najwyżej 31, ograniczenie poza zakresem), `""` w trybie AP; nigdy `NULL`.
 - Produkuje (`components/api_json/include/api_json.h`): pola
   `const char *wifi_state;` i `const char *wifi_ssid;` na końcu `api_status_t`;
   `api_json_status` dopisuje je po `reconnect_attempts` jako klucze
@@ -125,6 +144,8 @@ nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
   w katalogu komponentu (nie `include/`).
 - `components/workout/include/workout.h:91` — `workout_state_name` jako
   mapowanie enuma na nazwę dla JSON.
+- `test/test_wifi_policy/test_main.c:13-17` — przypadek reguły `wifi_policy`
+  z `TEST_ASSERT_EQUAL_INT`.
 - `test/test_api_json/test_main.c:92-106` — porównanie całego JSON literałem;
   `test/test_api_json/test_main.c:108-118` — przypadek z `base_status()`
   i `print_and_parse`.
@@ -139,8 +160,10 @@ nie (pola `/api/status` tylko dochodzą); T2: nie (NVS i ustawienia bez zmian)
   commitem `refactor:` bez zmiany zachowania, przed zmianą funkcjonalną.
 - `kaizen-boy-scout` — `web_server.c` traci drugą odpowiedzialność
   (sterowanie bieżnią), zanim dostanie nowe pola.
-- `tdd-test-najpierw` — test serializacji pól Wi-Fi pada przed zmianą
-  `api_json`.
+- `tdd-test-najpierw` — testy wyboru stanu Wi-Fi i serializacji pól Wi-Fi
+  padają przed zmianą `wifi_policy` i `api_json`.
+- `tdd-refaktor-na-zielonym` — testy native zielone przed przeniesieniem
+  sterowania bieżnią i po nim.
 - `pokayoke-bledy-niemozliwe` — stan Wi-Fi to jeden enum, nie kilka booli,
   więc sprzeczna kombinacja nie istnieje.
 - `standard-wzorce-repo` — wiersz WiFi powtarza układ wierszy Treadmill
@@ -161,16 +184,24 @@ Przenieś bez zmiany zachowania z `web_server.c` do `control_api.c`:
 i `uri_control_status` (linie 265-273). Usuń `&uri_control`
 i `&uri_control_status` z tablicy `routes` w `web_server_start`. Zaraz po
 `http_routes_register(server, routes, …)` (linia 308), przed
-`treadmill_api_register`, wywołaj `control_api_register(server)`; jego błąd
-zaloguj `ESP_LOGE(TAG, "Control API registration failed: %s", …)` i kontynuuj
-start bez `return`, jak dziś przy zignorowanym wyniku `http_routes_register`.
-`web_server_start` nie zwraca nowego błędu, więc `main/main.c:130` zachowuje
-się jak przed zmianą. Dopisz `"control_api.c"` do `SRCS` w `CMakeLists.txt`.
+`treadmill_api_register`, wywołaj `control_api_register(server)` i zignoruj
+wynik, jak dziś wynik `http_routes_register`: błąd każdej trasy loguje już
+`http_routes.c`, a start trwa. `web_server_start` nie zwraca nowego błędu,
+więc `main/main.c:130` zachowuje się jak przed zmianą. Trasy sterowania
+rejestrują się teraz po `/api/simulate`; URI bez wildcardów się nie
+pokrywają, więc dopasowanie żądań się nie zmienia. Dopisz `"control_api.c"` do `SRCS` w `CMakeLists.txt`.
 Include'y `ftms_cmd.h` i `speed_limits.h` usuń z `web_server.c`, jeśli nic
 poza przeniesionym kodem ich nie używa.
 
 `web_server.c` nie ma testów native; dowodem przeniesienia jest build tu
-i odpowiedź `GET /api/control/status` na urządzeniu w Task 2.
+i odpowiedź `GET /api/control/status` na urządzeniu w Task 2. Przed pierwszą
+edycją potwierdź zieloną bazę:
+
+```bash
+pio test -e native
+```
+
+Oczekiwany wynik: kod 0. Po przeniesieniu:
 
 ```bash
 pio run -e seeed_xiao_esp32s3 && pio test -e native
@@ -185,6 +216,20 @@ git commit -m "refactor: tl-38a sterowanie bieżnią w control_api"
 ```
 
 - [ ] **Krok 2: Napisz failing test**
+
+Plik `test/test_wifi_policy/test_main.c`, przypadki `wifi_state_select`
+(argumenty `ap_mode, ap_fallback, sta_connected` → wynik):
+
+- `test_state_ap_mode` — `true, false, false` → `WIFI_STATE_AP`.
+- `test_state_sta_without_ip` — `false, false, false` → `WIFI_STATE_CONNECTING`.
+- `test_state_sta_with_ip` — `false, false, true` → `WIFI_STATE_CONNECTED`.
+- `test_state_fallback_after_timeout` — `false, true, false` →
+  `WIFI_STATE_AP_FALLBACK`.
+- `test_state_fallback_after_failed_sta_start` — `true, true, false` →
+  `WIFI_STATE_AP_FALLBACK`.
+- `test_state_names` — `wifi_state_name` dla czterech wartości daje `"ap"`,
+  `"connecting"`, `"connected"`, `"ap_fallback"`, a dla `(wifi_state_t)99`
+  daje `"ap"`.
 
 Plik `test/test_api_json/test_main.c`; `base_status()` dostaje
 `.wifi_state = "connected"` i `.wifi_ssid = "Home"`. Przypadki:
@@ -203,31 +248,31 @@ Plik `test/test_api_json/test_main.c`; `base_status()` dostaje
   z `.wifi_state = "ap"`, `.wifi_ssid = ""`; wynik po `print_and_parse`:
   stringi `wifi_state` == `"ap"`, `wifi_ssid` == `""`.
 
-Nowe testy zarejestruj `RUN_TEST` w `main` testu, po
-`test_status_keeps_panel_keys`. Gdy literał nie mieści się w `PRINTED_MAX`
+Nowe testy zarejestruj `RUN_TEST` w `main` obu plików (w `test_api_json` po
+`test_status_keeps_panel_keys`). Gdy literał nie mieści się w `PRINTED_MAX`
 (512), podnieś stałą do 1024.
 
 - [ ] **Krok 3: Uruchom, potwierdź fail**
 
 ```bash
-pio test -e native -f test_api_json
+pio test -e native -f test_wifi_policy -f test_api_json
 ```
 
-Oczekiwany wynik: kod niezerowy, bo kompilacja testu pada na nieznanych polach
+Oczekiwany wynik: kod niezerowy, bo kompilacja testów pada na nieznanych
+`wifi_state_select`, `wifi_state_name`, `WIFI_STATE_*` oraz polach
 `wifi_state` i `wifi_ssid` w `api_status_t`.
 
 - [ ] **Krok 4: Zaimplementuj minimalnie**
 
+- `wifi_policy`: enum, `wifi_state_select` i `wifi_state_name` według
+  interfejsu.
 - `api_json`: dwa pola na końcu `api_status_t`; `add_connection_fields`
   dopisuje je `cJSON_AddStringToObject` po `reconnect_attempts`.
-- `wifi_manager_state()` sprawdza w kolejności: `s_ap_fallback` →
-  `WIFI_STATE_AP_FALLBACK` (także po nieudanym starcie STA, gdy `s_ap_mode`
-  też jest prawdą), `s_ap_mode` → `WIFI_STATE_AP`, `s_sta_connected` →
-  `WIFI_STATE_CONNECTED`, inaczej `WIFI_STATE_CONNECTING`.
+- `wifi_manager_state()` zwraca
+  `wifi_state_select(s_ap_mode, s_ap_fallback, s_sta_connected)`.
 - SSID zapisz do `s_sta_ssid` na początku `start_sta_with_task`, przed
   `start_sta`, i usuń zapis z `start_sta_task`; dziś nieudany start STA
   zostawia `s_sta_ssid` pusty, a panel pokazałby „No connection to  — …”.
-- `wifi_state_name` z nieznaną wartością zwraca `"ap"`.
 - `handler_status` ustawia `.wifi_state = wifi_state_name(wifi_manager_state())`
   i `.wifi_ssid = wifi_manager_sta_ssid()`.
 - `wifi_manager` dopisz do `REQUIRES` w `components/web_server/CMakeLists.txt`.
@@ -235,7 +280,7 @@ Oczekiwany wynik: kod niezerowy, bo kompilacja testu pada na nieznanych polach
 - [ ] **Krok 5: Uruchom, potwierdź pass**
 
 ```bash
-pio test -e native -f test_api_json && pio run -e seeed_xiao_esp32s3
+pio test -e native -f test_wifi_policy -f test_api_json && pio run -e seeed_xiao_esp32s3
 ```
 
 Oczekiwany wynik: kod 0, przechodzą przypadki z Kroku 2, a firmware buduje się
@@ -260,8 +305,11 @@ na urządzeniu (Task 2) zamiast podglądu z atrapą JSON.
 | -------------- | --------------- | ------------------------------------------------ |
 | `ap`           | `conn-dot idle` | `TreadLink AP`                                   |
 | `connected`    | `conn-dot on`   | `Connected to <SSID>`                            |
-| `connecting`   | `conn-dot warn` | `Connecting to <SSID>\u2026`                     |
-| `ap_fallback`  | `conn-dot warn` | `No connection to <SSID> \u2014 TreadLink AP on` |
+| `connecting`   | `conn-dot warn` | `Connecting to <SSID>…`                          |
+| `ap_fallback`  | `conn-dot warn` | `No connection to <SSID> — TreadLink AP on`      |
+
+Tekst w tabeli to widoczny wynik: `…` (U+2026) i `—` (U+2014); w kodzie JS
+zapisz je jak reszta pliku, sekwencjami `'\u2026'` i `'\u2014'` w literale.
 
 - Wartość spoza tabeli (np. stary firmware bez pola) traktuj jak `ap`.
 
@@ -289,7 +337,7 @@ Oczekiwany wynik: kod 0 — panel spakowany do firmware, wiersz i obsługa
 - [ ] **Krok 9: Commit**
 
 ```bash
-git add components/wifi_manager/include/wifi_manager.h components/wifi_manager/wifi_manager.c components/api_json/include/api_json.h components/api_json/api_json.c components/web_server/web_server.c components/web_server/CMakeLists.txt components/web_server/web/index.html README.md test/test_api_json/test_main.c
+git add components/wifi_policy/include/wifi_policy.h components/wifi_policy/wifi_policy.c test/test_wifi_policy/test_main.c components/wifi_manager/include/wifi_manager.h components/wifi_manager/wifi_manager.c components/api_json/include/api_json.h components/api_json/api_json.c components/web_server/web_server.c components/web_server/CMakeLists.txt components/web_server/web/index.html README.md test/test_api_json/test_main.c
 git commit -m "tl-38a: panel pokazuje wiersz WiFi ze stanem z /api/status"
 ```
 
@@ -346,12 +394,18 @@ Użytkownik:
 1. Włącza hotspot `Pix` w telefonie, zapisuje w ustawieniach panelu sieć `Pix`
    z hasłem hotspotu.
 2. Wyłącza hotspot, potem restartuje urządzenie.
-3. Czeka, aż pojawi się sieć „TreadLink” (około 30 s od startu), łączy się
-   z nią i otwiera `http://192.168.4.1`.
+3. Czeka, aż pojawi się sieć „TreadLink” (około 30 s od startu, najwyżej
+   2 min), łączy się z nią i otwiera `http://192.168.4.1`.
 4. Zapisuje JSON z `http://192.168.4.1/api/status` i widok wiersza.
 
 Oczekiwany wynik: JSON ma `"wifi_state":"ap_fallback"` i `"wifi_ssid":"Pix"`,
 panel pokazuje żółtą kropkę i „No connection to Pix — TreadLink AP on”.
+
+Brak sieci „TreadLink” po 2 min albo brak odpowiedzi `192.168.4.1` to nieudana
+próba: zapisz ją w raporcie jako finding do backendu Task 1. Odzyskanie
+dostępu: włącz hotspot `Pix`; urządzenie łączy się z nim w ciągu minuty,
+a panel jest pod adresem urządzenia z listy klientów hotspotu. W ostateczności
+`tools/flash/usb.sh`.
 
 Potem użytkownik zapisuje w ustawieniach sieć domową i restartuje urządzenie;
 po restarcie panel odpowiada pod `http://tread.local`.
