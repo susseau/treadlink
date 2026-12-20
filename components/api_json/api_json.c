@@ -130,11 +130,30 @@ static bool add_live_fields(cJSON *obj, const api_status_t *status)
         && cJSON_AddBoolToObject(obj, "speed_is_mph", status->speed_is_mph);
 }
 
+static const char *control_name(ftms_cp_control_t control)
+{
+    switch (control) {
+    case FTMS_CP_UNSUPPORTED: return "unsupported";
+    case FTMS_CP_REQUESTING: return "requesting";
+    case FTMS_CP_GRANTED: return "granted";
+    case FTMS_CP_DENIED: return "denied";
+    }
+    return "unsupported";
+}
+
+// retry_in_ms counts down only in DENIED; other states report 0
+static uint32_t control_retry_s(const ftms_cp_status_t *control)
+{
+    return control->control == FTMS_CP_DENIED ? (control->retry_in_ms + 999) / 1000 : 0;
+}
+
 static bool add_connection_fields(cJSON *obj, const api_status_t *status)
 {
     return cJSON_AddStringToObject(obj, "treadmill_name", status->treadmill_name)
         && cJSON_AddStringToObject(obj, "treadmill_addr", status->treadmill_addr)
-        && cJSON_AddBoolToObject(obj, "has_control", status->has_control)
+        && cJSON_AddBoolToObject(obj, "has_control", status->control.control == FTMS_CP_GRANTED)
+        && cJSON_AddStringToObject(obj, "control", control_name(status->control.control))
+        && cJSON_AddNumberToObject(obj, "control_retry_s", control_retry_s(&status->control))
         && cJSON_AddBoolToObject(obj, "reconnecting", status->reconnecting)
         && cJSON_AddNumberToObject(obj, "reconnect_attempts", status->reconnect_attempts)
         && cJSON_AddStringToObject(obj, "wifi_state", status->wifi_state)

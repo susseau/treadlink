@@ -215,6 +215,7 @@ input:focus,select:focus{border-color:var(--accent)}
     <div class="connected-info">
       <div class="connected-name" id="tm-name"></div>
       <div class="connected-addr" id="tm-addr"></div>
+      <div class="connected-addr" id="tm-control" style="color:var(--yellow);display:none"></div>
     </div>
     <button class="btn btn-danger" onclick="doDisconnect()" style="margin-top:12px">Disconnect</button>
     <button class="btn-link" onclick="doDisconnectAndScan()" style="display:block;text-align:center;width:100%">Switch treadmill</button>
@@ -584,12 +585,24 @@ function renderTreadmillCard(d) {
     const name = d.treadmill_name || 'Treadmill';
     $('tm-name').textContent = name;
     $('tm-addr').textContent = d.treadmill_addr || '';
+    const control = controlLabel(d);
+    $('tm-control').textContent = control;
+    $('tm-control').style.display = control ? '' : 'none';
     $('scan-list').innerHTML = '';
   } else if (d.reconnecting) {
     $('recon-name').textContent = d.treadmill_name || 'Treadmill';
     $('recon-status').textContent = d.reconnect_attempts > 0
       ? 'Attempt ' + d.reconnect_attempts + '\u2026'
       : 'Reconnecting\u2026';
+  }
+}
+
+function controlLabel(d) {
+  switch (d.control) {
+    case 'requesting': return 'Brak sterowania: czekam na bieżnię';
+    case 'denied': return 'Brak sterowania: ponawiam za ' + d.control_retry_s + ' s';
+    case 'unsupported': return 'Sterowanie niedostępne';
+    default: return '';
   }
 }
 

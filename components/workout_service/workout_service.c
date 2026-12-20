@@ -85,7 +85,7 @@ workout_start_result_t workout_service_start(const workout_plan_t *plan)
         .speed_min_kmh = config.speed_min_kmh,
         .hr_max_bpm = config.hr_max_bpm,
     };
-    bool has_control = ftms_client_has_control();
+    bool has_control = ftms_cmd_has_control();
 
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     workout_start_result_t result = workout_start(&s_workout, plan, &limits, has_control, event_log_now_ms());

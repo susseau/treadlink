@@ -20,3 +20,17 @@ typedef struct {
 // field that fits in the packet.
 bool ftms_parse_treadmill_data(const uint8_t *data, uint16_t len,
                                ftms_treadmill_data_t *out);
+
+// Descriptor search range of one characteristic as ble_gattc_disc_all_dscs
+// arguments: descriptors lie in (start, end]. {0, 0}: not found;
+// end == 0: still open; end == start: no descriptors.
+typedef struct {
+    uint16_t start; // the characteristic value handle
+    uint16_t end;
+} ftms_handle_range_t;
+
+// Characteristics arrive in ascending handle order (ATT Read By Type), so
+// the first declaration after an open range closes it just before itself
+void ftms_dsc_range_on_decl(ftms_handle_range_t *range, uint16_t def_handle);
+// Service end closes a range that is still open
+void ftms_dsc_range_finish(ftms_handle_range_t *range, uint16_t svc_end);

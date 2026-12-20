@@ -11,6 +11,7 @@
 #include "settings.h"
 #include "telemetry_service.h"
 #include "ble_ftms_client.h"
+#include "ftms_cmd.h"
 #include "wifi_manager.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -74,7 +75,7 @@ static esp_err_t handler_status(httpd_req_t *req)
         .speed_is_mph = telemetry_service_is_mph(),
         .treadmill_name = live.treadmill_name,
         .treadmill_addr = live.treadmill_addr,
-        .has_control = ftms_client_has_control(),
+        .control = ftms_cmd_control_status(),
         .reconnecting = ftms_client_get_state() == FTMS_STATE_RECONNECTING,
         .reconnect_attempts = ftms_client_get_reconnect_attempts(),
         .wifi_state = wifi_state_name(wifi_manager_state()),

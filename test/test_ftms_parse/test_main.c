@@ -70,6 +70,102 @@ static void test_packet_shorter_than_four_bytes_is_rejected(void)
     TEST_ASSERT_FALSE(ftms_parse_treadmill_data(packet, sizeof(packet), &td));
 }
 
+static void assert_range(uint16_t start, uint16_t end, ftms_handle_range_t range)
+{
+    TEST_ASSERT_EQUAL_UINT16(start, range.start);
+    TEST_ASSERT_EQUAL_UINT16(end, range.end);
+}
+
+static void test_dsc_range_ends_before_next_declaration(void)
+{
+    ftms_handle_range_t range = {10, 0};
+
+    ftms_dsc_range_on_decl(&range, 19);
+
+    assert_range(10, 18, range);
+}
+
+static void test_dsc_range_last_chr_ends_at_service_end(void)
+{
+    ftms_handle_range_t range = {20, 0};
+
+    ftms_dsc_range_finish(&range, 30);
+
+    assert_range(20, 30, range);
+}
+
+static void test_dsc_range_control_point_before_data(void)
+{
+    ftms_handle_range_t control_point = {10, 0};
+
+    ftms_dsc_range_on_decl(&control_point, 19);
+    ftms_handle_range_t treadmill_data = {20, 0};
+    ftms_dsc_range_finish(&control_point, 30);
+    ftms_dsc_range_finish(&treadmill_data, 30);
+
+    assert_range(10, 18, control_point);
+    assert_range(20, 30, treadmill_data);
+}
+
+static void test_dsc_range_skips_foreign_chr_between(void)
+{
+    ftms_handle_range_t range = {10, 0};
+
+    ftms_dsc_range_on_decl(&range, 14);
+    ftms_dsc_range_on_decl(&range, 19);
+
+    assert_range(10, 13, range);
+}
+
+static void test_dsc_range_non_adjacent_handles(void)
+{
+    ftms_handle_range_t range = {41, 0};
+
+    ftms_dsc_range_on_decl(&range, 57);
+
+    assert_range(41, 56, range);
+}
+
+static void test_dsc_range_single_descriptor_after_value(void)
+{
+    ftms_handle_range_t range = {10, 0};
+
+    ftms_dsc_range_on_decl(&range, 12);
+
+    assert_range(10, 11, range);
+}
+
+static void test_dsc_range_empty_without_descriptors(void)
+{
+    ftms_handle_range_t range = {10, 0};
+
+    ftms_dsc_range_on_decl(&range, 11);
+
+    assert_range(10, 10, range);
+}
+
+static void test_dsc_range_many_characteristics(void)
+{
+    ftms_handle_range_t range = {10, 0};
+
+    for (uint16_t def_handle = 12; def_handle <= 100; def_handle += 2) {
+        ftms_dsc_range_on_decl(&range, def_handle);
+    }
+    ftms_dsc_range_finish(&range, 120);
+
+    assert_range(10, 11, range);
+}
+
+static void test_dsc_range_not_found_stays_empty(void)
+{
+    ftms_handle_range_t range = {0, 0};
+
+    ftms_dsc_range_on_decl(&range, 9);
+    ftms_dsc_range_finish(&range, 30);
+
+    assert_range(0, 0, range);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -78,5 +174,14 @@ int main(void)
     RUN_TEST(test_metabolic_equivalent_is_skipped_before_elapsed);
     RUN_TEST(test_field_cut_by_packet_end_is_absent);
     RUN_TEST(test_packet_shorter_than_four_bytes_is_rejected);
+    RUN_TEST(test_dsc_range_ends_before_next_declaration);
+    RUN_TEST(test_dsc_range_last_chr_ends_at_service_end);
+    RUN_TEST(test_dsc_range_control_point_before_data);
+    RUN_TEST(test_dsc_range_skips_foreign_chr_between);
+    RUN_TEST(test_dsc_range_non_adjacent_handles);
+    RUN_TEST(test_dsc_range_single_descriptor_after_value);
+    RUN_TEST(test_dsc_range_empty_without_descriptors);
+    RUN_TEST(test_dsc_range_many_characteristics);
+    RUN_TEST(test_dsc_range_not_found_stays_empty);
     return UNITY_END();
 }
