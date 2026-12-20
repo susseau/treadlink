@@ -78,6 +78,8 @@ tylko
 - `README.md` — opisuje projekt dla użytkownika; zależy od: brak
 - `tools/pwa_assets_test.py` (nowy) — test plików PWA panelu; zależy od:
   `components/web_server/web/manifest.webmanifest`,
+  `components/web_server/web/icon-192.png`,
+  `components/web_server/web/icon-512.png`,
   `components/web_server/web/index.html`
 - `tools/panel_wake_lock_test.mjs` (nowy) — test bloku Wake Lock panelu;
   zależy od: `components/web_server/web/index.html`
@@ -184,13 +186,14 @@ class PwaAssetsTest(unittest.TestCase):
         for icon in self.manifest["icons"]:
             width, height = (int(v) for v in icon["sizes"].split("x"))
             self.assertEqual(png_size(icon["src"]), (width, height), icon["src"])
-            declared.add((width, icon["purpose"]))
-        self.assertEqual(declared, {(192, "any"), (512, "any"), (192, "maskable"), (512, "maskable")})
+            declared.add((icon["sizes"], icon["purpose"]))
+        self.assertEqual(declared, {("192x192", "any"), ("512x512", "any"), ("192x192", "maskable"), ("512x512", "maskable")})
 
-    def test_panel_links_manifest_and_icon(self):
-        html = read_web_file("index.html")
-        self.assertIn('<link rel="manifest" href="manifest.webmanifest">', html)
-        self.assertIn('<link rel="apple-touch-icon" href="icon-192.png">', html)
+    def test_panel_links_manifest(self):
+        self.assertIn('<link rel="manifest" href="manifest.webmanifest">', read_web_file("index.html"))
+
+    def test_panel_links_apple_touch_icon(self):
+        self.assertIn('<link rel="apple-touch-icon" href="icon-192.png">', read_web_file("index.html"))
 
 
 if __name__ == "__main__":
@@ -203,7 +206,7 @@ if __name__ == "__main__":
 python3 tools/pwa_assets_test.py
 ```
 
-Oczekiwany output: `FAILED (errors=3)` — `FileNotFoundError` dla
+Oczekiwany output: `FAILED (errors=4)` — `FileNotFoundError` dla
 `manifest.webmanifest`.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
@@ -401,7 +404,7 @@ python3 tools/pwa_assets_test.py &&
   pio run -e seeed_xiao_esp32s3
 ```
 
-Oczekiwany output: `OK` (3 testy), potem `SUCCESS` buildu firmware.
+Oczekiwany output: `OK` (4 testy), potem `SUCCESS` buildu firmware.
 
 - [ ] **Krok 5: Commit**
 
@@ -417,6 +420,7 @@ git add components/web_server/web/icon.svg components/web_server/web/icon-192.pn
 **Pliki:**
 
 - Zmodyfikuj: `components/web_server/web/index.html:536-546`
+- Zmodyfikuj: `components/web_server/web/index.html:1138-1145`
 - Zmodyfikuj: `README.md:165-185`
 - Utwórz: `tools/panel_wake_lock_test.mjs`
 - Zmodyfikuj: `.github/workflows/build.yml:27`
@@ -617,9 +621,13 @@ W `updateStatus(d)` pod linią `tmConnected = d.treadmill_connected;` dodaj:
   syncWakeLock(tmConnected);
 ```
 
-Powrót do karty nie potrzebuje osobnego kodu: handler `visibilitychange` woła
-`poll()`,
-a ten `updateStatus` z `syncWakeLock(tmConnected)`.
+W handlerze `visibilitychange`, w gałęzi `else` pod linią `poll(); pollLog();`,
+dodaj:
+
+```js
+    // Retake the lock at once; a failed first poll after waking must not leave the screen unlocked
+    syncWakeLock(tmConnected);
+```
 
 W `README.md` na końcu akapitu o instalacji (kończy się „only add a bookmark
 shortcut.”)
@@ -685,12 +693,11 @@ Uruchom skill projektu `flash-firmware` (OTA na `tread.local`).
 - [ ] **Krok 2: Sprawdź trasy PWA**
 
 ```bash
-for f in manifest.webmanifest icon-192.png icon-512.png; do curl -fsS -o /dev/null -D - "http://tread.local/$f" | grep -iE '^(HTTP|Content-Type|Cache-Control)'; done
+bash -c 'set -euo pipefail; check() { h=$(curl -fsS -o /dev/null -D - "http://tread.local/$1"); grep -q "^HTTP/1.1 200" <<<"$h"; grep -qi "^Content-Type: $2" <<<"$h"; grep -qi "^Cache-Control: max-age=86400" <<<"$h"; echo "$1 OK"; }; check manifest.webmanifest application/manifest+json; check icon-192.png image/png; check icon-512.png image/png'
 ```
 
-Oczekiwany output: dla każdej trasy `HTTP/1.1 200 OK`,
-`Cache-Control: max-age=86400` i `Content-Type`: `application/manifest+json`
-dla manifestu, `image/png` dla ikon.
+Oczekiwany output: trzy linie `<plik> OK`; brak nagłówka albo status inny niż
+200 kończy krok błędem.
 
 - [ ] **Krok 3: Test użytkownika na telefonie**
 
