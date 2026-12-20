@@ -76,6 +76,13 @@ tylko
   zależy od: `components/web_server/web/manifest.webmanifest`,
   `components/web_server/web/icon-192.png`
 - `README.md` — opisuje projekt dla użytkownika; zależy od: brak
+- `tools/pwa_assets_test.py` (nowy) — test plików PWA panelu; zależy od:
+  `components/web_server/web/manifest.webmanifest`,
+  `components/web_server/web/index.html`
+- `tools/panel_wake_lock_test.mjs` (nowy) — test bloku Wake Lock panelu;
+  zależy od: `components/web_server/web/index.html`
+- `.github/workflows/build.yml` — CI uruchamia testy skryptów; zależy od:
+  `tools/pwa_assets_test.py`, `tools/panel_wake_lock_test.mjs`
 
 ---
 
@@ -95,6 +102,8 @@ tylko
 - Zmodyfikuj: `components/web_server/web_server.c:209-250`
 - Zmodyfikuj: `components/web_server/web/index.html:3-6`
 - Zmodyfikuj: `README.md:165-185`
+- Utwórz: `tools/pwa_assets_test.py`
+- Zmodyfikuj: `.github/workflows/build.yml:27`
 
 **Interfejsy:**
 
@@ -130,12 +139,72 @@ linii rejestracji.
 **Wykonawca (rekomendacja):** claude / cheap — kod podany w całości, zostaje
 eksport PNG i build.
 
-**Bez TDD:** handlery zależą od `esp_http_server` i osadzania plików przez build
-ESP-IDF,
-których natywne testy (`pio test -e native`) nie budują; dowodem jest udany
-build firmware,
-walidacja manifestu i rozmiarów PNG skryptem, a w Task 3 odpowiedzi tras na
-urządzeniu.
+Handlery C zależą od `esp_http_server`, którego natywne testy nie budują;
+test tasku sprawdza kontrakt plików (manifest, ikony, link w HTML), a trasy na
+urządzeniu sprawdza Task 3.
+
+- [ ] **Krok 1: Napisz failing test**
+
+Utwórz `tools/pwa_assets_test.py` (wzorzec: `tools/cmake_cache_guard_test.py`):
+
+```python
+"""Tests the PWA files of the panel. Run: python3 tools/pwa_assets_test.py"""
+import json
+import os
+import struct
+import unittest
+
+WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "components", "web_server", "web")
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def read_web_file(name, mode="r"):
+    with open(os.path.join(WEB_DIR, name), mode) as f:
+        return f.read()
+
+
+def png_size(name):
+    data = read_web_file(name, "rb")
+    if data[:8] != PNG_SIGNATURE:
+        raise AssertionError(name + " is not a PNG file")
+    return struct.unpack(">II", data[16:24])
+
+
+class PwaAssetsTest(unittest.TestCase):
+    def setUp(self):
+        self.manifest = json.loads(read_web_file("manifest.webmanifest"))
+
+    def test_manifest_describes_standalone_app(self):
+        self.assertEqual(self.manifest["name"], "TreadLink")
+        self.assertEqual(self.manifest["display"], "standalone")
+        self.assertEqual(self.manifest["start_url"], "./")
+
+    def test_icons_exist_with_declared_size_and_purpose(self):
+        declared = set()
+        for icon in self.manifest["icons"]:
+            width, height = (int(v) for v in icon["sizes"].split("x"))
+            self.assertEqual(png_size(icon["src"]), (width, height), icon["src"])
+            declared.add((width, icon["purpose"]))
+        self.assertEqual(declared, {(192, "any"), (512, "any"), (192, "maskable"), (512, "maskable")})
+
+    def test_panel_links_manifest_and_icon(self):
+        html = read_web_file("index.html")
+        self.assertIn('<link rel="manifest" href="manifest.webmanifest">', html)
+        self.assertIn('<link rel="apple-touch-icon" href="icon-192.png">', html)
+
+
+if __name__ == "__main__":
+    unittest.main()
+```
+
+- [ ] **Krok 2: Uruchom, potwierdź fail**
+
+```bash
+python3 tools/pwa_assets_test.py
+```
+
+Oczekiwany output: `FAILED (errors=3)` — `FileNotFoundError` dla
+`manifest.webmanifest`.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
@@ -204,7 +273,10 @@ Utwórz `components/web_server/pwa_assets.c`:
 ```c
 #include "pwa_assets.h"
 #include "http_routes.h"
+#include "esp_log.h"
 #include <stdint.h>
+
+static const char *TAG = "pwa_assets";
 
 extern const uint8_t manifest_start[] asm("_binary_manifest_webmanifest_start");
 extern const uint8_t manifest_end[] asm("_binary_manifest_webmanifest_end");
@@ -226,9 +298,17 @@ static const pwa_asset_t s_icon_512 = {icon_512_start, icon_512_end, "image/png"
 static esp_err_t handler_asset(httpd_req_t *req)
 {
     const pwa_asset_t *asset = req->user_ctx;
-    httpd_resp_set_type(req, asset->content_type);
+    esp_err_t err = httpd_resp_set_type(req, asset->content_type);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "%s: setting Content-Type failed: %s", req->uri, esp_err_to_name(err));
+        return err;
+    }
     // The files change only with a firmware update, so a day of caching costs nothing
-    httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+    err = httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "%s: setting Cache-Control failed: %s", req->uri, esp_err_to_name(err));
+        return err;
+    }
     return httpd_resp_send(req, (const char *)asset->start, asset->end - asset->start);
 }
 
@@ -311,19 +391,22 @@ Safari "Add to Home Screen". It then opens full screen with its own icon.
 Over plain HTTP (`tread.local`) browsers only add a bookmark shortcut.
 ```
 
+W `.github/workflows/build.yml` na końcu komendy kroku „Test scripts”
+(linia 27) dopisz `&& python3 tools/pwa_assets_test.py` (poprzedzone spacją).
+
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
 ```bash
-python3 -c "import json,struct;m=json.load(open('components/web_server/web/manifest.webmanifest'));assert m['display']=='standalone' and m['start_url']=='./';d='components/web_server/web/';assert struct.unpack('>II',open(d+'icon-192.png','rb').read()[16:24])==(192,192);assert struct.unpack('>II',open(d+'icon-512.png','rb').read()[16:24])==(512,512);print('PWA files OK')" &&
+python3 tools/pwa_assets_test.py &&
   pio run -e seeed_xiao_esp32s3
 ```
 
-Oczekiwany output: `PWA files OK`, potem `SUCCESS` buildu firmware.
+Oczekiwany output: `OK` (3 testy), potem `SUCCESS` buildu firmware.
 
 - [ ] **Krok 5: Commit**
 
 ```bash
-git add components/web_server/web/icon.svg components/web_server/web/icon-192.png components/web_server/web/icon-512.png components/web_server/web/manifest.webmanifest components/web_server/pwa_assets.h components/web_server/pwa_assets.c components/web_server/CMakeLists.txt platformio.ini components/web_server/web_server.c components/web_server/web/index.html README.md &&
+git add components/web_server/web/icon.svg components/web_server/web/icon-192.png components/web_server/web/icon-512.png components/web_server/web/manifest.webmanifest components/web_server/pwa_assets.h components/web_server/pwa_assets.c components/web_server/CMakeLists.txt platformio.ini components/web_server/web_server.c components/web_server/web/index.html README.md tools/pwa_assets_test.py .github/workflows/build.yml &&
   git commit -m "tl-e9b: panel instalowalny jako PWA: manifest i ikony stopera"
 ```
 
@@ -333,15 +416,18 @@ git add components/web_server/web/icon.svg components/web_server/web/icon-192.pn
 
 **Pliki:**
 
-- Zmodyfikuj: `components/web_server/web/index.html:377-382`
 - Zmodyfikuj: `components/web_server/web/index.html:536-546`
 - Zmodyfikuj: `README.md:165-185`
+- Utwórz: `tools/panel_wake_lock_test.mjs`
+- Zmodyfikuj: `.github/workflows/build.yml:27`
 
 **Interfejsy:**
 
 - Konsumuje: zmienną `tmConnected` ustawianą w `updateStatus(d)`
   (`components/web_server/web/index.html:537`).
-- Produkuje: `syncWakeLock()` — wywoływana w `updateStatus` po każdym pollu.
+- Produkuje: `syncWakeLock(connected)` — wywoływana w `updateStatus` po
+  każdym pollu; blok między znacznikami `// wake-lock:start` i
+  `// wake-lock:end` w `index.html`, ładowany przez test.
 
 **Wzorce:**
 
@@ -351,8 +437,9 @@ git add components/web_server/web/icon.svg components/web_server/web/icon-192.pn
 
 **Reguły stosowalne:**
 
-- `clean-code` — decyzja (`wanted`) oddzielona od nałożenia blokady
-  (`acquireWakeLock`).
+- `clean-code` — decyzja (`wakeLockWanted`) oddzielona od nałożenia i
+  zwolnienia blokady (`acquireWakeLock`, `releaseWakeLock`).
+- `tdd-test-najpierw` — test bloku Wake Lock przed implementacją.
 - `documentation` — README opisuje trzymanie ekranu w tym samym commicie.
 
 **Tryb wykonania (rekomendacja):** inline-batch — kilkanaście linii JS w jednym
@@ -360,38 +447,153 @@ pliku.
 
 **Wykonawca (rekomendacja):** claude / cheap — kod podany w całości.
 
-**Bez TDD:** panel nie ma infrastruktury testów JS, a Wake Lock wymaga
-przeglądarki z HTTPS
-i ekranu; dowodem jest `node --check` skryptu, build firmware i test na
-telefonie w Task 3.
+Panel nie ma testów JS; task dodaje pierwszy: test w Node ładuje z
+`index.html` tylko blok Wake Lock (między znacznikami) z atrapami `navigator`
+i `document`. Blok nie czyta zmiennych panelu, stan połączenia dostaje
+argumentem.
+
+- [ ] **Krok 1: Napisz failing test**
+
+Utwórz `tools/panel_wake_lock_test.mjs`:
+
+```js
+// Tests the Wake Lock block of the panel. Run: node --test tools/panel_wake_lock_test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const html = readFileSync(new URL('../components/web_server/web/index.html', import.meta.url), 'utf8');
+const block = html.match(/\/\/ wake-lock:start[\s\S]*?\/\/ wake-lock:end/);
+
+class FakeLock extends EventTarget {
+  released = false;
+
+  async release() {
+    if (this.released) return;
+    this.released = true;
+    this.dispatchEvent(new Event('release'));
+  }
+}
+
+// answers: queued functions that replace the next request() result; by default it grants a new lock
+function loadPanel({ withApi = true } = {}) {
+  assert.ok(block, 'index.html has no wake-lock block');
+  const page = { hidden: false, requests: 0, answers: [], lock: null };
+  const wakeLock = {
+    request() {
+      page.requests++;
+      const answer = page.answers.shift();
+      if (answer) return answer();
+      page.lock = new FakeLock();
+      return Promise.resolve(page.lock);
+    }
+  };
+  const navigator = withApi ? { wakeLock } : {};
+  const console = { warn() {} };
+  const panel = new Function('navigator', 'document', 'console',
+    block[0] + '\nreturn { syncWakeLock, held: () => wakeLock };')(navigator, page, console);
+  return { page, panel };
+}
+
+test('connected treadmill takes the lock once', async () => {
+  const { page, panel } = loadPanel();
+  await panel.syncWakeLock(true);
+  await panel.syncWakeLock(true);
+  assert.equal(page.requests, 1);
+  assert.equal(panel.held(), page.lock);
+});
+
+test('disconnect releases the lock', async () => {
+  const { page, panel } = loadPanel();
+  await panel.syncWakeLock(true);
+  const lock = page.lock;
+  await panel.syncWakeLock(false);
+  assert.equal(lock.released, true);
+  assert.equal(panel.held(), null);
+});
+
+test('returning to the tab takes the lock again', async () => {
+  const { page, panel } = loadPanel();
+  await panel.syncWakeLock(true);
+  page.hidden = true;
+  await page.lock.release(); // the browser drops the lock with a hidden tab
+  await panel.syncWakeLock(true);
+  assert.equal(page.requests, 1);
+  page.hidden = false;
+  await panel.syncWakeLock(true);
+  assert.equal(page.requests, 2);
+  assert.equal(panel.held(), page.lock);
+});
+
+test('refused request is retried on the next status', async () => {
+  const { page, panel } = loadPanel();
+  page.answers.push(() => Promise.reject(new Error('battery saver')));
+  await panel.syncWakeLock(true);
+  assert.equal(panel.held(), null);
+  await panel.syncWakeLock(true);
+  assert.equal(page.requests, 2);
+  assert.equal(panel.held(), page.lock);
+});
+
+test('disconnect during a pending request releases the granted lock', async () => {
+  const { page, panel } = loadPanel();
+  let grant;
+  page.answers.push(() => new Promise(resolve => { grant = resolve; }));
+  const pending = panel.syncWakeLock(true);
+  await panel.syncWakeLock(false);
+  const lock = new FakeLock();
+  grant(lock);
+  await pending;
+  assert.equal(lock.released, true);
+  assert.equal(panel.held(), null);
+});
+
+test('browser without Wake Lock API keeps working', async () => {
+  const { panel } = loadPanel({ withApi: false });
+  await panel.syncWakeLock(true);
+  assert.equal(panel.held(), null);
+});
+```
+
+- [ ] **Krok 2: Uruchom, potwierdź fail**
+
+```bash
+node --test tools/panel_wake_lock_test.mjs
+```
+
+Oczekiwany output: `fail 6`, każdy test z `index.html has no wake-lock block`.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
-W `components/web_server/web/index.html` pod linią `let tmConnected = false;`
+W `components/web_server/web/index.html` przed `function updateStatus(d) {`
 dodaj:
 
 ```js
+// wake-lock:start (tools/panel_wake_lock_test.mjs loads this block on its own)
 // Keeps the phone screen on while the treadmill is connected; navigator.wakeLock exists only
 // over HTTPS, and the browser drops the lock itself when the tab is hidden
 let wakeLock = null;
 let wakeLockPending = false;
-```
+let wakeLockConnected = false;
 
-Przed `function updateStatus(d) {` dodaj:
+function wakeLockWanted() {
+  return wakeLockConnected && !document.hidden;
+}
 
-```js
-async function syncWakeLock() {
+async function syncWakeLock(connected) {
+  wakeLockConnected = connected;
   if (!('wakeLock' in navigator) || wakeLockPending) return;
-  const wanted = tmConnected && !document.hidden;
-  if (wanted && !wakeLock) await acquireWakeLock();
-  else if (!wanted && wakeLock) await wakeLock.release();
+  if (wakeLockWanted() && !wakeLock) await acquireWakeLock();
+  // Also covers a disconnect reported while the request was pending
+  if (!wakeLockWanted() && wakeLock) await releaseWakeLock();
 }
 
 async function acquireWakeLock() {
   wakeLockPending = true;
   try {
-    wakeLock = await navigator.wakeLock.request('screen');
-    wakeLock.addEventListener('release', function() { wakeLock = null; });
+    const lock = await navigator.wakeLock.request('screen');
+    lock.addEventListener('release', function() { if (wakeLock === lock) wakeLock = null; });
+    wakeLock = lock;
   } catch(e) {
     // A refused lock (battery saver, hidden tab) only costs the screen; the next poll retries
     console.warn('Wake Lock unavailable', e);
@@ -400,17 +602,24 @@ async function acquireWakeLock() {
   }
 }
 
+async function releaseWakeLock() {
+  const lock = wakeLock;
+  wakeLock = null;
+  await lock.release();
+}
+// wake-lock:end
+
 ```
 
 W `updateStatus(d)` pod linią `tmConnected = d.treadmill_connected;` dodaj:
 
 ```js
-  syncWakeLock();
+  syncWakeLock(tmConnected);
 ```
 
 Powrót do karty nie potrzebuje osobnego kodu: handler `visibilitychange` woła
 `poll()`,
-a ten `updateStatus` z `syncWakeLock()`.
+a ten `updateStatus` z `syncWakeLock(tmConnected)`.
 
 W `README.md` na końcu akapitu o instalacji (kończy się „only add a bookmark
 shortcut.”)
@@ -420,20 +629,26 @@ dopisz zdanie:
 Over HTTPS the panel also keeps the screen on while the treadmill is connected.
 ```
 
+W `.github/workflows/build.yml` na końcu komendy kroku „Test scripts” dopisz
+`&& node --test tools/panel_wake_lock_test.mjs` (poprzedzone spacją).
+
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
 ```bash
-python3 -c "import re;s=open('components/web_server/web/index.html').read();open('/tmp/tl-e9b-panel.js','w').write(re.search(r'<script>(.*)</script>',s,re.S).group(1))" &&
+node --test tools/panel_wake_lock_test.mjs &&
+  python3 tools/pwa_assets_test.py &&
+  python3 -c "import re;s=open('components/web_server/web/index.html').read();open('/tmp/tl-e9b-panel.js','w').write(re.search(r'<script>(.*)</script>',s,re.S).group(1))" &&
   node --check /tmp/tl-e9b-panel.js &&
   pio run -e seeed_xiao_esp32s3
 ```
 
-Oczekiwany output: brak błędów `node --check`, potem `SUCCESS` buildu firmware.
+Oczekiwany output: `pass 6`, `OK` testu PWA, brak błędów `node --check`,
+potem `SUCCESS` buildu firmware.
 
 - [ ] **Krok 5: Commit**
 
 ```bash
-git add components/web_server/web/index.html README.md &&
+git add components/web_server/web/index.html README.md tools/panel_wake_lock_test.mjs .github/workflows/build.yml &&
   git commit -m "tl-e9b: panel trzyma ekran włączony przy połączonej bieżni"
 ```
 
@@ -445,7 +660,7 @@ git add components/web_server/web/index.html README.md &&
 
 **Interfejsy:**
 
-- Konsumuje: trasy z Task 1 i `syncWakeLock()` z Task 2 we wgranym firmware.
+- Konsumuje: trasy z Task 1 i `syncWakeLock(connected)` z Task 2 we wgranym firmware.
 - Produkuje: brak.
 
 **Wzorce:**
@@ -470,22 +685,22 @@ Uruchom skill projektu `flash-firmware` (OTA na `tread.local`).
 - [ ] **Krok 2: Sprawdź trasy PWA**
 
 ```bash
-curl -fsS -o /dev/null -w '%{http_code} %{content_type}\n' http://tread.local/manifest.webmanifest &&
-  curl -fsS -o /dev/null -w '%{http_code} %{content_type}\n' http://tread.local/icon-192.png &&
-  curl -fsS -o /dev/null -w '%{http_code} %{content_type}\n' http://tread.local/icon-512.png
+for f in manifest.webmanifest icon-192.png icon-512.png; do curl -fsS -o /dev/null -D - "http://tread.local/$f" | grep -iE '^(HTTP|Content-Type|Cache-Control)'; done
 ```
 
-Oczekiwany output: `200 application/manifest+json`, `200 image/png`, `200
-image/png`.
+Oczekiwany output: dla każdej trasy `HTTP/1.1 200 OK`,
+`Cache-Control: max-age=86400` i `Content-Type`: `application/manifest+json`
+dla manifestu, `image/png` dla ikon.
 
 - [ ] **Krok 3: Test użytkownika na telefonie**
 
 Poproś użytkownika, by na telefonie w Chrome otworzył <https://tread.m27.casa> i
 potwierdził:
 (1) menu oferuje „Zainstaluj aplikację”; (2) zainstalowana aplikacja startuje
-bez paska adresu
-z ikoną stopera; (3) przy połączonej bieżni ekran nie gaśnie dłużej niż
-ustawiony czas
-wygaszania; (4) <http://tread.local> w przeglądarce działa jak dotąd. Odpowiedzi
-zapisz w raporcie
+bez paska adresu z ikoną stopera; (3) przy połączonej bieżni ekran nie gaśnie
+dłużej niż ustawiony czas wygaszania; (4) po przejściu do innej aplikacji i
+powrocie, przy nadal połączonej bieżni, ekran znów nie gaśnie; (5) po
+rozłączeniu bieżni ekran gaśnie po ustawionym czasie; (6)
+<http://tread.local> w przeglądarce działa jak dotąd, status się odświeża, a
+konsola nie pokazuje błędu JS. Wynik każdej próby zapisz osobno w raporcie
 tasku.
