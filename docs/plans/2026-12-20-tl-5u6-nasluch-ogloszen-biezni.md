@@ -39,8 +39,8 @@ nie; T2: nie (brak zapisanego stanu)
 - Jedyny właściciel ponowienia nasłuchu: zadanie nasłuchu (`listen_step`) i
   handler GAP przez `ftms_listen_*`; ręczny i startowy connect po odmowie NimBLE
   kończy w `IDLE` z błędem, bez ponawiania (jak dziś).
-- Handler GAP (zadanie hosta NimBLE) nie bierze blokady nasłuchu: `ftms_listen_stop`
-  trzyma ją, czekając na zdarzenie z tego zadania.
+- Handler GAP (zadanie hosta NimBLE) nie bierze blokady nasłuchu:
+  `ftms_listen_stop` trzyma ją, czekając na zdarzenie z tego zadania.
 
 ## File Structure
 
@@ -226,7 +226,10 @@ NimBLE/FreeRTOS i fake'i granicy GAP.
 - Weryfikacja i commit:
 
 ```bash
-pio test -e native && pio run -e seeed_xiao_esp32s3 && git add components/ble_ftms_client && git commit -m "tl-5u6: cykl nasłuchu wydzielony do ftms_listen.c"
+pio test -e native &&
+  pio run -e seeed_xiao_esp32s3 &&
+  git add components/ble_ftms_client &&
+  git commit -m "tl-5u6: cykl nasłuchu wydzielony do ftms_listen.c"
 ```
 
 Oczekiwany wynik: kod 0 — testy native i build przechodzą bez zmian w testach,
@@ -343,7 +346,12 @@ Inny powód (brak symbolu, błąd nagłówka) → popraw stand-in, nie produkcj�
 - [ ] **Krok 5: Uruchom, potwierdź pass**
 
 ```bash
-pio test -e native && pio run -e seeed_xiao_esp32s3 && ! grep -rq 'reconnect_policy\|FTMS_STATE_CONNECTING\|s_had_working_connection' components main test README.md && ! grep -q 'reconnect_policy' platformio.ini
+pio test -e native &&
+  pio run -e seeed_xiao_esp32s3 &&
+  ! grep -rq 'reconnect_policy\|FTMS_STATE_CONNECTING' components main test &&
+  ! grep -q 'reconnect_policy' README.md &&
+  ! grep -rq 's_had_working_connection' components &&
+  ! grep -q 'reconnect_policy' platformio.ini
 ```
 
 Oczekiwany wynik: kod 0 — `test_ftms_listen` i pozostałe testy native
@@ -384,7 +392,7 @@ Warunki zatrzymania (zatrzymaj plan, zgłoś użytkownikowi, zapisz wynik):
 Zapis wyniku:
 
 ```bash
-bd update tl-5u6 --append-notes "Próba Task 1 (<data>): OTA <bazowy>/<nasłuch> s, zegarek <wynik>, połączenie <krok6>/<krok7>/<krok8> s"
+bd update tl-5u6 --append-notes "Próba Task 1 (<data>): <wynik kroków 1-8>"
 ```
 
 Oczekiwany wynik: kod 0, notatka w tickecie z wynikiem każdego kroku.
@@ -392,7 +400,11 @@ Oczekiwany wynik: kod 0, notatka w tickecie z wynikiem każdego kroku.
 - [ ] **Krok 7: Commit**
 
 ```bash
-git add -A components/ble_ftms_client components/reconnect_policy test/test_reconnect_policy test/test_ftms_listen test/test_ftms_state main/main.c && git add components/rsc_adv_policy/include/rsc_adv_policy.h platformio.ini README.md && git commit -m "tl-5u6: nasłuch ogłoszeń bieżni zamiast prób co X min"
+git add -A components/ble_ftms_client components/reconnect_policy &&
+  git add -A test/test_reconnect_policy test/test_ftms_listen &&
+  git add test/test_ftms_state main/main.c platformio.ini README.md &&
+  git add components/rsc_adv_policy/include/rsc_adv_policy.h &&
+  git commit -m "tl-5u6: nasłuch ogłoszeń bieżni zamiast prób co X min"
 ```
 
 Oczekiwany wynik: kod 0, commit z usuniętym `reconnect_policy`, nowym
@@ -535,7 +547,9 @@ zwracających `ESP_OK` asercje stanu, czasu i wyniku failują.
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
 ```bash
-pio test -e native && pio run -e seeed_xiao_esp32s3 && ! grep -rq 'ftms_client_cancel_reconnect' components
+pio test -e native &&
+  pio run -e seeed_xiao_esp32s3 &&
+  ! grep -rq 'ftms_client_cancel_reconnect' components
 ```
 
 Oczekiwany wynik: kod 0 — testy native przechodzą, firmware się kompiluje,
@@ -564,7 +578,7 @@ Odpowiedź inna niż oczekiwana, stan wiszący po 10 s albo połączenie ze star
 adresem → zatrzymaj plan i zgłoś użytkownikowi z wpisami dziennika.
 
 ```bash
-bd update tl-5u6 --append-notes "Próba Task 2 (<data>): scan <wynik>, connect B <wynik>, disconnect <wynik>, panel <wynik>"
+bd update tl-5u6 --append-notes "Próba Task 2 (<data>): <wynik punktów 1-4>"
 ```
 
 Oczekiwany wynik: kod 0, notatka w tickecie z wynikiem każdego punktu.
@@ -572,7 +586,9 @@ Oczekiwany wynik: kod 0, notatka w tickecie z wynikiem każdego punktu.
 - [ ] **Krok 6: Commit**
 
 ```bash
-git add components/ble_ftms_client components/web_server/treadmill_api.c test/test_ftms_listen && git commit -m "tl-5u6: skan, connect i disconnect z panelu anulują nasłuch"
+git add components/ble_ftms_client test/test_ftms_listen &&
+  git add components/web_server/treadmill_api.c &&
+  git commit -m "tl-5u6: skan, connect i disconnect z panelu anulują nasłuch"
 ```
 
 Oczekiwany wynik: kod 0, `git status` czysty.
@@ -663,7 +679,11 @@ wciąż dopisuje `reconnect_attempts`, więc asercja literału nie przechodzi.
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
 ```bash
-pio test -e native && pio run -e seeed_xiao_esp32s3 && ! grep -rq 'reconnect_attempts\|reconnect_now' components README.md test && ! grep -rq 'api/reconnect' components README.md test && ! grep -rq 'doReconnectNow\|Connect now' components README.md
+pio test -e native &&
+  pio run -e seeed_xiao_esp32s3 &&
+  ! grep -rq 'reconnect_attempts\|reconnect_now' components README.md test &&
+  ! grep -rq 'api/reconnect' components README.md test &&
+  ! grep -rq 'doReconnectNow\|Connect now' components README.md
 ```
 
 Oczekiwany wynik: kod 0 — testy native przechodzą, firmware się kompiluje, brak
@@ -672,7 +692,9 @@ trafień usuniętych nazw.
 - [ ] **Krok 5: Commit**
 
 ```bash
-git add components/api_json components/web_server components/ble_ftms_client README.md test/test_api_json && git commit -m "tl-5u6: panel „Czekam na bieżnię…” bez Connect now"
+git add components/api_json components/web_server &&
+  git add components/ble_ftms_client README.md test/test_api_json &&
+  git commit -m "tl-5u6: panel „Czekam na bieżnię…” bez Connect now"
 ```
 
 Oczekiwany wynik: kod 0, `git status` czysty.
