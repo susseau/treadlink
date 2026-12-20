@@ -1,5 +1,6 @@
 #include "ftms_cmd.h"
-#include "ble_ftms_client.h"
+#include "ftms_cp.h"
+#include "ftms_gatt.h"
 #include "telemetry_service.h"
 #include "event_log.h"
 #include "freertos/FreeRTOS.h"
@@ -13,28 +14,69 @@
 
 static SemaphoreHandle_t s_mutex;
 static cmdq_t s_queue;
+static ftms_cp_t s_cp;
 static TimerHandle_t s_tick_timer;
 static TaskHandle_t s_tick_task_handle;
 
+static bool cp_write(const ftms_cp_frame_t *frame, void *ctx)
+{
+    (void)ctx;
+    return ftms_gatt_cp_write(frame->bytes, frame->len);
+}
+
+static bool send_frame(ftms_cp_frame_t frame)
+{
+    return cp_write(&frame, NULL);
+}
+
+// cmdq calls it with s_mutex held
 static bool write_command(const cmdq_command_t *cmd, void *ctx)
 {
+    if (ftms_cp_control(&s_cp) != FTMS_CP_GRANTED) {
+        return false;
+    }
     switch (cmd->kind) {
     case CMDQ_SET_SPEED:
-        return ftms_client_set_target_speed(telemetry_service_to_treadmill_units(cmd->speed_kmh)) == ESP_OK;
+        return send_frame(ftms_cp_encode_speed(telemetry_service_to_treadmill_units(cmd->speed_kmh)));
     case CMDQ_SET_INCLINE:
-        return ftms_client_set_target_incline(cmd->incline_01pct) == ESP_OK;
+        return send_frame(ftms_cp_encode_incline(cmd->incline_01pct));
     case CMDQ_START:
-        return ftms_client_start_treadmill() == ESP_OK;
+        return send_frame(ftms_cp_encode_start());
     case CMDQ_STOP:
-        return ftms_client_stop_treadmill() == ESP_OK;
+        return send_frame(ftms_cp_encode_stop());
     }
     return false;
 }
 
-static void on_write_done(void)
+static void on_cp_ready(void)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    cmdq_on_write_done(&s_queue, event_log_now_ms());
+    ftms_cp_on_ready(&s_cp, event_log_now_ms());
+    xSemaphoreGive(s_mutex);
+}
+
+static void on_cp_missing(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    ftms_cp_on_missing(&s_cp);
+    xSemaphoreGive(s_mutex);
+}
+
+static void on_cp_indication(const uint8_t *data, size_t len)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    ftms_cp_on_indication(&s_cp, (ftms_cp_indication_t){ .data = data, .len = len },
+                          event_log_now_ms());
+    xSemaphoreGive(s_mutex);
+}
+
+static void on_write_done(bool ok)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint32_t now_ms = event_log_now_ms();
+    if (!ftms_cp_on_write_done(&s_cp, ok, now_ms)) {
+        cmdq_on_write_done(&s_queue, now_ms);
+    }
     xSemaphoreGive(s_mutex);
 }
 
@@ -62,7 +104,15 @@ esp_err_t ftms_cmd_init(void)
     }
     const cmdq_io_t io = { .write = write_command, .log = event_log_text, .ctx = NULL };
     cmdq_init(&s_queue, &io);
-    ftms_client_set_cmd_write_cb(on_write_done);
+    const ftms_cp_io_t cp_io = { .write = cp_write, .log = event_log_text, .ctx = NULL };
+    ftms_cp_init(&s_cp, &cp_io);
+    const ftms_gatt_cp_events_t cp_events = {
+        .on_ready = on_cp_ready,
+        .on_missing = on_cp_missing,
+        .on_indication = on_cp_indication,
+        .on_write_done = on_write_done,
+    };
+    ftms_gatt_set_cp_events(&cp_events);
 
     if (xTaskCreate(tick_task, "ftms_cmd", TICK_TASK_STACK, NULL, TICK_TASK_PRIORITY, &s_tick_task_handle) != pdPASS) {
         return ESP_ERR_NO_MEM;
@@ -78,10 +128,11 @@ esp_err_t ftms_cmd_init(void)
 
 static esp_err_t push(cmdq_command_t cmd)
 {
-    if (!ftms_client_has_control()) {
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (ftms_cp_control(&s_cp) != FTMS_CP_GRANTED) {
+        xSemaphoreGive(s_mutex);
         return ESP_ERR_INVALID_STATE;
     }
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
     cmdq_push(&s_queue, cmd, event_log_now_ms());
     xSemaphoreGive(s_mutex);
     return ESP_OK;
@@ -109,6 +160,14 @@ esp_err_t ftms_cmd_start(void)
     return push((cmdq_command_t){ .kind = CMDQ_START, .priority = CMDQ_NORMAL });
 }
 
+bool ftms_cmd_has_control(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    bool granted = ftms_cp_control(&s_cp) == FTMS_CP_GRANTED;
+    xSemaphoreGive(s_mutex);
+    return granted;
+}
+
 void ftms_cmd_on_telemetry(float speed_kmh, uint16_t elapsed_s)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
@@ -121,6 +180,7 @@ void ftms_cmd_on_disconnect(void)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     cmdq_reset(&s_queue);
+    ftms_cp_reset(&s_cp);
     xSemaphoreGive(s_mutex);
 }
 

@@ -23,7 +23,7 @@ static esp_err_t handler_control(httpd_req_t *req)
     cJSON *json = http_json_receive(req, buf, sizeof(buf));
     if (!json) return ESP_OK;
 
-    if (!ftms_client_has_control()) {
+    if (!ftms_cmd_has_control()) {
         cJSON_Delete(json);
         httpd_resp_set_type(req, "application/json");
         httpd_resp_sendstr(req, "{\"error\":\"no_control\",\"msg\":\"Treadmill control not available\"}");
@@ -84,7 +84,7 @@ static esp_err_t set_limited_incline(double requested_pct)
 
 static esp_err_t handler_control_status(httpd_req_t *req)
 {
-    cJSON *status = api_json_control_status(ftms_client_has_control(), ftms_client_is_connected());
+    cJSON *status = api_json_control_status(ftms_cmd_has_control(), ftms_client_is_connected());
     return http_json_send_obj(req, "200 OK", status);
 }
 
