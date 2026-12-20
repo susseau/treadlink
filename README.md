@@ -184,6 +184,10 @@ of it, for example on a home NAS or router, under a domain you own:
 This also works on devices that do not resolve `.local`, such as Android
 before 12. Do not expose the proxy to the internet: the panel has no login.
 
+Over HTTPS the panel installs as an app: in Chrome choose "Install app", in
+Safari "Add to Home Screen". It then opens full screen with its own icon.
+Over plain HTTP (`tread.local`) browsers only add a bookmark shortcut.
+
 ## Web UI
 
 The web interface provides:
