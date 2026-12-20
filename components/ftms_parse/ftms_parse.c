@@ -68,3 +68,24 @@ static void read_field(int bit, const uint8_t *field, ftms_treadmill_data_t *out
         break;
     }
 }
+
+static bool dsc_range_is_open(const ftms_handle_range_t *range)
+{
+    return range->start != 0 && range->end == 0;
+}
+
+void ftms_dsc_range_on_decl(ftms_handle_range_t *range, uint16_t def_handle)
+{
+    if (!dsc_range_is_open(range) || def_handle <= range->start) {
+        return;
+    }
+    range->end = def_handle - 1;
+}
+
+void ftms_dsc_range_finish(ftms_handle_range_t *range, uint16_t svc_end)
+{
+    if (!dsc_range_is_open(range)) {
+        return;
+    }
+    range->end = svc_end;
+}

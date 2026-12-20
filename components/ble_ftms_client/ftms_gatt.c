@@ -3,6 +3,8 @@
 #include "ftms_parse.h"
 #include "event_log.h"
 #include "esp_log.h"
+#include <stdarg.h>
+#include <stdio.h>
 #include "host/ble_hs.h"
 #include "host/ble_gatt.h"
 
@@ -19,6 +21,11 @@ static ftms_gatt_cp_events_t s_cp_events;
 static uint16_t s_conn_handle;
 static uint16_t s_treadmill_data_val_handle;
 static uint16_t s_control_point_val_handle;
+static uint16_t s_service_end_handle;
+static ftms_handle_range_t s_treadmill_data_dsc_range;
+static ftms_handle_range_t s_control_point_dsc_range;
+static uint16_t s_treadmill_data_cccd_handle;
+static uint16_t s_control_point_cccd_handle;
 
 static int ftms_on_subscribe(uint16_t conn_handle, const struct ble_gatt_error *error,
                              struct ble_gatt_attr *attr, void *arg);
@@ -32,6 +39,12 @@ static int ftms_on_cp_subscribe(uint16_t conn_handle, const struct ble_gatt_erro
                                 struct ble_gatt_attr *attr, void *arg);
 static int ftms_on_cp_write(uint16_t conn_handle, const struct ble_gatt_error *error,
                             struct ble_gatt_attr *attr, void *arg);
+static int ftms_on_treadmill_data_dsc(uint16_t conn_handle, const struct ble_gatt_error *error,
+                                      uint16_t chr_val_handle, const struct ble_gatt_dsc *dsc,
+                                      void *arg);
+static int ftms_on_control_point_dsc(uint16_t conn_handle, const struct ble_gatt_error *error,
+                                     uint16_t chr_val_handle, const struct ble_gatt_dsc *dsc,
+                                     void *arg);
 
 void ftms_gatt_set_cp_events(const ftms_gatt_cp_events_t *events)
 {
@@ -55,11 +68,11 @@ static void ftms_on_notify(struct os_mbuf *om)
 }
 
 // Subscribe to treadmill data notifications
-static void subscribe_treadmill_data(uint16_t conn_handle, uint16_t val_handle)
+static void subscribe_treadmill_data(uint16_t conn_handle)
 {
     ftms_client_set_state(FTMS_STATE_SUBSCRIBING);
     uint8_t value[2] = {1, 0};
-    int rc = ble_gattc_write_flat(conn_handle, val_handle + 1, value, sizeof(value),
+    int rc = ble_gattc_write_flat(conn_handle, s_treadmill_data_cccd_handle, value, sizeof(value),
                                   ftms_on_subscribe, NULL);
     if (rc != 0) {
         ESP_LOGE(TAG, "Subscribe write failed: %d", rc);
@@ -69,12 +82,12 @@ static void subscribe_treadmill_data(uint16_t conn_handle, uint16_t val_handle)
 
 static void subscribe_control_point(uint16_t conn_handle)
 {
-    if (s_control_point_val_handle == 0) {
+    if (s_control_point_cccd_handle == 0) {
         s_cp_events.on_missing();
         return;
     }
     uint8_t value[2] = {2, 0}; // 0x0002 = indications
-    int rc = ble_gattc_write_flat(conn_handle, s_control_point_val_handle + 1,
+    int rc = ble_gattc_write_flat(conn_handle, s_control_point_cccd_handle,
                                   value, sizeof(value), ftms_on_cp_subscribe, NULL);
     if (rc != 0) {
         ESP_LOGW(TAG, "CP indication subscribe failed: %d", rc);
@@ -134,17 +147,139 @@ bool ftms_gatt_cp_write(const uint8_t *bytes, size_t len)
     return rc == 0;
 }
 
+// Descriptor discovery: NimBLE reports the range start as chr_val_handle, not the
+// descriptor owner, so each call covers one characteristic and cb_arg names the target
+
+static bool dsc_range_is_empty(const ftms_handle_range_t *range)
+{
+    return range->end == range->start;
+}
+
+static int discover_cccd(uint16_t conn_handle, const ftms_handle_range_t *range,
+                         ble_gatt_dsc_fn *cb, uint16_t *cccd_handle)
+{
+    return ble_gattc_disc_all_dscs(conn_handle, range->start, range->end, cb, cccd_handle);
+}
+
+static void remember_cccd(const struct ble_gatt_dsc *dsc, uint16_t *cccd_handle)
+{
+    if (*cccd_handle == 0 && ble_uuid_u16(&dsc->uuid.u) == BLE_GATT_DSC_CLT_CFG_UUID16) {
+        *cccd_handle = dsc->handle;
+    }
+}
+
+__attribute__((format(printf, 1, 2)))
+static void treadmill_data_dsc_failed(const char *fmt, ...)
+{
+    char text[64];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(text, sizeof(text), fmt, args);
+    va_end(args);
+
+    ESP_LOGE(TAG, "%s", text);
+    event_log('E', "%s", text);
+    ftms_client_set_state(FTMS_STATE_DISCOVERING);
+}
+
+// A Control Point failure leaves treadmill data working: 2ACD is still subscribed and the
+// missing CP CCCD reports on_missing after that subscription
+__attribute__((format(printf, 1, 2)))
+static void control_point_dsc_failed(const char *fmt, ...)
+{
+    char text[64];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(text, sizeof(text), fmt, args);
+    va_end(args);
+
+    ESP_LOGW(TAG, "%s", text);
+    event_log('W', "%s", text);
+    s_control_point_cccd_handle = 0;
+}
+
+static void discover_treadmill_data_cccd(uint16_t conn_handle)
+{
+    if (dsc_range_is_empty(&s_treadmill_data_dsc_range)) {
+        treadmill_data_dsc_failed("Treadmill Data CCCD not found");
+        return;
+    }
+    int rc = discover_cccd(conn_handle, &s_treadmill_data_dsc_range,
+                           ftms_on_treadmill_data_dsc, &s_treadmill_data_cccd_handle);
+    if (rc != 0) {
+        treadmill_data_dsc_failed("Treadmill Data descriptor discovery not started: %d", rc);
+    }
+}
+
+static void discover_control_point_cccd(uint16_t conn_handle)
+{
+    if (s_control_point_val_handle == 0) {
+        subscribe_treadmill_data(conn_handle);
+        return;
+    }
+    if (dsc_range_is_empty(&s_control_point_dsc_range)) {
+        control_point_dsc_failed("Control Point CCCD not found");
+        subscribe_treadmill_data(conn_handle);
+        return;
+    }
+    int rc = discover_cccd(conn_handle, &s_control_point_dsc_range,
+                           ftms_on_control_point_dsc, &s_control_point_cccd_handle);
+    if (rc != 0) {
+        control_point_dsc_failed("Control Point descriptor discovery not started: %d", rc);
+        subscribe_treadmill_data(conn_handle);
+    }
+}
+
+static int ftms_on_treadmill_data_dsc(uint16_t conn_handle, const struct ble_gatt_error *error,
+                                      uint16_t chr_val_handle, const struct ble_gatt_dsc *dsc,
+                                      void *arg)
+{
+    if (error->status == 0) {
+        remember_cccd(dsc, arg);
+        return 0;
+    }
+    if (error->status != BLE_HS_EDONE) {
+        treadmill_data_dsc_failed("Treadmill Data descriptor discovery error: %d", error->status);
+        return 0;
+    }
+    if (s_treadmill_data_cccd_handle == 0) {
+        treadmill_data_dsc_failed("Treadmill Data CCCD not found");
+        return 0;
+    }
+    discover_control_point_cccd(conn_handle);
+    return 0;
+}
+
+static int ftms_on_control_point_dsc(uint16_t conn_handle, const struct ble_gatt_error *error,
+                                     uint16_t chr_val_handle, const struct ble_gatt_dsc *dsc,
+                                     void *arg)
+{
+    if (error->status == 0) {
+        remember_cccd(dsc, arg);
+        return 0;
+    }
+    if (error->status != BLE_HS_EDONE) {
+        control_point_dsc_failed("Control Point descriptor discovery error: %d", error->status);
+    } else if (s_control_point_cccd_handle == 0) {
+        control_point_dsc_failed("Control Point CCCD not found");
+    }
+    subscribe_treadmill_data(conn_handle);
+    return 0;
+}
+
 // Characteristic discovery callback
 static int ftms_on_chr_discovered(uint16_t conn_handle, const struct ble_gatt_error *error,
                                   const struct ble_gatt_chr *chr, void *arg)
 {
     if (error->status == BLE_HS_EDONE) {
-        if (s_treadmill_data_val_handle != 0) {
-            ESP_LOGI(TAG, "Found Treadmill Data char, handle=%d", s_treadmill_data_val_handle);
-            subscribe_treadmill_data(conn_handle, s_treadmill_data_val_handle);
-        } else {
+        if (s_treadmill_data_val_handle == 0) {
             ESP_LOGW(TAG, "Treadmill Data characteristic not found");
+            return 0;
         }
+        ESP_LOGI(TAG, "Found Treadmill Data char, handle=%d", s_treadmill_data_val_handle);
+        ftms_dsc_range_finish(&s_treadmill_data_dsc_range, s_service_end_handle);
+        ftms_dsc_range_finish(&s_control_point_dsc_range, s_service_end_handle);
+        discover_treadmill_data_cccd(conn_handle);
         return 0;
     }
 
@@ -153,10 +288,14 @@ static int ftms_on_chr_discovered(uint16_t conn_handle, const struct ble_gatt_er
         return 0;
     }
 
+    ftms_dsc_range_on_decl(&s_treadmill_data_dsc_range, chr->def_handle);
+    ftms_dsc_range_on_decl(&s_control_point_dsc_range, chr->def_handle);
     if (ble_uuid_cmp(&chr->uuid.u, &TREADMILL_DATA_CHR_UUID.u) == 0) {
         s_treadmill_data_val_handle = chr->val_handle;
+        s_treadmill_data_dsc_range = (ftms_handle_range_t){chr->val_handle, 0};
     } else if (ble_uuid_cmp(&chr->uuid.u, &FTMS_CONTROL_POINT_UUID.u) == 0) {
         s_control_point_val_handle = chr->val_handle;
+        s_control_point_dsc_range = (ftms_handle_range_t){chr->val_handle, 0};
         ESP_LOGI(TAG, "Found FTMS Control Point, handle=%d", s_control_point_val_handle);
     }
 
@@ -177,6 +316,7 @@ static int ftms_on_svc_discovered(uint16_t conn_handle, const struct ble_gatt_er
     }
 
     ESP_LOGI(TAG, "FTMS service found, discovering characteristics...");
+    s_service_end_handle = service->end_handle;
     int rc = ble_gattc_disc_all_chrs(conn_handle, service->start_handle,
                                       service->end_handle, ftms_on_chr_discovered, NULL);
     if (rc != 0) {
@@ -231,6 +371,11 @@ void ftms_gatt_reset(void)
 {
     s_treadmill_data_val_handle = 0;
     s_control_point_val_handle = 0;
+    s_service_end_handle = 0;
+    s_treadmill_data_dsc_range = (ftms_handle_range_t){0, 0};
+    s_control_point_dsc_range = (ftms_handle_range_t){0, 0};
+    s_treadmill_data_cccd_handle = 0;
+    s_control_point_cccd_handle = 0;
 }
 
 void ftms_gatt_on_notify_rx(const struct ble_gap_event *event)
