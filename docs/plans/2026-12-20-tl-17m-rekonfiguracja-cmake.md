@@ -7,20 +7,22 @@
 **Cel:** `pio run` po zmianie CMakeLists komponentu albo dodaniu lub usunięciu
 komponentu sam rekonfiguruje CMake, bez `pio run -t fullclean`.
 
-**Architektura:** PlatformIO rekonfiguruje ESP-IDF tylko przy braku
-`CMakeCache.txt` albo nowszym głównym lub `main/` CMakeLists. Nowy pre-skrypt
-usuwa `CMakeCache.txt`, gdy pliki CMake w `components/` lub `cmake/` albo sam
-katalog `components/` są od niego nowsze. Decyzję podejmuje czysta funkcja w
-osobnym module, testowana `unittest`.
+**Architektura:** PlatformIO przy sprawdzaniu aktualności `CMakeCache.txt`
+porównuje tylko główny i `main/` CMakeLists, pomija pliki CMake komponentów, a
+brak cache zawsze uruchamia rekonfigurację. Nowy pre-skrypt usuwa
+`CMakeCache.txt`, gdy pliki CMake w `components/` lub `cmake/` albo sam katalog
+`components/` są od niego nowsze. Decyzję podejmuje czysta funkcja w osobnym
+module, testowana `unittest`.
 
 **Stack:** Python 3 (pre-skrypt PlatformIO/SCons, `unittest`), PlatformIO
 espressif32 6.13.0.
 
 **Spec:** brak — plan-only z ticketu tl-17m
 
-**Waga review:** solo — T1: nie (nowe pliki; `git grep CMakeCache` poza planem
-trafia tylko w archiwalny plan); T1z: nie; T2: nie (`CMakeCache.txt` to artefakt
-buildu, który PlatformIO odtwarza przy następnej konfiguracji)
+**Waga review:** solo — T1: nie (nowe pliki; `git grep CMakeCache` poza planem i
+jego ustaleniami trafia tylko w archiwalny plan); T1z: nie; T2: nie
+(`CMakeCache.txt` to artefakt buildu, który PlatformIO odtwarza przy następnej
+konfiguracji)
 
 ## Global constraints
 
@@ -168,8 +170,8 @@ Utwórz `tools/cmake_cache_guard.py`:
 ```python
 """Decides whether the ESP-IDF CMake cache predates the CMake files of the components.
 
-PlatformIO reconfigures CMake only when CMakeCache.txt is missing or older than the top-level
-or main/ CMakeLists.txt, so a changed component CMakeLists.txt left a stale code model.
+PlatformIO's staleness check compares CMakeCache.txt only with the top-level and main/
+CMakeLists.txt, so a changed component CMakeLists.txt left a stale code model.
 """
 import os
 
@@ -201,8 +203,8 @@ Utwórz `tools/cmake_reconfigure.py`:
 
 ```python
 # PlatformIO pre-script: deletes a stale CMake cache, so PlatformIO reconfigures ESP-IDF.
-# PlatformIO checks only the top-level and main/ CMakeLists.txt; without this a changed
-# component REQUIRES or a removed component needed `pio run -t fullclean`.
+# PlatformIO's staleness check skips component CMake files but reconfigures without a cache;
+# without this a changed component REQUIRES or a removed component needed `pio run -t fullclean`.
 import os
 import sys
 
@@ -320,54 +322,67 @@ sesji prowadzącej.
 
 **Wykonawca (rekomendacja):** claude / trivial — plan podaje komendy dosłownie.
 
-Każdy krok to `pio run` bez `fullclean`; log trafia do `/tmp/tl-17m-<krok>.log`.
-Komponent próbny `tl17m_probe` i zmiany w `components/api_json/` są tymczasowe:
-krok 4 i 5 je usuwają.
+Każdy build to `pio run` bez `fullclean`; log trafia do
+`/tmp/tl-17m-<krok>.log`. Komponent próbny `tl17m_probe` i zmiany w
+`components/api_json/` są tymczasowe: kroki 4 i 5 je usuwają, a przerwanie po
+kroku 2 sprząta komenda
+`git restore components/api_json && rm -rf components/tl17m_probe` (krok 1
+potwierdza, że przed próbą obie ścieżki są czyste).
 
-- [ ] **Krok 1: Build bazowy**
+- [ ] **Krok 1: Build bazowy na czystym repo**
 
 ```bash
-pio run
+test -z "$(git status --porcelain)" && test ! -e components/tl17m_probe && pio run
 ```
 
-Oczekiwany output: `SUCCESS`
+Oczekiwany output: `SUCCESS`, exit 0
 
-- [ ] **Krok 2: Nowy komponent i dopisany REQUIRES budują się bez fullclean**
+- [ ] **Krok 2: Nowy komponent ze źródłem buduje się bez fullclean**
 
 ```bash
-mkdir -p components/tl17m_probe/include && printf 'idf_component_register(INCLUDE_DIRS "include")\n' > components/tl17m_probe/CMakeLists.txt && printf '#pragma once\n#define TL17M_PROBE 1\n' > components/tl17m_probe/include/tl17m_probe.h && sed -i 's/REQUIRES json workout/REQUIRES tl17m_probe json workout/' components/api_json/CMakeLists.txt && sed -i '1i #include "tl17m_probe.h"' components/api_json/api_json.c && ( set -o pipefail; pio run 2>&1 | tee /tmp/tl-17m-2.log ) && grep -q '^cmake_reconfigure:' /tmp/tl-17m-2.log
+mkdir -p components/tl17m_probe/include && printf 'idf_component_register(SRCS "tl17m_probe.c" INCLUDE_DIRS "include")\n' > components/tl17m_probe/CMakeLists.txt && printf '#pragma once\nint tl17m_probe(void);\n' > components/tl17m_probe/include/tl17m_probe.h && printf '#include "tl17m_probe.h"\nint tl17m_probe(void) { return 1; }\n' > components/tl17m_probe/tl17m_probe.c && ( set -o pipefail; pio run 2>&1 | tee /tmp/tl-17m-2.log ) && grep -q '^cmake_reconfigure:' /tmp/tl-17m-2.log && grep -q tl17m_probe.c .pio/build/seeed_xiao_esp32s3/.cmake/api/v1/reply/target-__idf_tl17m_probe-*.json
+```
+
+Oczekiwany output: `SUCCESS`, exit 0; model CMake zawiera cel i źródło sondy.
+
+- [ ] **Krok 3: Sam dopisany REQUIRES buduje się bez fullclean**
+
+Katalog `components/` się nie zmienia, więc rekonfigurację wymusza tylko nowszy
+`components/api_json/CMakeLists.txt`.
+
+```bash
+sed -i 's/REQUIRES json workout/REQUIRES tl17m_probe json workout/' components/api_json/CMakeLists.txt && sed -i '1i #include "tl17m_probe.h"' components/api_json/api_json.c && ( set -o pipefail; pio run 2>&1 | tee /tmp/tl-17m-3.log ) && grep -q '^cmake_reconfigure:' /tmp/tl-17m-3.log
 ```
 
 Oczekiwany output: `SUCCESS`, exit 0 (bez pre-skryptu build pada na
-tl17m_probe.h: No such file or directory )
+`tl17m_probe.h: No such file or directory`)
 
-- [ ] **Krok 3: Cofnięty REQUIRES buduje się bez fullclean**
+- [ ] **Krok 4: Cofnięty REQUIRES buduje się bez fullclean**
 
 ```bash
-git restore components/api_json/CMakeLists.txt components/api_json/api_json.c && ( set -o pipefail; pio run 2>&1 | tee /tmp/tl-17m-3.log ) && grep -q '^cmake_reconfigure:' /tmp/tl-17m-3.log
+git restore components/api_json/CMakeLists.txt components/api_json/api_json.c && ( set -o pipefail; pio run 2>&1 | tee /tmp/tl-17m-4.log ) && grep -q '^cmake_reconfigure:' /tmp/tl-17m-4.log
 ```
 
 Oczekiwany output: `SUCCESS`, exit 0
 
-- [ ] **Krok 4: Usunięty komponent znika z modelu CMake bez fullclean**
+- [ ] **Krok 5: Usunięty komponent znika z modelu CMake bez fullclean**
 
 ```bash
-rm -r components/tl17m_probe && ( set -o pipefail; pio run 2>&1 | tee /tmp/tl-17m-4.log ) && grep -q '^cmake_reconfigure:' /tmp/tl-17m-4.log && ! grep -rq tl17m_probe .pio/build/seeed_xiao_esp32s3/.cmake/api/v1/reply
+rm -r components/tl17m_probe && ( set -o pipefail; pio run 2>&1 | tee /tmp/tl-17m-5.log ) && grep -q '^cmake_reconfigure:' /tmp/tl-17m-5.log && ls .pio/build/seeed_xiao_esp32s3/.cmake/api/v1/reply/codemodel-v2-*.json && ! grep -q __idf_tl17m_probe .pio/build/seeed_xiao_esp32s3/.cmake/api/v1/reply/codemodel-v2-*.json
 ```
 
-Oczekiwany output: `SUCCESS`, exit 0. Fail samego `grep` w `reply/` przy
-`SUCCESS` buildu oznacza nieaktualne pliki odpowiedzi CMake: zapisz to w
-raporcie jako lukę z ticketu.
+Oczekiwany output: `SUCCESS`, exit 0; model CMake istnieje i nie ma celu sondy
+(bez pre-skryptu build pada na brakującym `tl17m_probe.c`).
 
-- [ ] **Krok 5: Build bez zmian nie rekonfiguruje, repo czyste**
+- [ ] **Krok 6: Build bez zmian nie rekonfiguruje, repo czyste**
 
 ```bash
-( set -o pipefail; pio run 2>&1 | tee /tmp/tl-17m-5.log ) && ! grep -q '^cmake_reconfigure:' /tmp/tl-17m-5.log && test -z "$(git status --porcelain)"
+CACHE=.pio/build/seeed_xiao_esp32s3/CMakeCache.txt && BEFORE=$(stat -c %Y "$CACHE") && ( set -o pipefail; pio run 2>&1 | tee /tmp/tl-17m-6.log ) && ! grep -q '^cmake_reconfigure:' /tmp/tl-17m-6.log && test "$(stat -c %Y "$CACHE")" = "$BEFORE" && test -z "$(git status --porcelain)"
 ```
 
-Oczekiwany output: `SUCCESS`, exit 0
+Oczekiwany output: `SUCCESS`, exit 0; mtime `CMakeCache.txt` bez zmian.
 
-- [ ] **Krok 6: Zapisz wynik**
+- [ ] **Krok 7: Zapisz wynik**
 
-Wynik kroków 1-5 (exit i czas każdego buildu) wpisz do raportu tasku, nie do
+Wynik kroków 1-6 (exit i czas każdego buildu) wpisz do raportu tasku, nie do
 pliku planu.
