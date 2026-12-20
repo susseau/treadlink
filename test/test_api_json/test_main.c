@@ -10,7 +10,7 @@
 #include "settings_core.h"
 #include "workout.h"
 
-#define PRINTED_MAX 512
+#define PRINTED_MAX 1024
 
 static char s_printed[PRINTED_MAX];
 

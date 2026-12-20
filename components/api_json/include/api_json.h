@@ -6,6 +6,7 @@
 #include "cJSON.h"
 #include "config_model.h"
 #include "event_log_ring.h"
+#include "ftms_cp.h"
 #include "settings_core.h"
 #include "workout.h"
 
@@ -25,7 +26,7 @@ typedef struct {
     bool speed_is_mph;
     const char *treadmill_name;
     const char *treadmill_addr;
-    bool has_control;
+    ftms_cp_status_t control;
     bool reconnecting;
     uint16_t reconnect_attempts;
     const char *wifi_state;  // wifi_state_name()

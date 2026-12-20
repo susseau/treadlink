@@ -170,6 +170,14 @@ bool ftms_cmd_has_control(void)
     return granted;
 }
 
+ftms_cp_status_t ftms_cmd_control_status(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    ftms_cp_status_t status = ftms_cp_status(&s_cp, event_log_now_ms());
+    xSemaphoreGive(s_mutex);
+    return status;
+}
+
 void ftms_cmd_on_telemetry(float speed_kmh, uint16_t elapsed_s)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
