@@ -485,15 +485,6 @@ const WORKOUT_VIEWS = {
   finished: {label: 'Koniec',               tone: 'normal'}
 };
 
-function controlLabel(d) {
-  switch (d.control) {
-    case 'requesting': return 'Brak sterowania: czekam na bieżnię';
-    case 'denied': return 'Brak sterowania: ponawiam za ' + d.control_retry_s + ' s';
-    case 'unsupported': return 'Sterowanie niedostępne';
-    default: return '';
-  }
-}
-
 const WORKOUT_START_ERRORS = {
   invalid_workout: 'Nieprawidłowy zakres albo czas',
   no_control: 'Brak sterowania bieżnią',
@@ -603,6 +594,15 @@ function renderTreadmillCard(d) {
     $('recon-status').textContent = d.reconnect_attempts > 0
       ? 'Attempt ' + d.reconnect_attempts + '\u2026'
       : 'Reconnecting\u2026';
+  }
+}
+
+function controlLabel(d) {
+  switch (d.control) {
+    case 'requesting': return 'Brak sterowania: czekam na bieżnię';
+    case 'denied': return 'Brak sterowania: ponawiam za ' + d.control_retry_s + ' s';
+    case 'unsupported': return 'Sterowanie niedostępne';
+    default: return '';
   }
 }
 

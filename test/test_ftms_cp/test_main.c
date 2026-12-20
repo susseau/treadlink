@@ -105,6 +105,7 @@ static void assert_status(ftms_cp_control_t control, uint32_t retry_in_ms, uint3
 
 static void assert_log(int index, char level, const char *text)
 {
+    TEST_ASSERT_TRUE_MESSAGE(index >= 0 && index < log_count, "log entry missing");
     TEST_ASSERT_EQUAL_CHAR(level, log_levels[index]);
     TEST_ASSERT_EQUAL_STRING(text, log_texts[index]);
 }

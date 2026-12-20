@@ -62,19 +62,6 @@ static void forget_attempts(ftms_cp_t *cp)
     cp->next_retry_delay_ms = FTMS_CP_RETRY_INITIAL_MS;
 }
 
-static void send_request(ftms_cp_t *cp, uint32_t now_ms);
-
-void ftms_cp_on_ready(ftms_cp_t *cp, uint32_t now_ms)
-{
-    forget_attempts(cp);
-    send_request(cp, now_ms);
-}
-
-void ftms_cp_on_missing(ftms_cp_t *cp)
-{
-    cp->control = FTMS_CP_UNSUPPORTED;
-}
-
 static void warn_once(ftms_cp_t *cp, failure_t kind, const char *text)
 {
     if (cp->logged_failures & kind) {
@@ -85,7 +72,7 @@ static void warn_once(ftms_cp_t *cp, failure_t kind, const char *text)
 }
 
 // The attempt failed: wait the current delay, double the next one up to the maximum
-static void deny(ftms_cp_t *cp, failure_t kind, const char *text, uint32_t now_ms)
+static void deny(ftms_cp_t *cp, uint32_t now_ms)
 {
     cp->control = FTMS_CP_DENIED;
     cp->denied_since_ms = now_ms;
@@ -93,12 +80,12 @@ static void deny(ftms_cp_t *cp, failure_t kind, const char *text, uint32_t now_m
     cp->next_retry_delay_ms = cp->retry_delay_ms * 2 > FTMS_CP_RETRY_MAX_MS
                                   ? FTMS_CP_RETRY_MAX_MS
                                   : cp->retry_delay_ms * 2;
-    warn_once(cp, kind, text);
 }
 
 static void deny_write_failed(ftms_cp_t *cp, uint32_t now_ms)
 {
-    deny(cp, FAILURE_WRITE, "Request Control write failed, retrying", now_ms);
+    deny(cp, now_ms);
+    warn_once(cp, FAILURE_WRITE, "Request Control write failed, retrying");
 }
 
 static void send_request(ftms_cp_t *cp, uint32_t now_ms)
@@ -111,6 +98,17 @@ static void send_request(ftms_cp_t *cp, uint32_t now_ms)
     }
     cp->control = FTMS_CP_REQUESTING;
     cp->request_in_flight = true;
+}
+
+void ftms_cp_on_ready(ftms_cp_t *cp, uint32_t now_ms)
+{
+    forget_attempts(cp);
+    send_request(cp, now_ms);
+}
+
+void ftms_cp_on_missing(ftms_cp_t *cp)
+{
+    cp->control = FTMS_CP_UNSUPPORTED;
 }
 
 bool ftms_cp_on_write_done(ftms_cp_t *cp, bool ok, uint32_t now_ms)
@@ -156,7 +154,8 @@ static void on_control_answer(ftms_cp_t *cp, uint8_t result, uint32_t now_ms)
     }
     char text[LOG_TEXT_SIZE];
     snprintf(text, sizeof(text), "Treadmill refused control (result 0x%02X), retrying", result);
-    deny(cp, FAILURE_REFUSED, text, now_ms);
+    deny(cp, now_ms);
+    warn_once(cp, FAILURE_REFUSED, text);
 }
 
 static void on_command_answer(const ftms_cp_t *cp, uint8_t op, uint8_t result)
@@ -202,7 +201,8 @@ void ftms_cp_tick(ftms_cp_t *cp, uint32_t now_ms)
         send_request(cp, now_ms);
     } else if (cp->control == FTMS_CP_REQUESTING &&
                elapsed(cp->answer_wait_since_ms, FTMS_CP_ANSWER_TIMEOUT_MS, now_ms)) {
-        deny(cp, FAILURE_NO_ANSWER, "Treadmill did not answer Request Control, retrying", now_ms);
+        deny(cp, now_ms);
+        warn_once(cp, FAILURE_NO_ANSWER, "Treadmill did not answer Request Control, retrying");
     }
 }
 
