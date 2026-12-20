@@ -86,7 +86,9 @@ static void tick_task(void *arg)
     while (1) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         xSemaphoreTake(s_mutex, portMAX_DELAY);
-        cmdq_tick(&s_queue, event_log_now_ms());
+        uint32_t now = event_log_now_ms();
+        cmdq_tick(&s_queue, now);
+        ftms_cp_tick(&s_cp, now);
         xSemaphoreGive(s_mutex);
     }
 }

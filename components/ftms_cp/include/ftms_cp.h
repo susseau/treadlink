@@ -9,13 +9,22 @@
 // the bytes.
 
 #define FTMS_CP_FRAME_MAX 3
+#define FTMS_CP_RETRY_INITIAL_MS 2000u
+#define FTMS_CP_RETRY_MAX_MS     30000u
+#define FTMS_CP_ANSWER_TIMEOUT_MS 5000u
 
 typedef enum {
     FTMS_CP_UNSUPPORTED = 0, // no link yet or treadmill without Control Point
     FTMS_CP_REQUESTING,      // Request Control sent, no answer yet
     FTMS_CP_GRANTED,
-    FTMS_CP_DENIED,          // refused or the request write failed
+    FTMS_CP_DENIED,          // refused, request write failed or no answer; retried later
 } ftms_cp_control_t;
+
+typedef struct {
+    ftms_cp_control_t control;
+    // FTMS_CP_DENIED: time to the next Request Control, else 0
+    uint32_t retry_in_ms;
+} ftms_cp_status_t;
 
 typedef struct {
     uint8_t bytes[FTMS_CP_FRAME_MAX];
@@ -40,6 +49,12 @@ typedef struct {
     ftms_cp_io_t io;
     ftms_cp_control_t control;
     bool request_in_flight;
+    uint32_t answer_wait_since_ms;
+    uint32_t denied_since_ms;
+    uint32_t retry_delay_ms;
+    uint32_t next_retry_delay_ms;
+    unsigned attempts;
+    uint8_t logged_failures;
 } ftms_cp_t;
 
 // speed_units: 0.01 km/h or 0.01 mph, as the treadmill reports speed
@@ -58,6 +73,9 @@ void ftms_cp_on_missing(ftms_cp_t *cp);
 bool ftms_cp_on_write_done(ftms_cp_t *cp, bool ok, uint32_t now_ms);
 void ftms_cp_on_indication(ftms_cp_t *cp, ftms_cp_indication_t ind,
                            uint32_t now_ms);
-// Link lost: back to FTMS_CP_UNSUPPORTED, forgets the request in flight
+// Sends the due Request Control retry; call periodically
+void ftms_cp_tick(ftms_cp_t *cp, uint32_t now_ms);
+// Link lost: back to FTMS_CP_UNSUPPORTED, forgets the request in flight and the retry
 void ftms_cp_reset(ftms_cp_t *cp);
 ftms_cp_control_t ftms_cp_control(const ftms_cp_t *cp);
+ftms_cp_status_t ftms_cp_status(const ftms_cp_t *cp, uint32_t now_ms);
