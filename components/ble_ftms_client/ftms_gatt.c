@@ -168,17 +168,25 @@ static void remember_cccd(const struct ble_gatt_dsc *dsc, uint16_t *cccd_handle)
     }
 }
 
+static void log_dsc_failure(char level, const char *fmt, va_list args)
+{
+    char text[64];
+    vsnprintf(text, sizeof(text), fmt, args);
+    if (level == 'E') {
+        ESP_LOGE(TAG, "%s", text);
+    } else {
+        ESP_LOGW(TAG, "%s", text);
+    }
+    event_log(level, "%s", text);
+}
+
 __attribute__((format(printf, 1, 2)))
 static void treadmill_data_dsc_failed(const char *fmt, ...)
 {
-    char text[64];
     va_list args;
     va_start(args, fmt);
-    vsnprintf(text, sizeof(text), fmt, args);
+    log_dsc_failure('E', fmt, args);
     va_end(args);
-
-    ESP_LOGE(TAG, "%s", text);
-    event_log('E', "%s", text);
     ftms_client_set_state(FTMS_STATE_DISCOVERING);
 }
 
@@ -187,14 +195,10 @@ static void treadmill_data_dsc_failed(const char *fmt, ...)
 __attribute__((format(printf, 1, 2)))
 static void control_point_dsc_failed(const char *fmt, ...)
 {
-    char text[64];
     va_list args;
     va_start(args, fmt);
-    vsnprintf(text, sizeof(text), fmt, args);
+    log_dsc_failure('W', fmt, args);
     va_end(args);
-
-    ESP_LOGW(TAG, "%s", text);
-    event_log('W', "%s", text);
     s_control_point_cccd_handle = 0;
 }
 
@@ -267,27 +271,20 @@ static int ftms_on_control_point_dsc(uint16_t conn_handle, const struct ble_gatt
     return 0;
 }
 
-// Characteristic discovery callback
-static int ftms_on_chr_discovered(uint16_t conn_handle, const struct ble_gatt_error *error,
-                                  const struct ble_gatt_chr *chr, void *arg)
+static void characteristics_done(uint16_t conn_handle)
 {
-    if (error->status == BLE_HS_EDONE) {
-        if (s_treadmill_data_val_handle == 0) {
-            ESP_LOGW(TAG, "Treadmill Data characteristic not found");
-            return 0;
-        }
-        ESP_LOGI(TAG, "Found Treadmill Data char, handle=%d", s_treadmill_data_val_handle);
-        ftms_dsc_range_finish(&s_treadmill_data_dsc_range, s_service_end_handle);
-        ftms_dsc_range_finish(&s_control_point_dsc_range, s_service_end_handle);
-        discover_treadmill_data_cccd(conn_handle);
-        return 0;
+    if (s_treadmill_data_val_handle == 0) {
+        ESP_LOGW(TAG, "Treadmill Data characteristic not found");
+        return;
     }
+    ESP_LOGI(TAG, "Found Treadmill Data char, handle=%d", s_treadmill_data_val_handle);
+    ftms_dsc_range_finish(&s_treadmill_data_dsc_range, s_service_end_handle);
+    ftms_dsc_range_finish(&s_control_point_dsc_range, s_service_end_handle);
+    discover_treadmill_data_cccd(conn_handle);
+}
 
-    if (error->status != 0) {
-        ESP_LOGE(TAG, "Characteristic discovery error: %d", error->status);
-        return 0;
-    }
-
+static void track_characteristic(const struct ble_gatt_chr *chr)
+{
     ftms_dsc_range_on_decl(&s_treadmill_data_dsc_range, chr->def_handle);
     ftms_dsc_range_on_decl(&s_control_point_dsc_range, chr->def_handle);
     if (ble_uuid_cmp(&chr->uuid.u, &TREADMILL_DATA_CHR_UUID.u) == 0) {
@@ -298,7 +295,21 @@ static int ftms_on_chr_discovered(uint16_t conn_handle, const struct ble_gatt_er
         s_control_point_dsc_range = (ftms_handle_range_t){chr->val_handle, 0};
         ESP_LOGI(TAG, "Found FTMS Control Point, handle=%d", s_control_point_val_handle);
     }
+}
 
+// Characteristic discovery callback
+static int ftms_on_chr_discovered(uint16_t conn_handle, const struct ble_gatt_error *error,
+                                  const struct ble_gatt_chr *chr, void *arg)
+{
+    if (error->status == BLE_HS_EDONE) {
+        characteristics_done(conn_handle);
+        return 0;
+    }
+    if (error->status != 0) {
+        ESP_LOGE(TAG, "Characteristic discovery error: %d", error->status);
+        return 0;
+    }
+    track_characteristic(chr);
     return 0;
 }
 
