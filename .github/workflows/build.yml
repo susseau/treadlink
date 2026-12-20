@@ -24,7 +24,7 @@ jobs:
         run: pio test -e native
 
       - name: Test scripts
-        run: bash tools/flash/ota_upload.test.sh && bash tools/flash/wifi.test.sh && bash cmake/project_version.test.sh
+        run: bash tools/flash/ota_upload.test.sh && bash tools/flash/wifi.test.sh && bash cmake/project_version.test.sh && python3 tools/cmake_cache_guard_test.py
 
       - name: Build firmware
         run: pio run

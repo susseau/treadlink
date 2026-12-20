@@ -268,7 +268,10 @@ main/
 test/                    # Native PC tests: pio test -e native
 tools/
 ├── flash/               # Build and flash over USB or Wi-Fi (OTA), with tests
-└── panel_gzip.py        # Gzips the web UI before every pio run build
+├── panel_gzip.py        # Gzips the web UI before every pio run build
+├── cmake_reconfigure.py # Forces a CMake reconfigure after component CMake changes
+├── cmake_cache_guard.py # Decides whether the CMake cache is stale
+└── cmake_cache_guard_test.py # Tests: python3 tools/cmake_cache_guard_test.py
 ```
 
 ## LED Status
