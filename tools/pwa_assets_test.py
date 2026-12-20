@@ -1,0 +1,48 @@
+"""Tests the PWA files of the panel. Run: python3 tools/pwa_assets_test.py"""
+import json
+import os
+import struct
+import unittest
+
+WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "components", "web_server", "web")
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def read_web_file(name, mode="r"):
+    with open(os.path.join(WEB_DIR, name), mode) as f:
+        return f.read()
+
+
+def png_size(name):
+    data = read_web_file(name, "rb")
+    if data[:8] != PNG_SIGNATURE:
+        raise AssertionError(name + " is not a PNG file")
+    return struct.unpack(">II", data[16:24])
+
+
+class PwaAssetsTest(unittest.TestCase):
+    def setUp(self):
+        self.manifest = json.loads(read_web_file("manifest.webmanifest"))
+
+    def test_manifest_describes_standalone_app(self):
+        self.assertEqual(self.manifest["name"], "TreadLink")
+        self.assertEqual(self.manifest["display"], "standalone")
+        self.assertEqual(self.manifest["start_url"], "./")
+
+    def test_icons_exist_with_declared_size_and_purpose(self):
+        declared = set()
+        for icon in self.manifest["icons"]:
+            width, height = (int(v) for v in icon["sizes"].split("x"))
+            self.assertEqual(png_size(icon["src"]), (width, height), icon["src"])
+            declared.add((icon["sizes"], icon["purpose"]))
+        self.assertEqual(declared, {("192x192", "any"), ("512x512", "any"), ("192x192", "maskable"), ("512x512", "maskable")})
+
+    def test_panel_links_manifest(self):
+        self.assertIn('<link rel="manifest" href="manifest.webmanifest">', read_web_file("index.html"))
+
+    def test_panel_links_apple_touch_icon(self):
+        self.assertIn('<link rel="apple-touch-icon" href="icon-192.png">', read_web_file("index.html"))
+
+
+if __name__ == "__main__":
+    unittest.main()
