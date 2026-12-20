@@ -6,6 +6,7 @@
 #include "cJSON.h"
 #include "config_model.h"
 #include "event_log_ring.h"
+#include "ftms_cp.h"
 #include "settings_core.h"
 #include "workout.h"
 
@@ -58,7 +59,7 @@ static api_status_t base_status(void)
         .speed_is_mph = false,
         .treadmill_name = "Centr",
         .treadmill_addr = "AA:BB:CC:DD:EE:FF",
-        .has_control = true,
+        .control = {FTMS_CP_GRANTED, 0},
         .reconnecting = false,
         .reconnect_attempts = 0,
         .wifi_state = "connected",
@@ -101,11 +102,70 @@ static void test_status_keeps_panel_keys(void)
         "{\"version\":\"0.1.3\",\"treadmill_connected\":true,\"garmin_connected\":true,"
         "\"speed_kmh\":3.4,\"cadence_spm\":120,\"distance_m\":150,\"incline_pct\":2.5,"
         "\"hr_bpm\":72,\"elapsed_s\":130,\"speed_is_mph\":false,\"treadmill_name\":\"Centr\","
-        "\"treadmill_addr\":\"AA:BB:CC:DD:EE:FF\",\"has_control\":true,\"reconnecting\":false,"
+        "\"treadmill_addr\":\"AA:BB:CC:DD:EE:FF\",\"has_control\":true,\"control\":\"granted\",\"control_retry_s\":0,"
+        "\"reconnecting\":false,"
         "\"reconnect_attempts\":0,\"wifi_state\":\"connected\",\"wifi_ssid\":\"Home\","
         "\"workout\":{\"state\":\"idle\",\"hr_low\":null,"
         "\"hr_high\":null,\"remaining_s\":null,\"target_kmh\":null,\"trace_rows\":0}}",
         printed);
+}
+
+static void assert_control_fields(const cJSON *parsed, bool has_control, const char *control,
+                                  int retry_s)
+{
+    const cJSON *has_item = cJSON_GetObjectItemCaseSensitive(parsed, "has_control");
+    const cJSON *control_item = cJSON_GetObjectItemCaseSensitive(parsed, "control");
+    const cJSON *retry_item = cJSON_GetObjectItemCaseSensitive(parsed, "control_retry_s");
+    TEST_ASSERT_TRUE(cJSON_IsBool(has_item));
+    TEST_ASSERT_TRUE(cJSON_IsString(control_item));
+    TEST_ASSERT_TRUE(cJSON_IsNumber(retry_item));
+    TEST_ASSERT_EQUAL(has_control, cJSON_IsTrue(has_item));
+    TEST_ASSERT_EQUAL_STRING(control, control_item->valuestring);
+    TEST_ASSERT_EQUAL_INT(retry_s, retry_item->valueint);
+}
+
+static void test_status_denied_control_reports_retry(void)
+{
+    api_status_t status = base_status();
+    status.control = (ftms_cp_status_t){FTMS_CP_DENIED, 7200};
+
+    cJSON *parsed = print_and_parse(api_json_status(&status, idle_workout()));
+
+    assert_control_fields(parsed, false, "denied", 8);
+    cJSON_Delete(parsed);
+}
+
+static void test_status_requesting_control(void)
+{
+    api_status_t status = base_status();
+    status.control = (ftms_cp_status_t){FTMS_CP_REQUESTING, 0};
+
+    cJSON *parsed = print_and_parse(api_json_status(&status, idle_workout()));
+
+    assert_control_fields(parsed, false, "requesting", 0);
+    cJSON_Delete(parsed);
+}
+
+static void test_status_unsupported_control(void)
+{
+    api_status_t status = base_status();
+    status.control = (ftms_cp_status_t){FTMS_CP_UNSUPPORTED, 0};
+
+    cJSON *parsed = print_and_parse(api_json_status(&status, idle_workout()));
+
+    assert_control_fields(parsed, false, "unsupported", 0);
+    cJSON_Delete(parsed);
+}
+
+static void test_status_retry_only_when_denied(void)
+{
+    api_status_t status = base_status();
+    status.control = (ftms_cp_status_t){FTMS_CP_GRANTED, 7200};
+
+    cJSON *parsed = print_and_parse(api_json_status(&status, idle_workout()));
+
+    assert_control_fields(parsed, true, "granted", 0);
+    cJSON_Delete(parsed);
 }
 
 static void assert_wifi_fields(const cJSON *parsed, const char *state, const char *ssid)
@@ -516,6 +576,10 @@ int main(void)
     RUN_TEST(test_control_status_reports_both_flags);
     RUN_TEST(test_control_status_all_false);
     RUN_TEST(test_status_keeps_panel_keys);
+    RUN_TEST(test_status_denied_control_reports_retry);
+    RUN_TEST(test_status_requesting_control);
+    RUN_TEST(test_status_unsupported_control);
+    RUN_TEST(test_status_retry_only_when_denied);
     RUN_TEST(test_status_reports_connecting_with_ssid);
     RUN_TEST(test_status_reports_ap_fallback_with_ssid);
     RUN_TEST(test_status_reports_ap_with_empty_ssid);
