@@ -12,3 +12,5 @@ target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/index.ht
 target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/manifest.webmanifest" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/icon-192.png" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/icon-512.png" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/favicon.svg" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/favicon.ico" BINARY)

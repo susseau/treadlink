@@ -11,6 +11,10 @@ extern const uint8_t icon_192_start[] asm("_binary_icon_192_png_start");
 extern const uint8_t icon_192_end[] asm("_binary_icon_192_png_end");
 extern const uint8_t icon_512_start[] asm("_binary_icon_512_png_start");
 extern const uint8_t icon_512_end[] asm("_binary_icon_512_png_end");
+extern const uint8_t favicon_svg_start[] asm("_binary_favicon_svg_start");
+extern const uint8_t favicon_svg_end[] asm("_binary_favicon_svg_end");
+extern const uint8_t favicon_ico_start[] asm("_binary_favicon_ico_start");
+extern const uint8_t favicon_ico_end[] asm("_binary_favicon_ico_end");
 
 typedef struct {
     const uint8_t *start;
@@ -21,6 +25,8 @@ typedef struct {
 static const pwa_asset_t s_manifest = {manifest_start, manifest_end, "application/manifest+json"};
 static const pwa_asset_t s_icon_192 = {icon_192_start, icon_192_end, "image/png"};
 static const pwa_asset_t s_icon_512 = {icon_512_start, icon_512_end, "image/png"};
+static const pwa_asset_t s_favicon_svg = {favicon_svg_start, favicon_svg_end, "image/svg+xml"};
+static const pwa_asset_t s_favicon_ico = {favicon_ico_start, favicon_ico_end, "image/x-icon"};
 
 static esp_err_t handler_asset(httpd_req_t *req)
 {
@@ -51,9 +57,19 @@ static const httpd_uri_t uri_icon_512 = {
     .uri = "/icon-512.png", .method = HTTP_GET, .handler = handler_asset,
     .user_ctx = (void *)&s_icon_512
 };
+static const httpd_uri_t uri_favicon_svg = {
+    .uri = "/favicon.svg", .method = HTTP_GET, .handler = handler_asset,
+    .user_ctx = (void *)&s_favicon_svg
+};
+static const httpd_uri_t uri_favicon_ico = {
+    .uri = "/favicon.ico", .method = HTTP_GET, .handler = handler_asset,
+    .user_ctx = (void *)&s_favicon_ico
+};
 
 esp_err_t pwa_assets_register(httpd_handle_t server)
 {
-    static const httpd_uri_t *const routes[] = {&uri_manifest, &uri_icon_192, &uri_icon_512};
+    static const httpd_uri_t *const routes[] = {
+        &uri_manifest, &uri_icon_192, &uri_icon_512, &uri_favicon_svg, &uri_favicon_ico
+    };
     return http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }
