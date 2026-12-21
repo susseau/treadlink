@@ -85,7 +85,11 @@ T1z: nie; T2: nie (brak zapisanego stanu)
   `components/ble_ftms_client/ftms_listen.h`,
   `components/ble_ftms_client/ftms_client_internal.h` (stan, zamknięcie linku,
   start skanu), `components/ble_ftms_client/include/ble_ftms_client.h`
-  (`ftms_client_is_connected`)
+  (`ftms_client_is_connected`), `components/ble_ftms_client/ftms_scan.c` (od
+  Task 2 krok hosta woła `ftms_scan_begin()`; w drugą stronę
+  `ftms_client_scan_start` zapisuje żądanie skanu do skrzynki). Granica: moduł
+  nasłuchu ma skrzynkę i kolejność procedur GAP, moduł skanu wyniki i samo
+  `ble_gap_disc`; widzą się tylko przez nagłówki, więc cyklu nagłówków brak
 - `components/ble_ftms_client/ftms_listen.h` — nowy: deklaracje
   `ftms_listen_*` wewnątrz komponentu (typy z ESP-IDF `esp_err_t` i NimBLE
   `ble_gap_event_fn`); zależy od: brak
@@ -684,6 +688,14 @@ Oczekiwany wynik: kod 0, commit z usuniętym `reconnect_policy`, nowym
   - link zestawiony (`ftms_client_is_connected()`) → odmowa: log i `'W'`
     „Connect refused: treadmill connected” albo „Scan refused: treadmill
     connected”, bez zmiany flagi i calloutu (utrata A nadal wznawia nasłuch A);
+  - stan `SCANNING` (skan trwa; sprawdzany pierwszy, przed zmianą stanu,
+    flagi, celu i sesji) → `ble_gap_disc_cancel()`: 0 albo `BLE_HS_EALREADY`
+    → stan `IDLE`, dalej od razu; inny `rc` → `'E'` „Scan stop failed
+    (rc=N)”, stan zostaje `SCANNING`, żądanie porzucone bez
+    `ble_gap_connect`, `ble_gap_disc` i uzbrajania calloutu, cel i sesja bez
+    zmian. Ta gałąź zastępuje kontrolę `SCANNING` ze startu Task 1 (start
+    przychodzi już po `stop_listening`; testy Task 1
+    `test_connect_while_scanning_*` dalej przechodzą);
   - inaczej flaga `false`, `s_retry_armed = false`, stop calloutu, dalej:
   - `ble_gap_conn_active()` → `ble_gap_conn_cancel()`: 0 → `s_stopping =
     true`, koniec przy zdarzeniu niżej; inny `rc` → log i `'E'` „Listen stop
@@ -732,13 +744,14 @@ Oczekiwany wynik: kod 0, commit z usuniętym `reconnect_policy`, nowym
 - Krok „rozłącz”: `ftms_client_discovery_done()` na hoście, flaga `false`,
   `s_retry_armed = false`, stop calloutu (rozłączenie na żądanie wyłącza
   ponawianie, jak dziś); link zestawiony → `ftms_client_terminate_link()`:
-  sukces → `IDLE`, błąd → `'E'` „Disconnect failed”, stan bez zmiany; stan
-  `SCANNING` (skan już wystartował) → `ble_gap_disc_cancel()`: 0 albo
-  `BLE_HS_EALREADY` (skan już się skończył) → `IDLE`; inny `rc`
-  (`ble_gap.c:6726-6731` zwraca go, zanim zresetuje procedurę, więc skan
-  trwa) → `'E'` „Scan stop failed (rc=N)”, stan zostaje `SCANNING`, żeby
-  ponowny Stop znów anulował; bez
-  linku → `stop_listening` bez odmowy i stan `IDLE`.
+  sukces → `IDLE`, błąd → `'E'` „Disconnect failed”, stan bez zmiany; bez
+  zestawionego linku → `stop_listening` i jego wynik, bez nadpisywania stanu:
+  skan → wynik gałęzi `SCANNING` (odmowa zostawia `SCANNING`, żeby ponowny
+  Stop znów anulował); anulowanie procedury 0 → `s_stopping`, `IDLE` przy
+  `ftms_listen_on_connect_failed`; odmowa anulowania → `RECONNECTING` do
+  zdarzenia kończącego procedurę, potem `IDLE` bez ponowienia (flaga
+  `false`); link bez callbacku → `drop_link`; brak procedury i linku →
+  `IDLE` od razu.
 - Publiczne wejścia (wołający nie czekają): `ftms_client_disconnect` →
   żądanie „rozłącz”, `ESP_OK`; `ftms_client_scan_start` → przy zestawionym
   linku `ESP_ERR_INVALID_STATE` (409 jak dziś), inaczej zerowanie wyników i
@@ -861,6 +874,12 @@ callback od razu wykonuje oczekujące żądanie:
   `discovery_done`, jedno terminate, stan `IDLE`.
 - `test_disconnect_reports_failed_close` — jak wyżej, terminate `ESP_FAIL`:
   stan `DISCOVERING`, ostatni wpis „Disconnect failed”.
+- `test_disconnect_refused_cancel_waits_for_event` — start A
+  (`RECONNECTING`), `ble_gap_conn_cancel` → `BLE_HS_EBUSY`:
+  `ftms_client_disconnect()`, `host_run()` → stan `RECONNECTING`, ostatni wpis
+  „Listen stop failed (rc=15)”, callout nieaktywny; `ble_gap_conn_active` = 0,
+  `ftms_listen_on_connect_failed(BLE_HS_EAPP)` → stan `IDLE`, callout
+  nieaktywny, nadal jedno `ble_gap_connect`.
 - `test_disconnect_in_retry_pause_goes_idle` — odmowa startu (callout 2000),
   `ble_gap_conn_active` = 0, `ble_gap_conn_find_by_addr` → `BLE_HS_ENOTCONN`:
   `ftms_client_disconnect()`, `host_run()` → stan `IDLE`, zero
@@ -894,6 +913,16 @@ callback od razu wykonuje oczekujące żądanie:
 - `test_scan_stop_retry_after_refusal` — jak wyżej do odmowy; fake → 0:
   `ftms_client_disconnect()`, `host_run()` → drugie `ble_gap_disc_cancel`,
   stan `IDLE`.
+- `test_switch_after_scan_stops_scan_first` — jak wyżej do `SCANNING`
+  (skan wystartował przez `ftms_client_scan_start()`), cancel → 0:
+  `ftms_listen_start(B, 1)`, `host_run()` → kolejność GAP `ble_gap_disc`,
+  `ble_gap_disc_cancel`, `ble_gap_connect` z B, stan `RECONNECTING`.
+- `test_switch_refused_when_scan_stop_fails` — jak wyżej do `SCANNING`,
+  `ble_gap_disc_cancel` → `BLE_HS_EBUSY`: `ftms_listen_start(B, 1)`,
+  `host_run()` → zero `ble_gap_connect`, callout nieaktywny, stan
+  `SCANNING`, ostatni wpis „Scan stop failed (rc=15)”,
+  `ftms_client_connection_is_new()` bez zmiany względem stanu przed
+  żądaniem.
 - `test_scan_start_refused_by_host_logs` — `ble_gap_conn_active` = 0, fake
   `ble_gap_disc` zwraca `BLE_HS_EBUSY`: `ftms_client_scan_start()` →
   `ESP_OK`, `host_run()` → stan `IDLE`, ostatni wpis „Scan start failed”.
@@ -1002,10 +1031,13 @@ pola, więc zapis A się nie zmienia).
 
 Przygotowanie przed każdym punktem: bieżnia A wyłączona; `curl -X POST
 http://tread.local/api/disconnect` → 200; po 12 s (koniec ewentualnego skanu)
-`CONNECT_A` → 200; nasłuch aktywny jak w próbie Task 1 (status
-`"reconnecting":true` i świeży wpis „Listening for” z adresem A bez
-późniejszego końca procedury); zanotuj `id` ostatniego wpisu — „brak
-połączenia” i „brak wpisu” w punkcie dotyczą tylko `/api/log?after=<id>`.
+`CONNECT_A` → 200; nasłuch aktywny: `/api/status` ma `"reconnecting":true` i
+`"treadmill_connected":false`, a w `/api/log` ostatni wpis „Listening for
+`<addr A>`” nie ma po sobie „Listen ended”, „Listen refused”, „Listen stop
+failed” ani „Treadmill connected” (taki wpis = przerwa przed ponowieniem;
+czekaj na kolejne „Listening for”, najwyżej 10 s, potem zatrzymaj próbę);
+zanotuj `id` ostatniego wpisu — „brak połączenia” i „brak wpisu” w punkcie
+dotyczą tylko `/api/log?after=<id>`.
 Poproś użytkownika o kroki:
 
 1. `curl -X POST http://tread.local/api/scan` → 200; po 1 s `/api/status` ma
