@@ -89,10 +89,3 @@ void ftms_dsc_range_finish(ftms_handle_range_t *range, uint16_t svc_end)
     }
     range->end = svc_end;
 }
-
-ftms_notify_route_t ftms_notify_route(uint16_t handle,
-                                      uint16_t treadmill_data_handle,
-                                      uint16_t control_point_handle)
-{
-    return FTMS_NOTIFY_TREADMILL_DATA;
-}
