@@ -30,9 +30,9 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 ## Features
 
 - **Dual-role BLE** — simultaneous GATT client (treadmill) and GATT server (Garmin)
-- **Auto-reconnect** — reconnects to the saved treadmill with exponential
-  backoff (5 s up to 60 s), every 5 minutes after 10 minutes of failed
-  attempts; "Connect now" in the web UI tries at once
+- **Auto-reconnect** — listens for the saved treadmill's advertisements and
+  connects within seconds of it powering on; "Connect now" in the web UI
+  skips the pause after a refused listen
 - **Treadmill control** — set speed, incline, start/stop via FTMS Control
   Point from the web UI
 - **WiFi web UI** — responsive single-page interface for configuration and
@@ -257,7 +257,6 @@ components/
 ├── cmd_queue/           # Control Point queue, safety first, confirmed
 ├── api_json/           # JSON objects of the HTTP API (pure, tested native)
 ├── hr_regulator/        # Heart rate → speed regulator
-├── reconnect_policy/    # Treadmill reconnect delays (pure, tested native)
 ├── wifi_policy/         # Fallback AP rule (pure, tested native)
 ├── rsc_adv_policy/      # When to advertise RSC to Garmin (pure, tested native)
 ├── workout/             # Workout state machine and safety reactions

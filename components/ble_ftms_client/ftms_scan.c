@@ -22,22 +22,16 @@ void ftms_client_set_scan_cb(ftms_scan_cb_t cb)
     s_scan_cb = cb;
 }
 
-// A scan here would move the state off a live link or pending connect without closing it
-static bool treadmill_connected(ftms_state_t state)
-{
-    return state >= FTMS_STATE_CONNECTING && state <= FTMS_STATE_STREAMING;
-}
-
 esp_err_t ftms_client_scan_start(void)
 {
-    ftms_state_t state = ftms_client_get_state();
-    if (treadmill_connected(state)) {
+    // A scan here would move the state off a live link without closing it
+    if (ftms_client_is_connected()) {
         ESP_LOGW(TAG, "Scan refused: treadmill connected");
         return ESP_ERR_INVALID_STATE;
     }
 
     // Stop any active reconnect before scanning
-    if (state == FTMS_STATE_RECONNECTING) {
+    if (ftms_client_get_state() == FTMS_STATE_RECONNECTING) {
         ftms_client_cancel_reconnect();
     }
 

@@ -33,8 +33,8 @@ static void update_led_state(void)
         led_status_set(LED_STATE_TREADMILL_ONLY);
     } else if (ftms_state == FTMS_STATE_SCANNING) {
         led_status_set(LED_STATE_SCANNING);
-    } else if (ftms_state == FTMS_STATE_CONNECTING || ftms_state == FTMS_STATE_RECONNECTING) {
-        led_status_set(LED_STATE_SCANNING); // fast blink while connecting
+    } else if (ftms_state == FTMS_STATE_RECONNECTING) {
+        led_status_set(LED_STATE_SCANNING); // fast blink while listening for the treadmill
     } else if (!gm && wifi_manager_ap_fallback_active()) {
         led_status_set(LED_STATE_WIFI_AP);
     } else {
@@ -65,9 +65,11 @@ static void on_ble_treadmill_data(const ftms_treadmill_data_t *ftms)
     workout_service_on_telemetry(ftms, sample.speed_kmh);
 }
 
+// Listening for the treadmill does not count: it can last for hours, and Garmin must find the
+// footpod all that time
 static bool is_central_busy(ftms_state_t state)
 {
-    return state == FTMS_STATE_SCANNING || state == FTMS_STATE_CONNECTING;
+    return state == FTMS_STATE_SCANNING;
 }
 
 static void on_treadmill_state(ftms_state_t state)

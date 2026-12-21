@@ -1,102 +1,118 @@
 #include "ftms_listen.h"
 #include "ble_ftms_client.h"
 #include "ftms_client_internal.h"
-#include "reconnect_policy.h"
 #include "event_log.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_gap.h"
+#include "nimble/nimble_npl.h"
+#include "nimble/nimble_port.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/timers.h"
-#include "freertos/task.h"
+#include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 
 static const char *TAG = "ftms_client";
 
-#define RECONNECT_FAST_MS 2000 // first attempt after real disconnect
+#define LISTEN_RETRY_MS 2000 // pause after NimBLE refused or ended a listen
+#define ADDR_TEXT_SIZE 18    // "XX:XX:XX:XX:XX:XX" and the terminator
 
+// 30 ms of every 300 ms: catches an advertisement within a few
+// seconds, leaves the shared radio to Wi-Fi the rest of the time
+static const struct ble_gap_conn_params LISTEN_PARAMS = {
+    .scan_itvl = BLE_GAP_SCAN_ITVL_MS(300),
+    .scan_window = BLE_GAP_SCAN_WIN_MS(30),
+    .itvl_min = BLE_GAP_INITIAL_CONN_ITVL_MIN,
+    .itvl_max = BLE_GAP_INITIAL_CONN_ITVL_MAX,
+    .latency = BLE_GAP_INITIAL_CONN_LATENCY,
+    .supervision_timeout = BLE_GAP_INITIAL_SUPERVISION_TIMEOUT,
+    .min_ce_len = BLE_GAP_INITIAL_CONN_MIN_CE_LEN,
+    .max_ce_len = BLE_GAP_INITIAL_CONN_MAX_CE_LEN,
+};
+
+typedef enum {
+    REQUEST_NONE = 0,
+    REQUEST_LISTEN,
+    REQUEST_STOP_RETRIES,
+    REQUEST_RETRY_NOW,
+} request_kind_t;
+
+typedef struct {
+    request_kind_t kind;
+    uint8_t addr[6];
+    uint8_t addr_type;
+} listen_request_t;
+
+// Callers leave a request here and return without waiting for the host: the listen state lives
+// only on the NimBLE host task, and auto-connect calls from that task, which cannot wait for
+// itself. A newer request replaces one the host has not taken yet.
+static listen_request_t s_mailbox;
+static portMUX_TYPE s_mailbox_mux = portMUX_INITIALIZER_UNLOCKED;
+static struct ble_npl_event s_wake_event;
+// True while s_wake_event waits in the host queue, so it is never queued twice
+static atomic_bool s_wake_queued;
+
+// Listen state: read and written only by the NimBLE host task
 static ble_gap_event_fn *s_gap_cb;
-static TimerHandle_t s_reconnect_timer;
-// Reconnect task — runs BLE GAP calls on its own stack (not timer service task)
-static TaskHandle_t s_reconnect_task_handle;
 static uint8_t s_saved_addr[6];
 static uint8_t s_saved_addr_type;
 static bool s_should_reconnect;
-static reconnect_policy_t s_reconnect_policy;
-static uint16_t s_reconnect_attempts;
-static bool s_had_working_connection; // true if we were streaming before disconnect
+static struct ble_npl_callout s_retry_timer;
+// Stopping or re-arming the callout does not take back an event its timer already queued, so
+// the callback acts only on a retry that is armed and whose timer has run out
+static bool s_retry_armed;
+static uint16_t s_reconnect_attempts; // also read by HTTP tasks for the panel
 
-static void reconnect_task(void *arg);
-static void reconnect_timer_cb(TimerHandle_t timer);
-static void listen_step(void);
-static void schedule_reconnect(uint32_t delay_ms);
-static void schedule_reconnect_after_failure(void);
+static void post_request(const listen_request_t *request);
+static void host_step(struct ble_npl_event *ev);
+static void start_listening(const listen_request_t *request);
+static bool stop_scan(void);
+static void listen_now(void);
+static void format_saved_addr(char text[ADDR_TEXT_SIZE]);
+static void schedule_retry(void);
+static void disarm_retry(void);
+static void listen_step(struct ble_npl_event *ev);
 
 void ftms_listen_init(ble_gap_event_fn *gap_cb)
 {
     s_gap_cb = gap_cb;
     s_should_reconnect = false;
-    reconnect_policy_reset(&s_reconnect_policy);
+    s_retry_armed = false;
     s_reconnect_attempts = 0;
-    s_had_working_connection = false;
+    s_mailbox.kind = REQUEST_NONE;
+    atomic_store(&s_wake_queued, false);
 
-    s_reconnect_timer = xTimerCreate("ftms_recon", pdMS_TO_TICKS(RECONNECT_POLICY_INITIAL_MS),
-                                      pdFALSE, NULL, reconnect_timer_cb);
-    xTaskCreate(reconnect_task, "ftms_recon", 3072, NULL, 5, &s_reconnect_task_handle);
+    ble_npl_event_init(&s_wake_event, host_step, NULL);
+    ble_npl_callout_init(&s_retry_timer, nimble_port_get_dflt_eventq(), listen_step, NULL);
 }
 
-// Reconnects go here directly, so they keep the session of the connection they restore
 esp_err_t ftms_listen_start(const uint8_t addr[6], uint8_t addr_type)
 {
-    ble_gap_disc_cancel();
-    ftms_client_set_state(FTMS_STATE_CONNECTING);
-
-    ble_addr_t peer_addr;
-    peer_addr.type = addr_type;
-    memcpy(peer_addr.val, addr, 6);
-
-    memcpy(s_saved_addr, addr, 6);
-    s_saved_addr_type = addr_type;
-    s_should_reconnect = true;
-
-    int rc = ble_gap_connect(BLE_OWN_ADDR_PUBLIC, &peer_addr, 3000,
-                              NULL, s_gap_cb, NULL);
-    if (rc != 0) {
-        ESP_LOGE(TAG, "Connect failed: %d", rc);
-        ftms_client_set_state(FTMS_STATE_IDLE);
-        return ESP_FAIL;
-    }
-
-    ESP_LOGI(TAG, "Connecting to %02X:%02X:%02X:%02X:%02X:%02X...",
-             addr[5], addr[4], addr[3], addr[2], addr[1], addr[0]);
+    listen_request_t request = { .kind = REQUEST_LISTEN, .addr_type = addr_type };
+    memcpy(request.addr, addr, 6);
+    post_request(&request);
     return ESP_OK;
-}
-
-void ftms_listen_reset_series(void)
-{
-    reconnect_policy_reset(&s_reconnect_policy);
-    s_reconnect_attempts = 0;
 }
 
 void ftms_listen_on_connected(void)
 {
-    ftms_listen_reset_series();
+    s_reconnect_attempts = 0;
+    disarm_retry();
 }
 
 void ftms_listen_on_connect_failed(int status)
 {
-    ESP_LOGE(TAG, "Connection failed: %d (attempt %d)", status, s_reconnect_attempts + 1);
+    ESP_LOGW(TAG, "Listen ended: %d", status);
+    event_log('W', "Listen ended (status=%d)", status);
     if (s_should_reconnect) {
-        schedule_reconnect_after_failure();
+        schedule_retry();
     } else {
-        s_reconnect_attempts++;
         ftms_client_set_state(FTMS_STATE_IDLE);
     }
 }
 
 void ftms_listen_on_link_lost(void)
 {
-    s_had_working_connection = (ftms_client_get_state() == FTMS_STATE_STREAMING);
     ftms_client_set_state(s_should_reconnect ? FTMS_STATE_RECONNECTING : FTMS_STATE_IDLE);
 }
 
@@ -105,10 +121,9 @@ void ftms_listen_resume(void)
     if (!s_should_reconnect) {
         return;
     }
-    // Fast first reconnect (2s) after a working connection dropped
-    s_reconnect_attempts = 0;
-    reconnect_policy_reset(&s_reconnect_policy);
-    schedule_reconnect(s_had_working_connection ? RECONNECT_FAST_MS : RECONNECT_POLICY_INITIAL_MS);
+    // Through the callout, so the GAP call runs after the GAP handler has returned
+    s_retry_armed = true;
+    ble_npl_callout_reset(&s_retry_timer, 0);
 }
 
 uint16_t ftms_client_get_reconnect_attempts(void)
@@ -118,19 +133,17 @@ uint16_t ftms_client_get_reconnect_attempts(void)
 
 void ftms_client_cancel_reconnect(void)
 {
-    xTimerStop(s_reconnect_timer, 0);
-    s_should_reconnect = false;
+    listen_request_t request = { .kind = REQUEST_STOP_RETRIES };
+    post_request(&request);
 }
 
-// Wakes reconnect_task like the timer does: the policy keeps counting failures, so a failed
-// manual attempt brings back the rare retries after 10 minutes
 esp_err_t ftms_client_reconnect_now(void)
 {
     if (ftms_client_get_state() != FTMS_STATE_RECONNECTING) {
         return ESP_ERR_INVALID_STATE;
     }
-    xTimerStop(s_reconnect_timer, 0);
-    xTaskNotifyGive(s_reconnect_task_handle);
+    listen_request_t request = { .kind = REQUEST_RETRY_NOW };
+    post_request(&request);
     return ESP_OK;
 }
 
@@ -139,11 +152,14 @@ esp_err_t ftms_client_disconnect(void)
     ftms_client_cancel_reconnect();
     ftms_client_discovery_done();
 
-    ftms_state_t state = ftms_client_get_state();
-    if (state == FTMS_STATE_CONNECTING) {
-        // No conn_handle yet — cancel the pending connect
-        ble_gap_conn_cancel();
-    } else if (state >= FTMS_STATE_DISCOVERING && state <= FTMS_STATE_STREAMING) {
+    if (ftms_client_get_state() == FTMS_STATE_RECONNECTING) {
+        int rc = ble_gap_conn_cancel();
+        // BLE_HS_EALREADY: the pause before a retry, no listen to cancel
+        if (rc != 0 && rc != BLE_HS_EALREADY) {
+            ESP_LOGE(TAG, "Listen cancel failed: %d", rc);
+            return ESP_FAIL;
+        }
+    } else if (ftms_client_is_connected()) {
         if (ftms_client_terminate_link() != ESP_OK) {
             return ESP_FAIL;
         }
@@ -152,44 +168,138 @@ esp_err_t ftms_client_disconnect(void)
     return ESP_OK;
 }
 
-static void reconnect_task(void *arg)
+static void post_request(const listen_request_t *request)
 {
-    while (1) {
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        listen_step();
+    portENTER_CRITICAL(&s_mailbox_mux);
+    s_mailbox = *request;
+    portEXIT_CRITICAL(&s_mailbox_mux);
+
+    bool already_queued = false;
+    if (atomic_compare_exchange_strong(&s_wake_queued, &already_queued, true)) {
+        ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &s_wake_event);
     }
 }
 
-// Reconnect timer callback — just wakes the reconnect task
-static void reconnect_timer_cb(TimerHandle_t timer)
+static void host_step(struct ble_npl_event *ev)
 {
-    if (s_reconnect_task_handle) {
-        xTaskNotifyGive(s_reconnect_task_handle);
-    }
-}
+    // Cleared before the mailbox is read: a request posted from here on queues a new wake
+    atomic_store(&s_wake_queued, false);
 
-static void listen_step(void)
-{
-    if (s_should_reconnect && ftms_client_get_state() == FTMS_STATE_RECONNECTING) {
-        ESP_LOGI(TAG, "Attempting reconnection (attempt %d)...", s_reconnect_attempts + 1);
-        event_log('I', "Reconnecting to treadmill (attempt %d)...", s_reconnect_attempts + 1);
-        if (ftms_listen_start(s_saved_addr, s_saved_addr_type) != ESP_OK) {
-            schedule_reconnect_after_failure();
+    portENTER_CRITICAL(&s_mailbox_mux);
+    listen_request_t request = s_mailbox;
+    s_mailbox.kind = REQUEST_NONE;
+    portEXIT_CRITICAL(&s_mailbox_mux);
+
+    switch (request.kind) {
+    case REQUEST_LISTEN:
+        start_listening(&request);
+        break;
+    case REQUEST_STOP_RETRIES:
+        s_should_reconnect = false;
+        disarm_retry();
+        break;
+    case REQUEST_RETRY_NOW:
+        if (s_retry_armed) {
+            ble_npl_callout_reset(&s_retry_timer, 0);
         }
+        break;
+    case REQUEST_NONE:
+        break;
     }
 }
 
-static void schedule_reconnect_after_failure(void)
+// The session mark and the saved address change only here, once no link, listen for the
+// previous treadmill or scan is left that could still report under them
+static void start_listening(const listen_request_t *request)
 {
-    s_reconnect_attempts++;
-    schedule_reconnect(reconnect_policy_after_failure(&s_reconnect_policy, event_log_now_ms()));
+    if (ftms_client_is_connected()) {
+        ESP_LOGW(TAG, "Connect refused: treadmill connected");
+        event_log('W', "Connect refused: treadmill connected");
+        return;
+    }
+    if (ble_gap_conn_active()) {
+        ESP_LOGW(TAG, "Connect refused: listen pending");
+        event_log('W', "Connect refused: listen pending");
+        return;
+    }
+    if (ftms_client_get_state() == FTMS_STATE_SCANNING && !stop_scan()) {
+        return;
+    }
+
+    ftms_client_begin_session();
+    memcpy(s_saved_addr, request->addr, 6);
+    s_saved_addr_type = request->addr_type;
+    s_should_reconnect = true;
+    s_reconnect_attempts = 0;
+    ftms_client_set_state(FTMS_STATE_RECONNECTING);
+    listen_now();
 }
 
-// The only place that plans the next reconnect attempt
-static void schedule_reconnect(uint32_t delay_ms)
+static bool stop_scan(void)
 {
-    ftms_client_set_state(FTMS_STATE_RECONNECTING);
-    xTimerChangePeriod(s_reconnect_timer, pdMS_TO_TICKS(delay_ms), 0);
-    xTimerStart(s_reconnect_timer, 0);
-    ESP_LOGI(TAG, "Reconnect in %lums (attempt %d)", (unsigned long)delay_ms, s_reconnect_attempts + 1);
+    int rc = ble_gap_disc_cancel();
+    // BLE_HS_EALREADY: the scan ended by itself meanwhile
+    if (rc != 0 && rc != BLE_HS_EALREADY) {
+        ESP_LOGE(TAG, "Scan stop failed: %d", rc);
+        event_log('E', "Scan stop failed (rc=%d)", rc);
+        return false;
+    }
+    return true;
+}
+
+static void listen_now(void)
+{
+    if (ble_gap_conn_active()) {
+        return;
+    }
+
+    ble_addr_t peer_addr;
+    peer_addr.type = s_saved_addr_type;
+    memcpy(peer_addr.val, s_saved_addr, 6);
+    char addr_text[ADDR_TEXT_SIZE];
+    format_saved_addr(addr_text);
+
+    int rc = ble_gap_connect(BLE_OWN_ADDR_PUBLIC, &peer_addr, BLE_HS_FOREVER,
+                             &LISTEN_PARAMS, s_gap_cb, NULL);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "Listen refused for %s: %d", addr_text, rc);
+        event_log('W', "Listen refused for %s (rc=%d)", addr_text, rc);
+        schedule_retry();
+        return;
+    }
+
+    ESP_LOGI(TAG, "Listening for %s", addr_text);
+    event_log('I', "Listening for %s", addr_text);
+}
+
+static void format_saved_addr(char text[ADDR_TEXT_SIZE])
+{
+    snprintf(text, ADDR_TEXT_SIZE, "%02X:%02X:%02X:%02X:%02X:%02X",
+             s_saved_addr[5], s_saved_addr[4], s_saved_addr[3],
+             s_saved_addr[2], s_saved_addr[1], s_saved_addr[0]);
+}
+
+// The only place that plans the next listen attempt after a failure
+static void schedule_retry(void)
+{
+    s_retry_armed = true;
+    ble_npl_callout_reset(&s_retry_timer, ble_npl_time_ms_to_ticks32(LISTEN_RETRY_MS));
+    s_reconnect_attempts++;
+}
+
+static void disarm_retry(void)
+{
+    s_retry_armed = false;
+    ble_npl_callout_stop(&s_retry_timer);
+}
+
+static void listen_step(struct ble_npl_event *ev)
+{
+    if (!s_retry_armed || ble_npl_callout_is_active(&s_retry_timer)) {
+        return;
+    }
+    s_retry_armed = false;
+    if (s_should_reconnect && ftms_client_get_state() == FTMS_STATE_RECONNECTING) {
+        listen_now();
+    }
 }

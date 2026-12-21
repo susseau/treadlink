@@ -15,9 +15,8 @@ static ftms_conn_cb_t s_conn_cb;
 // Connection
 static uint16_t s_conn_handle;
 static TimerHandle_t s_discovery_timer;
-static volatile bool s_new_session; // set by ftms_client_connect, cleared once the connection is reported
-static volatile uint32_t s_connect_count; // successful connections, lets a refused connect see one it raced
-// Guards s_new_session and s_connect_count: the HTTP/main task and the NimBLE host task share them
+static volatile bool s_new_session; // set by ftms_client_begin_session, cleared once the connection is reported
+// Guards s_new_session: the NimBLE host task writes it, the connection callback reads it
 static portMUX_TYPE s_session_mux = portMUX_INITIALIZER_UNLOCKED;
 #define DISCOVERY_TIMEOUT_MS  10000
 
@@ -62,9 +61,7 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
             ftms_gatt_start(s_conn_handle);
 
             if (s_conn_cb) s_conn_cb(true);
-            // Same critical section as ftms_client_connect, so a refused connect sees this one
             portENTER_CRITICAL(&s_session_mux);
-            s_connect_count++;
             s_new_session = false;
             portEXIT_CRITICAL(&s_session_mux);
         } else {
@@ -111,24 +108,18 @@ esp_err_t ftms_client_init(ftms_data_cb_t data_cb, ftms_conn_cb_t conn_cb)
 
 esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type)
 {
-    portENTER_CRITICAL(&s_session_mux);
-    uint32_t connects_before = s_connect_count;
-    bool was_new = s_new_session;
-    s_new_session = true;
-    // A user connect starts a new failure series, not the slow mode of an abandoned one;
-    // reset before connecting, so a failure reported meanwhile by NimBLE is not erased
-    ftms_listen_reset_series();
-    portEXIT_CRITICAL(&s_session_mux);
-
-    esp_err_t err = ftms_listen_start(addr, addr_type);
-    if (err != ESP_OK) {
-        // A refused connect (e.g. link already up or pending) keeps the flag of the earlier one,
-        // unless that earlier connection was reported meanwhile
-        portENTER_CRITICAL(&s_session_mux);
-        s_new_session = (s_connect_count == connects_before) ? was_new : false;
-        portEXIT_CRITICAL(&s_session_mux);
+    if (ftms_client_is_connected()) {
+        ESP_LOGW(TAG, "Connect refused: treadmill connected");
+        return ESP_FAIL;
     }
-    return err;
+    return ftms_listen_start(addr, addr_type);
+}
+
+void ftms_client_begin_session(void)
+{
+    portENTER_CRITICAL(&s_session_mux);
+    s_new_session = true;
+    portEXIT_CRITICAL(&s_session_mux);
 }
 
 bool ftms_client_connection_is_new(void)

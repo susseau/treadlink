@@ -10,11 +10,10 @@
 typedef enum {
     FTMS_STATE_IDLE = 0,
     FTMS_STATE_SCANNING,
-    FTMS_STATE_CONNECTING,
     FTMS_STATE_DISCOVERING,
     FTMS_STATE_SUBSCRIBING,
     FTMS_STATE_STREAMING,
-    FTMS_STATE_RECONNECTING,
+    FTMS_STATE_RECONNECTING, // listening: a connect pending or the pause before it resumes
 } ftms_state_t;
 
 typedef struct {
@@ -28,7 +27,7 @@ typedef void (*ftms_data_cb_t)(const ftms_treadmill_data_t *data);
 typedef void (*ftms_conn_cb_t)(bool connected);
 typedef void (*ftms_scan_cb_t)(const ftms_scan_result_t *result);
 // Gets the new state after every actual change; ftms_client_get_state() already returns it.
-// Runs in the task that made the change (NimBLE host, ftms_recon or an HTTP handler),
+// Runs in the task that made the change (NimBLE host or an HTTP handler),
 // so it must not block. It runs holding the state lock (not recursive): calling anything
 // that changes the client state, or ftms_client_resend_state, from it hangs the task.
 typedef void (*ftms_state_cb_t)(ftms_state_t state);
@@ -41,11 +40,12 @@ void ftms_client_set_state_cb(ftms_state_cb_t cb);
 void ftms_client_resend_state(void);
 esp_err_t ftms_client_scan_start(void);
 esp_err_t ftms_client_scan_stop(void);
-// Starts a new reconnect backoff series (attempt counter and fast retries from zero)
+// Asks to listen for the saved treadmill: the connection comes with its first advertisement.
+// ESP_FAIL when a treadmill is connected.
 esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type);
 // Valid in the connect callback: true when this connection starts a new session (boot or panel connect, also after failed attempts); false for reconnect after a working link was lost
 bool ftms_client_connection_is_new(void);
-// Immediate attempt to the saved treadmill while reconnecting; keeps the workout distance.
+// Skips the pause after a refused or ended listen; keeps the workout distance.
 // ESP_ERR_INVALID_STATE outside FTMS_STATE_RECONNECTING.
 esp_err_t ftms_client_reconnect_now(void);
 esp_err_t ftms_client_disconnect(void);
