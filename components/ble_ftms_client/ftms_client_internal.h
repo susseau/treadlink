@@ -12,6 +12,3 @@ void ftms_client_cancel_reconnect(void);
 void ftms_client_discovery_done(void);
 // Closes the treadmill link; ESP_FAIL when NimBLE refuses
 esp_err_t ftms_client_terminate_link(void);
-// Marks the connection now being requested as a new session; the connection callback reads it
-// through ftms_client_connection_is_new
-void ftms_client_begin_session(void);
