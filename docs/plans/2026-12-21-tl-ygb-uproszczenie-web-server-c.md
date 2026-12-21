@@ -578,8 +578,10 @@ Każdy plik `before/<nazwa>.h` z Kroku 1 i `after/<nazwa>.h` z Kroku 3 ma
   każdej próbie wszystkie trzy mają `HTTP/1.1 200`, pole `control` w
   `ctrl-pre.json` i `ctrl-post.json` ma wartość `unsupported`, `requesting`,
   `granted` albo `denied`, a `ctrl.json` to dokładnie `{"status":"ok"}` albo
-  `{"error":"no_control","msg":"Treadmill control not available"}`; inaczej
-  defekt. Próba zgodna: obie wartości `control` równe, a ciało im odpowiada
+  `{"error":"no_control","msg":"Treadmill control not available"}`;
+  inaczej defekt. Baza `before` kończy się na tych warunkach; zgodność
+  stanu i powtórki dotyczą tylko `after`. Próba zgodna: obie wartości
+  `control` równe, a ciało im odpowiada
   (`granted` → `{"status":"ok"}`, inna → `no_control`); zgodna próba zalicza
   punkt. Niezgodna (stan zmienił się wokół POST): powtórz do 3 razy w tej samej
   powłoce co Krok 3 (`get` z jego bloku), każdą w świeżym katalogu:
@@ -607,8 +609,8 @@ sieci lub niedostępne urządzenie: zapytaj użytkownika, nie zmieniaj kodu.
 bd update tl-ygb --append-notes "<raport>"
 ```
 
-`<raport>`: wersja przed i po, wynik (OK/FAIL/niestabilny) każdego punktu
-Kroku 4 z rozbieżnością, jeśli była, oraz commity `fix:`, jeśli powstały. Ten
-sam raport podaj w odpowiedzi tasku.
+`<raport>`: wersja przed i po, wynik (OK/FAIL/niestabilny/niezweryfikowany)
+każdego punktu Kroku 4 z rozbieżnością, jeśli była, oraz commity `fix:`,
+jeśli powstały. Ten sam raport podaj w odpowiedzi tasku.
 
 Oczekiwany wynik: kod 0, notatka dopisana do ticketu.
