@@ -617,28 +617,6 @@ void test_disconnect_ignores_queued_retry(void)
     TEST_ASSERT_EQUAL_INT(1, s_connect_call_count);
 }
 
-void test_reconnect_now_rejected_outside_listening(void)
-{
-    esp_err_t err = ftms_client_reconnect_now();
-
-    TEST_ASSERT_EQUAL_INT(ESP_ERR_INVALID_STATE, err);
-    TEST_ASSERT_EQUAL_INT(0, s_host_queue.count);
-}
-
-void test_reconnect_now_skips_retry_pause(void)
-{
-    start_refused_listen_to_a();
-    assert_retry_armed_with(2000);
-
-    esp_err_t err = ftms_client_reconnect_now();
-
-    TEST_ASSERT_EQUAL_INT(ESP_OK, err);
-
-    host_run();
-
-    assert_retry_armed_with(0);
-}
-
 void test_link_won_during_cancel_is_dropped_before_switch(void)
 {
     start_switch_to_b_during_listen();
@@ -1106,8 +1084,6 @@ int main(void)
     RUN_TEST(test_retry_skips_while_procedure_pending);
     RUN_TEST(test_stale_retry_while_rearmed_is_ignored);
     RUN_TEST(test_disconnect_ignores_queued_retry);
-    RUN_TEST(test_reconnect_now_rejected_outside_listening);
-    RUN_TEST(test_reconnect_now_skips_retry_pause);
     RUN_TEST(test_link_won_during_cancel_is_dropped_before_switch);
     RUN_TEST(test_refused_drop_of_won_link_drops_request);
     RUN_TEST(test_disconnect_retries_drop_after_refusal);

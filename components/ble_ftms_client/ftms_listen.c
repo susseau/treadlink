@@ -35,7 +35,6 @@ typedef enum {
     REQUEST_LISTEN,
     REQUEST_SCAN,
     REQUEST_DISCONNECT,
-    REQUEST_RETRY_NOW,
 } request_kind_t;
 
 typedef struct {
@@ -62,7 +61,6 @@ static struct ble_npl_callout s_retry_timer;
 // Stopping or re-arming the callout does not take back an event its timer already queued, so
 // the callback acts only on a retry that is armed and whose timer has run out
 static bool s_retry_armed;
-static uint16_t s_reconnect_attempts; // also read by HTTP tasks for the panel
 // True from an accepted cancel or link drop until the event that ends it
 static bool s_stopping;
 // True from the link the handler reports as connected until that link is lost
@@ -104,7 +102,6 @@ void ftms_listen_init(ble_gap_event_fn *gap_cb)
     s_gap_cb = gap_cb;
     s_should_reconnect = false;
     s_retry_armed = false;
-    s_reconnect_attempts = 0;
     s_stopping = false;
     s_link_reported = false;
     s_has_dropped_link = false;
@@ -126,7 +123,6 @@ esp_err_t ftms_listen_start(const uint8_t addr[6], uint8_t addr_type)
 void ftms_listen_on_connected(void)
 {
     s_link_reported = true;
-    s_reconnect_attempts = 0;
     disarm_retry();
 }
 
@@ -198,21 +194,6 @@ void ftms_listen_resume(void)
     ble_npl_callout_reset(&s_retry_timer, 0);
 }
 
-uint16_t ftms_client_get_reconnect_attempts(void)
-{
-    return s_reconnect_attempts;
-}
-
-esp_err_t ftms_client_reconnect_now(void)
-{
-    if (ftms_client_get_state() != FTMS_STATE_RECONNECTING) {
-        return ESP_ERR_INVALID_STATE;
-    }
-    listen_request_t request = { .kind = REQUEST_RETRY_NOW };
-    post_request(&request);
-    return ESP_OK;
-}
-
 esp_err_t ftms_client_scan_start(void)
 {
     // A scan here would move the state off a live link without closing it
@@ -275,11 +256,6 @@ static void run_latest_request(void)
         break;
     case REQUEST_DISCONNECT:
         disconnect_on_host();
-        break;
-    case REQUEST_RETRY_NOW:
-        if (s_retry_armed) {
-            ble_npl_callout_reset(&s_retry_timer, 0);
-        }
         break;
     case REQUEST_NONE:
         break;
@@ -466,7 +442,6 @@ static void start_listening(const listen_request_t *request)
     memcpy(s_saved_addr, request->addr, 6);
     s_saved_addr_type = request->addr_type;
     s_should_reconnect = true;
-    s_reconnect_attempts = 0;
     ftms_client_set_state(FTMS_STATE_RECONNECTING);
     listen_now();
 }
@@ -508,7 +483,6 @@ static void schedule_retry(void)
 {
     s_retry_armed = true;
     ble_npl_callout_reset(&s_retry_timer, ble_npl_time_ms_to_ticks32(LISTEN_RETRY_MS));
-    s_reconnect_attempts++;
 }
 
 static void disarm_retry(void)

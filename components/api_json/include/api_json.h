@@ -28,7 +28,6 @@ typedef struct {
     const char *treadmill_addr;
     ftms_cp_status_t control;
     bool reconnecting;
-    uint16_t reconnect_attempts;
     const char *wifi_state;  // wifi_state_name()
     const char *wifi_ssid;   // "" in AP mode
 } api_status_t;

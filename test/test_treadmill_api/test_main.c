@@ -110,11 +110,6 @@ esp_err_t ftms_client_disconnect(void)
     return ESP_OK;
 }
 
-esp_err_t ftms_client_reconnect_now(void)
-{
-    return ESP_OK;
-}
-
 const ftms_scan_result_t *ftms_client_get_scan_results(uint8_t *count)
 {
     *count = 0;

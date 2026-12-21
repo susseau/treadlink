@@ -78,7 +78,6 @@ static esp_err_t handler_status(httpd_req_t *req)
         .treadmill_addr = live.treadmill_addr,
         .control = ftms_cmd_control_status(),
         .reconnecting = ftms_client_get_state() == FTMS_STATE_RECONNECTING,
-        .reconnect_attempts = ftms_client_get_reconnect_attempts(),
         .wifi_state = wifi_state_name(wifi_manager_state()),
         .wifi_ssid = wifi_manager_sta_ssid(),
     };

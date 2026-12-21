@@ -31,8 +31,7 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 
 - **Dual-role BLE** — simultaneous GATT client (treadmill) and GATT server (Garmin)
 - **Auto-reconnect** — listens for the saved treadmill's advertisements and
-  connects within seconds of it powering on; "Connect now" in the web UI
-  skips the pause after a refused listen
+  connects within seconds of it powering on
 - **Treadmill control** — set speed, incline, start/stop via FTMS Control
   Point from the web UI
 - **WiFi web UI** — responsive single-page interface for configuration and

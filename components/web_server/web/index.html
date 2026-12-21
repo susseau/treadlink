@@ -211,8 +211,7 @@ input:focus,select:focus{border-color:var(--accent)}
       <div class="connected-name" id="recon-name"></div>
       <div class="connected-addr" id="recon-status" style="color:var(--yellow)"></div>
     </div>
-    <button class="btn btn-accent" onclick="doReconnectNow()" style="margin-top:12px">Connect now</button>
-    <button class="btn btn-danger" onclick="doStopReconnect()" style="margin-top:8px">Stop Reconnecting</button>
+    <button class="btn btn-danger" onclick="doStopReconnect()" style="margin-top:12px">Stop Reconnecting</button>
     <button class="btn-link" onclick="doStopAndScan()" style="display:block;text-align:center;width:100%">Scan for different treadmill</button>
   </div>
   <!-- Connected: treadmill info -->
@@ -598,7 +597,7 @@ function renderConnectionStatus(d) {
     $('st-tm').style.color = '';
   } else if (d.reconnecting) {
     $('dot-tm').className = 'conn-dot off';
-    $('st-tm').textContent = 'Reconnecting' + (d.reconnect_attempts > 0 ? ' (' + d.reconnect_attempts + ')' : '') + '\u2026';
+    $('st-tm').textContent = 'Czekam na bie\u017cni\u0119\u2026';
     $('st-tm').style.color = 'var(--yellow)';
   } else {
     $('st-tm').textContent = 'Disconnected';
@@ -637,9 +636,7 @@ function renderTreadmillCard(d) {
     $('scan-list').innerHTML = '';
   } else if (d.reconnecting) {
     $('recon-name').textContent = d.treadmill_name || 'Treadmill';
-    $('recon-status').textContent = d.reconnect_attempts > 0
-      ? 'Attempt ' + d.reconnect_attempts + '\u2026'
-      : 'Reconnecting\u2026';
+    $('recon-status').textContent = 'Czekam na bie\u017cni\u0119\u2026';
   }
 }
 
@@ -774,10 +771,6 @@ async function doDisconnect() {
 
 async function doStopReconnect() {
   try { await fetch('/api/disconnect', {method:'POST'}); } catch(e) {}
-}
-
-async function doReconnectNow() {
-  try { await fetch('/api/reconnect', {method:'POST'}); } catch(e) {}
 }
 
 async function doStopAndScan() {

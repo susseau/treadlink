@@ -47,9 +47,6 @@ esp_err_t ftms_client_scan_stop(void);
 esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type);
 // Valid in the connect callback: true when this connection starts a new session (boot or panel connect, also after failed attempts); false for reconnect after a working link was lost
 bool ftms_client_connection_is_new(void);
-// Skips the pause after a refused or ended listen; keeps the workout distance.
-// ESP_ERR_INVALID_STATE outside FTMS_STATE_RECONNECTING.
-esp_err_t ftms_client_reconnect_now(void);
 // Asks to close the link, or to end the listen or scan, and to stop returning to the treadmill:
 // always ESP_OK, the outcome shows in the state and the event log
 esp_err_t ftms_client_disconnect(void);
@@ -58,4 +55,3 @@ ftms_state_t ftms_client_get_state(void);
 
 const ftms_scan_result_t *ftms_client_get_scan_results(uint8_t *count);
 void ftms_client_clear_scan_results(void);
-uint16_t ftms_client_get_reconnect_attempts(void);

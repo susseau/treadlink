@@ -155,7 +155,6 @@ static bool add_connection_fields(cJSON *obj, const api_status_t *status)
         && cJSON_AddStringToObject(obj, "control", control_name(status->control.control))
         && cJSON_AddNumberToObject(obj, "control_retry_s", control_retry_s(&status->control))
         && cJSON_AddBoolToObject(obj, "reconnecting", status->reconnecting)
-        && cJSON_AddNumberToObject(obj, "reconnect_attempts", status->reconnect_attempts)
         && cJSON_AddStringToObject(obj, "wifi_state", status->wifi_state)
         && cJSON_AddStringToObject(obj, "wifi_ssid", status->wifi_ssid);
 }

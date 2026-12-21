@@ -61,7 +61,6 @@ static api_status_t base_status(void)
         .treadmill_addr = "AA:BB:CC:DD:EE:FF",
         .control = {FTMS_CP_GRANTED, 0},
         .reconnecting = false,
-        .reconnect_attempts = 0,
         .wifi_state = "connected",
         .wifi_ssid = "Home",
     };
