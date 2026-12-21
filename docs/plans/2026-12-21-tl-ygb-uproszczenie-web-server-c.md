@@ -44,9 +44,10 @@ i formatach danych)
   musi zerować. Constraint: „Zachowanie API panelu bez zmian (poza kodem błędu
   no_callback).” Taski: Task 1.
 - **Błąd rejestracji własnych tras przerywa start.** Źródło: ticket tl-ygb,
-  pkt 4 (pętla po tabeli `*_register`; ignorowany był tylko wynik
-  `control_api_register`). Plan: ignorowany dziś wynik `http_routes_register`
-  dla własnych tras też przerywa start; `main/main.c:125` (`ESP_ERROR_CHECK`)
+  pkt 4 (pętla po tabeli `*_register`; ticket wymienia ignorowany wynik
+  `control_api_register`). Stan wyjściowy: `web_server.c:226-227` ignoruje
+  wynik `http_routes_register` dla własnych tras i `control_api_register`.
+  Plan: oba wyniki przerywają start; `main/main.c:125` (`ESP_ERROR_CHECK`)
   zrestartuje wtedy urządzenie zamiast uruchomić serwer bez tras panelu.
   Powód: jednolita pętla z early return; serwer bez `/api/status` i tak nie
   służy panelowi. Constraint: brak. Taski: Task 2.
@@ -54,9 +55,10 @@ i formatach danych)
 ## File Structure
 
 - `components/web_server/web_server.c` — wystawia publiczne API komponentu dla
-  `main`: start serwera, stan na żywo i trasy status/log/simulate; → bez kodu:
-  strona główna przechodzi do `pwa_assets.c` (Task 4, pkt 6 ticketu); dalszy
-  podział (start serwera vs stan i trasy) poza zakresem ticketu; zależy od: `components/web_server/treadmill_api.h`,
+  `main`: start serwera, stan na żywo i trasy status/log/simulate; Task 2 dodaje
+  tu tablicę modułów, pętlę rejestracji i `register_own_routes`; strona główna
+  przechodzi do `pwa_assets.c` (Task 4, pkt 6 ticketu); dalszy podział (start
+  serwera vs stan i trasy) poza zakresem ticketu; zależy od: `components/web_server/treadmill_api.h`,
   `components/web_server/pwa_assets.h`
 - `components/web_server/treadmill_api.h` — deklaruje rejestrację API
   połączenia z bieżnią; → bez kodu: usunięcie typu callbacku i drugiego
@@ -518,57 +520,62 @@ wersja zbudowanego obrazu (`VERSION` z sufiksem commita według
 
 - [ ] **Krok 3: Zapisz odpowiedzi nowego firmware**
 
-Bez `-f` i bez `&&` między trasami: każda odpowiedź, także 4xx/5xx, trafia do
-pliku z nagłówkami i ocenia ją Krok 4.
+Za każdym razem w świeżym katalogu, bez `-f` i bez `&&` między trasami: każda
+odpowiedź, także 4xx/5xx, trafia do `<nazwa>.h` (nagłówki z kodem HTTP) i
+`<nazwa>.json` (ciało), a ocenia ją Krok 4.
 
 ```bash
-d=/tmp/tl-ygb/after; mkdir -p $d; rc=0
-curl -sS -D $d/index.h -o /dev/null http://tread.local/ || rc=1
-curl -sS -D $d/icon.h -o /dev/null http://tread.local/icon-192.png || rc=1
-curl -sS -D $d/status.h -o $d/status.json http://tread.local/api/status || rc=1
-curl -sS -D $d/log.h -o $d/log.json 'http://tread.local/api/log?after=0' || rc=1
-curl -sS -D $d/sim.h -o $d/sim.json -X POST -H 'Content-Type: application/json' -d '{"speed_kmh":0,"incline_pct":0}' http://tread.local/api/simulate || rc=1
-curl -sS -o $d/ctrl-pre.json http://tread.local/api/status || rc=1
-curl -sS -D $d/ctrl.h -o $d/ctrl.json -X POST -H 'Content-Type: application/json' -d '{"action":"noop"}' http://tread.local/api/control || rc=1
-curl -sS -o $d/ctrl-post.json http://tread.local/api/status || rc=1
-curl -sS -o $d/log-max.json 'http://tread.local/api/log?after=4294967296' || rc=1
-if last=$(jq -e '.[-1].id | numbers' $d/log.json); then curl -sS -o $d/log-after.json "http://tread.local/api/log?after=$last" || rc=1; fi
+d=/tmp/tl-ygb/after; rm -rf $d && mkdir -p $d || exit 1; rc=0
+get() { n=$1; shift; curl -sS -D $d/$n.h -o $d/$n.json "$@" || rc=1; }
+get index http://tread.local/
+get icon http://tread.local/icon-192.png
+get status http://tread.local/api/status
+get log 'http://tread.local/api/log?after=0'
+get sim -X POST -H 'Content-Type: application/json' -d '{"speed_kmh":0,"incline_pct":0}' http://tread.local/api/simulate
+get ctrl-pre http://tread.local/api/status
+get ctrl -X POST -H 'Content-Type: application/json' -d '{"action":"noop"}' http://tread.local/api/control
+get ctrl-post http://tread.local/api/status
+get log-max 'http://tread.local/api/log?after=4294967296'
+if last=$(jq -e '.[-1].id | numbers' $d/log.json); then get log-after "http://tread.local/api/log?after=$last"; fi
 [ $rc -eq 0 ]
 ```
 
-Oczekiwany wynik: kod 0 — każde żądanie dostało odpowiedź HTTP. Kod 1 to błąd
-połączenia (curl bez odpowiedzi): zapytaj użytkownika, nie zmieniaj kodu.
+Oczekiwany wynik: kod 0 — każde żądanie dostało odpowiedź HTTP. Inny kod to
+błąd połączenia (curl bez odpowiedzi): zapytaj użytkownika, nie zmieniaj kodu.
 
 - [ ] **Krok 4: Porównaj**
 
-Porównaj pliki `before` i `after`:
+Każdy plik `after/<nazwa>.h` z Kroku 3 ma `HTTP/1.1 200`; każdy
+`after/<nazwa>.json` poza `index` i `icon` to poprawny JSON. Dalej porównaj
+`before` i `after`:
 
-- `index.h`: oba mają `HTTP/1.1 200`, `Content-Type: text/html`,
-  `Content-Encoding: gzip`, `Cache-Control: no-cache`.
-- `icon.h`: oba mają `HTTP/1.1 200`, `Content-Type: image/png`,
-  `Cache-Control: max-age=86400`.
-- `status.json`: `after/status.h` ma `HTTP/1.1 200`; te same klucze;
-  `treadmill_name` i `treadmill_addr` takie same (konfiguracji nie zmieniasz
-  między odczytami); `version` w `after` równa `<wersja>` z Kroku 2. Pomiary
-  mogą być równe albo różne; przy `treadmill_connected: false` wszystkie są
-  `0`.
-- `log.json`: `after/log.h` ma `HTTP/1.1 200`; tablica wpisów z liczbowym `id`,
-  w `after` jest `TreadLink started`. `log-after.json` nie zawiera wpisu o
-  `id <= $last` (zwykle `[]`); brak tego pliku (pusty log albo zły format) to
-  niezaliczony punkt. `log-max.json` to `[]`: `strtoul` przy przepełnieniu
-  daje `ULONG_MAX`, a filtr pomija `id <= after_id`.
-- `sim.h`/`sim.json`: w obu `HTTP/1.1 200` i `{"status":"ok"}`, bo `main`
-  zawsze ustawia callback (`main/main.c:122`); gałąź `no_callback` (HTTP 500)
-  nie jest osiągalna na urządzeniu.
-- `ctrl.h`/`ctrl.json`: w obu `HTTP/1.1 200`. Gdy pole `control` w
-  `ctrl-pre.json` i `ctrl-post.json` tego samego odczytu jest równe, ciało
-  zależy od niego: `granted` → `{"status":"ok"}`, inna wartość →
-  `{"error":"no_control","msg":"Treadmill control not available"}`. Gdy pola
-  się różnią, stan zmienił się w trakcie: powtórz trzy żądania tego odczytu do
-  3 razy; bez stabilnego stanu zapisz punkt jako „niestabilny stan
-  sterowania”, nie defekt. Różne stany przed i po wgraniu nie są defektem.
+- `index.h`: oba mają `Content-Type: text/html`, `Content-Encoding: gzip`,
+  `Cache-Control: no-cache`.
+- `icon.h`: oba mają `Content-Type: image/png`, `Cache-Control: max-age=86400`.
+- `status.json`: te same klucze; `treadmill_name` i `treadmill_addr` takie
+  same (konfiguracji nie zmieniasz między odczytami); `version` w `after`
+  równa `<wersja>` z Kroku 2. Pomiary mogą być równe albo różne; przy
+  `treadmill_connected: false` wszystkie są `0`.
+- `log.json`: tablica wpisów z liczbowym `id`, w `after` jest `TreadLink
+  started`. `log-after.json` istnieje i nie zawiera wpisu o `id <= $last`
+  (zwykle `[]`); brak pliku (pusty log albo `id` nie jest liczbą) to
+  niezaliczony punkt. `log-max.json` to dokładnie `[]`: `strtoul` przy
+  przepełnieniu daje `ULONG_MAX`, a filtr pomija `id <= after_id`.
+- `sim.h`/`sim.json`: w obu `{"status":"ok"}`, bo `main` zawsze ustawia
+  callback (`main/main.c:122`); gałąź `no_callback` (HTTP 500) nie jest
+  osiągalna na urządzeniu.
+- `ctrl.json`: `ctrl-pre.json` i `ctrl-post.json` mają pole `control` o
+  wartości `unsupported`, `requesting`, `granted` albo `denied`. Gdy obie
+  wartości są równe, ciało `ctrl.json` zależy od nich: `granted` →
+  `{"status":"ok"}`, inna → `{"error":"no_control","msg":"Treadmill control
+  not available"}`. Gdy wartości się różnią albo ciało nie pasuje do równych
+  wartości, stan mógł zmienić się w trakcie: powtórz trzy żądania
+  `ctrl-pre`/`ctrl`/`ctrl-post` tego odczytu do 3 razy. Zgodność w którejkolwiek
+  próbie zalicza punkt; brak zgodności we wszystkich to wynik „niestabilny
+  stan sterowania”: nie defekt, przejdź do Kroku 5 i podaj go w raporcie.
+  Różne stany przed i po wgraniu nie są defektem.
 
-Oczekiwany wynik: każdy punkt spełniony.
+Oczekiwany wynik: każdy punkt spełniony albo sterowanie „niestabilne”.
 
 **Defekt** (niespełniony punkt Kroku 0 lub 4, który nie wynika z sieci ani
 stanu bieżni): napraw go w plikach z sekcji „Pliki”, zacommituj jako
