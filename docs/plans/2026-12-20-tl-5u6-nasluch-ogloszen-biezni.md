@@ -36,6 +36,16 @@ T1z: nie; T2: nie (brak zapisanego stanu)
 
 ## Global constraints
 
+- Odstępstwo od dzisiejszego API (Task 2): `POST /api/scan` przy odmowie
+  `ble_gap_disc` odpowiadał `500 {"error":"scan_failed"}`, a panel pokazywał
+  „Scan failed, try again” (`index.html:683-685`). Teraz odpowiada `200
+  scanning` po przyjęciu żądania, przed wynikiem GAP (model skrzynki: HTTP
+  nie czeka na hosta, decyzja z review R7). Odmowę hosta widać jako wpis
+  `'E'` „Scan start failed” w `/api/log` i stan bez „Scanning” w
+  `/api/status`; panel pokaże pustą listę. Ograniczenie: panel nie mówi
+  wprost o błędzie skanu; odmowa `ble_gap_disc` przy wolnej centrali jest
+  rzadka.
+
 - Połączenie z bieżnią ≤10 s od jej włączenia, niezależnie od tego, jak długo
   była wyłączona.
 - Panel w stanie czekania: status „Czekam na bieżnię…” zamiast licznika „Attempt
@@ -86,10 +96,10 @@ T1z: nie; T2: nie (brak zapisanego stanu)
   `components/ble_ftms_client/ftms_client_internal.h` (stan, zamknięcie linku,
   start skanu), `components/ble_ftms_client/include/ble_ftms_client.h`
   (`ftms_client_is_connected`), `components/ble_ftms_client/ftms_scan.c` (od
-  Task 2 krok hosta woła `ftms_scan_begin()`; w drugą stronę
-  `ftms_client_scan_start` zapisuje żądanie skanu do skrzynki). Granica: moduł
-  nasłuchu ma skrzynkę i kolejność procedur GAP, moduł skanu wyniki i samo
-  `ble_gap_disc`; widzą się tylko przez nagłówki, więc cyklu nagłówków brak
+  Task 2: `ftms_scan_clear_results()` i `ftms_scan_begin()`). Zależność
+  jednokierunkowa: od Task 2 publiczne `ftms_client_scan_start` mieszka tu,
+  przy właścicielu skrzynki; moduł skanu trzyma wyniki i samo `ble_gap_disc`
+  i nie woła nasłuchu
 - `components/ble_ftms_client/ftms_listen.h` — nowy: deklaracje
   `ftms_listen_*` wewnątrz komponentu (typy z ESP-IDF `esp_err_t` i NimBLE
   `ble_gap_event_fn`); zależy od: brak
@@ -98,14 +108,19 @@ T1z: nie; T2: nie (brak zapisanego stanu)
   `ftms_client_reconnect_now`, `ftms_client_get_reconnect_attempts` i komentarzy
   o backoffie, opis wyników connect/scan/disconnect jako przyjęcia żądania;
   zależy od: brak
+- `components/ble_ftms_client/ftms_state.c` — stan klienta FTMS i jego
+  zgłaszanie → bez kodu: komentarz o źródłach zmian stanu bez zadania
+  `ftms_recon` (Task 1); zależy od: brak
 - `components/ble_ftms_client/ftms_client_internal.h` — deklaruje funkcje
   wspólne plików komponentu; zależy od:
   `components/ble_ftms_client/include/ble_ftms_client.h`
-- `components/ble_ftms_client/ftms_scan.c` — prowadzi skan FTMS z panelu: żądanie
-  skanu do skrzynki nasłuchu, start skanu na hoście; zależy od:
+- `components/ble_ftms_client/ftms_scan.c` — prowadzi skan FTMS z panelu:
+  wyniki, ich zerowanie (`ftms_scan_clear_results`) i start skanu na hoście
+  (`ftms_scan_begin`); `ftms_client_scan_start` przenosi się do
+  `ftms_listen.c` (Task 2); zależy od:
   `components/ble_ftms_client/ftms_client_internal.h`,
   `components/ble_ftms_client/include/ble_ftms_client.h`
-  (`ftms_client_is_connected`), `components/ble_ftms_client/ftms_listen.h`
+  (`ftms_client_is_connected`)
 - `components/ble_ftms_client/CMakeLists.txt` — rejestruje komponent klienta
   FTMS → bez kodu: `ftms_listen.c` w `SRCS`, usunięcie `reconnect_policy` z
   `REQUIRES`; zależy od: brak
@@ -595,6 +610,13 @@ użytkownika o kroki:
 1. Na firmware sprzed zadania, zanim ruszy OTA: zegarek rozłączony od
    TreadLink szuka czujnika — zanotuj, czy widzi i łączy; potem rozłącz
    zegarek. Pomiar bazowy: wgraj `new.bin`; zanotuj czas.
+
+   Każdy transfer w próbie (także bazowy) zaczynaj dopiero po wpisie
+   „Firmware confirmed” z bieżącego uruchomienia w `/api/log` (obraz
+   zatwierdza się po ~30 s pracy z siecią; wcześniejsze OTA może zwrócić
+   `flash_failed`, `skills/flash-firmware/SKILL.md`). Czas mierzy zawsze to
+   samo: `ota_upload.sh` od transferu przez restart do potwierdzenia
+   wersji.
 2. Po restarcie na nowym firmware nasłuch aktywny (auto-connect z callbacku
    synchronizacji hosta). Brak wpisu „Listening for” w ciągu 10 s → zatrzymaj
    plan: dalsze kroki nie testują nasłuchu.
@@ -913,16 +935,18 @@ callback od razu wykonuje oczekujące żądanie:
 - `test_scan_stop_retry_after_refusal` — jak wyżej do odmowy; fake → 0:
   `ftms_client_disconnect()`, `host_run()` → drugie `ble_gap_disc_cancel`,
   stan `IDLE`.
-- `test_switch_after_scan_stops_scan_first` — jak wyżej do `SCANNING`
-  (skan wystartował przez `ftms_client_scan_start()`), cancel → 0:
-  `ftms_listen_start(B, 1)`, `host_run()` → kolejność GAP `ble_gap_disc`,
-  `ble_gap_disc_cancel`, `ble_gap_connect` z B, stan `RECONNECTING`.
-- `test_switch_refused_when_scan_stop_fails` — jak wyżej do `SCANNING`,
-  `ble_gap_disc_cancel` → `BLE_HS_EBUSY`: `ftms_listen_start(B, 1)`,
-  `host_run()` → zero `ble_gap_connect`, callout nieaktywny, stan
-  `SCANNING`, ostatni wpis „Scan stop failed (rc=15)”,
-  `ftms_client_connection_is_new()` bez zmiany względem stanu przed
-  żądaniem.
+- `test_switch_after_scan_stops_scan_first` — przygotowanie jak w
+  `test_stop_cancels_running_scan` (wspólny start A zostaje: jedno
+  `ble_gap_connect` z A, potem `ble_gap_conn_active` = 0 i skan do
+  `SCANNING`), cancel → 0: `ftms_listen_start(B, 1)`, `host_run()` →
+  dziennik GAP od początku testu: `ble_gap_connect` z A, `ble_gap_disc`,
+  `ble_gap_disc_cancel`, `ble_gap_connect` z B; stan `RECONNECTING`.
+- `test_switch_refused_when_scan_stop_fails` — to samo przygotowanie,
+  `ble_gap_disc_cancel` → `BLE_HS_EBUSY`; test zapamiętuje liczniki przed B
+  (`ble_gap_connect` = 1, `ftms_client_begin_session` = 1):
+  `ftms_listen_start(B, 1)`, `host_run()` → oba liczniki nadal 1 (przyrost
+  0), callout nieaktywny, stan `SCANNING`, ostatni wpis „Scan stop failed
+  (rc=15)”.
 - `test_scan_start_refused_by_host_logs` — `ble_gap_conn_active` = 0, fake
   `ble_gap_disc` zwraca `BLE_HS_EBUSY`: `ftms_client_scan_start()` →
   `ESP_OK`, `host_run()` → stan `IDLE`, ostatni wpis „Scan start failed”.
@@ -992,8 +1016,12 @@ przechodzi. Inny powód (brak symbolu w stand-inie) → popraw stand-in.
   - status ≠ 0 → `ftms_listen_on_connect_failed(status)`.
   - `BLE_GAP_EVENT_DISCONNECT` i `ftms_listen_on_link_down(handle)` → tylko
     log, bez zmiany stanu, `ftms_gatt_reset` i `s_conn_cb`.
-- `ftms_scan.c`: `ftms_client_scan_start` według kontraktu; dzisiejsze ciało
-  startu jako `ftms_scan_begin` z `event_log('E', "Scan start failed")`.
+- `ftms_scan.c`: dzisiejsze ciało startu jako `ftms_scan_begin` z
+  `event_log('E', "Scan start failed")`; `ftms_scan_clear_results` (zerowanie
+  `s_scan_count`); obie deklaracje w `ftms_client_internal.h`.
+  `ftms_client_scan_start` przenosi się do `ftms_listen.c` według kontraktu
+  (zerowanie przez `ftms_scan_clear_results`, potem żądanie „skanuj”), więc
+  moduł skanu nie woła nasłuchu.
 - `treadmill_api.c` `handler_connect`: warunkiem zapisu jest wynik
   `ftms_client_connect`, nie wynik wysłania odpowiedzi. Kolejność:
   `ftms_client_connect` ≠ `ESP_OK` → `event_log('E', …)`, 500
