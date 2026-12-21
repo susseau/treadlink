@@ -351,6 +351,21 @@ static void start_scan_after_listen_to_a(void)
     host_run();
 }
 
+// A was connected and Disconnect closed its link; Scan arrives before NimBLE reports the
+// disconnect, so the link is still in the connection table, already closing
+static void start_scan_while_reported_link_closes(void)
+{
+    connect_to_a(FTMS_STATE_STREAMING);
+    ftms_client_disconnect();
+    host_run();
+    TEST_ASSERT_EQUAL_INT(FTMS_STATE_IDLE, ftms_client_get_state());
+    put_link_in_conn_table(7);
+    s_gap_terminate_rc = BLE_HS_EALREADY;
+
+    ftms_client_scan_start();
+    host_run();
+}
+
 static uint8_t scan_result_count(void)
 {
     uint8_t count = 0xFF;
@@ -769,6 +784,34 @@ void test_late_link_after_refused_cancel_is_dropped_silently(void)
     TEST_ASSERT_EQUAL_INT(1, s_connect_call_count);
 }
 
+// The handler reported this link as connected, so its disconnect must reach the connection callback
+void test_reported_link_closing_before_scan_reports_disconnect(void)
+{
+    start_scan_while_reported_link_closes();
+
+    TEST_ASSERT_EQUAL_INT(1, s_gap_terminate_calls);
+    TEST_ASSERT_EQUAL_UINT16(7, s_gap_terminate_handle);
+    TEST_ASSERT_EQUAL_INT(0, scan_unit_disc_calls());
+
+    bool link_was_dropped = report_link_down(7);
+
+    TEST_ASSERT_FALSE(link_was_dropped);
+    TEST_ASSERT_EQUAL_INT(1, scan_unit_disc_calls());
+}
+
+// The handler goes on to tear the reported link down after the scan has already started
+void test_scan_started_at_link_down_survives_teardown(void)
+{
+    start_scan_while_reported_link_closes();
+    report_link_down(7);
+
+    ftms_listen_on_link_lost();
+    ftms_listen_resume();
+
+    TEST_ASSERT_EQUAL_INT(FTMS_STATE_SCANNING, ftms_client_get_state());
+    TEST_ASSERT_FALSE(retry_is_armed());
+}
+
 void test_switch_refused_with_live_link_keeps_relisten(void)
 {
     connect_to_a(FTMS_STATE_STREAMING);
@@ -1073,6 +1116,8 @@ int main(void)
     RUN_TEST(test_refused_terminate_drops_request);
     RUN_TEST(test_refused_cancel_drops_request);
     RUN_TEST(test_late_link_after_refused_cancel_is_dropped_silently);
+    RUN_TEST(test_reported_link_closing_before_scan_reports_disconnect);
+    RUN_TEST(test_scan_started_at_link_down_survives_teardown);
     RUN_TEST(test_switch_refused_with_live_link_keeps_relisten);
     RUN_TEST(test_latest_request_after_cancel_wins);
     RUN_TEST(test_stale_retry_after_switch_is_ignored);
