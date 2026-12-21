@@ -49,6 +49,9 @@ class PwaAssetsTest(unittest.TestCase):
     def test_panel_links_ico_favicon_for_browsers_without_svg(self):
         self.assertIn('<link rel="icon" href="favicon.ico" sizes="32x32">', read_web_file("index.html"))
 
+    def test_panel_header_shows_logo(self):
+        self.assertIn('<img class="logo" src="favicon.svg" alt="">', read_web_file("index.html"))
+
     def test_svg_favicon_is_svg(self):
         self.assertTrue(read_web_file("favicon.svg").startswith("<svg "))
 
