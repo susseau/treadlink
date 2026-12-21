@@ -36,8 +36,9 @@ nie; T2: nie (brak zapisanego stanu)
   300 ms.
 - Pierwszy task: próba na urządzeniu — zegarek widzi i łączy TreadLink podczas
   nasłuchu, panel i OTA działają.
-- Jedyny właściciel ponowienia nasłuchu: zadanie nasłuchu (`listen_step`) i
-  handler GAP przez `ftms_listen_*`; ręczny i startowy connect po odmowie NimBLE
+- Ponowienie nasłuchu planują tylko dwa miejsca: `listen_step` po synchronicznej
+  odmowie `ble_gap_connect` i `ftms_listen_on_connect_failed` (handler GAP) po
+  asynchronicznym błędzie bieżącej procedury; ręczny i startowy connect po odmowie NimBLE
   kończy w `IDLE` z błędem, bez ponawiania (jak dziś).
 - Handler GAP (zadanie hosta NimBLE) nie bierze blokady nasłuchu:
   `ftms_listen_stop` trzyma ją, czekając na zdarzenie z tego zadania.
@@ -80,7 +81,9 @@ nie; T2: nie (brak zapisanego stanu)
   nagłówkami (`esp_err.h`, `esp_log.h`, `freertos/*.h`, `host/*.h`) i fake'ami
   NimBLE/FreeRTOS w `test_main.c`; zależy od:
   `components/ble_ftms_client/ftms_listen.c`,
-  `components/ble_ftms_client/ftms_state.c`
+  `components/ble_ftms_client/ftms_state.c`,
+  `components/ble_ftms_client/ftms_scan.c` (od Task 2, przez osobną jednostkę
+  kompilacji w katalogu testu)
 - `platformio.ini` — konfiguruje środowiska budowania → bez kodu: usunięcie
   symlinku `reconnect_policy`; zależy od: brak
 - `test/test_ftms_state/test_main.c` — dowodzi zgłaszania stanu klienta FTMS →
@@ -175,9 +178,11 @@ nie; T2: nie (brak zapisanego stanu)
 - Produkuje: `ftms_state_t` bez `FTMS_STATE_CONNECTING`;
   `FTMS_STATE_RECONNECTING` znaczy „oczekujący connect czeka na ogłoszenie
   bieżni (albo przerwa przed jego wznowieniem)”.
-- Jedyny właściciel ponowienia: `listen_step` (ciało pętli zadania, `static`,
-  wołane w teście wprost) po odmowie `ble_gap_connect` planuje timer
-  `LISTEN_RETRY_MS` i zwiększa licznik; `ftms_listen_start` nie planuje nic.
+- Planowanie ponowień: `listen_step` (ciało pętli zadania, `static`, wołane w
+  teście wprost) po synchronicznej odmowie `ble_gap_connect` i
+  `ftms_listen_on_connect_failed` po asynchronicznym błędzie GAP — obie przez
+  `schedule_reconnect_after_failure` (timer `LISTEN_RETRY_MS`, licznik);
+  `ftms_listen_start` nie planuje nic.
 - Dziennik zdarzeń (`event_log`) jako dowód aktywnej procedury: `'I'`
   „Listening for XX:XX:XX:XX:XX:XX” po `ble_gap_connect` = 0, `'W'` „Listen
   refused (rc=N)” po odmowie, `'W'` „Listen ended (status=N)” w
@@ -396,8 +401,9 @@ wersjach (`ota_upload.sh` odmawia wgrania wersji, którą urządzenie już ma):
 przed i po każdym z kroków 3-5. Poproś użytkownika o kroki, mierz od włączenia
 bieżni do wpisu „Treadmill connected” w dzienniku zdarzeń panelu:
 
-1. Pomiar bazowy: wgraj `new.bin` na firmware sprzed zadania; zanotuj czas.
-   Zegarek szuka czujnika — zanotuj, czy łączy.
+1. Na firmware sprzed zadania, zanim ruszy OTA: zegarek rozłączony od
+   TreadLink szuka czujnika — zanotuj, czy widzi i łączy; potem rozłącz
+   zegarek. Pomiar bazowy: wgraj `new.bin`; zanotuj czas.
 2. Po restarcie na nowym firmware nasłuch aktywny. Brak wpisu „Listening for”
    albo „Listen refused” bez późniejszego „Listening for” → zatrzymaj plan:
    dalsze kroki nie testują nasłuchu.
@@ -406,7 +412,8 @@ bieżni do wpisu „Treadmill connected” w dzienniku zdarzeń panelu:
    `new.bin` i potwierdź nasłuch aktywny.
 4. Nasłuch aktywny: panel — odświeżanie statusu i przełączanie zakładek bez
    opóźnień.
-5. Nasłuch aktywny: zegarek szuka czujnika, znajduje i łączy TreadLink.
+5. Nasłuch aktywny, zegarek wcześniej rozłączony od TreadLink: szuka czujnika,
+   znajduje i łączy TreadLink.
 6. Bieżnia wyłączona ~1 min → włączenie → połączenie ≤10 s.
 7. Bieżnia wyłączona ≥15 min (powyżej dawnego progu 10 min) → włączenie →
    połączenie ≤10 s.
@@ -452,6 +459,7 @@ Oczekiwany wynik: kod 0, commit z usuniętym `reconnect_policy`, nowym
 - Zmodyfikuj: `components/ble_ftms_client/ftms_client_internal.h:9-10`
 - Zmodyfikuj: `components/ble_ftms_client/ftms_scan.c:31-52`
 - Zmodyfikuj: `components/web_server/treadmill_api.c:113-118`
+- Utwórz: `test/test_ftms_listen/scan_unit.c`
 - Test: `test/test_ftms_listen/test_main.c`
 
 **Interfejsy:**
@@ -459,8 +467,10 @@ Oczekiwany wynik: kod 0, commit z usuniętym `reconnect_policy`, nowym
 - Konsumuje (Task 1, `ftms_listen.h`):
   `esp_err_t ftms_listen_start(const uint8_t addr[6], uint8_t addr_type)` —
   nasłuch podanego adresu, zapamiętuje go jako cel ponowień; odmowa NimBLE →
-  `IDLE`, `ESP_FAIL`, bez ponowienia; `listen_step` — jedyny właściciel
-  ponowień. NimBLE `int ble_gap_conn_cancel(void)`, `int
+  `IDLE`, `ESP_FAIL`, bez ponowienia; ponowienia planuje `listen_step` po
+  synchronicznej odmowie i `ftms_listen_on_connect_failed` po asynchronicznym
+  błędzie bieżącej procedury (bez zmian w Task 2).
+  NimBLE `int ble_gap_conn_cancel(void)`, `int
   ble_gap_conn_active(void)`; anulowanie kończy się zdarzeniem
   `BLE_GAP_EVENT_CONNECT` ze statusem `BLE_HS_EAPP`.
 - Produkuje: `esp_err_t ftms_listen_stop(void)` (zastępuje
@@ -490,24 +500,40 @@ Oczekiwany wynik: kod 0, commit z usuniętym `reconnect_policy`, nowym
   ręcznego connectu w nasłuchu.
 - Produkuje: `bool ftms_listen_wants_link(void)` — `s_should_reconnect`; bez
   blokady (czyta handler GAP).
-- Produkuje: `bool ftms_listen_accept_link(uint16_t conn_handle)` — z handlera
-  przy `BLE_GAP_EVENT_CONNECT` status 0: `wants_link` → true; inaczej zapamiętuje
-  uchwyt jako odrzucony i zwraca false. `bool
+- Produkuje: numer procedury nasłuchu — każde wywołanie `ble_gap_connect`
+  (`ftms_listen_start`, `listen_step`) zwiększa `s_listen_gen` i przekazuje go
+  jako `cb_arg` (`(void *)(uintptr_t)gen`); NimBLE oddaje ten `arg` w każdym
+  zdarzeniu tej procedury i jej linku. `bool ftms_listen_is_current(void *arg)`
+  — `arg` to numer ostatniej procedury.
+- Produkuje: `bool ftms_listen_accept_link(uint16_t conn_handle, void *arg)` —
+  z handlera przy `BLE_GAP_EVENT_CONNECT` status 0: `wants_link` i
+  `is_current(arg)` → true; inaczej zapamiętuje uchwyt jako odrzucony i zwraca
+  false. Domyka wyścig: Stop A zwraca `BLE_HS_EALREADY` przed obsługą sukcesu
+  A, restart startuje B (flaga znów `true`), późny sukces A ma stary numer i
+  zostaje odrzucony bez callbacku sesji i bez przerwania nasłuchu B. `bool
   ftms_listen_link_was_rejected(uint16_t conn_handle)` — z handlera przy
   `BLE_GAP_EVENT_DISCONNECT`: true raz dla zapamiętanego uchwytu (i go
   zapomina). Domyka okno, w którym cancel zwrócił `BLE_HS_EALREADY` (NimBLE
   zdjął procedurę), a handler sukcesu jeszcze nie ruszył: Stop oddał już stan
   skanowi lub nowemu connectowi, więc odrzucony link nie zmienia stanu ani
   przy zestawieniu, ani przy rozłączeniu. Wyjątek: `accept_link` → false przy
-  stanie `RECONNECTING` (Stop z `ESP_ERR_TIMEOUT`/`ESP_FAIL`, flaga `false`)
+  `!wants_link` i stanie `RECONNECTING` (Stop z `ESP_ERR_TIMEOUT`/`ESP_FAIL`, flaga `false`)
   ustawia `IDLE`, bo nic już nie czeka ani nie zaplanuje ponowienia; nowy
-  nasłuch po udanym Stop ma flagę `true`, więc go to nie dotyczy.
+  nasłuch po udanym Stop ma flagę `true`, więc go to nie dotyczy (jego stan
+  `RECONNECTING` zostaje).
+- Produkuje: `esp_err_t ftms_listen_release(esp_err_t (*close_link)(void))` —
+  ciało `ftms_client_disconnect`: `ftms_listen_stop()`; błąd → zwrot bez
+  `close_link` i bez zmiany stanu; link zestawiony
+  (`ftms_client_is_connected()`) → wynik `close_link()` (`ble_gap_terminate`
+  podany przez `ble_ftms_client.c`), sukces → `IDLE` jak dziś; inaczej
+  `IDLE`, `ESP_OK`. `ftms_client_disconnect` = stop timera discovery +
+  `ftms_listen_release(terminate_link)`.
 - Produkuje: `POST /api/disconnect` — błąd `ftms_client_disconnect` → `500`
   `{"error":"disconnect_failed"}` i `event_log('E', …)`; sukces jak dziś.
-  Wyjątek od `tdd-test-najpierw`: ścieżka błędu `ftms_client_disconnect` i
-  odpowiedź 500 bez testu native (`ble_ftms_client.c` ciągnie GATT i
-  `treadmill_api.c` serwer HTTP); weryfikacja: przegląd diffu (zwrot błędu
-  `ftms_listen_stop` przed terminate i `IDLE`, gałąź 500 w handlerze) i build.
+  Ścieżkę błędu disconnectu dowodzi test `ftms_listen_release`. Wyjątek od
+  `tdd-test-najpierw` tylko dla mapowania na 500 w `handler_disconnect`
+  (`treadmill_api.c` ciągnie serwer HTTP, repo nie ma testów tras);
+  weryfikacja: przegląd diffu i build.
 
 **Wzorce:**
 
@@ -535,7 +561,8 @@ zadaniem hosta NimBLE.
 
 - [ ] **Krok 1: Napisz failing test**
 
-`test/test_ftms_listen/test_main.c`; fake `ble_gap_conn_cancel` zwraca ustawiony
+`test/test_ftms_listen/test_main.c`; fake `ble_gap_connect` zapisuje też
+`cb_arg`; fake `ble_gap_conn_cancel` zwraca ustawiony
 `rc`, fake `ble_gap_conn_active` zwraca 1 przez ustawioną liczbę wywołań, fake
 `vTaskDelay` dodaje do zegara testu:
 
@@ -562,7 +589,7 @@ zadaniem hosta NimBLE.
   cancel `BLE_HS_EALREADY` przy stanie `RECONNECTING` (procedura zdjęta,
   handler sukcesu jeszcze nie ruszył): `ftms_listen_take_over()` → `ESP_OK`,
   stan `IDLE`; test ustawia `SCANNING` (skan); potem
-  `ftms_listen_accept_link(7)` → false, `ftms_listen_link_was_rejected(7)` →
+  `ftms_listen_accept_link(7, arg)` (`arg` zapisany przy starcie) → false, `ftms_listen_link_was_rejected(7)` →
   true, drugi raz false; `ftms_listen_link_was_rejected(8)` → false; stan
   `SCANNING`.
 - `test_restart_after_timeout_skips_gap` — cancel 0, aktywny zawsze:
@@ -574,13 +601,28 @@ zadaniem hosta NimBLE.
   `ftms_listen_resume()` `listen_step()` łączy z B, nie z A.
 - `test_late_link_after_failed_stop_goes_idle` — cancel 0, aktywny zawsze:
   `ftms_listen_stop()` → `ESP_ERR_TIMEOUT`, stan `RECONNECTING`; potem
-  `ftms_listen_accept_link(7)` → false i stan `IDLE`;
+  `ftms_listen_accept_link(7, arg)` → false i stan `IDLE`;
   `ftms_listen_link_was_rejected(7)` → true, stan `IDLE`.
-- `test_scan_after_failed_take_over_does_not_scan` — test dołącza też
-  `ftms_scan.c` (fake `ble_gap_disc` liczy wywołania; stand-iny
-  `ble_hs_adv_parse_fields`, `ble_uuid_u16` i typów skanu); nasłuch, cancel 0,
-  aktywny zawsze: `ftms_client_scan_start()` → `ESP_ERR_TIMEOUT`,
-  `ble_gap_disc` niewołany, stan `RECONNECTING`.
+- `test_stale_link_after_restart_is_rejected` — wymuszona kolejność: nasłuch A
+  (zapisany `argA`), cancel `BLE_HS_EALREADY` przy stanie `RECONNECTING`:
+  `ftms_listen_restart(B, 1)` → `ESP_OK`, ostatnie `ble_gap_connect` z B; potem
+  `ftms_listen_is_current(argA)` → false, `ftms_listen_accept_link(7, argA)` →
+  false, stan `RECONNECTING`, `wants_link` true, timer nieuruchomiony;
+  `ftms_listen_link_was_rejected(7)` → true, stan `RECONNECTING`;
+  `ftms_listen_accept_link(8, argB)` → true.
+- `test_release_after_failed_stop_keeps_link` — cancel 0, aktywny zawsze, stan
+  `RECONNECTING`: `ftms_listen_release(fake_close)` → `ESP_ERR_TIMEOUT`,
+  `fake_close` niewołany, stan `RECONNECTING`; drugi przypadek: stan
+  `STREAMING`, cancel `BLE_HS_EALREADY` → `fake_close` wołany raz, jego błąd
+  `ESP_FAIL` zwrócony.
+- `test_scan_after_failed_take_over_does_not_scan` — `ftms_scan.c` dołącza
+  osobny plik `test/test_ftms_listen/scan_unit.c` (osobna jednostka
+  kompilacji, bo `ftms_scan.c` i `ftms_state.c` definiują ten sam
+  `static const char *TAG`; PlatformIO kompiluje każdy `.c` katalogu testu,
+  funkcje `ftms_*` łączą się z `test_main.c`); fake `ble_gap_disc` liczy
+  wywołania; stand-iny `ble_hs_adv_parse_fields`, `ble_uuid_u16` i typów
+  skanu; nasłuch, cancel 0, aktywny zawsze: `ftms_client_scan_start()` →
+  `ESP_ERR_TIMEOUT`, `ble_gap_disc` niewołany, stan `RECONNECTING`.
 
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
@@ -590,7 +632,7 @@ pio test -e native -f test_ftms_listen
 
 Oczekiwany wynik: kod niezerowy — kompilacja failuje na brakujących nowych
 funkcjach (`ftms_listen_stop`, `_take_over`, `_restart`, `_wants_link`,
-`_accept_link`, `_link_was_rejected`). Dodaj szkielety (`ESP_OK`, `true`,
+`_is_current`, `_accept_link`, `_link_was_rejected`, `_release`). Dodaj szkielety (`ESP_OK`, `true`,
 `false`) i uruchom ponownie: kod niezerowy, failują asercje stanu, czasu,
 wyniku i adresu, nie kompilacja; test skanu failuje, bo dzisiejszy
 `ftms_client_scan_start` po `ftms_client_cancel_reconnect` woła `ble_gap_disc`.
@@ -601,8 +643,8 @@ wyniku i adresu, nie kompilacja; test skanu failuje, bo dzisiejszy
   wokół całego `listen_step`, `ftms_listen_start` i `ftms_listen_stop`;
   `ftms_client_cancel_reconnect` znika z `ftms_listen.c` i
   `ftms_client_internal.h`.
-- Handler GAP w `ble_ftms_client.c`:
-  - `BLE_GAP_EVENT_CONNECT` status 0 i `!ftms_listen_accept_link(handle)` →
+- Handler GAP w `ble_ftms_client.c` (`arg` z `ftms_gap_event` przekazany dalej):
+  - `BLE_GAP_EVENT_CONNECT` status 0 i `!ftms_listen_accept_link(handle, arg)` →
     log, `ble_gap_terminate(handle, BLE_ERR_REM_USER_CONN_TERM)`, bez zmiany
     stanu, `ftms_gatt_start` i `s_conn_cb`.
   - `BLE_GAP_EVENT_DISCONNECT` i `ftms_listen_link_was_rejected(handle)` →
@@ -611,7 +653,9 @@ wyniku i adresu, nie kompilacja; test skanu failuje, bo dzisiejszy
     (późny koniec po timeoutcie); inaczej tylko log, bez zmiany stanu i bez
     ponowienia — po udanym anulowaniu stan ustawił wołający, więc zdarzenie nie
     nadpisze `SCANNING` ani nowego nasłuchu.
-  - inny status ≠ 0 → `ftms_listen_on_connect_failed()` jak w Task 1.
+  - inny status ≠ 0 i `ftms_listen_is_current(arg)` →
+    `ftms_listen_on_connect_failed()` (planuje ponowienie jak w Task 1); stary
+    numer → tylko log.
 - `ftms_client_scan_start` w `FTMS_STATE_RECONNECTING`:
   `ftms_listen_take_over()`; błąd → zwróć go bez startu skanu, stan bez zmiany
   (`INVALID_STATE` → 409 jak przy połączonej bieżni, inne → 500).
@@ -620,10 +664,9 @@ wyniku i adresu, nie kompilacja; test skanu failuje, bo dzisiejszy
   w innych stanach `ftms_listen_start` jak dziś. Znacznik nowej sesji ustawiany
   przed wywołaniem; błąd → przywrócenie flagi jak przy odmowie dziś, HTTP 500
   `connect_failed` (istniejące `start_connection`).
-- `ftms_client_disconnect`: zawsze najpierw `ftms_listen_stop()` (w stanie bez
-  oczekującego connectu zwraca `ESP_OK` przez `BLE_HS_EALREADY`); błąd → zwróć
-  go; potem link `DISCOVERING..STREAMING` → `ble_gap_terminate` jak dziś, inaczej
-  `IDLE`.
+- `ftms_client_disconnect`: stop timera discovery i
+  `ftms_listen_release(terminate_link)` według kontraktu (`terminate_link` —
+  `static`, `ble_gap_terminate(s_conn_handle, …)` z logiem `rc` jak dziś).
 - `treadmill_api.c` `handler_disconnect`: wynik według kontraktu.
 
 - [ ] **Krok 4: Uruchom, potwierdź pass**
@@ -649,7 +692,9 @@ nasłuchu (przywróć `POST /api/connect` z adresem A). Poproś użytkownika o k
    `POST /api/scan` → 200 (skan nie wisi: wiszący zwróciłby 500); włączenie A →
    brak połączenia przez 30 s.
 2. `POST /api/connect` z innym adresem B (nieistniejący) → 200,
-   `"reconnecting":true`; włączenie A → brak połączenia z A przez 30 s. Potem
+   `"reconnecting":true`; włączenie A → brak połączenia z A przez 30 s, w
+   dzienniku brak „Treadmill connected”, ostatni wpis nasłuchu „Listening for”
+   z adresem B. Potem
    `POST /api/connect` z A przywraca zapis.
 3. `curl -X POST http://tread.local/api/disconnect` → 200, `/api/status` ma
    `"reconnecting":false`; włączenie A → brak połączenia przez 30 s.
