@@ -43,6 +43,18 @@ class PwaAssetsTest(unittest.TestCase):
     def test_panel_links_apple_touch_icon(self):
         self.assertIn('<link rel="apple-touch-icon" href="icon-192.png">', read_web_file("index.html"))
 
+    def test_panel_links_svg_favicon(self):
+        self.assertIn('<link rel="icon" href="favicon.svg" type="image/svg+xml">', read_web_file("index.html"))
+
+    def test_panel_links_ico_favicon_for_browsers_without_svg(self):
+        self.assertIn('<link rel="icon" href="favicon.ico" sizes="32x32">', read_web_file("index.html"))
+
+    def test_svg_favicon_is_svg(self):
+        self.assertTrue(read_web_file("favicon.svg").startswith("<svg "))
+
+    def test_ico_favicon_is_ico(self):
+        self.assertEqual(read_web_file("favicon.ico", "rb")[:4], b"\x00\x00\x01\x00")
+
 
 if __name__ == "__main__":
     unittest.main()
