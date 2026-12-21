@@ -276,8 +276,11 @@ Oczekiwany wynik: kod 0, commit z plikami tasku utworzony.
 
 - Konsumuje: `esp_err_t http_json_send(httpd_req_t *req, const char *status,
   const char *body)` z `components/web_server/http_json.h`
-- Produkuje: odpowiedzi HTTP opisane w Kroku 3; jedyna zmiana kontraktu to
-  status `500` przy `no_callback`
+- Produkuje: odpowiedzi HTTP opisane w Kroku 3; zmiany kontraktu: status
+  `500` przy `no_callback` oraz `GET /api/log?after=` z wartością ponad
+  `UINT32_MAX` zwraca `[]` (`strtoul` daje `ULONG_MAX`; `atoi` miał tu
+  zachowanie niezdefiniowane) — zamiana parsera to pkt 6 ticketu, panel
+  wysyła tylko `id` z logu (`components/web_server/web/index.html:706`)
 
 **Wzorce:**
 
@@ -547,9 +550,10 @@ błąd połączenia (curl bez odpowiedzi): zapytaj użytkownika, nie zmieniaj ko
 - [ ] **Krok 4: Porównaj**
 
 Każdy plik `before/<nazwa>.h` z Kroku 1 i `after/<nazwa>.h` z Kroku 3 ma
-`HTTP/1.1 200`; każdy
-`after/<nazwa>.json` poza `index` i `icon` to poprawny JSON. Dalej porównaj
-`before` i `after`:
+`HTTP/1.1 200`; każdy `after/<nazwa>.json` poza `index` i `icon` to poprawny
+JSON. Warunki niżej ocenia `after`; niespełniony warunek tylko w `before` to
+cecha starego firmware: zapisz go w raporcie, nie jest defektem ani blokadą.
+Dalej porównaj `before` i `after`:
 
 - `index.h`: oba mają `Content-Type: text/html`, `Content-Encoding: gzip`,
   `Cache-Control: no-cache`.
@@ -568,9 +572,9 @@ Każdy plik `before/<nazwa>.h` z Kroku 1 i `after/<nazwa>.h` z Kroku 3 ma
   ```
 
   Kod 0 zalicza. Log z mniej niż dwoma wpisami: powtórz Krok 3 po minucie;
-  nadal mniej — punkt „niezweryfikowany” w raporcie, nie defekt.
-  `log-max.json` to dokładnie `[]`: `strtoul` przy przepełnieniu daje
-  `ULONG_MAX`, a filtr pomija `id <= after_id`.
+  nadal mniej — sama próba filtra „niezweryfikowana” w raporcie, nie defekt.
+  Niezależnie od długości logu `log-max.json` to dokładnie `[]`: `strtoul`
+  przy przepełnieniu daje `ULONG_MAX`, a filtr pomija `id <= after_id`.
 - `sim.h`/`sim.json`: w obu `{"status":"ok"}`, bo `main` zawsze ustawia
   callback (`main/main.c:122`); gałąź `no_callback` (HTTP 500) nie jest
   osiągalna na urządzeniu.
