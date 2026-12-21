@@ -4,12 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>TreadLink</title>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f1117">
 <style>
 :root{--bg:#0f1117;--card:#181c28;--card-border:#252a3a;--accent:#4fc3f7;--accent-dim:rgba(79,195,247,0.12);--text:#e8eaf0;--text-sec:#8890a4;--green:#66bb6a;--red:#ef5350;--yellow:#ffd54f;--radius:10px}
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;max-width:480px;margin:0 auto;padding:16px 16px 32px}
 .header{display:flex;align-items:center;justify-content:center;gap:10px;padding:20px 0 4px}
-.header svg{width:28px;height:28px;fill:var(--accent)}
+.header .logo{width:32px;height:32px;border-radius:7px}
 .header h1{font-size:1.4em;font-weight:700;letter-spacing:-0.02em}
 .version{text-align:center;font-size:0.65em;color:var(--text-sec);margin-bottom:16px}
 .card{background:var(--card);border-radius:var(--radius);padding:16px;margin-bottom:12px;border:1px solid var(--card-border)}
@@ -94,7 +99,7 @@ input:focus,select:focus{border-color:var(--accent)}
 <body>
 
 <div class="header">
-  <svg viewBox="0 0 24 24"><path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7"/></svg>
+  <img class="logo" src="icon-192.png" alt="">
   <h1>TreadLink</h1>
 </div>
 <div class="version" id="fw-version"></div>
@@ -532,9 +537,50 @@ async function stopWorkout() {
   } catch(e) { showToast('Brak połączenia z urządzeniem', false); }
 }
 
+// wake-lock:start (tools/panel_wake_lock_test.mjs loads this block on its own)
+// Keeps the phone screen on while the treadmill is connected; navigator.wakeLock exists only
+// over HTTPS, and the browser drops the lock itself when the tab is hidden
+let wakeLock = null;
+let wakeLockPending = false;
+let wakeLockConnected = false;
+
+function wakeLockWanted() {
+  return wakeLockConnected && !document.hidden;
+}
+
+async function syncWakeLock(connected) {
+  wakeLockConnected = connected;
+  if (!('wakeLock' in navigator) || wakeLockPending) return;
+  if (wakeLockWanted() && !wakeLock) await acquireWakeLock();
+  // Also covers a disconnect reported while the request was pending
+  if (!wakeLockWanted() && wakeLock) await releaseWakeLock();
+}
+
+async function acquireWakeLock() {
+  wakeLockPending = true;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    lock.addEventListener('release', function() { if (wakeLock === lock) wakeLock = null; });
+    wakeLock = lock;
+  } catch(e) {
+    // A refused lock (battery saver, hidden tab) only costs the screen; the next poll retries
+    console.warn('Wake Lock unavailable', e);
+  } finally {
+    wakeLockPending = false;
+  }
+}
+
+async function releaseWakeLock() {
+  const lock = wakeLock;
+  wakeLock = null;
+  await lock.release();
+}
+// wake-lock:end
+
 function updateStatus(d) {
   $('fw-version').textContent = d.version;
   tmConnected = d.treadmill_connected;
+  syncWakeLock(tmConnected);
   isMph = d.speed_is_mph;
   workoutState = d.workout.state;
   $('wk-trace').style.display = d.workout.trace_rows > 0 ? 'block' : 'none';
@@ -1141,6 +1187,8 @@ document.addEventListener('visibilitychange', function() {
     clearInterval(logTimer);
   } else {
     poll(); pollLog();
+    // Retake the lock at once; a failed first poll after waking must not leave the screen unlocked
+    syncWakeLock(tmConnected);
     pollTimer = setInterval(poll, 1000);
     logTimer = setInterval(pollLog, 2000);
   }

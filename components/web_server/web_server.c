@@ -8,6 +8,7 @@
 #include "control_api.h"
 #include "config_api.h"
 #include "ota_api.h"
+#include "pwa_assets.h"
 #include "settings.h"
 #include "telemetry_service.h"
 #include "ble_ftms_client.h"
@@ -208,7 +209,7 @@ esp_err_t web_server_init(void)
 esp_err_t web_server_start(void)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.max_uri_handlers = 20;
+    config.max_uri_handlers = 24;
     config.uri_match_fn = httpd_uri_match_wildcard;
     config.stack_size = 6144;
 
@@ -242,6 +243,12 @@ esp_err_t web_server_start(void)
     err = ota_api_register(server);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "OTA API registration failed: %s", esp_err_to_name(err));
+        return err;
+    }
+
+    err = pwa_assets_register(server);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "PWA assets registration failed: %s", esp_err_to_name(err));
         return err;
     }
 

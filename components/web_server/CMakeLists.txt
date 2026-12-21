@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "web_server.c" "control_api.c" "workout_api.c" "treadmill_api.c" "http_json.c" "http_routes.c" "config_api.c" "ota_api.c"
+    SRCS "web_server.c" "control_api.c" "workout_api.c" "treadmill_api.c" "http_json.c" "http_routes.c" "config_api.c" "ota_api.c" "pwa_assets.c"
     INCLUDE_DIRS "include"
     REQUIRES esp_http_server json api_json settings ble_ftms_client telemetry_service speed_limits workout_service event_log wifi_manager
              app_update esp_app_format
@@ -7,3 +7,10 @@ idf_component_register(
 
 # index.html.gz is produced by tools/panel_gzip.py (PlatformIO pre-script)
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/index.html.gz" BINARY)
+
+# App manifest and icons are embedded as they are: each is under 16 KB, PNG is already compressed
+target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/manifest.webmanifest" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/icon-192.png" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/icon-512.png" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/favicon.svg" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/favicon.ico" BINARY)
