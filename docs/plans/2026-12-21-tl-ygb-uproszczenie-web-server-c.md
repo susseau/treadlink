@@ -501,8 +501,9 @@ mkdir -p /tmp/tl-ygb/before &&
 ```
 
 Oczekiwany wynik: kod 0 — `-f` przerywa przy HTTP 4xx/5xx, więc każda trasa
-starego firmware istnieje i odpowiedziała (kod 200 sprawdza Krok 4) (`simulate` ma callback z
-`main/main.c:122`, stąd `{"status":"ok"}`; `control` zawsze HTTP 200). Kod
+starego firmware istnieje i odpowiedziała; kod 200 sprawdza Krok 4
+(`simulate` ma callback z `main/main.c:122`, stąd `{"status":"ok"}`;
+`control` zawsze HTTP 200). Kod
 6/7 (brak hosta lub połączenia) to środowisko: zapytaj użytkownika o adres
 urządzenia.
 
@@ -559,8 +560,13 @@ Każdy plik `before/<nazwa>.h` z Kroku 1 i `after/<nazwa>.h` z Kroku 3 ma
   `treadmill_connected: false` wszystkie są `0`.
 - `log.json`: tablica wpisów z liczbowym `id`, w `after` jest `TreadLink
   started`. `log-after.json` istnieje i jest tablicą (także pustą),
-  której każdy wpis ma liczbowe `id > $last`
-  (`jq -e --argjson l $last 'type=="array" and all(.[]; (.id|type)=="number" and .id > $l)'`); brak pliku (pusty log albo `id` nie jest liczbą) to
+  której każdy wpis ma liczbowe `id > $last`:
+
+  ```bash
+  jq -e --argjson l $last 'type=="array" and all(.[]; (.id|type)=="number" and .id > $l)' /tmp/tl-ygb/after/log-after.json
+  ```
+
+  (kod 0). Brak pliku (pusty log albo `id` nie jest liczbą) to
   niezaliczony punkt. `log-max.json` to dokładnie `[]`: `strtoul` przy
   przepełnieniu daje `ULONG_MAX`, a filtr pomija `id <= after_id`.
 - `sim.h`/`sim.json`: w obu `{"status":"ok"}`, bo `main` zawsze ustawia
