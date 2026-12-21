@@ -10,3 +10,5 @@ void ftms_client_set_state(ftms_state_t new_state);
 void ftms_client_cancel_reconnect(void);
 // Stops the discovery timeout once Treadmill Data streams
 void ftms_client_discovery_done(void);
+// Closes the treadmill link; ESP_FAIL when NimBLE refuses
+esp_err_t ftms_client_terminate_link(void);
