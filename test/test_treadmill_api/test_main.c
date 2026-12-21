@@ -91,6 +91,7 @@ static void count_saved_callback(const char *name, const char *addr)
 // --- FTMS client fakes ---
 
 static esp_err_t s_connect_result;
+static esp_err_t s_scan_result;
 
 esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type)
 {
@@ -101,7 +102,7 @@ esp_err_t ftms_client_connect(const uint8_t addr[6], uint8_t addr_type)
 
 esp_err_t ftms_client_scan_start(void)
 {
-    return ESP_OK;
+    return s_scan_result;
 }
 
 esp_err_t ftms_client_disconnect(void)
@@ -139,6 +140,7 @@ void setUp(void)
     s_saved_name[0] = '\0';
     s_saved_callback_calls = 0;
     s_connect_result = ESP_OK;
+    s_scan_result = ESP_OK;
 
     treadmill_api_register(NULL, count_saved_callback);
 }
@@ -176,10 +178,34 @@ void test_accepted_connect_saves_target(void)
     TEST_ASSERT_EQUAL_INT(1, s_saved_callback_calls);
 }
 
+void test_accepted_scan_reports_scanning(void)
+{
+    s_scan_result = ESP_OK;
+
+    post("/api/scan", NULL);
+
+    TEST_ASSERT_EQUAL_STRING("200 OK", s_response_status);
+    TEST_ASSERT_EQUAL_STRING("{\"status\":\"scanning\"}", s_response_body);
+    TEST_ASSERT_NULL(strstr(s_response_body, "scan_failed"));
+}
+
+void test_scan_with_treadmill_connected_reports_conflict(void)
+{
+    s_scan_result = ESP_ERR_INVALID_STATE;
+
+    post("/api/scan", NULL);
+
+    TEST_ASSERT_EQUAL_STRING("409 Conflict", s_response_status);
+    TEST_ASSERT_EQUAL_STRING("{\"error\":\"treadmill_connected\"}", s_response_body);
+    TEST_ASSERT_NULL(strstr(s_response_body, "scan_failed"));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_refused_connect_keeps_saved_target);
     RUN_TEST(test_accepted_connect_saves_target);
+    RUN_TEST(test_accepted_scan_reports_scanning);
+    RUN_TEST(test_scan_with_treadmill_connected_reports_conflict);
     return UNITY_END();
 }
