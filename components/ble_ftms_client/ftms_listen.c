@@ -87,6 +87,7 @@ static stop_result_t stop_listening(void);
 static bool stop_scan(void);
 static stop_result_t cancel_pending_listen(void);
 static bool find_saved_link(uint16_t *conn_handle);
+static ble_addr_t saved_peer_addr(void);
 static bool drop_link(uint16_t conn_handle);
 static void discard_waiting_request(void);
 static void finish_stop(void);
@@ -379,10 +380,7 @@ static stop_result_t cancel_pending_listen(void)
 
 static bool find_saved_link(uint16_t *conn_handle)
 {
-    ble_addr_t peer_addr;
-    peer_addr.type = s_saved_addr_type;
-    memcpy(peer_addr.val, s_saved_addr, 6);
-
+    ble_addr_t peer_addr = saved_peer_addr();
     struct ble_gap_conn_desc link;
     if (ble_gap_conn_find_by_addr(&peer_addr, &link) != 0) {
         return false;
@@ -452,9 +450,7 @@ static void listen_now(void)
         return;
     }
 
-    ble_addr_t peer_addr;
-    peer_addr.type = s_saved_addr_type;
-    memcpy(peer_addr.val, s_saved_addr, 6);
+    ble_addr_t peer_addr = saved_peer_addr();
     char addr_text[ADDR_TEXT_SIZE];
     format_saved_addr(addr_text);
 
@@ -469,6 +465,13 @@ static void listen_now(void)
 
     ESP_LOGI(TAG, "Listening for %s", addr_text);
     event_log('I', "Listening for %s", addr_text);
+}
+
+static ble_addr_t saved_peer_addr(void)
+{
+    ble_addr_t peer_addr = { .type = s_saved_addr_type };
+    memcpy(peer_addr.val, s_saved_addr, 6);
+    return peer_addr;
 }
 
 static void format_saved_addr(char text[ADDR_TEXT_SIZE])
