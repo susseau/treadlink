@@ -492,12 +492,12 @@ Przed pierwszym wgraniem, na działającej wersji z `main`. Pomiń krok, gdy
 mkdir -p /tmp/tl-ygb/before &&
   curl -fsS -D /tmp/tl-ygb/before/index.h -o /dev/null http://tread.local/ &&
   curl -fsS -D /tmp/tl-ygb/before/icon.h -o /dev/null http://tread.local/icon-192.png &&
-  curl -fsS -o /tmp/tl-ygb/before/status.json http://tread.local/api/status &&
-  curl -fsS -o /tmp/tl-ygb/before/log.json 'http://tread.local/api/log?after=0' &&
+  curl -fsS -D /tmp/tl-ygb/before/status.h -o /tmp/tl-ygb/before/status.json http://tread.local/api/status &&
+  curl -fsS -D /tmp/tl-ygb/before/log.h -o /tmp/tl-ygb/before/log.json 'http://tread.local/api/log?after=0' &&
   curl -fsS -D /tmp/tl-ygb/before/sim.h -o /tmp/tl-ygb/before/sim.json -X POST -H 'Content-Type: application/json' -d '{"speed_kmh":0,"incline_pct":0}' http://tread.local/api/simulate &&
-  curl -fsS -o /tmp/tl-ygb/before/ctrl-pre.json http://tread.local/api/status &&
+  curl -fsS -D /tmp/tl-ygb/before/ctrl-pre.h -o /tmp/tl-ygb/before/ctrl-pre.json http://tread.local/api/status &&
   curl -fsS -D /tmp/tl-ygb/before/ctrl.h -o /tmp/tl-ygb/before/ctrl.json -X POST -H 'Content-Type: application/json' -d '{"action":"noop"}' http://tread.local/api/control &&
-  curl -fsS -o /tmp/tl-ygb/before/ctrl-post.json http://tread.local/api/status
+  curl -fsS -D /tmp/tl-ygb/before/ctrl-post.h -o /tmp/tl-ygb/before/ctrl-post.json http://tread.local/api/status
 ```
 
 Oczekiwany wynik: kod 0 — `-f` przerywa przy HTTP 4xx/5xx, więc każda trasa
@@ -537,7 +537,7 @@ get ctrl-pre http://tread.local/api/status
 get ctrl -X POST -H 'Content-Type: application/json' -d '{"action":"noop"}' http://tread.local/api/control
 get ctrl-post http://tread.local/api/status
 get log-max 'http://tread.local/api/log?after=4294967296'
-if last=$(jq -e '.[-1].id | numbers' $d/log.json); then get log-after "http://tread.local/api/log?after=$last"; fi
+if prev=$(jq -e '.[-2].id | numbers' $d/log.json); then get log-after "http://tread.local/api/log?after=$prev"; fi
 [ $rc -eq 0 ]
 ```
 
@@ -559,32 +559,41 @@ Każdy plik `before/<nazwa>.h` z Kroku 1 i `after/<nazwa>.h` z Kroku 3 ma
   równa `<wersja>` z Kroku 2. Pomiary mogą być równe albo różne; przy
   `treadmill_connected: false` wszystkie są `0`.
 - `log.json`: tablica wpisów z liczbowym `id`, w `after` jest `TreadLink
-  started`. `log-after.json` istnieje i jest tablicą (także pustą),
-  której każdy wpis ma liczbowe `id > $last`:
+  started`. Filtr: `log-after.json` istnieje, jest tablicą, każdy wpis ma
+  `id` większe od przedostatniego `id` z `after/log.json` i jest wśród nich
+  ostatni wpis (próg odtwarzasz z pliku, więc krok działa w nowej powłoce):
 
   ```bash
-  jq -e --argjson l $last 'type=="array" and all(.[]; (.id|type)=="number" and .id > $l)' /tmp/tl-ygb/after/log-after.json
+  a=/tmp/tl-ygb/after; prev=$(jq -e '.[-2].id | numbers' $a/log.json) && last=$(jq -e '.[-1].id' $a/log.json) && jq -e --argjson p "$prev" --argjson l "$last" 'type=="array" and all(.[]; (.id|type)=="number" and .id > $p) and any(.[]; .id == $l)' $a/log-after.json
   ```
 
-  (kod 0). Brak pliku (pusty log albo `id` nie jest liczbą) to
-  niezaliczony punkt. `log-max.json` to dokładnie `[]`: `strtoul` przy
-  przepełnieniu daje `ULONG_MAX`, a filtr pomija `id <= after_id`.
+  Kod 0 zalicza. Log z mniej niż dwoma wpisami: powtórz Krok 3 po minucie;
+  nadal mniej — punkt „niezweryfikowany” w raporcie, nie defekt.
+  `log-max.json` to dokładnie `[]`: `strtoul` przy przepełnieniu daje
+  `ULONG_MAX`, a filtr pomija `id <= after_id`.
 - `sim.h`/`sim.json`: w obu `{"status":"ok"}`, bo `main` zawsze ustawia
   callback (`main/main.c:122`); gałąź `no_callback` (HTTP 500) nie jest
   osiągalna na urządzeniu.
-- `ctrl.json`: `ctrl-pre.json` i `ctrl-post.json` mają pole `control` o
-  wartości `unsupported`, `requesting`, `granted` albo `denied`; `ctrl.json`
-  to dokładnie `{"status":"ok"}` albo `{"error":"no_control","msg":"Treadmill
-  control not available"}` — inne ciało to defekt. Przy równych wartościach
-  `control` ciało musi im odpowiadać: `granted` → `{"status":"ok"}`, inna →
-  `no_control`; niezgodność przy równych wartościach to defekt. Gdy wartości
-  `ctrl-pre` i `ctrl-post` się różnią, stan zmienił się w trakcie: powtórz trzy
-  żądania tego odczytu do 3 razy. Próba z równymi wartościami rozstrzyga punkt
-  jak wyżej; gdy we wszystkich wartości się różnią, wynik to „niestabilny stan
-  sterowania”: nie defekt, przejdź do Kroku 5 i podaj go w raporcie.
-  Różne stany przed i po wgraniu nie są defektem.
+- `ctrl.json`: próba to trzy żądania `ctrl-pre`, `ctrl`, `ctrl-post`. W
+  każdej próbie wszystkie trzy mają `HTTP/1.1 200`, pole `control` w
+  `ctrl-pre.json` i `ctrl-post.json` ma wartość `unsupported`, `requesting`,
+  `granted` albo `denied`, a `ctrl.json` to dokładnie `{"status":"ok"}` albo
+  `{"error":"no_control","msg":"Treadmill control not available"}`; inaczej
+  defekt. Próba zgodna: obie wartości `control` równe, a ciało im odpowiada
+  (`granted` → `{"status":"ok"}`, inna → `no_control`); zgodna próba zalicza
+  punkt. Niezgodna (stan zmienił się wokół POST): powtórz do 3 razy w tej samej
+  powłoce co Krok 3 (`get` z jego bloku), każdą w świeżym katalogu:
 
-Oczekiwany wynik: każdy punkt spełniony albo sterowanie „niestabilne”.
+  ```bash
+  d=/tmp/tl-ygb/after/retry1; rm -rf $d && mkdir -p $d && rc=0 && get ctrl-pre http://tread.local/api/status && get ctrl -X POST -H 'Content-Type: application/json' -d '{"action":"noop"}' http://tread.local/api/control && get ctrl-post http://tread.local/api/status && [ $rc -eq 0 ]
+  ```
+
+  (`retry2`, `retry3` analogicznie). Gdy żadna z 4 prób nie jest zgodna: przy
+  równych wartościach i tym samym niezgodnym ciele we wszystkich — defekt;
+  inaczej wynik „niestabilny stan sterowania”, nie defekt — przejdź do Kroku 5
+  i podaj go w raporcie. Różne stany przed i po wgraniu nie są defektem.
+
+Oczekiwany wynik: każdy punkt spełniony, „niestabilny” albo „niezweryfikowany”.
 
 **Defekt** (niespełniony punkt Kroku 0 lub 4, który nie wynika z sieci ani
 stanu bieżni): napraw go w plikach z sekcji „Pliki”, zacommituj jako
