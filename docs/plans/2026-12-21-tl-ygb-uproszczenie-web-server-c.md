@@ -1,0 +1,470 @@
+# Uproszczenie web_server.c - plan implementacji (tl-ygb)
+
+<!-- markdownlint-configure-file
+{ "MD013": { "code_blocks": false, "tables": false }, "MD029": false }
+-->
+
+**Cel:** usunąć z `web_server.c` zdublowany stan i powtórzenia, bez zmiany API
+panelu.
+
+**Architektura:** status czyta nazwę i adres bieżni z `settings_get()`, a stan
+na żywo to `telemetry_sample_t` z dwiema flagami połączeń; `web_server_start`
+rejestruje moduły API z tablicy; odpowiedzi JSON idą przez `http_json_send`;
+strona główna przechodzi do `pwa_assets.c`.
+
+**Stack:** C, ESP-IDF `esp_http_server`, cJSON, PlatformIO (`pio run`, `pio test
+-e native`).
+
+**Spec:** brak — plan-only z ticketu tl-ygb
+
+**Waga review:** trójka — T1: tak (`/api/simulate` zmienia kod HTTP przy
+`no_callback`, trasa używana w `components/web_server/web/index.html:1121`;
+`/api/status` po nieudanym zapisie NVS podaje starą bieżnię, czyta ją
+`components/web_server/web/index.html:689`); T1z: nie; T2: nie (bez zmian w NVS
+i formatach danych)
+
+## Global constraints
+
+- Zachowanie API panelu bez zmian (poza kodem błędu no_callback).
+- Build i testy zielone.
+- Decyzja użytkownika: /api/status czyta nazwę/adres bieżni z settings_get();
+  po nieudanym zapisie NVS panel pokaże starą bieżnię.
+- Decyzja użytkownika: weryfikacja `pio run`, `pio test -e native`, potem OTA i
+  curl endpointów na urządzeniu.
+
+## File Structure
+
+- `components/web_server/web_server.c` — wystawia publiczne API komponentu dla
+  `main`; zależy od: `components/web_server/treadmill_api.h`,
+  `components/web_server/pwa_assets.h`
+- `components/web_server/treadmill_api.h` — deklaruje rejestrację API
+  połączenia z bieżnią; → bez kodu: usunięcie typu callbacku i drugiego
+  argumentu; zależy od: brak
+- `components/web_server/treadmill_api.c` — obsługuje trasy połączenia z
+  bieżnią; → bez kodu: usunięcie wywołania callbacku po zapisie; zależy od:
+  `components/web_server/treadmill_api.h`
+- `components/web_server/control_api.c` — obsługuje sterowanie bieżnią z
+  panelu; → bez kodu: odpowiedzi przez `http_json_send` zamiast ręcznego
+  `httpd_resp_sendstr`; zależy od: brak
+- `components/web_server/pwa_assets.h` — deklaruje rejestrację osadzonych
+  plików panelu; → bez kodu: komentarz dopisuje trasę `/`; zależy od: brak
+- `components/web_server/pwa_assets.c` — serwuje osadzone pliki statyczne
+  panelu; zależy od: `components/web_server/pwa_assets.h`
+
+---
+
+## Task 1: Status czyta bieżnię z settings, stan na żywo jako próbka telemetrii
+
+**Pliki:**
+
+- Zmodyfikuj: `components/web_server/web_server.c:30-136`
+- Zmodyfikuj: `components/web_server/web_server.c:193-207`
+- Zmodyfikuj: `components/web_server/web_server.c:226-232`
+- Zmodyfikuj: `components/web_server/web_server.c:260-290`
+- Zmodyfikuj: `components/web_server/treadmill_api.h:6-11`
+- Zmodyfikuj: `components/web_server/treadmill_api.c:11`
+- Zmodyfikuj: `components/web_server/treadmill_api.c:73-85`
+- Zmodyfikuj: `components/web_server/treadmill_api.c:145-152`
+
+**Interfejsy:**
+
+- Konsumuje: `treadlink_config_t settings_get(void)` z
+  `components/settings/include/settings.h` (pola `treadmill_name[32]`,
+  `treadmill_addr[18]`); `telemetry_sample_t` z
+  `components/treadmill_telemetry/include/treadmill_telemetry.h:24-31`
+- Produkuje: `esp_err_t treadmill_api_register(httpd_handle_t server);` w
+  `components/web_server/treadmill_api.h` (bez typu `treadmill_saved_cb_t`);
+  publiczne API `components/web_server/include/web_server.h` bez zmian
+
+**Wzorce:**
+
+- `components/web_server/config_api.c` — `handler_config` bierze
+  `settings_get()` do zmiennej lokalnej i z niej buduje JSON w tym samym
+  handlerze
+
+**Reguły stosowalne:**
+
+- `zero-martwego-kodu` — znika kopia nazwy/adresu, callback, `memset` i zbędne
+  `#include`.
+- `jezyki-artefaktow` — zmieniane komentarze po angielsku.
+
+**Tryb wykonania (rekomendacja):** subagent-per-task — samodzielna zmiana stanu
+modułu w trzech plikach komponentu.
+
+**Wykonawca (rekomendacja):** claude / standard — wykonawca przepisuje stan
+według opisu zachowania, bez gotowego kodu.
+
+Bez TDD: handlery `web_server` zależą od `esp_http_server` i nie mają testów
+natywnych (`platformio.ini:22-43` nie linkuje komponentu); weryfikacją jest
+build firmware, brak starych nazw i Task 5 na urządzeniu.
+
+- [ ] **Krok 3: Zaimplementuj minimalnie**
+
+- `web_server.c`: zamiast `live_data_t` typ niżej i jedna zmienna statyczna
+  `s_live` pod `s_mutex`:
+
+  ```c
+  typedef struct {
+      telemetry_sample_t sample;
+      bool treadmill_connected;
+      bool garmin_connected;
+  } live_state_t;
+  ```
+
+- `snapshot_visible_live_data` zwraca kopię `s_live` pobraną pod mutexem; gdy
+  `!treadmill_connected`, zeruje całe `sample` (`= (telemetry_sample_t){0}`),
+  także `rsc`. Funkcja stoi przed `handler_status`, a deklaracja zapowiadająca
+  znika.
+- `handler_status`: `treadlink_config_t config = settings_get();` jako zmienna
+  lokalna żyjąca do wywołania `api_json_status` (pola
+  `treadmill_name`/`treadmill_addr` wskazują na nią); pomiary z `live.sample`
+  (`cadence_spm` z `live.sample.rsc.cadence_spm`), flagi z `live`.
+- `web_server_update_data` przepisuje `*sample` i obie flagi pod mutexem.
+- `web_server_set_connection_status` ustawia tylko obie flagi pod mutexem;
+  zerowanie pomiarów znika (robi je odczyt).
+- `web_server_init` tylko tworzy mutex: bez `memset` (zmienna statyczna jest
+  zerowa) i bez odczytu `settings_get()`.
+- Usuń `remember_treadmill`; wywołanie rejestracji to
+  `treadmill_api_register(server)`.
+- `treadmill_api.h`: usuń `treadmill_saved_cb_t` z komentarzem i drugi
+  parametr.
+- `treadmill_api.c`: usuń `s_on_saved`, jego przypisanie i wywołanie w
+  `save_treadmill`; komentarz nad `save_treadmill` brzmi:
+
+  ```c
+  // Saved for auto-connect after reboot
+  ```
+
+- Usuń `#include`, których plik już nie używa (np. `<string.h>` w
+  `web_server.c`, gdy nie ma `strncpy`/`memset`).
+
+- [ ] **Krok 4: Uruchom, potwierdź pass**
+
+```bash
+pio run &&
+  ! grep -q 'remember_treadmill\|treadmill_saved_cb_t\|s_on_saved\|live_data_t' components/web_server/web_server.c components/web_server/treadmill_api.c components/web_server/treadmill_api.h
+```
+
+Oczekiwany wynik: kod 0, firmware się buduje, starych nazw nie ma.
+
+- [ ] **Krok 5: Commit**
+
+```bash
+git add components/web_server/web_server.c components/web_server/treadmill_api.c components/web_server/treadmill_api.h &&
+  git commit -m "tl-ygb: status czyta bieżnię z settings, stan na żywo jako próbka telemetrii"
+```
+
+---
+
+## Task 2: Rejestracja modułów API z tablicy
+
+**Pliki:**
+
+- Zmodyfikuj: `components/web_server/web_server.c:209-258`
+
+**Interfejsy:**
+
+- Konsumuje: `esp_err_t <modul>_register(httpd_handle_t server)` dla
+  `control_api`, `treadmill_api`, `workout_api`, `config_api`, `ota_api`,
+  `pwa_assets` (nagłówki w `components/web_server/`); `esp_err_t
+  http_routes_register(httpd_handle_t server, const httpd_uri_t *const routes[],
+  size_t count)` z `components/web_server/http_routes.h`
+- Produkuje: `web_server_start` z niezmienioną sygnaturą; pierwszy błąd
+  rejestracji przerywa start i wraca do wywołującego
+
+**Wzorce:**
+
+- `components/web_server/pwa_assets.c` — statyczna tablica `const` i
+  rejestracja w pętli po `sizeof(tablica) / sizeof(tablica[0])`
+
+**Reguły stosowalne:**
+
+- `funkcja-krotka` — `web_server_start` schodzi poniżej 20 linii po wydzieleniu
+  pętli.
+- `funkcja-early-return` — pierwszy błąd kończy funkcję od razu.
+
+**Tryb wykonania (rekomendacja):** subagent-per-task — jedna funkcja, izolowana
+zmiana.
+
+**Wykonawca (rekomendacja):** claude / cheap — mechaniczna zmiana według wzorca
+tablicy tras.
+
+Bez TDD: `web_server_start` wymaga działającego `esp_http_server`, bez testów
+natywnych; weryfikacją jest build i log startu w Task 5.
+
+- [ ] **Krok 3: Zaimplementuj minimalnie**
+
+- Własne trasy (`/`, `/api/status`, `/api/log`, `/api/simulate`) rejestruje
+  funkcja `static esp_err_t register_own_routes(httpd_handle_t server)` wołająca
+  `http_routes_register`; jej wynik, dziś ignorowany, staje się pierwszą pozycją
+  tablicy.
+- Tablica `static const` par `{ nazwa, funkcja }` w kolejności: własne trasy,
+  control, treadmill, workout, config, OTA, PWA. Nazwy w logu: `"Own routes"`,
+  `"Control API"`, `"Treadmill API"`, `"Workout API"`, `"Config API"`, `"OTA
+  API"`, `"PWA assets"`.
+- Pętla woła każdą funkcję; błąd loguje `ESP_LOGE(TAG, "%s registration failed:
+  %s", nazwa, esp_err_to_name(err))` i zwraca `err`. Wynik
+  `control_api_register`, dziś ignorowany, też przerywa start.
+- Po pętli bez zmian: `ESP_LOGI(TAG, "Web server started")`, `event_log('I',
+  "TreadLink started")`, `return ESP_OK`. Konfiguracja `httpd_config_t` i
+  `httpd_start` bez zmian.
+
+- [ ] **Krok 4: Uruchom, potwierdź pass**
+
+```bash
+pio run &&
+  ! grep -q 'registration failed: %s", esp_err_to_name' components/web_server/web_server.c
+```
+
+Oczekiwany wynik: kod 0, firmware się buduje, nie ma już osobnych komunikatów z
+nazwą modułu wpisaną w format (`grep` szuka starego wzorca `"... registration
+failed: %s", esp_err_to_name`).
+
+- [ ] **Krok 5: Commit**
+
+```bash
+git add components/web_server/web_server.c &&
+  git commit -m "tl-ygb: web_server_start rejestruje moduły API z tablicy"
+```
+
+---
+
+## Task 3: Odpowiedzi JSON przez http_json_send
+
+**Pliki:**
+
+- Zmodyfikuj: `components/web_server/web_server.c:106-175`
+- Zmodyfikuj: `components/web_server/control_api.c:21-41`
+
+**Interfejsy:**
+
+- Konsumuje: `esp_err_t http_json_send(httpd_req_t *req, const char *status,
+  const char *body)` z `components/web_server/http_json.h`
+- Produkuje: odpowiedzi HTTP opisane w Kroku 3; jedyna zmiana kontraktu to
+  status `500` przy `no_callback`
+
+**Wzorce:**
+
+- `components/web_server/treadmill_api.c:13-25` — `handler_scan` zwraca wynik
+  `http_json_send` ze statusem i stałym ciałem
+
+**Reguły stosowalne:**
+
+- Brak — po sprawdzeniu reguł bazowych zmiana podmienia wywołania bez nowych
+  nazw i funkcji.
+
+**Tryb wykonania (rekomendacja):** subagent-per-task — izolowana zmiana dwóch
+handlerów i parsera parametru.
+
+**Wykonawca (rekomendacja):** claude / cheap — mechaniczna podmiana według
+wzorca.
+
+Bez TDD: handlery zależą od `esp_http_server`, bez testów natywnych; weryfikacją
+jest build, brak `httpd_resp_sendstr` i curl w Task 5.
+
+- [ ] **Krok 3: Zaimplementuj minimalnie**
+
+Odpowiedzi (status i ciało dosłownie):
+
+| Handler            | Warunek                    | Status                        | Ciało                                                                 |
+| ------------------ | -------------------------- | ----------------------------- | --------------------------------------------------------------------- |
+| `handler_simulate` | brak callbacku             | `"500 Internal Server Error"` | `{"error":"no_callback"}`                                             |
+| `handler_simulate` | po wywołaniu callbacku     | `"200 OK"`                    | `{"status":"ok"}`                                                     |
+| `handler_control`  | `!ftms_cmd_has_control()`  | `"200 OK"`                    | `{"error":"no_control","msg":"Treadmill control not available"}`      |
+| `handler_control`  | akcja `ESP_OK`             | `"200 OK"`                    | `{"status":"ok"}`                                                     |
+| `handler_control`  | akcja z błędem             | `"200 OK"`                    | `{"error":"command_failed"}`                                          |
+
+- Handler zwraca wynik `http_json_send`; `cJSON_Delete(json)` zostaje przed
+  wysłaniem, jak dziś.
+- `handler_log`: `after_id = (uint32_t)strtoul(val, NULL, 10);` zamiast `atoi`;
+  dodaj `#include <stdlib.h>`, jeśli plik go nie ma. Reszta handlera bez zmian.
+
+- [ ] **Krok 4: Uruchom, potwierdź pass**
+
+```bash
+pio run &&
+  ! grep -q 'httpd_resp_sendstr(\|atoi(' components/web_server/web_server.c components/web_server/control_api.c
+```
+
+Oczekiwany wynik: kod 0, firmware się buduje, ręcznych odpowiedzi i `atoi` nie
+ma.
+
+- [ ] **Krok 5: Commit**
+
+```bash
+git add components/web_server/web_server.c components/web_server/control_api.c &&
+  git commit -m "tl-ygb: odpowiedzi simulate i control przez http_json_send"
+```
+
+---
+
+## Task 4: Strona główna w pwa_assets
+
+**Pliki:**
+
+- Zmodyfikuj: `components/web_server/web_server.c:27-59`
+- Zmodyfikuj: `components/web_server/web_server.c:182-185`
+- Zmodyfikuj: `components/web_server/pwa_assets.c:1-75`
+- Zmodyfikuj: `components/web_server/pwa_assets.h:5-8`
+
+**Interfejsy:**
+
+- Konsumuje: symbole `_binary_index_html_gz_start` /
+  `_binary_index_html_gz_end` (`components/web_server/CMakeLists.txt:10`);
+  `esp_err_t pwa_assets_register(httpd_handle_t server)` z
+  `components/web_server/pwa_assets.h`
+- Produkuje: trasa `GET /` rejestrowana przez `pwa_assets_register`;
+  `web_server.c` nie ma własnej trasy `/`
+
+**Wzorce:**
+
+- `components/web_server/pwa_assets.c` — `pwa_asset_t` w `user_ctx` trasy i
+  wspólny `handler_asset` z logowaniem błędu nagłówka
+
+**Reguły stosowalne:**
+
+- `zero-martwego-kodu` — `handler_index` i `uri_index` znikają z
+  `web_server.c`.
+- `komentarz-dlaczego` — komentarz przy cache mówi, dlaczego strona ma
+  `no-cache`, a ikony dzień.
+
+**Tryb wykonania (rekomendacja):** subagent-per-task — izolowane przeniesienie
+jednej trasy.
+
+**Wykonawca (rekomendacja):** claude / standard — rozszerzenie struktury i
+handlera według opisu, bez gotowego kodu.
+
+Bez TDD: handler zależy od `esp_http_server`, bez testów natywnych; weryfikacją
+jest build i nagłówki `curl -D -` w Task 5.
+
+- [ ] **Krok 3: Zaimplementuj minimalnie**
+
+- `pwa_asset_t` dostaje pola:
+
+  ```c
+  const char *cache_control;
+  const char *content_encoding; // NULL: sent as is
+  ```
+
+- Istniejące zasoby: `cache_control = "max-age=86400"`,
+  `content_encoding = NULL`; nad ich definicje przenosi się komentarz:
+
+  ```c
+  // The files change only with a firmware update, so a day of caching costs nothing
+  ```
+
+- Nowy zasób strony: `index_html_gz_start`/`index_html_gz_end`, `"text/html"`,
+  `cache_control = "no-cache"`, `content_encoding = "gzip"`, z komentarzem:
+
+  ```c
+  // The panel must load the page of newly flashed firmware at once
+  ```
+
+- `handler_asset` ustawia kolejno: typ, `Content-Encoding` tylko przy
+  `content_encoding != NULL`, `Cache-Control` z pola; błąd każdego nagłówka
+  loguje jak dziś (`"%s: setting <nagłówek> failed: %s"`) i zwraca błąd.
+- Trasa `uri_index` (`.uri = "/"`, `HTTP_GET`, `handler_asset`, `user_ctx`
+  zasobu strony) jest pierwsza w tablicy `pwa_assets_register`.
+- `web_server.c`: usuń deklaracje `index_html_gz_*`, `handler_index`,
+  `uri_index` i jego pozycję w tablicy własnych tras.
+- `pwa_assets.h`: komentarz nad `pwa_assets_register` brzmi:
+
+  ```c
+  // Embedded panel files: GET / (panel page), /manifest.webmanifest, /icon-192.png,
+  // /icon-512.png (app install), /favicon.svg, /favicon.ico (browser tab)
+  ```
+
+- [ ] **Krok 4: Uruchom, potwierdź pass**
+
+```bash
+pio run &&
+  ! grep -q 'index_html_gz\|handler_index' components/web_server/web_server.c
+```
+
+Oczekiwany wynik: kod 0, firmware się buduje, strona nie jest już obsługiwana w
+`web_server.c`.
+
+- [ ] **Krok 5: Commit**
+
+```bash
+git add components/web_server/web_server.c components/web_server/pwa_assets.c components/web_server/pwa_assets.h &&
+  git commit -m "tl-ygb: strona główna serwowana przez pwa_assets"
+```
+
+---
+
+## Task 5: Weryfikacja na urządzeniu
+
+**Pliki:** brak nowych/zmienionych — wynik: raport tasku
+
+**Interfejsy:**
+
+- Konsumuje: firmware z Tasków 1-4; `tools/flash/wifi.sh [host]`; urządzenie
+  pod `tread.local`
+- Produkuje: raport porównania odpowiedzi przed i po wgraniu
+
+**Wzorce:**
+
+- `skills/flash-firmware/SKILL.md` — wgranie przez Wi-Fi i odczyt wyniku
+  `Running <wersja>`
+
+**Reguły stosowalne:**
+
+- Brak — task tylko weryfikuje, nie zmienia kodu.
+
+**Tryb wykonania (rekomendacja):** inline-batch — wymaga urządzenia w sieci i
+ewentualnie użytkownika (token, wyłączony trening).
+
+**Wykonawca (rekomendacja):** claude / cheap — komendy i oczekiwane wyniki
+podane w krokach.
+
+Bezpieczeństwo: `/api/control` dostaje tylko nieznaną akcję `noop`, która nie
+wysyła komendy do bieżni; `/api/simulate` tylko prędkość 0.
+
+- [ ] **Krok 1: Zapisz odpowiedzi starego firmware**
+
+Przed wgraniem, na działającej wersji z `main`:
+
+```bash
+mkdir -p /tmp/tl-ygb/before &&
+  curl -fsS -D /tmp/tl-ygb/before/index.h -o /dev/null http://tread.local/ &&
+  curl -fsS -D /tmp/tl-ygb/before/icon.h -o /dev/null http://tread.local/icon-192.png &&
+  curl -fsS -o /tmp/tl-ygb/before/status.json http://tread.local/api/status &&
+  curl -fsS -o /tmp/tl-ygb/before/log.json 'http://tread.local/api/log?after=0' &&
+  curl -sS -D /tmp/tl-ygb/before/sim.h -o /tmp/tl-ygb/before/sim.json -X POST -H 'Content-Type: application/json' -d '{"speed_kmh":0,"incline_pct":0}' http://tread.local/api/simulate &&
+  curl -sS -D /tmp/tl-ygb/before/ctrl.h -o /tmp/tl-ygb/before/ctrl.json -X POST -H 'Content-Type: application/json' -d '{"action":"noop"}' http://tread.local/api/control
+```
+
+Oczekiwany wynik: kod 0, pliki zapisane.
+
+- [ ] **Krok 2: Wgraj firmware**
+
+```bash
+tools/flash/wifi.sh tread.local
+```
+
+Oczekiwany wynik: kod 0 i linia `Running <wersja>`; inne wyniki obsłuż według
+`skills/flash-firmware/SKILL.md`.
+
+- [ ] **Krok 3: Zapisz odpowiedzi nowego firmware**
+
+Te same komendy co w Kroku 1 z katalogiem `/tmp/tl-ygb/after` zamiast
+`/tmp/tl-ygb/before`.
+
+Oczekiwany wynik: kod 0.
+
+- [ ] **Krok 4: Porównaj i zapisz wynik**
+
+Porównaj pliki `before` i `after`:
+
+- `index.h`: oba mają `Content-Type: text/html`, `Content-Encoding: gzip`,
+  `Cache-Control: no-cache`.
+- `icon.h`: oba mają `Content-Type: image/png`, `Cache-Control: max-age=86400`.
+- `status.json`: te same klucze; `treadmill_name` i `treadmill_addr` takie
+  same; różni się `version` i wartości pomiarów.
+- `log.json`: poprawny JSON z wpisami, w `after` jest `TreadLink started`.
+- `sim.h`/`sim.json` i `ctrl.h`/`ctrl.json`: ten sam status HTTP `200` i to
+  samo ciało.
+
+Rozbieżność to defekt: napraw ją w tym tasku commitem `fix:` i powtórz Kroki
+2-4. Wynik porównania trafia do raportu tasku.
