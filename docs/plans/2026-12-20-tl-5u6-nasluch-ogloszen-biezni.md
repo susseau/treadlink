@@ -38,7 +38,8 @@ nie; T2: nie (brak zapisanego stanu)
   nasłuchu, panel i OTA działają.
 - Ponowienie nasłuchu planują tylko dwa miejsca: `listen_step` po synchronicznej
   odmowie `ble_gap_connect` i `ftms_listen_on_connect_failed` (handler GAP) po
-  asynchronicznym błędzie bieżącej procedury; ręczny i startowy connect po odmowie NimBLE
+  asynchronicznym błędzie bieżącej procedury; ręczny i startowy connect po
+  odmowie NimBLE
   kończy w `IDLE` z błędem, bez ponawiania (jak dziś).
 - Handler GAP (zadanie hosta NimBLE) nie bierze blokady nasłuchu:
   `ftms_listen_stop` trzyma ją, czekając na zdarzenie z tego zadania.
@@ -517,7 +518,8 @@ Oczekiwany wynik: kod 0, commit z usuniętym `reconnect_policy`, nowym
   zdjął procedurę), a handler sukcesu jeszcze nie ruszył: Stop oddał już stan
   skanowi lub nowemu connectowi, więc odrzucony link nie zmienia stanu ani
   przy zestawieniu, ani przy rozłączeniu. Wyjątek: `accept_link` → false przy
-  `!wants_link` i stanie `RECONNECTING` (Stop z `ESP_ERR_TIMEOUT`/`ESP_FAIL`, flaga `false`)
+  `!wants_link` i stanie `RECONNECTING` (Stop z `ESP_ERR_TIMEOUT`/`ESP_FAIL`,
+  flaga `false`)
   ustawia `IDLE`, bo nic już nie czeka ani nie zaplanuje ponowienia; nowy
   nasłuch po udanym Stop ma flagę `true`, więc go to nie dotyczy (jego stan
   `RECONNECTING` zostaje).
@@ -589,7 +591,8 @@ zadaniem hosta NimBLE.
   cancel `BLE_HS_EALREADY` przy stanie `RECONNECTING` (procedura zdjęta,
   handler sukcesu jeszcze nie ruszył): `ftms_listen_take_over()` → `ESP_OK`,
   stan `IDLE`; test ustawia `SCANNING` (skan); potem
-  `ftms_listen_accept_link(7, arg)` (`arg` zapisany przy starcie) → false, `ftms_listen_link_was_rejected(7)` →
+  `ftms_listen_accept_link(7, arg)` (`arg` zapisany przy starcie) → false,
+  `ftms_listen_link_was_rejected(7)` →
   true, drugi raz false; `ftms_listen_link_was_rejected(8)` → false; stan
   `SCANNING`.
 - `test_restart_after_timeout_skips_gap` — cancel 0, aktywny zawsze:
@@ -632,7 +635,8 @@ pio test -e native -f test_ftms_listen
 
 Oczekiwany wynik: kod niezerowy — kompilacja failuje na brakujących nowych
 funkcjach (`ftms_listen_stop`, `_take_over`, `_restart`, `_wants_link`,
-`_is_current`, `_accept_link`, `_link_was_rejected`, `_release`). Dodaj szkielety (`ESP_OK`, `true`,
+`_is_current`, `_accept_link`, `_link_was_rejected`, `_release`). Dodaj
+szkielety (`ESP_OK`, `true`,
 `false`) i uruchom ponownie: kod niezerowy, failują asercje stanu, czasu,
 wyniku i adresu, nie kompilacja; test skanu failuje, bo dzisiejszy
 `ftms_client_scan_start` po `ftms_client_cancel_reconnect` woła `ble_gap_disc`.
