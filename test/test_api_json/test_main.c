@@ -104,7 +104,7 @@ static void test_status_keeps_panel_keys(void)
         "\"hr_bpm\":72,\"elapsed_s\":130,\"speed_is_mph\":false,\"treadmill_name\":\"Centr\","
         "\"treadmill_addr\":\"AA:BB:CC:DD:EE:FF\",\"has_control\":true,\"control\":\"granted\",\"control_retry_s\":0,"
         "\"reconnecting\":false,"
-        "\"reconnect_attempts\":0,\"wifi_state\":\"connected\",\"wifi_ssid\":\"Home\","
+        "\"wifi_state\":\"connected\",\"wifi_ssid\":\"Home\","
         "\"workout\":{\"state\":\"idle\",\"hr_low\":null,"
         "\"hr_high\":null,\"remaining_s\":null,\"target_kmh\":null,\"trace_rows\":0}}",
         printed);
