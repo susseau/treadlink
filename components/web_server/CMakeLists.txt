@@ -8,7 +8,7 @@ idf_component_register(
 # index.html.gz is produced by tools/panel_gzip.py (PlatformIO pre-script)
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/index.html.gz" BINARY)
 
-# PWA files are embedded as they are: PNG is already compressed, the manifest is tiny
+# App manifest and icons are embedded as they are: each is under 16 KB, PNG is already compressed
 target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/manifest.webmanifest" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/icon-192.png" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/icon-512.png" BINARY)
