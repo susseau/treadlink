@@ -399,6 +399,24 @@ void test_connect_while_scanning_stops_scan_first(void)
     TEST_ASSERT_EQUAL_INT(FTMS_STATE_RECONNECTING, ftms_client_get_state());
 }
 
+// The scan ran out just before the request reached the host
+void test_connect_after_scan_already_ended_listens(void)
+{
+    ftms_client_set_state(FTMS_STATE_SCANNING);
+    s_disc_cancel_rc = BLE_HS_EALREADY;
+
+    ftms_listen_start(TREADMILL_A, 0);
+    host_run();
+
+    TEST_ASSERT_EQUAL_INT(2, s_gap_call_count);
+    TEST_ASSERT_EQUAL_STRING("ble_gap_disc_cancel", s_gap_calls[0]);
+    TEST_ASSERT_EQUAL_STRING("ble_gap_connect", s_gap_calls[1]);
+    assert_connect_call(0, TREADMILL_A, 0);
+    TEST_ASSERT_EQUAL_INT(1, s_begin_session_calls);
+    TEST_ASSERT_EQUAL_INT(FTMS_STATE_RECONNECTING, ftms_client_get_state());
+    TEST_ASSERT_FALSE(retry_is_armed());
+}
+
 void test_connect_refused_when_scan_stop_fails(void)
 {
     ftms_client_set_state(FTMS_STATE_SCANNING);
@@ -519,6 +537,7 @@ int main(void)
     RUN_TEST(test_switch_while_listening_keeps_session);
     RUN_TEST(test_link_won_before_switch_keeps_session);
     RUN_TEST(test_connect_while_scanning_stops_scan_first);
+    RUN_TEST(test_connect_after_scan_already_ended_listens);
     RUN_TEST(test_connect_refused_when_scan_stop_fails);
     RUN_TEST(test_link_lost_relistens_at_once);
     RUN_TEST(test_connect_failed_retries_after_2s);
