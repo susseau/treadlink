@@ -34,22 +34,29 @@ i formatach danych)
 
 ## Odstępstwa
 
-- Pkt 2 ticketu (usunąć zerowanie w `web_server_set_connection_status`):
-  zerowanie zostaje jako jedna linia zerująca zapisaną próbkę przy przejściu z
-  połączonej do rozłączonej bieżni. Powód: ponowne połączenie ustawia flagę
-  przed pierwszą nową próbką (`main/main.c:91`), więc bez tego `/api/status`
-  pokazałby pomiary sprzed rozłączenia. Zerowanie przy odczycie też zostaje:
-  `/api/simulate` publikuje próbkę bez połączonej bieżni (`main/main.c:49`).
-- Task 2: błąd rejestracji własnych tras (dziś ignorowany) przerywa start jak
-  błąd każdego modułu; `main/main.c:125` (`ESP_ERROR_CHECK`) zrestartuje wtedy
-  urządzenie zamiast uruchomić serwer bez tras panelu.
+- **Zerowanie próbki przy rozłączeniu zostaje.** Źródło: ticket tl-ygb, pkt 2
+  („usunąć zerowanie w web_server_set_connection_status”). Plan: setter zeruje
+  zapisaną próbkę jedną linią przy przejściu z połączonej do rozłączonej
+  bieżni; zerowanie przy odczycie też zostaje. Powód: ponowne połączenie
+  ustawia flagę przed pierwszą nową próbką (`main/main.c:91`), więc bez
+  zerowania `/api/status` pokazałby pomiary sprzed rozłączenia; `/api/simulate`
+  publikuje próbkę bez połączonej bieżni (`main/main.c:49`), więc odczyt też
+  musi zerować. Constraint: „Zachowanie API panelu bez zmian (poza kodem błędu
+  no_callback).” Taski: Task 1.
+- **Błąd rejestracji własnych tras przerywa start.** Źródło: ticket tl-ygb,
+  pkt 4 (pętla po tabeli `*_register`; ignorowany był tylko wynik
+  `control_api_register`). Plan: ignorowany dziś wynik `http_routes_register`
+  dla własnych tras też przerywa start; `main/main.c:125` (`ESP_ERROR_CHECK`)
+  zrestartuje wtedy urządzenie zamiast uruchomić serwer bez tras panelu.
+  Powód: jednolita pętla z early return; serwer bez `/api/status` i tak nie
+  służy panelowi. Constraint: brak. Taski: Task 2.
 
 ## File Structure
 
 - `components/web_server/web_server.c` — wystawia publiczne API komponentu dla
   `main`: start serwera, stan na żywo i trasy status/log/simulate; → bez kodu:
-  serwowanie strony głównej przechodzi do `pwa_assets.c` (Task 4), dalszy
-  podział poza zakresem ticketu; zależy od: `components/web_server/treadmill_api.h`,
+  strona główna przechodzi do `pwa_assets.c` (Task 4, pkt 6 ticketu); dalszy
+  podział (start serwera vs stan i trasy) poza zakresem ticketu; zależy od: `components/web_server/treadmill_api.h`,
   `components/web_server/pwa_assets.h`
 - `components/web_server/treadmill_api.h` — deklaruje rejestrację API
   połączenia z bieżnią; → bez kodu: usunięcie typu callbacku i drugiego
@@ -197,8 +204,10 @@ Oczekiwany wynik: kod 0, commit z plikami tasku utworzony.
 
 **Wzorce:**
 
-- `components/web_server/pwa_assets.c` — statyczna tablica `const` i
-  rejestracja w pętli po `sizeof(tablica) / sizeof(tablica[0])`
+- `components/web_server/pwa_assets.c:69-75` — statyczna tablica `const` i
+  liczba pozycji z `sizeof(tablica) / sizeof(tablica[0])`; różnica: pętla
+  modułów kończy się na pierwszym błędzie, a `http_routes_register`
+  (`components/web_server/http_routes.c:7`) rejestruje dalej po błędzie
 
 **Reguły stosowalne:**
 
@@ -450,8 +459,9 @@ notatce ticketu.
 
 **Reguły stosowalne:**
 
-- Brak — task weryfikuje; ewentualna poprawka trzyma reguły tasku, który
-  zmieniał dany plik.
+- `zero-martwego-kodu` — poprawka defektu nie zostawia nieużywanego kodu.
+- `funkcja-early-return` — błąd w poprawianej funkcji kończy ją od razu.
+- `jezyki-artefaktow` — komentarze w kodzie po angielsku.
 
 **Tryb wykonania (rekomendacja):** inline-batch — wymaga urządzenia w sieci i
 ewentualnie użytkownika (token, wyłączony trening).
@@ -473,7 +483,8 @@ przechodzą. Inny kod to defekt (patrz „Defekt” niżej); bez kodu 0 nie wgry
 
 - [ ] **Krok 1: Zapisz odpowiedzi starego firmware**
 
-Przed wgraniem, na działającej wersji z `main`:
+Przed pierwszym wgraniem, na działającej wersji z `main`. Pomiń krok, gdy
+`/tmp/tl-ygb/before` ma już komplet plików z tej wersji (powrót po defekcie).
 
 ```bash
 mkdir -p /tmp/tl-ygb/before &&
@@ -482,14 +493,16 @@ mkdir -p /tmp/tl-ygb/before &&
   curl -fsS -o /tmp/tl-ygb/before/status.json http://tread.local/api/status &&
   curl -fsS -o /tmp/tl-ygb/before/log.json 'http://tread.local/api/log?after=0' &&
   curl -fsS -D /tmp/tl-ygb/before/sim.h -o /tmp/tl-ygb/before/sim.json -X POST -H 'Content-Type: application/json' -d '{"speed_kmh":0,"incline_pct":0}' http://tread.local/api/simulate &&
-  curl -fsS -o /tmp/tl-ygb/before/status-ctrl.json http://tread.local/api/status &&
-  curl -fsS -D /tmp/tl-ygb/before/ctrl.h -o /tmp/tl-ygb/before/ctrl.json -X POST -H 'Content-Type: application/json' -d '{"action":"noop"}' http://tread.local/api/control
+  curl -fsS -o /tmp/tl-ygb/before/ctrl-pre.json http://tread.local/api/status &&
+  curl -fsS -D /tmp/tl-ygb/before/ctrl.h -o /tmp/tl-ygb/before/ctrl.json -X POST -H 'Content-Type: application/json' -d '{"action":"noop"}' http://tread.local/api/control &&
+  curl -fsS -o /tmp/tl-ygb/before/ctrl-post.json http://tread.local/api/status
 ```
 
 Oczekiwany wynik: kod 0 — `-f` przepuszcza tylko HTTP 2xx, więc każda trasa
-istnieje i odpowiedziała (`simulate` ma callback z `main/main.c:122`, stąd
-`{"status":"ok"}`, a `control` zawsze HTTP 200). Kod 6/7 (brak hosta lub
-połączenia) to środowisko: zapytaj użytkownika o adres urządzenia.
+starego firmware istnieje i odpowiedziała (`simulate` ma callback z
+`main/main.c:122`, stąd `{"status":"ok"}`; `control` zawsze HTTP 200). Kod
+6/7 (brak hosta lub połączenia) to środowisko: zapytaj użytkownika o adres
+urządzenia.
 
 - [ ] **Krok 2: Wgraj firmware**
 
@@ -505,42 +518,62 @@ wersja zbudowanego obrazu (`VERSION` z sufiksem commita według
 
 - [ ] **Krok 3: Zapisz odpowiedzi nowego firmware**
 
-Te same komendy co w Kroku 1 z katalogiem `/tmp/tl-ygb/after` zamiast
-`/tmp/tl-ygb/before`, potem próba filtra logu od ostatniego wpisu:
+Bez `-f` i bez `&&` między trasami: każda odpowiedź, także 4xx/5xx, trafia do
+pliku z nagłówkami i ocenia ją Krok 4.
 
 ```bash
-last=$(jq '.[-1].id' /tmp/tl-ygb/after/log.json) &&
-  curl -fsS -o /tmp/tl-ygb/after/log-after.json "http://tread.local/api/log?after=$last"
+d=/tmp/tl-ygb/after; mkdir -p $d; rc=0
+curl -sS -D $d/index.h -o /dev/null http://tread.local/ || rc=1
+curl -sS -D $d/icon.h -o /dev/null http://tread.local/icon-192.png || rc=1
+curl -sS -D $d/status.h -o $d/status.json http://tread.local/api/status || rc=1
+curl -sS -D $d/log.h -o $d/log.json 'http://tread.local/api/log?after=0' || rc=1
+curl -sS -D $d/sim.h -o $d/sim.json -X POST -H 'Content-Type: application/json' -d '{"speed_kmh":0,"incline_pct":0}' http://tread.local/api/simulate || rc=1
+curl -sS -o $d/ctrl-pre.json http://tread.local/api/status || rc=1
+curl -sS -D $d/ctrl.h -o $d/ctrl.json -X POST -H 'Content-Type: application/json' -d '{"action":"noop"}' http://tread.local/api/control || rc=1
+curl -sS -o $d/ctrl-post.json http://tread.local/api/status || rc=1
+curl -sS -o $d/log-max.json 'http://tread.local/api/log?after=4294967296' || rc=1
+if last=$(jq -e '.[-1].id | numbers' $d/log.json); then curl -sS -o $d/log-after.json "http://tread.local/api/log?after=$last" || rc=1; fi
+[ $rc -eq 0 ]
 ```
 
-Oczekiwany wynik: kod 0 — z tego samego powodu co w Kroku 1.
+Oczekiwany wynik: kod 0 — każde żądanie dostało odpowiedź HTTP. Kod 1 to błąd
+połączenia (curl bez odpowiedzi): zapytaj użytkownika, nie zmieniaj kodu.
 
 - [ ] **Krok 4: Porównaj**
 
 Porównaj pliki `before` i `after`:
 
-- `index.h`: oba mają `Content-Type: text/html`, `Content-Encoding: gzip`,
-  `Cache-Control: no-cache`.
-- `icon.h`: oba mają `Content-Type: image/png`, `Cache-Control: max-age=86400`.
-- `status.json`: te same klucze; `treadmill_name` i `treadmill_addr` takie
-  same (konfiguracji nie zmieniasz między odczytami); `version` w `after`
-  równa `<wersja>` z Kroku 2. Pomiary mogą być równe albo różne; przy
-  `treadmill_connected: false` wszystkie są `0`.
-- `log.json`: tablica wpisów z `id`; w `after` jest `TreadLink started`.
-  `log-after.json` nie zawiera wpisu o `id <= $last` (zwykle `[]`).
-- `sim.h`/`sim.json`: w obu `HTTP/1.1 200` i `{"status":"ok"}`.
-- `ctrl.h`/`ctrl.json`: w obu `HTTP/1.1 200`; ciało według pola `control` z
-  `status-ctrl.json` tego samego odczytu: `granted` →
-  `{"status":"ok"}`, inna wartość →
-  `{"error":"no_control","msg":"Treadmill control not available"}`. Różne
-  stany sterowania przed i po nie są defektem.
+- `index.h`: oba mają `HTTP/1.1 200`, `Content-Type: text/html`,
+  `Content-Encoding: gzip`, `Cache-Control: no-cache`.
+- `icon.h`: oba mają `HTTP/1.1 200`, `Content-Type: image/png`,
+  `Cache-Control: max-age=86400`.
+- `status.json`: `after/status.h` ma `HTTP/1.1 200`; te same klucze;
+  `treadmill_name` i `treadmill_addr` takie same (konfiguracji nie zmieniasz
+  między odczytami); `version` w `after` równa `<wersja>` z Kroku 2. Pomiary
+  mogą być równe albo różne; przy `treadmill_connected: false` wszystkie są
+  `0`.
+- `log.json`: `after/log.h` ma `HTTP/1.1 200`; tablica wpisów z liczbowym `id`,
+  w `after` jest `TreadLink started`. `log-after.json` nie zawiera wpisu o
+  `id <= $last` (zwykle `[]`); brak tego pliku (pusty log albo zły format) to
+  niezaliczony punkt. `log-max.json` to `[]`: `strtoul` przy przepełnieniu
+  daje `ULONG_MAX`, a filtr pomija `id <= after_id`.
+- `sim.h`/`sim.json`: w obu `HTTP/1.1 200` i `{"status":"ok"}`, bo `main`
+  zawsze ustawia callback (`main/main.c:122`); gałąź `no_callback` (HTTP 500)
+  nie jest osiągalna na urządzeniu.
+- `ctrl.h`/`ctrl.json`: w obu `HTTP/1.1 200`. Gdy pole `control` w
+  `ctrl-pre.json` i `ctrl-post.json` tego samego odczytu jest równe, ciało
+  zależy od niego: `granted` → `{"status":"ok"}`, inna wartość →
+  `{"error":"no_control","msg":"Treadmill control not available"}`. Gdy pola
+  się różnią, stan zmienił się w trakcie: powtórz trzy żądania tego odczytu do
+  3 razy; bez stabilnego stanu zapisz punkt jako „niestabilny stan
+  sterowania”, nie defekt. Różne stany przed i po wgraniu nie są defektem.
 
 Oczekiwany wynik: każdy punkt spełniony.
 
 **Defekt** (niespełniony punkt Kroku 0 lub 4, który nie wynika z sieci ani
 stanu bieżni): napraw go w plikach z sekcji „Pliki”, zacommituj jako
-`fix: tl-ygb <opis>`, powtórz Kroki 0 i 2-4. Błąd sieci lub urządzenia
-niedostępnego: zapytaj użytkownika, nie zmieniaj kodu.
+`fix: tl-ygb <opis>` i wróć do Kroku 0 (Krok 1 pomija zapisaną bazę). Błąd
+sieci lub niedostępne urządzenie: zapytaj użytkownika, nie zmieniaj kodu.
 
 - [ ] **Krok 5: Zapisz raport**
 
@@ -548,8 +581,8 @@ niedostępnego: zapytaj użytkownika, nie zmieniaj kodu.
 bd update tl-ygb --append-notes "<raport>"
 ```
 
-`<raport>`: wersja przed i po, wynik (OK/FAIL) każdego punktu Kroku 4 z
-rozbieżnością, jeśli była, oraz commity `fix:`, jeśli powstały. Ten sam raport
-podaj w odpowiedzi tasku.
+`<raport>`: wersja przed i po, wynik (OK/FAIL/niestabilny) każdego punktu
+Kroku 4 z rozbieżnością, jeśli była, oraz commity `fix:`, jeśli powstały. Ten
+sam raport podaj w odpowiedzi tasku.
 
 Oczekiwany wynik: kod 0, notatka dopisana do ticketu.
