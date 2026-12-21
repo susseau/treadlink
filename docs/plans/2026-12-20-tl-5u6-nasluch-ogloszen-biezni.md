@@ -160,8 +160,9 @@ T1z: nie; T2: nie (brak zapisanego stanu)
 - `tools/panel_render.test.mjs` — nowy (Task 3): test `node --test` renderu
   karty bieżni panelu w stanie czekania; zależy od:
   `components/web_server/web/index.html`
-- `.github/workflows/build.yml` — CI → bez kodu: test panelu w kroku „Test
-  scripts”; zależy od: `tools/panel_render.test.mjs`
+- `.github/workflows/build.yml` — CI: krok „Test scripts” uruchamia też
+  `node --test tools/panel_render.test.mjs` i failuje razem z nim (Task 3);
+  zależy od: `tools/panel_render.test.mjs`
 - `README.md` — opis projektu → bez kodu: auto-reconnect jako nasłuch (Task 1),
   bez Connect now (Task 3); zależy od: brak
 
@@ -179,6 +180,7 @@ T1z: nie; T2: nie (brak zapisanego stanu)
 - Utwórz: `test/test_ftms_listen/freertos/FreeRTOS.h`
 - Utwórz: `test/test_ftms_listen/freertos/timers.h`
 - Utwórz: `test/test_ftms_listen/freertos/task.h`
+- Utwórz: `test/test_ftms_listen/freertos/semphr.h`
 - Utwórz: `test/test_ftms_listen/host/ble_hs.h`
 - Utwórz: `test/test_ftms_listen/host/ble_gap.h`
 - Utwórz: `test/test_ftms_listen/nimble/nimble_npl.h`
@@ -186,6 +188,7 @@ T1z: nie; T2: nie (brak zapisanego stanu)
 - Zmodyfikuj: `components/ble_ftms_client/ble_ftms_client.c:1-284`
 - Zmodyfikuj: `components/ble_ftms_client/ftms_client_internal.h:9-10`
 - Zmodyfikuj: `components/ble_ftms_client/include/ble_ftms_client.h:10-50`
+- Zmodyfikuj: `components/ble_ftms_client/ftms_state.c:11-13`
 - Zmodyfikuj: `components/ble_ftms_client/ftms_scan.c:25-45`
 - Zmodyfikuj: `components/ble_ftms_client/CMakeLists.txt:2-4`
 - Zmodyfikuj: `main/main.c:34-37`
@@ -374,7 +377,9 @@ commit zawiera tylko `components/ble_ftms_client`.
 `test/test_ftms_listen/`: zastępcze nagłówki wzorem `test/test_ftms_state`
 (`esp_err.h` z `ESP_FAIL`, `ESP_ERR_INVALID_STATE`; `freertos/FreeRTOS.h` z
 `portMUX_TYPE` i sekcją krytyczną no-op, `freertos/timers.h`,
-`freertos/task.h`; `host/ble_hs.h`, `host/ble_gap.h` z kodami z sekcji danych,
+`freertos/task.h`, `freertos/semphr.h` (kopia wzorca
+`test/test_ftms_state/freertos/semphr.h`, której wymaga `ftms_state.c:5`);
+`host/ble_hs.h`, `host/ble_gap.h` z kodami z sekcji danych,
 `BLE_HS_FOREVER`, makrami `BLE_GAP_*` i typami użytymi przez `ftms_listen.c`;
 `nimble/nimble_npl.h` z typami zdarzenia, kolejki i calloutu;
 `nimble/nimble_port.h`). Stand-iny deklarują też symbole kodu z kroku 1
@@ -503,6 +508,9 @@ symbolu, błąd nagłówka) → popraw stand-in, nie produkcję.
   `FTMS_STATE_CONNECTING`.
 - `rsc_adv_policy.h`: komentarz — centrala zajęta tylko przy skanie; nasłuch
   FTMS nie wstrzymuje reklamowania.
+- Komentarze o źródłach zmian stanu bez usuniętego zadania `ftms_recon`:
+  `ftms_state.c:11-13` i `ble_ftms_client.h:30-33` wymieniają host NimBLE i
+  zadania HTTP.
 - `CMakeLists.txt` klienta: usuń `reconnect_policy` z `REQUIRES`.
 - `test/test_ftms_state/test_main.c`: każde `FTMS_STATE_CONNECTING` w
   `test_state_visible_inside_callback` i `test_no_callback_is_safe` zamień na
@@ -557,9 +565,12 @@ wersjach (`ota_upload.sh` odmawia wgrania wersji, którą urządzenie już ma):
 `"reconnecting":true` i `"treadmill_connected":false`, a w
 `http://tread.local/api/log` ostatni wpis „Listening for” z adresem bieżni
 nie ma po sobie „Listen ended”, „Listen refused” ani „Treadmill connected”;
-sprawdzaj go przed i po każdym z kroków 3-5. Przed włączeniem bieżni zanotuj
-liczbę wpisów „Treadmill connected” w `/api/log`; czas połączenia mierz od
-włączenia bieżni do pojawienia się nowego wpisu (liczba większa o 1). Poproś
+sprawdzaj go przed i po krokach 4-5 oraz przed transferem i po ponownym
+`new.bin` w kroku 3. Okno pomiaru: przed włączeniem bieżni (albo przed
+oczekiwaniem na brak połączenia) zanotuj `id` ostatniego wpisu `/api/log`;
+nowe zdarzenia czytaj przez `/api/log?after=<id>` (pierścień 50 wpisów
+nadpisuje stare, więc liczba wpisów nie mówi o nowych). Czas połączenia mierz
+od włączenia bieżni do wpisu „Treadmill connected” w tym oknie. Poproś
 użytkownika o kroki:
 
 1. Na firmware sprzed zadania, zanim ruszy OTA: zegarek rozłączony od
@@ -568,9 +579,11 @@ użytkownika o kroki:
 2. Po restarcie na nowym firmware nasłuch aktywny (auto-connect z callbacku
    synchronizacji hosta). Brak wpisu „Listening for” w ciągu 10 s → zatrzymaj
    plan: dalsze kroki nie testują nasłuchu.
-3. Nasłuch aktywny: wgraj `old.bin` (transfer obsługuje nowy firmware w
-   nasłuchu); zanotuj czas i porównaj z bazowym. Potem wgraj z powrotem
-   `new.bin` i potwierdź nasłuch aktywny.
+3. Nasłuch aktywny przed transferem: wgraj `old.bin` (transfer obsługuje
+   nowy firmware w nasłuchu); zanotuj czas i porównaj z bazowym; po
+   transferze potwierdź wersję `old.bin` (`ota_upload.sh` kończy się po jej
+   uruchomieniu; nasłuchu na starym obrazie nie sprawdzaj). Potem wgraj z
+   powrotem `new.bin` i potwierdź nasłuch aktywny.
 4. Nasłuch aktywny: panel — odświeżanie statusu i przełączanie zakładek bez
    opóźnień.
 5. Nasłuch aktywny, zegarek wcześniej rozłączony od TreadLink: szuka czujnika,
@@ -705,7 +718,11 @@ Oczekiwany wynik: kod 0, commit z usuniętym `reconnect_policy`, nowym
   `s_retry_armed = false`, stop calloutu (rozłączenie na żądanie wyłącza
   ponawianie, jak dziś); link zestawiony → `ftms_client_terminate_link()`:
   sukces → `IDLE`, błąd → `'E'` „Disconnect failed”, stan bez zmiany; stan
-  `SCANNING` (skan już wystartował) → `ble_gap_disc_cancel()` i `IDLE`; bez
+  `SCANNING` (skan już wystartował) → `ble_gap_disc_cancel()`: 0 albo
+  `BLE_HS_EALREADY` (skan już się skończył) → `IDLE`; inny `rc`
+  (`ble_gap.c:6726-6731` zwraca go, zanim zresetuje procedurę, więc skan
+  trwa) → `'E'` „Scan stop failed (rc=N)”, stan zostaje `SCANNING`, żeby
+  ponowny Stop znów anulował; bez
   linku → `stop_listening` bez odmowy i stan `IDLE`.
 - Publiczne wejścia (wołający nie czekają): `ftms_client_disconnect` →
   żądanie „rozłącz”, `ESP_OK`; `ftms_client_scan_start` → przy zestawionym
@@ -854,6 +871,12 @@ idą za NimBLE: przed zdarzeniem kończącym procedurę
   `ftms_client_scan_start()`, `host_run()` → jedno `ble_gap_disc`, stan
   `SCANNING`; `ftms_client_disconnect()`, `host_run()` → jedno
   `ble_gap_disc_cancel` po `ble_gap_disc` (fake liczy), stan `IDLE`.
+- `test_refused_scan_stop_keeps_scanning` — jak wyżej do `SCANNING`, fake
+  `ble_gap_disc_cancel` → `BLE_HS_EBUSY`: `ftms_client_disconnect()`,
+  `host_run()` → stan `SCANNING`, ostatni wpis „Scan stop failed (rc=15)”.
+- `test_scan_stop_retry_after_refusal` — jak wyżej do odmowy; fake → 0:
+  `ftms_client_disconnect()`, `host_run()` → drugie `ble_gap_disc_cancel`,
+  stan `IDLE`.
 - `test_scan_start_refused_by_host_logs` — `ble_gap_conn_active` = 0, fake
   `ble_gap_disc` zwraca `BLE_HS_EBUSY`: `ftms_client_scan_start()` →
   `ESP_OK`, `host_run()` → stan `IDLE`, ostatni wpis „Scan start failed”.
@@ -885,13 +908,13 @@ wywołania. Żądanie connect: `{"addr":"66:55:44:33:22:11","addr_type":0,
 - `test_accepted_connect_saves_target` — `ESP_OK`: `200 OK`
   `{"status":"connecting"}`, jedno `settings_save_treadmill` z
   `66:55:44:33:22:11`, typ 0, nazwą `A`; jeden callback zapisu.
-- `test_host_refusal_after_200_keeps_new_target` — fake zapisu trzyma
-  ostatni zapisany cel, na starcie B (`A6:A5:A4:A3:A2:A1`, typ 1, `B`);
-  żądanie A → 200; potem test wykonuje „odmowę hosta” (fake
-  `ftms_client_connect` zapamiętał żądanie, test wywołuje
-  `event_log('E', "Listen stop failed (rc=15)")` jak host) → zapisany cel to
-  nadal A: `66:55:44:33:22:11`, typ 0, nazwa `A` (auto-connect po restarcie,
-  `main.c:130-137`, czyta ten zapis). Odmowa hosta po 200 nie cofa zapisu.
+
+Odmowę hosta po 200 (zapis zostaje przy nowym celu) gwarantuje granica
+modułów, nie test jednostkowy: zapis robi wyłącznie `treadmill_api.c`, a
+komponent `ble_ftms_client` nie zależy od `settings` (`CMakeLists.txt`
+`REQUIRES` bez `settings`, krok 4 sprawdza brak `settings_` w jego źródłach),
+więc żaden krok hosta nie może zapisu cofnąć. Ścieżkę odmowy hosta testuje
+`test_refused_cancel_drops_request` w `test_ftms_listen`.
 
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
@@ -942,7 +965,9 @@ przechodzi. Inny powód (brak symbolu w stand-inie) → popraw stand-in.
 ```bash
 pio test -e native &&
   pio run -e seeed_xiao_esp32s3 &&
-  ! grep -rq 'ftms_client_cancel_reconnect\|scan_failed' components
+  ! grep -rq 'ftms_client_cancel_reconnect\|scan_failed' components &&
+  ! grep -q 'settings' components/ble_ftms_client/CMakeLists.txt &&
+  ! grep -rq 'settings_' components/ble_ftms_client
 ```
 
 Oczekiwany wynik: kod 0 — testy native przechodzą, firmware się kompiluje,
@@ -962,7 +987,9 @@ Przygotowanie przed każdym punktem: bieżnia A wyłączona; `curl -X POST
 http://tread.local/api/disconnect` → 200; po 12 s (koniec ewentualnego skanu)
 `CONNECT_A` → 200; nasłuch aktywny jak w próbie Task 1 (status
 `"reconnecting":true` i świeży wpis „Listening for” z adresem A bez
-późniejszego końca procedury). Poproś użytkownika o kroki:
+późniejszego końca procedury); zanotuj `id` ostatniego wpisu — „brak
+połączenia” i „brak wpisu” w punkcie dotyczą tylko `/api/log?after=<id>`.
+Poproś użytkownika o kroki:
 
 1. `curl -X POST http://tread.local/api/scan` → 200; po 1 s `/api/status` ma
    `"reconnecting":false`; po 12 s `/api/scan/results` odpowiada 200;
