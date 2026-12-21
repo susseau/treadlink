@@ -142,6 +142,7 @@ build firmware, brak starych nazw i Task 5 na urządzeniu.
   ```c
   // A reconnect sets the flag before the first new sample, so the old one must not survive
   ```
+
 - `web_server_init` tylko tworzy mutex: bez `memset` (zmienna statyczna jest
   zerowa) i bez odczytu `settings_get()`.
 - Usuń `remember_treadmill`; wywołanie rejestracji to
