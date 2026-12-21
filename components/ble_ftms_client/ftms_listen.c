@@ -84,6 +84,8 @@ static void replace_listen(const listen_request_t *request);
 static void wait_for_stop(const listen_request_t *request);
 static void disconnect_on_host(void);
 static stop_result_t stop_listening(void);
+static stop_result_t stop_scanning(void);
+static stop_result_t close_saved_link_or_idle(void);
 static bool stop_scan(void);
 static stop_result_t cancel_pending_listen(void);
 static bool find_saved_link(uint16_t *conn_handle);
@@ -324,11 +326,7 @@ static stop_result_t stop_listening(void)
 {
     // Checked first: a refused scan stop must leave the state, target and session untouched
     if (ftms_client_get_state() == FTMS_STATE_SCANNING) {
-        if (!stop_scan()) {
-            return STOP_REFUSED;
-        }
-        ftms_client_set_state(FTMS_STATE_IDLE);
-        return STOP_DONE;
+        return stop_scanning();
     }
 
     s_should_reconnect = false;
@@ -336,9 +334,22 @@ static stop_result_t stop_listening(void)
     if (ble_gap_conn_active()) {
         return cancel_pending_listen();
     }
+    return close_saved_link_or_idle();
+}
 
-    // No procedure, yet a link: the controller connected before the host reported it, or NimBLE
-    // refused to close this link earlier
+static stop_result_t stop_scanning(void)
+{
+    if (!stop_scan()) {
+        return STOP_REFUSED;
+    }
+    ftms_client_set_state(FTMS_STATE_IDLE);
+    return STOP_DONE;
+}
+
+// No procedure, yet maybe a link: the controller connected before the host reported it, or NimBLE
+// refused to close this link earlier
+static stop_result_t close_saved_link_or_idle(void)
+{
     uint16_t conn_handle;
     if (find_saved_link(&conn_handle)) {
         if (!drop_link(conn_handle)) {
