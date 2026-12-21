@@ -234,10 +234,15 @@ T1z: nie; T2: nie (brak zapisanego stanu)
     procedura (`ble_gap_conn_active()`, nasłuch poprzedniego celu, którego
     Task 1 jeszcze nie anuluje) → `'W'` „Connect refused: listen pending”,
     adres, znacznik sesji i flaga bez zmian (Task 2 zastępuje tę odmowę
-    anulowaniem); inaczej `ftms_client_begin_session()`,
-    `ble_gap_disc_cancel`, zapamiętanie adresu, flaga ponowień `true`, stan
-    `FTMS_STATE_RECONNECTING`, `listen_now`. Znacznik i adres zmienia więc
-    tylko start, po którym żadna procedura poprzedniego celu już nie trwa.
+    anulowaniem); stan `SCANNING` → `ble_gap_disc_cancel()`: 0 albo
+    `BLE_HS_EALREADY` (skan już się skończył) → dalej; inny `rc`
+    (`ble_gap.c:6726-6731` zwraca go przed resetem procedury, skan trwa) →
+    `'E'` „Scan stop failed (rc=N)”, stan zostaje `SCANNING`, bez
+    `ble_gap_connect` i ponowienia, adres, znacznik i flaga bez zmian;
+    dalej `ftms_client_begin_session()`, zapamiętanie adresu, flaga ponowień
+    `true`, stan `FTMS_STATE_RECONNECTING`, `listen_now`. Znacznik i adres
+    zmienia więc tylko start, po którym żadna procedura poprzedniego celu ani
+    skan już nie trwa.
   - `void ftms_client_begin_session(void)` (`ftms_client_internal.h`,
     `ble_ftms_client.c`) — ustawia znacznik nowej sesji (`s_new_session` pod
     `s_session_mux`), który czyta `ftms_client_connection_is_new`
@@ -391,8 +396,9 @@ wywołań i ustawianym wynikiem; deklaracja `ftms_client_begin_session` w
 
 - `ble_gap_connect` zapisuje każde wywołanie (adres, typ, `duration_ms`,
   `scan_itvl`, `scan_window`) w kolejności i zwraca ustawiony `rc`;
-  `ble_gap_conn_active` zwraca ustawioną wartość; `ble_gap_conn_cancel` liczy
-  wywołania i zwraca ustawiony `rc`;
+  `ble_gap_conn_active` zwraca ustawioną wartość; `ble_gap_conn_cancel` i
+  `ble_gap_disc_cancel` liczą wywołania i zwracają ustawiony `rc`; fake'i GAP
+  zapisują wspólny dziennik kolejności wywołań;
 - kolejka hosta: `ble_npl_eventq_put` dopisuje zdarzenie, `host_run()` testu
   wykonuje kolejkę do pustej; callout zapisuje ostatnie ticki i aktywność
   (`reset` → aktywny, `stop` → nieaktywny, `ble_npl_callout_is_active` ją
@@ -428,6 +434,15 @@ Test dołącza `ftms_state.c` i `ftms_listen.c`; wpisy dziennika czyta przez API
   `STREAMING` (link A wygrał), `ftms_listen_start(B, 1)`, `host_run()` →
   nadal jedno `ftms_client_begin_session` i jedno `ble_gap_connect`, stan
   `STREAMING`, ostatni wpis „Connect refused: treadmill connected”.
+- `test_connect_while_scanning_stops_scan_first` — test ustawia
+  `SCANNING`, `ble_gap_disc_cancel` → 0: `ftms_listen_start(A, 0)`,
+  `host_run()` → kolejność GAP `ble_gap_disc_cancel`, `ble_gap_connect` z A,
+  stan `RECONNECTING`.
+- `test_connect_refused_when_scan_stop_fails` — test ustawia `SCANNING`,
+  `ble_gap_disc_cancel` → `BLE_HS_EBUSY`: `ftms_listen_start(A, 0)`,
+  `host_run()` → zero `ble_gap_connect` i `ftms_client_begin_session`,
+  callout nieuzbrojony, stan `SCANNING`, ostatni wpis „Scan stop failed
+  (rc=15)”.
 - `test_link_lost_relistens_at_once` — po starcie A
   `ftms_listen_on_link_lost()`: stan `RECONNECTING`; po
   `ftms_listen_resume()` callout z 0 ticków; `expire_retry()` → drugie
@@ -786,8 +801,10 @@ wspólny dziennik kolejności wywołań. Dane: A =
 `host_run()` i `ble_gap_conn_active` = 1, chyba że podano inaczej. Atrapy
 idą za NimBLE: przed zdarzeniem kończącym procedurę
 (`ftms_listen_on_connect_failed`, `ftms_listen_on_link_up`) test ustawia
-`ble_gap_conn_active` = 0, a po `ftms_listen_on_link_down(h)`
-`ble_gap_conn_find_by_addr` zwraca `BLE_HS_ENOTCONN`:
+`ble_gap_conn_active` = 0, a przed `ftms_listen_on_link_down(h)` usuwa
+uchwyt z atrapy tablicy połączeń (`ble_gap_conn_find_by_addr` zwraca
+`BLE_HS_ENOTCONN`), bo NimBLE zgłasza rozłączenie po usunięciu linku, a
+callback od razu wykonuje oczekujące żądanie:
 
 - `test_switch_waits_for_cancel` — cancel 0: `ftms_listen_start(B, 1)`,
   `host_run()` → jedno `ble_gap_conn_cancel`, nadal jedno `ble_gap_connect`;
