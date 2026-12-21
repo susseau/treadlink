@@ -8,9 +8,9 @@ static const char *TAG = "ftms_client";
 
 static volatile ftms_state_t s_state = FTMS_STATE_IDLE;
 static ftms_state_cb_t s_state_cb;
-// Holds each state write together with its report: changes come from the NimBLE host,
-// ftms_recon and HTTP tasks, and a report overtaken by a newer one would leave the listener
-// with a stale state
+// Holds each state write together with its report: changes come from the NimBLE host and
+// HTTP tasks, and a report overtaken by a newer one would leave the listener with a stale
+// state
 static StaticSemaphore_t s_state_lock_buf;
 static SemaphoreHandle_t s_state_lock;
 

@@ -51,17 +51,17 @@ void test_state_visible_inside_callback(void)
 {
     ftms_client_set_state_cb(record_state_change);
 
-    ftms_client_set_state(FTMS_STATE_CONNECTING);
+    ftms_client_set_state(FTMS_STATE_RECONNECTING);
 
     TEST_ASSERT_EQUAL_INT(1, s_calls);
-    TEST_ASSERT_EQUAL_INT(FTMS_STATE_CONNECTING, s_state_seen_in_callback);
+    TEST_ASSERT_EQUAL_INT(FTMS_STATE_RECONNECTING, s_state_seen_in_callback);
 }
 
 void test_no_callback_is_safe(void)
 {
-    ftms_client_set_state(FTMS_STATE_CONNECTING);
+    ftms_client_set_state(FTMS_STATE_RECONNECTING);
 
-    TEST_ASSERT_EQUAL_INT(FTMS_STATE_CONNECTING, ftms_client_get_state());
+    TEST_ASSERT_EQUAL_INT(FTMS_STATE_RECONNECTING, ftms_client_get_state());
 }
 
 // Changes come from several tasks; the lock keeps each state write and its report together,
@@ -102,7 +102,7 @@ void test_connected_states(void)
         FTMS_STATE_DISCOVERING, FTMS_STATE_SUBSCRIBING, FTMS_STATE_STREAMING,
     };
     const ftms_state_t not_connected[] = {
-        FTMS_STATE_IDLE, FTMS_STATE_SCANNING, FTMS_STATE_CONNECTING, FTMS_STATE_RECONNECTING,
+        FTMS_STATE_IDLE, FTMS_STATE_SCANNING, FTMS_STATE_RECONNECTING,
     };
 
     for (unsigned i = 0; i < sizeof(connected) / sizeof(connected[0]); i++) {

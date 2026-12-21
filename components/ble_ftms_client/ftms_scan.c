@@ -1,5 +1,6 @@
 #include "ble_ftms_client.h"
 #include "ftms_client_internal.h"
+#include "event_log.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_gap.h"
@@ -22,34 +23,17 @@ void ftms_client_set_scan_cb(ftms_scan_cb_t cb)
     s_scan_cb = cb;
 }
 
-// A scan here would move the state off a live link or pending connect without closing it
-static bool treadmill_connected(ftms_state_t state)
+void ftms_scan_begin(void)
 {
-    return state >= FTMS_STATE_CONNECTING && state <= FTMS_STATE_STREAMING;
-}
-
-esp_err_t ftms_client_scan_start(void)
-{
-    ftms_state_t state = ftms_client_get_state();
-    if (treadmill_connected(state)) {
-        ESP_LOGW(TAG, "Scan refused: treadmill connected");
-        return ESP_ERR_INVALID_STATE;
-    }
-
-    // Stop any active reconnect before scanning
-    if (state == FTMS_STATE_RECONNECTING) {
-        ftms_client_cancel_reconnect();
-    }
-
     s_scan_count = 0;
     ftms_client_set_state(FTMS_STATE_SCANNING);
     if (start_discovery() != 0) {
         ftms_client_set_state(FTMS_STATE_IDLE);
-        return ESP_FAIL;
+        event_log('E', "Scan start failed");
+        return;
     }
 
     ESP_LOGI(TAG, "Scanning for FTMS devices (%ds)...", SCAN_DURATION_MS / 1000);
-    return ESP_OK;
 }
 
 static int start_discovery(void)

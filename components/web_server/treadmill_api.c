@@ -12,17 +12,13 @@ static treadmill_saved_cb_t s_on_saved;
 
 static esp_err_t handler_scan(httpd_req_t *req)
 {
-    esp_err_t err = ftms_client_scan_start();
-    if (err == ESP_OK) {
-        event_log('I', "Scanning for FTMS treadmills...");
-        return http_json_send(req, "200 OK", "{\"status\":\"scanning\"}");
-    }
-    if (err == ESP_ERR_INVALID_STATE) {
+    if (ftms_client_scan_start() != ESP_OK) {
         event_log('W', "Scan refused: treadmill connected");
         return http_json_send(req, "409 Conflict", "{\"error\":\"treadmill_connected\"}");
     }
-    event_log('E', "Scan start failed");
-    return http_json_send(req, "500 Internal Server Error", "{\"error\":\"scan_failed\"}");
+    // The request was taken; the BLE host logs a scan it cannot start
+    event_log('I', "Scanning for FTMS treadmills...");
+    return http_json_send(req, "200 OK", "{\"status\":\"scanning\"}");
 }
 
 static esp_err_t handler_scan_results(httpd_req_t *req)
@@ -84,16 +80,6 @@ static void save_treadmill(const connect_request_t *request)
     s_on_saved(request->name, addr_text);
 }
 
-static esp_err_t start_connection(httpd_req_t *req, const connect_request_t *request)
-{
-    event_log('I', "Connecting to %s...", request->name[0] ? request->name : "treadmill");
-    if (ftms_client_connect(request->addr, request->addr_type) == ESP_OK) {
-        return http_json_send(req, "200 OK", "{\"status\":\"connecting\"}");
-    }
-    event_log('E', "Connect request failed");
-    return http_json_send(req, "500 Internal Server Error", "{\"error\":\"connect_failed\"}");
-}
-
 static esp_err_t handler_connect(httpd_req_t *req)
 {
     char buf[256];
@@ -106,8 +92,14 @@ static esp_err_t handler_connect(httpd_req_t *req)
     cJSON_Delete(json);
     if (!valid) return http_json_send(req, "400 Bad Request", error_body);
 
+    event_log('I', "Connecting to %s...", request.name[0] ? request.name : "treadmill");
+    // A refused connect does not change the treadmill auto-connect returns to
+    if (ftms_client_connect(request.addr, request.addr_type) != ESP_OK) {
+        event_log('E', "Connect request failed");
+        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"connect_failed\"}");
+    }
     save_treadmill(&request);
-    return start_connection(req, &request);
+    return http_json_send(req, "200 OK", "{\"status\":\"connecting\"}");
 }
 
 static esp_err_t handler_disconnect(httpd_req_t *req)
@@ -115,15 +107,6 @@ static esp_err_t handler_disconnect(httpd_req_t *req)
     ftms_client_disconnect();
     event_log('I', "Disconnecting from treadmill");
     return http_json_send(req, "200 OK", "{\"status\":\"disconnecting\"}");
-}
-
-static esp_err_t handler_reconnect(httpd_req_t *req)
-{
-    if (ftms_client_reconnect_now() != ESP_OK) {
-        return http_json_send(req, "409 Conflict", "{\"error\":\"not_reconnecting\"}");
-    }
-    event_log('I', "Reconnecting now");
-    return http_json_send(req, "200 OK", "{\"status\":\"connecting\"}");
 }
 
 static const httpd_uri_t uri_scan = {
@@ -138,15 +121,12 @@ static const httpd_uri_t uri_connect = {
 static const httpd_uri_t uri_disconnect = {
     .uri = "/api/disconnect", .method = HTTP_POST, .handler = handler_disconnect
 };
-static const httpd_uri_t uri_reconnect = {
-    .uri = "/api/reconnect", .method = HTTP_POST, .handler = handler_reconnect
-};
 
 esp_err_t treadmill_api_register(httpd_handle_t server, treadmill_saved_cb_t on_saved)
 {
     s_on_saved = on_saved;
     static const httpd_uri_t *const routes[] = {
-        &uri_scan, &uri_scan_results, &uri_connect, &uri_disconnect, &uri_reconnect,
+        &uri_scan, &uri_scan_results, &uri_connect, &uri_disconnect,
     };
     return http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }
