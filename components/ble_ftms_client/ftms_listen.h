@@ -19,11 +19,13 @@ void ftms_listen_on_connected(void);
 // Takes a link that came up. false: nobody listens for it any more and the module closes it, so
 // the handler must not report it as connected.
 bool ftms_listen_on_link_up(uint16_t conn_handle);
-// Takes a link that went down. true: it was a link the module closed without reporting it, so
-// the handler has nothing to tear down or report.
+// Takes a link that went down. true: it was a link the module closed and the handler never
+// reported as connected, so the handler has nothing to tear down or report. A waiting request
+// starts here, before the handler tears a reported link down.
 bool ftms_listen_on_link_down(uint16_t conn_handle);
 void ftms_listen_on_connect_failed(int status);
-// Sets the state the lost link leaves behind; before the GATT reset and the connection callback
+// Sets the state the lost link leaves behind, unless ftms_listen_on_link_down already did;
+// before the GATT reset and the connection callback
 void ftms_listen_on_link_lost(void);
 // Plans the listen for the lost treadmill; after the connection callback
 void ftms_listen_resume(void);

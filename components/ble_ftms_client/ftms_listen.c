@@ -65,9 +65,13 @@ static bool s_retry_armed;
 static uint16_t s_reconnect_attempts; // also read by HTTP tasks for the panel
 // True from an accepted cancel or link drop until the event that ends it
 static bool s_stopping;
-// The link this module closes without ever reporting it as connected
+// True from the link the handler reports as connected until that link is lost
+static bool s_link_reported;
+// The link this module closes to end a listen
 static uint16_t s_dropped_handle;
 static bool s_has_dropped_link;
+// The dropped link was reported as connected, so its disconnect goes through the handler
+static bool s_dropped_link_reported;
 
 typedef enum {
     STOP_DONE,    // nothing is left of the listen or scan
@@ -102,6 +106,7 @@ void ftms_listen_init(ble_gap_event_fn *gap_cb)
     s_retry_armed = false;
     s_reconnect_attempts = 0;
     s_stopping = false;
+    s_link_reported = false;
     s_has_dropped_link = false;
     s_mailbox.kind = REQUEST_NONE;
     atomic_store(&s_wake_queued, false);
@@ -120,6 +125,7 @@ esp_err_t ftms_listen_start(const uint8_t addr[6], uint8_t addr_type)
 
 void ftms_listen_on_connected(void)
 {
+    s_link_reported = true;
     s_reconnect_attempts = 0;
     disarm_retry();
 }
@@ -145,10 +151,15 @@ bool ftms_listen_on_link_down(uint16_t conn_handle)
         return false;
     }
     s_has_dropped_link = false;
+    bool handler_reported_link = s_dropped_link_reported;
+    if (handler_reported_link) {
+        // The request that finish_stop runs sets the state from here on, not the lost link
+        s_link_reported = false;
+    }
     if (s_stopping) {
         finish_stop();
     }
-    return true;
+    return !handler_reported_link;
 }
 
 void ftms_listen_on_connect_failed(int status)
@@ -168,6 +179,12 @@ void ftms_listen_on_connect_failed(int status)
 
 void ftms_listen_on_link_lost(void)
 {
+    // A link closed to end a listen left its state behind in ftms_listen_on_link_down, and the
+    // request waiting for that may have started a scan or a listen since
+    if (!s_link_reported) {
+        return;
+    }
+    s_link_reported = false;
     ftms_client_set_state(s_should_reconnect ? FTMS_STATE_RECONNECTING : FTMS_STATE_IDLE);
 }
 
@@ -398,13 +415,14 @@ static bool find_saved_link(uint16_t *conn_handle)
     return true;
 }
 
-// Closes a link the handler does not report as connected. true: its disconnect will follow, and
-// a waiting request stays until then, because the link holds one of the two connection slots
+// Closes a link nobody listens for any more. true: its disconnect will follow, and a waiting
+// request stays until then, because the link holds one of the two connection slots
 // (the watch holds the other) and the next ble_gap_connect needs it free.
 static bool drop_link(uint16_t conn_handle)
 {
     s_dropped_handle = conn_handle;
     s_has_dropped_link = true;
+    s_dropped_link_reported = s_link_reported;
 
     int rc = ble_gap_terminate(conn_handle, BLE_ERR_REM_USER_CONN_TERM);
     // BLE_HS_EALREADY: the link is closing already
