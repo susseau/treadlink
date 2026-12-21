@@ -8,8 +8,6 @@
 #include "cJSON.h"
 #include <string.h>
 
-static treadmill_saved_cb_t s_on_saved;
-
 static esp_err_t handler_scan(httpd_req_t *req)
 {
     if (ftms_client_scan_start() != ESP_OK) {
@@ -66,7 +64,7 @@ static bool read_connect_request(const cJSON *json, connect_request_t *request,
     return true;
 }
 
-// Saved for auto-connect after reboot and cached for the panel's status
+// Saved for auto-connect after reboot
 static void save_treadmill(const connect_request_t *request)
 {
     char addr_text[CONFIG_MAC_TEXT_SIZE];
@@ -76,8 +74,6 @@ static void save_treadmill(const connect_request_t *request)
     if (settings_save_treadmill(&treadmill) != SETTINGS_OK) {
         event_log('E', "Treadmill save failed");
     }
-
-    s_on_saved(request->name, addr_text);
 }
 
 static esp_err_t handler_connect(httpd_req_t *req)
@@ -122,9 +118,8 @@ static const httpd_uri_t uri_disconnect = {
     .uri = "/api/disconnect", .method = HTTP_POST, .handler = handler_disconnect
 };
 
-esp_err_t treadmill_api_register(httpd_handle_t server, treadmill_saved_cb_t on_saved)
+esp_err_t treadmill_api_register(httpd_handle_t server)
 {
-    s_on_saved = on_saved;
     static const httpd_uri_t *const routes[] = {
         &uri_scan, &uri_scan_results, &uri_connect, &uri_disconnect,
     };
