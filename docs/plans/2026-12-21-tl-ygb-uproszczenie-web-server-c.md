@@ -32,10 +32,24 @@ i formatach danych)
 - Decyzja użytkownika: weryfikacja `pio run`, `pio test -e native`, potem OTA i
   curl endpointów na urządzeniu.
 
+## Odstępstwa
+
+- Pkt 2 ticketu (usunąć zerowanie w `web_server_set_connection_status`):
+  zerowanie zostaje jako jedna linia zerująca zapisaną próbkę przy przejściu z
+  połączonej do rozłączonej bieżni. Powód: ponowne połączenie ustawia flagę
+  przed pierwszą nową próbką (`main/main.c:91`), więc bez tego `/api/status`
+  pokazałby pomiary sprzed rozłączenia. Zerowanie przy odczycie też zostaje:
+  `/api/simulate` publikuje próbkę bez połączonej bieżni (`main/main.c:49`).
+- Task 2: błąd rejestracji własnych tras (dziś ignorowany) przerywa start jak
+  błąd każdego modułu; `main/main.c:125` (`ESP_ERROR_CHECK`) zrestartuje wtedy
+  urządzenie zamiast uruchomić serwer bez tras panelu.
+
 ## File Structure
 
 - `components/web_server/web_server.c` — wystawia publiczne API komponentu dla
-  `main`; zależy od: `components/web_server/treadmill_api.h`,
+  `main`: start serwera, stan na żywo i trasy status/log/simulate; → bez kodu:
+  serwowanie strony głównej przechodzi do `pwa_assets.c` (Task 4), dalszy
+  podział poza zakresem ticketu; zależy od: `components/web_server/treadmill_api.h`,
   `components/web_server/pwa_assets.h`
 - `components/web_server/treadmill_api.h` — deklaruje rejestrację API
   połączenia z bieżnią; → bez kodu: usunięcie typu callbacku i drugiego
@@ -78,7 +92,7 @@ i formatach danych)
 
 **Wzorce:**
 
-- `components/web_server/config_api.c` — `handler_config` bierze
+- `components/web_server/config_api.c` — `handler_config_get` bierze
   `settings_get()` do zmiennej lokalnej i z niej buduje JSON w tym samym
   handlerze
 
@@ -120,8 +134,14 @@ build firmware, brak starych nazw i Task 5 na urządzeniu.
   `treadmill_name`/`treadmill_addr` wskazują na nią); pomiary z `live.sample`
   (`cadence_spm` z `live.sample.rsc.cadence_spm`), flagi z `live`.
 - `web_server_update_data` przepisuje `*sample` i obie flagi pod mutexem.
-- `web_server_set_connection_status` ustawia tylko obie flagi pod mutexem;
-  zerowanie pomiarów znika (robi je odczyt).
+- `web_server_set_connection_status` pod mutexem: przy przejściu
+  `s_live.treadmill_connected` z `true` na `false` zeruje `s_live.sample`
+  (`= (telemetry_sample_t){0}`, zamiast sześciu przypisań), potem ustawia obie
+  flagi; komentarz nad zerowaniem:
+
+  ```c
+  // A reconnect sets the flag before the first new sample, so the old one must not survive
+  ```
 - `web_server_init` tylko tworzy mutex: bez `memset` (zmienna statyczna jest
   zerowa) i bez odczytu `settings_get()`.
 - Usuń `remember_treadmill`; wywołanie rejestracji to
@@ -153,6 +173,8 @@ Oczekiwany wynik: kod 0, firmware się buduje, starych nazw nie ma.
 git add components/web_server/web_server.c components/web_server/treadmill_api.c components/web_server/treadmill_api.h &&
   git commit -m "tl-ygb: status czyta bieżnię z settings, stan na żywo jako próbka telemetrii"
 ```
+
+Oczekiwany wynik: kod 0, commit z plikami tasku utworzony.
 
 ---
 
@@ -227,6 +249,8 @@ git add components/web_server/web_server.c &&
   git commit -m "tl-ygb: web_server_start rejestruje moduły API z tablicy"
 ```
 
+Oczekiwany wynik: kod 0, commit z plikami tasku utworzony.
+
 ---
 
 ## Task 3: Odpowiedzi JSON przez http_json_send
@@ -295,6 +319,8 @@ ma.
 git add components/web_server/web_server.c components/web_server/control_api.c &&
   git commit -m "tl-ygb: odpowiedzi simulate i control przez http_json_send"
 ```
+
+Oczekiwany wynik: kod 0, commit z plikami tasku utworzony.
 
 ---
 
@@ -391,17 +417,30 @@ git add components/web_server/web_server.c components/web_server/pwa_assets.c co
   git commit -m "tl-ygb: strona główna serwowana przez pwa_assets"
 ```
 
+Oczekiwany wynik: kod 0, commit z plikami tasku utworzony.
+
 ---
 
 ## Task 5: Weryfikacja na urządzeniu
 
-**Pliki:** brak nowych/zmienionych — wynik: raport tasku
+**Pliki:**
+
+- Zmodyfikuj: `components/web_server/web_server.c`
+- Zmodyfikuj: `components/web_server/treadmill_api.c`
+- Zmodyfikuj: `components/web_server/treadmill_api.h`
+- Zmodyfikuj: `components/web_server/control_api.c`
+- Zmodyfikuj: `components/web_server/pwa_assets.c`
+- Zmodyfikuj: `components/web_server/pwa_assets.h`
+
+Pliki zmieniasz tylko przy defekcie z Kroku 0 lub 4; wynik tasku to raport w
+notatce ticketu.
 
 **Interfejsy:**
 
 - Konsumuje: firmware z Tasków 1-4; `tools/flash/wifi.sh [host]`; urządzenie
   pod `tread.local`
-- Produkuje: raport porównania odpowiedzi przed i po wgraniu
+- Produkuje: raport porównania odpowiedzi przed i po wgraniu, dopisany do
+  ticketu (Krok 5)
 
 **Wzorce:**
 
@@ -410,7 +449,8 @@ git add components/web_server/web_server.c components/web_server/pwa_assets.c co
 
 **Reguły stosowalne:**
 
-- Brak — task tylko weryfikuje, nie zmienia kodu.
+- Brak — task weryfikuje; ewentualna poprawka trzyma reguły tasku, który
+  zmieniał dany plik.
 
 **Tryb wykonania (rekomendacja):** inline-batch — wymaga urządzenia w sieci i
 ewentualnie użytkownika (token, wyłączony trening).
@@ -420,6 +460,15 @@ podane w krokach.
 
 Bezpieczeństwo: `/api/control` dostaje tylko nieznaną akcję `noop`, która nie
 wysyła komendy do bieżni; `/api/simulate` tylko prędkość 0.
+
+- [ ] **Krok 0: Zbuduj i przetestuj końcowy firmware**
+
+```bash
+pio run && pio test -e native
+```
+
+Oczekiwany wynik: kod 0 obu komend — firmware się buduje, testy natywne
+przechodzą. Inny kod to defekt (patrz „Defekt” niżej); bez kodu 0 nie wgrywaj.
 
 - [ ] **Krok 1: Zapisz odpowiedzi starego firmware**
 
@@ -431,11 +480,15 @@ mkdir -p /tmp/tl-ygb/before &&
   curl -fsS -D /tmp/tl-ygb/before/icon.h -o /dev/null http://tread.local/icon-192.png &&
   curl -fsS -o /tmp/tl-ygb/before/status.json http://tread.local/api/status &&
   curl -fsS -o /tmp/tl-ygb/before/log.json 'http://tread.local/api/log?after=0' &&
-  curl -sS -D /tmp/tl-ygb/before/sim.h -o /tmp/tl-ygb/before/sim.json -X POST -H 'Content-Type: application/json' -d '{"speed_kmh":0,"incline_pct":0}' http://tread.local/api/simulate &&
-  curl -sS -D /tmp/tl-ygb/before/ctrl.h -o /tmp/tl-ygb/before/ctrl.json -X POST -H 'Content-Type: application/json' -d '{"action":"noop"}' http://tread.local/api/control
+  curl -fsS -D /tmp/tl-ygb/before/sim.h -o /tmp/tl-ygb/before/sim.json -X POST -H 'Content-Type: application/json' -d '{"speed_kmh":0,"incline_pct":0}' http://tread.local/api/simulate &&
+  curl -fsS -o /tmp/tl-ygb/before/status-ctrl.json http://tread.local/api/status &&
+  curl -fsS -D /tmp/tl-ygb/before/ctrl.h -o /tmp/tl-ygb/before/ctrl.json -X POST -H 'Content-Type: application/json' -d '{"action":"noop"}' http://tread.local/api/control
 ```
 
-Oczekiwany wynik: kod 0, pliki zapisane.
+Oczekiwany wynik: kod 0 — `-f` przepuszcza tylko HTTP 2xx, więc każda trasa
+istnieje i odpowiedziała (`simulate` ma callback z `main/main.c:122`, stąd
+`{"status":"ok"}`, a `control` zawsze HTTP 200). Kod 6/7 (brak hosta lub
+połączenia) to środowisko: zapytaj użytkownika o adres urządzenia.
 
 - [ ] **Krok 2: Wgraj firmware**
 
@@ -443,17 +496,25 @@ Oczekiwany wynik: kod 0, pliki zapisane.
 tools/flash/wifi.sh tread.local
 ```
 
-Oczekiwany wynik: kod 0 i linia `Running <wersja>`; inne wyniki obsłuż według
+Oczekiwany wynik: kod 0 i linia `Running <wersja>`, gdzie `<wersja>` to
+wersja zbudowanego obrazu (`VERSION` z sufiksem commita według
+`cmake/project_version.cmake`, inna niż na `main`) i różni się od `version` w
+`/tmp/tl-ygb/before/status.json`; inne wyniki obsłuż według
 `skills/flash-firmware/SKILL.md`.
 
 - [ ] **Krok 3: Zapisz odpowiedzi nowego firmware**
 
 Te same komendy co w Kroku 1 z katalogiem `/tmp/tl-ygb/after` zamiast
-`/tmp/tl-ygb/before`.
+`/tmp/tl-ygb/before`, potem próba filtra logu od ostatniego wpisu:
 
-Oczekiwany wynik: kod 0.
+```bash
+last=$(jq '.[-1].id' /tmp/tl-ygb/after/log.json) &&
+  curl -fsS -o /tmp/tl-ygb/after/log-after.json "http://tread.local/api/log?after=$last"
+```
 
-- [ ] **Krok 4: Porównaj i zapisz wynik**
+Oczekiwany wynik: kod 0 — z tego samego powodu co w Kroku 1.
+
+- [ ] **Krok 4: Porównaj**
 
 Porównaj pliki `before` i `after`:
 
@@ -461,10 +522,33 @@ Porównaj pliki `before` i `after`:
   `Cache-Control: no-cache`.
 - `icon.h`: oba mają `Content-Type: image/png`, `Cache-Control: max-age=86400`.
 - `status.json`: te same klucze; `treadmill_name` i `treadmill_addr` takie
-  same; różni się `version` i wartości pomiarów.
-- `log.json`: poprawny JSON z wpisami, w `after` jest `TreadLink started`.
-- `sim.h`/`sim.json` i `ctrl.h`/`ctrl.json`: ten sam status HTTP `200` i to
-  samo ciało.
+  same (konfiguracji nie zmieniasz między odczytami); `version` w `after`
+  równa `<wersja>` z Kroku 2. Pomiary mogą być równe albo różne; przy
+  `treadmill_connected: false` wszystkie są `0`.
+- `log.json`: tablica wpisów z `id`; w `after` jest `TreadLink started`.
+  `log-after.json` nie zawiera wpisu o `id <= $last` (zwykle `[]`).
+- `sim.h`/`sim.json`: w obu `HTTP/1.1 200` i `{"status":"ok"}`.
+- `ctrl.h`/`ctrl.json`: w obu `HTTP/1.1 200`; ciało według pola `control` z
+  `status-ctrl.json` tego samego odczytu: `granted` →
+  `{"status":"ok"}`, inna wartość →
+  `{"error":"no_control","msg":"Treadmill control not available"}`. Różne
+  stany sterowania przed i po nie są defektem.
 
-Rozbieżność to defekt: napraw ją w tym tasku commitem `fix:` i powtórz Kroki
-2-4. Wynik porównania trafia do raportu tasku.
+Oczekiwany wynik: każdy punkt spełniony.
+
+**Defekt** (niespełniony punkt Kroku 0 lub 4, który nie wynika z sieci ani
+stanu bieżni): napraw go w plikach z sekcji „Pliki”, zacommituj jako
+`fix: tl-ygb <opis>`, powtórz Kroki 0 i 2-4. Błąd sieci lub urządzenia
+niedostępnego: zapytaj użytkownika, nie zmieniaj kodu.
+
+- [ ] **Krok 5: Zapisz raport**
+
+```bash
+bd update tl-ygb --append-notes "<raport>"
+```
+
+`<raport>`: wersja przed i po, wynik (OK/FAIL) każdego punktu Kroku 4 z
+rozbieżnością, jeśli była, oraz commity `fix:`, jeśli powstały. Ten sam raport
+podaj w odpowiedzi tasku.
+
+Oczekiwany wynik: kod 0, notatka dopisana do ticketu.
