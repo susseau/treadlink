@@ -500,8 +500,8 @@ mkdir -p /tmp/tl-ygb/before &&
   curl -fsS -o /tmp/tl-ygb/before/ctrl-post.json http://tread.local/api/status
 ```
 
-Oczekiwany wynik: kod 0 — `-f` przepuszcza tylko HTTP 2xx, więc każda trasa
-starego firmware istnieje i odpowiedziała (`simulate` ma callback z
+Oczekiwany wynik: kod 0 — `-f` przerywa przy HTTP 4xx/5xx, więc każda trasa
+starego firmware istnieje i odpowiedziała (kod 200 sprawdza Krok 4) (`simulate` ma callback z
 `main/main.c:122`, stąd `{"status":"ok"}`; `control` zawsze HTTP 200). Kod
 6/7 (brak hosta lub połączenia) to środowisko: zapytaj użytkownika o adres
 urządzenia.
@@ -545,7 +545,8 @@ błąd połączenia (curl bez odpowiedzi): zapytaj użytkownika, nie zmieniaj ko
 
 - [ ] **Krok 4: Porównaj**
 
-Każdy plik `after/<nazwa>.h` z Kroku 3 ma `HTTP/1.1 200`; każdy
+Każdy plik `before/<nazwa>.h` z Kroku 1 i `after/<nazwa>.h` z Kroku 3 ma
+`HTTP/1.1 200`; każdy
 `after/<nazwa>.json` poza `index` i `icon` to poprawny JSON. Dalej porównaj
 `before` i `after`:
 
@@ -557,29 +558,32 @@ Każdy plik `after/<nazwa>.h` z Kroku 3 ma `HTTP/1.1 200`; każdy
   równa `<wersja>` z Kroku 2. Pomiary mogą być równe albo różne; przy
   `treadmill_connected: false` wszystkie są `0`.
 - `log.json`: tablica wpisów z liczbowym `id`, w `after` jest `TreadLink
-  started`. `log-after.json` istnieje i nie zawiera wpisu o `id <= $last`
-  (zwykle `[]`); brak pliku (pusty log albo `id` nie jest liczbą) to
+  started`. `log-after.json` istnieje i jest tablicą (także pustą),
+  której każdy wpis ma liczbowe `id > $last`
+  (`jq -e --argjson l $last 'type=="array" and all(.[]; (.id|type)=="number" and .id > $l)'`); brak pliku (pusty log albo `id` nie jest liczbą) to
   niezaliczony punkt. `log-max.json` to dokładnie `[]`: `strtoul` przy
   przepełnieniu daje `ULONG_MAX`, a filtr pomija `id <= after_id`.
 - `sim.h`/`sim.json`: w obu `{"status":"ok"}`, bo `main` zawsze ustawia
   callback (`main/main.c:122`); gałąź `no_callback` (HTTP 500) nie jest
   osiągalna na urządzeniu.
 - `ctrl.json`: `ctrl-pre.json` i `ctrl-post.json` mają pole `control` o
-  wartości `unsupported`, `requesting`, `granted` albo `denied`. Gdy obie
-  wartości są równe, ciało `ctrl.json` zależy od nich: `granted` →
-  `{"status":"ok"}`, inna → `{"error":"no_control","msg":"Treadmill control
-  not available"}`. Gdy wartości się różnią albo ciało nie pasuje do równych
-  wartości, stan mógł zmienić się w trakcie: powtórz trzy żądania
-  `ctrl-pre`/`ctrl`/`ctrl-post` tego odczytu do 3 razy. Zgodność w którejkolwiek
-  próbie zalicza punkt; brak zgodności we wszystkich to wynik „niestabilny
-  stan sterowania”: nie defekt, przejdź do Kroku 5 i podaj go w raporcie.
+  wartości `unsupported`, `requesting`, `granted` albo `denied`; `ctrl.json`
+  to dokładnie `{"status":"ok"}` albo `{"error":"no_control","msg":"Treadmill
+  control not available"}` — inne ciało to defekt. Przy równych wartościach
+  `control` ciało musi im odpowiadać: `granted` → `{"status":"ok"}`, inna →
+  `no_control`; niezgodność przy równych wartościach to defekt. Gdy wartości
+  `ctrl-pre` i `ctrl-post` się różnią, stan zmienił się w trakcie: powtórz trzy
+  żądania tego odczytu do 3 razy. Próba z równymi wartościami rozstrzyga punkt
+  jak wyżej; gdy we wszystkich wartości się różnią, wynik to „niestabilny stan
+  sterowania”: nie defekt, przejdź do Kroku 5 i podaj go w raporcie.
   Różne stany przed i po wgraniu nie są defektem.
 
 Oczekiwany wynik: każdy punkt spełniony albo sterowanie „niestabilne”.
 
 **Defekt** (niespełniony punkt Kroku 0 lub 4, który nie wynika z sieci ani
 stanu bieżni): napraw go w plikach z sekcji „Pliki”, zacommituj jako
-`fix: tl-ygb <opis>` i wróć do Kroku 0 (Krok 1 pomija zapisaną bazę). Błąd
+`fix: tl-ygb <opis>` (kod 0, commit utworzony; inny kod: popraw przyczynę i
+ponów commit) i wróć do Kroku 0 (Krok 1 pomija zapisaną bazę). Błąd
 sieci lub niedostępne urządzenie: zapytaj użytkownika, nie zmieniaj kodu.
 
 - [ ] **Krok 5: Zapisz raport**
