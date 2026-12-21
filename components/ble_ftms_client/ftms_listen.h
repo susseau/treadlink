@@ -2,6 +2,7 @@
 
 #include "esp_err.h"
 #include "host/ble_gap.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 // Listen cycle of the FTMS client: keeps a connect pending for the saved treadmill, so the link
@@ -15,6 +16,12 @@ void ftms_listen_init(ble_gap_event_fn *gap_cb);
 esp_err_t ftms_listen_start(const uint8_t addr[6], uint8_t addr_type);
 
 void ftms_listen_on_connected(void);
+// Takes a link that came up. false: nobody listens for it any more and the module closes it, so
+// the handler must not report it as connected.
+bool ftms_listen_on_link_up(uint16_t conn_handle);
+// Takes a link that went down. true: it was a link the module closed without reporting it, so
+// the handler has nothing to tear down or report.
+bool ftms_listen_on_link_down(uint16_t conn_handle);
 void ftms_listen_on_connect_failed(int status);
 // Sets the state the lost link leaves behind; before the GATT reset and the connection callback
 void ftms_listen_on_link_lost(void);

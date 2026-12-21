@@ -40,36 +40,46 @@ static int ftms_gap_event(struct ble_gap_event *event, void *arg)
 {
     switch (event->type) {
     case BLE_GAP_EVENT_CONNECT:
-        if (event->connect.status == 0) {
-            s_conn_handle = event->connect.conn_handle;
-            ftms_client_set_state(FTMS_STATE_DISCOVERING);
-            ftms_listen_on_connected();
-            xTimerStart(s_discovery_timer, 0);
-            ESP_LOGI(TAG, "Connected to treadmill (handle=%d)", s_conn_handle);
-
-            // Request faster supervision timeout (4s) for quicker dropout detection
-            struct ble_gap_upd_params conn_params = {
-                .itvl_min = 24,             // 30ms
-                .itvl_max = 40,             // 50ms
-                .latency = 0,
-                .supervision_timeout = 400, // 4 seconds (vs default ~20s)
-                .min_ce_len = 0,
-                .max_ce_len = 0,
-            };
-            ble_gap_update_params(s_conn_handle, &conn_params);
-
-            ftms_gatt_start(s_conn_handle);
-
-            if (s_conn_cb) s_conn_cb(true);
-            portENTER_CRITICAL(&s_session_mux);
-            s_new_session = false;
-            portEXIT_CRITICAL(&s_session_mux);
-        } else {
+        if (event->connect.status != 0) {
             ftms_listen_on_connect_failed(event->connect.status);
+            break;
         }
+        if (!ftms_listen_on_link_up(event->connect.conn_handle)) {
+            ESP_LOGW(TAG, "Treadmill link no longer wanted, closing (handle=%d)",
+                     event->connect.conn_handle);
+            break;
+        }
+
+        s_conn_handle = event->connect.conn_handle;
+        ftms_client_set_state(FTMS_STATE_DISCOVERING);
+        xTimerStart(s_discovery_timer, 0);
+        ESP_LOGI(TAG, "Connected to treadmill (handle=%d)", s_conn_handle);
+
+        // Request faster supervision timeout (4s) for quicker dropout detection
+        struct ble_gap_upd_params conn_params = {
+            .itvl_min = 24,             // 30ms
+            .itvl_max = 40,             // 50ms
+            .latency = 0,
+            .supervision_timeout = 400, // 4 seconds (vs default ~20s)
+            .min_ce_len = 0,
+            .max_ce_len = 0,
+        };
+        ble_gap_update_params(s_conn_handle, &conn_params);
+
+        ftms_gatt_start(s_conn_handle);
+
+        if (s_conn_cb) s_conn_cb(true);
+        portENTER_CRITICAL(&s_session_mux);
+        s_new_session = false;
+        portEXIT_CRITICAL(&s_session_mux);
         break;
 
     case BLE_GAP_EVENT_DISCONNECT:
+        if (ftms_listen_on_link_down(event->disconnect.conn.conn_handle)) {
+            ESP_LOGI(TAG, "Unwanted treadmill link closed (reason=%d)", event->disconnect.reason);
+            break;
+        }
+
         ESP_LOGW(TAG, "Disconnected from treadmill (reason=%d)", event->disconnect.reason);
         xTimerStop(s_discovery_timer, 0);
         ftms_listen_on_link_lost();

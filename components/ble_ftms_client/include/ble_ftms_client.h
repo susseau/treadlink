@@ -38,6 +38,8 @@ void ftms_client_set_state_cb(ftms_state_cb_t cb);
 // Calls the state callback with the current state, in order with the reports of changes;
 // only after ftms_client_init
 void ftms_client_resend_state(void);
+// Asks for a scan, which first ends a listen: ESP_OK means the request was taken, the outcome
+// shows in the state and the event log. ESP_ERR_INVALID_STATE when a treadmill is connected.
 esp_err_t ftms_client_scan_start(void);
 esp_err_t ftms_client_scan_stop(void);
 // Asks to listen for the saved treadmill: the connection comes with its first advertisement.
@@ -48,6 +50,8 @@ bool ftms_client_connection_is_new(void);
 // Skips the pause after a refused or ended listen; keeps the workout distance.
 // ESP_ERR_INVALID_STATE outside FTMS_STATE_RECONNECTING.
 esp_err_t ftms_client_reconnect_now(void);
+// Asks to close the link, or to end the listen or scan, and to stop returning to the treadmill:
+// always ESP_OK, the outcome shows in the state and the event log
 esp_err_t ftms_client_disconnect(void);
 bool ftms_client_is_connected(void);
 ftms_state_t ftms_client_get_state(void);
