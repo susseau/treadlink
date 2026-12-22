@@ -5,6 +5,8 @@
 
 static const char *TAG = "pwa_assets";
 
+extern const uint8_t index_html_gz_start[] asm("_binary_index_html_gz_start");
+extern const uint8_t index_html_gz_end[] asm("_binary_index_html_gz_end");
 extern const uint8_t manifest_start[] asm("_binary_manifest_webmanifest_start");
 extern const uint8_t manifest_end[] asm("_binary_manifest_webmanifest_end");
 extern const uint8_t icon_192_start[] asm("_binary_icon_192_png_start");
@@ -20,13 +22,48 @@ typedef struct {
     const uint8_t *start;
     const uint8_t *end;
     const char *content_type;
+    const char *cache_control;
+    const char *content_encoding; // NULL: sent as is
 } pwa_asset_t;
 
-static const pwa_asset_t s_manifest = {manifest_start, manifest_end, "application/manifest+json"};
-static const pwa_asset_t s_icon_192 = {icon_192_start, icon_192_end, "image/png"};
-static const pwa_asset_t s_icon_512 = {icon_512_start, icon_512_end, "image/png"};
-static const pwa_asset_t s_favicon_svg = {favicon_svg_start, favicon_svg_end, "image/svg+xml"};
-static const pwa_asset_t s_favicon_ico = {favicon_ico_start, favicon_ico_end, "image/x-icon"};
+// The panel must load the page of newly flashed firmware at once
+static const pwa_asset_t s_index = {
+    .start = index_html_gz_start, .end = index_html_gz_end,
+    .content_type = "text/html", .cache_control = "no-cache", .content_encoding = "gzip"
+};
+
+// The files change only with a firmware update, so a day of caching costs nothing
+#define CACHE_FOR_A_DAY "max-age=86400"
+
+static const pwa_asset_t s_manifest = {
+    .start = manifest_start, .end = manifest_end,
+    .content_type = "application/manifest+json", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_icon_192 = {
+    .start = icon_192_start, .end = icon_192_end,
+    .content_type = "image/png", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_icon_512 = {
+    .start = icon_512_start, .end = icon_512_end,
+    .content_type = "image/png", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_favicon_svg = {
+    .start = favicon_svg_start, .end = favicon_svg_end,
+    .content_type = "image/svg+xml", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_favicon_ico = {
+    .start = favicon_ico_start, .end = favicon_ico_end,
+    .content_type = "image/x-icon", .cache_control = CACHE_FOR_A_DAY
+};
+
+static esp_err_t set_header(httpd_req_t *req, const char *name, const char *value)
+{
+    esp_err_t err = httpd_resp_set_hdr(req, name, value);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "%s: setting %s failed: %s", req->uri, name, esp_err_to_name(err));
+    }
+    return err;
+}
 
 static esp_err_t handler_asset(httpd_req_t *req)
 {
@@ -36,15 +73,19 @@ static esp_err_t handler_asset(httpd_req_t *req)
         ESP_LOGE(TAG, "%s: setting Content-Type failed: %s", req->uri, esp_err_to_name(err));
         return err;
     }
-    // The files change only with a firmware update, so a day of caching costs nothing
-    err = httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "%s: setting Cache-Control failed: %s", req->uri, esp_err_to_name(err));
-        return err;
+    if (asset->content_encoding != NULL) {
+        err = set_header(req, "Content-Encoding", asset->content_encoding);
+        if (err != ESP_OK) return err;
     }
+    err = set_header(req, "Cache-Control", asset->cache_control);
+    if (err != ESP_OK) return err;
     return httpd_resp_send(req, (const char *)asset->start, asset->end - asset->start);
 }
 
+static const httpd_uri_t uri_index = {
+    .uri = "/", .method = HTTP_GET, .handler = handler_asset,
+    .user_ctx = (void *)&s_index
+};
 static const httpd_uri_t uri_manifest = {
     .uri = "/manifest.webmanifest", .method = HTTP_GET, .handler = handler_asset,
     .user_ctx = (void *)&s_manifest
@@ -69,7 +110,7 @@ static const httpd_uri_t uri_favicon_ico = {
 esp_err_t pwa_assets_register(httpd_handle_t server)
 {
     static const httpd_uri_t *const routes[] = {
-        &uri_manifest, &uri_icon_192, &uri_icon_512, &uri_favicon_svg, &uri_favicon_ico
+        &uri_index, &uri_manifest, &uri_icon_192, &uri_icon_512, &uri_favicon_svg, &uri_favicon_ico
     };
     return http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }
