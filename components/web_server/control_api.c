@@ -25,20 +25,16 @@ static esp_err_t handler_control(httpd_req_t *req)
 
     if (!ftms_cmd_has_control()) {
         cJSON_Delete(json);
-        httpd_resp_set_type(req, "application/json");
-        httpd_resp_sendstr(req, "{\"error\":\"no_control\",\"msg\":\"Treadmill control not available\"}");
-        return ESP_OK;
+        return http_json_send(req, "200 OK",
+                              "{\"error\":\"no_control\",\"msg\":\"Treadmill control not available\"}");
     }
 
     esp_err_t err = run_control_action(json);
     cJSON_Delete(json);
-    httpd_resp_set_type(req, "application/json");
-    if (err == ESP_OK) {
-        httpd_resp_sendstr(req, "{\"status\":\"ok\"}");
-    } else {
-        httpd_resp_sendstr(req, "{\"error\":\"command_failed\"}");
+    if (err != ESP_OK) {
+        return http_json_send(req, "200 OK", "{\"error\":\"command_failed\"}");
     }
-    return ESP_OK;
+    return http_json_send(req, "200 OK", "{\"status\":\"ok\"}");
 }
 
 // An unknown action or a missing value does nothing and counts as success

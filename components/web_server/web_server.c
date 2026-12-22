@@ -20,6 +20,7 @@
 #include "cJSON.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include <stdlib.h>
 
 static const char *TAG = "web_server";
 
@@ -95,7 +96,7 @@ static esp_err_t handler_log(httpd_req_t *req)
     if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
         char val[16];
         if (httpd_query_key_value(query, "after", val, sizeof(val)) == ESP_OK) {
-            after_id = (uint32_t)atoi(val);
+            after_id = (uint32_t)strtoul(val, NULL, 10);
         }
     }
 
@@ -126,9 +127,7 @@ static esp_err_t handler_simulate(httpd_req_t *req)
 
     if (!s_simulate_cb) {
         cJSON_Delete(json);
-        httpd_resp_set_type(req, "application/json");
-        httpd_resp_sendstr(req, "{\"error\":\"no_callback\"}");
-        return ESP_OK;
+        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"no_callback\"}");
     }
 
     const cJSON *speed_item = cJSON_GetObjectItem(json, "speed_kmh");
@@ -146,9 +145,7 @@ static esp_err_t handler_simulate(httpd_req_t *req)
     cJSON_Delete(json);
     s_simulate_cb(&ftms);
 
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_sendstr(req, "{\"status\":\"ok\"}");
-    return ESP_OK;
+    return http_json_send(req, "200 OK", "{\"status\":\"ok\"}");
 }
 
 // --- URI registration ---
