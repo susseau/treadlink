@@ -345,11 +345,6 @@ bool wifi_manager_network_ready(void)
     return s_ap_mode || s_sta_connected || s_ap_fallback;
 }
 
-bool wifi_manager_ap_fallback_active(void)
-{
-    return s_ap_fallback;
-}
-
 wifi_state_t wifi_manager_state(void)
 {
     return wifi_state_select(s_ap_mode, s_ap_fallback, s_sta_connected);

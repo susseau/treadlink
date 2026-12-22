@@ -264,6 +264,7 @@ components/
 ├── settings/            # Settings in RAM, change rules and NVS (core tested native)
 ├── wifi_manager/        # WiFi AP/STA management
 ├── web_server/          # HTTP REST API + embedded HTML UI
+├── device_status/       # Device state for the panel and LED (rules tested native)
 └── led_status/          # Status LED blink patterns
 main/
 ├── main.c               # Orchestration + callbacks

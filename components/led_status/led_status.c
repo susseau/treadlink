@@ -114,8 +114,3 @@ void led_status_set(led_state_t state)
         ESP_LOGD(TAG, "LED state -> %d", state);
     }
 }
-
-led_state_t led_status_get(void)
-{
-    return s_state;
-}

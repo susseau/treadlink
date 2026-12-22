@@ -6,6 +6,7 @@
 
 #include "settings.h"
 #include "led_status.h"
+#include "device_status_reader.h"
 #include "event_log.h"
 #include "ble_common.h"
 #include "ble_ftms_client.h"
@@ -23,23 +24,8 @@ static const char *TAG = "treadlink";
 
 static void update_led_state(void)
 {
-    bool tm = ftms_client_is_connected();
-    bool gm = rsc_server_is_connected();
-    ftms_state_t ftms_state = ftms_client_get_state();
-
-    if (tm && gm) {
-        led_status_set(LED_STATE_BOTH_CONNECTED);
-    } else if (tm) {
-        led_status_set(LED_STATE_TREADMILL_ONLY);
-    } else if (ftms_state == FTMS_STATE_SCANNING) {
-        led_status_set(LED_STATE_SCANNING);
-    } else if (ftms_state == FTMS_STATE_RECONNECTING) {
-        led_status_set(LED_STATE_SCANNING); // fast blink while listening for the treadmill
-    } else if (!gm && wifi_manager_ap_fallback_active()) {
-        led_status_set(LED_STATE_WIFI_AP);
-    } else {
-        led_status_set(LED_STATE_NO_CONNECTION);
-    }
+    device_status_t status = device_status_read();
+    led_status_set(device_status_led(&status));
 }
 
 static telemetry_sample_t publish_telemetry(const ftms_treadmill_data_t *ftms)
