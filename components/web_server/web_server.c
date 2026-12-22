@@ -24,9 +24,6 @@
 
 static const char *TAG = "web_server";
 
-extern const uint8_t index_html_gz_start[] asm("_binary_index_html_gz_start");
-extern const uint8_t index_html_gz_end[] asm("_binary_index_html_gz_end");
-
 // Simulate callback
 static web_simulate_cb_t s_simulate_cb;
 
@@ -41,15 +38,6 @@ static SemaphoreHandle_t s_mutex;
 static live_state_t s_live;
 
 // --- Handlers ---
-
-static esp_err_t handler_index(httpd_req_t *req)
-{
-    httpd_resp_set_type(req, "text/html");
-    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
-    httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
-    httpd_resp_send(req, (const char *)index_html_gz_start, index_html_gz_end - index_html_gz_start);
-    return ESP_OK;
-}
 
 // Measurements read as zero while the treadmill is not connected (avoids stale sim data)
 static live_state_t snapshot_visible_live_data(void)
@@ -150,9 +138,6 @@ static esp_err_t handler_simulate(httpd_req_t *req)
 
 // --- URI registration ---
 
-static const httpd_uri_t uri_index = {
-    .uri = "/", .method = HTTP_GET, .handler = handler_index
-};
 static const httpd_uri_t uri_status = {
     .uri = "/api/status", .method = HTTP_GET, .handler = handler_status
 };
@@ -166,7 +151,7 @@ static const httpd_uri_t uri_simulate = {
 static esp_err_t register_own_routes(httpd_handle_t server)
 {
     static const httpd_uri_t *const routes[] = {
-        &uri_index, &uri_status, &uri_log, &uri_simulate,
+        &uri_status, &uri_log, &uri_simulate,
     };
     return http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }
