@@ -38,6 +38,8 @@ typedef struct {
     uint32_t last_odometer_m;
     bool has_last_update;
     uint32_t last_update_ms;
+    bool has_treadmill_packet;
+    telemetry_sample_t last_sample;
 } treadmill_telemetry_t;
 
 // km/h -> 0.01 treadmill units (mph when treadmill_uses_mph), rounded to nearest;
@@ -50,3 +52,11 @@ void telemetry_set_config(treadmill_telemetry_t *t, const telemetry_config_t *co
 void telemetry_reset_distance(treadmill_telemetry_t *t);
 telemetry_sample_t telemetry_update(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
                                     uint32_t now_ms);
+// Same calculation and distance as telemetry_update, but the result becomes the last sample
+// only after a treadmill packet, so a new connection never starts with simulated values
+telemetry_sample_t telemetry_simulate(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
+                                      uint32_t now_ms);
+// Zero until the first treadmill packet after telemetry_init or telemetry_forget_sample
+telemetry_sample_t telemetry_last_sample(const treadmill_telemetry_t *t);
+// Clears the last sample when the link is lost; the distance goes on
+void telemetry_forget_sample(treadmill_telemetry_t *t);

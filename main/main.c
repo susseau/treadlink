@@ -28,25 +28,17 @@ static void update_led_state(void)
     led_status_set(device_status_led(&status));
 }
 
-static telemetry_sample_t publish_telemetry(const ftms_treadmill_data_t *ftms)
-{
-    telemetry_sample_t sample = telemetry_service_on_ftms(ftms);
-    rsc_server_notify(&sample.rsc);
-    web_server_update_data(&sample,
-                           ftms_client_is_connected(),
-                           rsc_server_is_connected());
-    return sample;
-}
-
 static void on_treadmill_data(const ftms_treadmill_data_t *ftms)
 {
-    publish_telemetry(ftms);
+    telemetry_sample_t sample = telemetry_service_on_simulation(ftms);
+    rsc_server_notify(&sample.rsc);
 }
 
 // Only real treadmill packets confirm commands; /api/simulate uses on_treadmill_data
 static void on_ble_treadmill_data(const ftms_treadmill_data_t *ftms)
 {
-    telemetry_sample_t sample = publish_telemetry(ftms);
+    telemetry_sample_t sample = telemetry_service_on_ftms(ftms);
+    rsc_server_notify(&sample.rsc);
     ftms_cmd_on_telemetry(sample.speed_kmh, ftms->elapsed_s);
     workout_service_on_telemetry(ftms, sample.speed_kmh);
 }
@@ -74,15 +66,14 @@ static void on_treadmill_connection(bool connected)
     if (!connected) {
         ftms_cmd_on_disconnect();
         workout_service_on_disconnect();
+        telemetry_service_forget_sample();
     }
     update_led_state();
-    web_server_set_connection_status(ftms_client_is_connected(), rsc_server_is_connected());
 }
 
 static void on_garmin_connection(bool connected)
 {
     update_led_state();
-    web_server_set_connection_status(ftms_client_is_connected(), rsc_server_is_connected());
 }
 
 // --- Watchdog task ---
@@ -106,7 +97,6 @@ static void watchdog_task(void *arg)
 // so both must exist before the server accepts requests
 static void start_web_server(void)
 {
-    ESP_ERROR_CHECK(web_server_init());
     web_server_set_simulate_callback(on_treadmill_data);
     ESP_ERROR_CHECK(ftms_cmd_init());
     ESP_ERROR_CHECK(workout_service_init());

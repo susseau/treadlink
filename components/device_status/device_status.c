@@ -1,5 +1,13 @@
 #include "device_status.h"
 
+device_status_t device_status_visible(device_status_t status)
+{
+    if (status.treadmill != TREADMILL_LINK_CONNECTED) {
+        status.sample = (telemetry_sample_t){0};
+    }
+    return status;
+}
+
 led_state_t device_status_led(const device_status_t *status)
 {
     if (status->treadmill == TREADMILL_LINK_CONNECTED) {

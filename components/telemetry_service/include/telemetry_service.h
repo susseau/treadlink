@@ -11,6 +11,9 @@
 void telemetry_service_init(void);
 void telemetry_service_set_config(const treadlink_config_t *config);
 telemetry_sample_t telemetry_service_on_ftms(const ftms_treadmill_data_t *ftms);
+telemetry_sample_t telemetry_service_on_simulation(const ftms_treadmill_data_t *ftms);
+telemetry_sample_t telemetry_service_last_sample(void);
+void telemetry_service_forget_sample(void);
 void telemetry_service_reset_distance(void);
 bool telemetry_service_is_mph(void);
 // Same conversion with the current config, under the service mutex
