@@ -1,4 +1,3 @@
-#include <string.h>
 #include "esp_log.h"
 #include "esp_task_wdt.h"
 #include "freertos/FreeRTOS.h"
@@ -28,13 +27,13 @@ static void update_led_state(void)
     led_status_set(device_status_led(&status));
 }
 
-static void on_treadmill_data(const ftms_treadmill_data_t *ftms)
+static void on_simulated_data(const ftms_treadmill_data_t *ftms)
 {
     telemetry_sample_t sample = telemetry_service_on_simulation(ftms);
     rsc_server_notify(&sample.rsc);
 }
 
-// Only real treadmill packets confirm commands; /api/simulate uses on_treadmill_data
+// Only real treadmill packets confirm commands; /api/simulate uses on_simulated_data
 static void on_ble_treadmill_data(const ftms_treadmill_data_t *ftms)
 {
     telemetry_sample_t sample = telemetry_service_on_ftms(ftms);
@@ -97,7 +96,7 @@ static void watchdog_task(void *arg)
 // so both must exist before the server accepts requests
 static void start_web_server(void)
 {
-    web_server_set_simulate_callback(on_treadmill_data);
+    web_server_set_simulate_callback(on_simulated_data);
     ESP_ERROR_CHECK(ftms_cmd_init());
     ESP_ERROR_CHECK(workout_service_init());
     ESP_ERROR_CHECK(web_server_start());

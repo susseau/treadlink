@@ -14,7 +14,6 @@
 static const char *TAG = "led_status";
 
 static volatile led_state_t s_state = LED_STATE_NO_CONNECTION;
-static TaskHandle_t s_task_handle;
 
 static void led_on(void)  { gpio_set_level(LED_GPIO, 0); }
 static void led_off(void) { gpio_set_level(LED_GPIO, 1); }
@@ -102,7 +101,7 @@ esp_err_t led_status_init(void)
 
     led_off();
 
-    xTaskCreate(led_task, "led_task", TASK_STACK_SIZE, NULL, 1, &s_task_handle);
+    xTaskCreate(led_task, "led_task", TASK_STACK_SIZE, NULL, 1, NULL);
     ESP_LOGI(TAG, "LED status initialized on GPIO %d", LED_GPIO);
     return ESP_OK;
 }
