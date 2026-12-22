@@ -79,15 +79,6 @@ settings_status_t settings_save_treadmill(const settings_treadmill_t *treadmill)
     return SETTINGS_OK;
 }
 
-static int s_saved_callback_calls;
-
-static void count_saved_callback(const char *name, const char *addr)
-{
-    (void)name;
-    (void)addr;
-    s_saved_callback_calls++;
-}
-
 // --- FTMS client fakes ---
 
 static esp_err_t s_connect_result;
@@ -133,11 +124,10 @@ void setUp(void)
     s_saved_addr[0] = '\0';
     s_saved_addr_type = 0xFF;
     s_saved_name[0] = '\0';
-    s_saved_callback_calls = 0;
     s_connect_result = ESP_OK;
     s_scan_result = ESP_OK;
 
-    treadmill_api_register(NULL, count_saved_callback);
+    treadmill_api_register(NULL);
 }
 
 void tearDown(void)
@@ -155,7 +145,6 @@ void test_refused_connect_keeps_saved_target(void)
     TEST_ASSERT_EQUAL_STRING("500 Internal Server Error", s_response_status);
     TEST_ASSERT_EQUAL_STRING("{\"error\":\"connect_failed\"}", s_response_body);
     TEST_ASSERT_EQUAL_INT(0, s_save_calls);
-    TEST_ASSERT_EQUAL_INT(0, s_saved_callback_calls);
 }
 
 void test_accepted_connect_saves_target(void)
@@ -170,7 +159,6 @@ void test_accepted_connect_saves_target(void)
     TEST_ASSERT_EQUAL_STRING("66:55:44:33:22:11", s_saved_addr);
     TEST_ASSERT_EQUAL_UINT8(0, s_saved_addr_type);
     TEST_ASSERT_EQUAL_STRING("A", s_saved_name);
-    TEST_ASSERT_EQUAL_INT(1, s_saved_callback_calls);
 }
 
 void test_accepted_scan_reports_scanning(void)
