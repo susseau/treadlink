@@ -389,16 +389,30 @@ void ftms_gatt_reset(void)
     s_control_point_cccd_handle = 0;
 }
 
-void ftms_gatt_on_notify_rx(const struct ble_gap_event *event)
+static void on_control_point_indication(const struct ble_gap_event *event)
 {
-    if (event->notify_rx.attr_handle != s_control_point_val_handle) {
-        ftms_on_notify(event->notify_rx.om);
-        return;
-    }
     uint16_t len = OS_MBUF_PKTLEN(event->notify_rx.om);
     uint8_t resp[8];
     if (len > sizeof(resp)) len = sizeof(resp);
     if (ble_hs_mbuf_to_flat(event->notify_rx.om, resp, len, NULL) != 0) return;
     ESP_LOG_BUFFER_HEX_LEVEL(TAG, resp, len, ESP_LOG_DEBUG);
     s_cp_events.on_indication(resp, len);
+}
+
+void ftms_gatt_on_notify_rx(const struct ble_gap_event *event)
+{
+    switch (ftms_notify_route(event->notify_rx.attr_handle,
+                              s_treadmill_data_val_handle,
+                              s_control_point_val_handle)) {
+    case FTMS_NOTIFY_TREADMILL_DATA:
+        ftms_on_notify(event->notify_rx.om);
+        break;
+    case FTMS_NOTIFY_CONTROL_POINT:
+        on_control_point_indication(event);
+        break;
+    case FTMS_NOTIFY_UNKNOWN:
+        ESP_LOGD(TAG, "Notification from unknown handle %d",
+                 event->notify_rx.attr_handle);
+        break;
+    }
 }

@@ -166,6 +166,29 @@ static void test_dsc_range_not_found_stays_empty(void)
     assert_range(0, 0, range);
 }
 
+static void test_notify_from_treadmill_data_handle_goes_to_parser(void)
+{
+    TEST_ASSERT_EQUAL(FTMS_NOTIFY_TREADMILL_DATA,
+                      ftms_notify_route(0x0010, 0x0010, 0x0016));
+}
+
+static void test_notify_from_control_point_handle_goes_to_control_point(void)
+{
+    TEST_ASSERT_EQUAL(FTMS_NOTIFY_CONTROL_POINT,
+                      ftms_notify_route(0x0016, 0x0010, 0x0016));
+}
+
+static void test_notify_from_foreign_handle_is_unknown(void)
+{
+    TEST_ASSERT_EQUAL(FTMS_NOTIFY_UNKNOWN,
+                      ftms_notify_route(0x0020, 0x0010, 0x0016));
+}
+
+static void test_notify_from_handle_zero_after_reset_is_unknown(void)
+{
+    TEST_ASSERT_EQUAL(FTMS_NOTIFY_UNKNOWN, ftms_notify_route(0, 0, 0));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -183,5 +206,9 @@ int main(void)
     RUN_TEST(test_dsc_range_empty_without_descriptors);
     RUN_TEST(test_dsc_range_many_characteristics);
     RUN_TEST(test_dsc_range_not_found_stays_empty);
+    RUN_TEST(test_notify_from_treadmill_data_handle_goes_to_parser);
+    RUN_TEST(test_notify_from_control_point_handle_goes_to_control_point);
+    RUN_TEST(test_notify_from_foreign_handle_is_unknown);
+    RUN_TEST(test_notify_from_handle_zero_after_reset_is_unknown);
     return UNITY_END();
 }

@@ -34,3 +34,16 @@ typedef struct {
 void ftms_dsc_range_on_decl(ftms_handle_range_t *range, uint16_t def_handle);
 // Service end closes a range that is still open
 void ftms_dsc_range_finish(ftms_handle_range_t *range, uint16_t svc_end);
+
+typedef enum {
+    FTMS_NOTIFY_TREADMILL_DATA,
+    FTMS_NOTIFY_CONTROL_POINT,
+    FTMS_NOTIFY_UNKNOWN,
+} ftms_notify_route_t;
+
+// Destination of a notification by its attribute handle. Handle 0 is never
+// a known characteristic (both known handles are 0 before discovery and
+// after reset), so it is always FTMS_NOTIFY_UNKNOWN.
+ftms_notify_route_t ftms_notify_route(uint16_t handle,
+                                      uint16_t treadmill_data_handle,
+                                      uint16_t control_point_handle);
