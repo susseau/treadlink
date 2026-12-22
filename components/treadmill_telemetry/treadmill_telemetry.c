@@ -105,8 +105,8 @@ void telemetry_set_config(treadmill_telemetry_t *t, const telemetry_config_t *co
     t->config = *config;
 }
 
-telemetry_sample_t telemetry_update(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
-                                    uint32_t now_ms)
+static telemetry_sample_t advance_telemetry(treadmill_telemetry_t *t,
+                                            const ftms_treadmill_data_t *ftms, uint32_t now_ms)
 {
     telemetry_sample_t sample = {0};
     sample.speed_kmh = convert_speed_to_kmh(&t->config, ftms->speed_001kmh);
@@ -124,4 +124,31 @@ telemetry_sample_t telemetry_update(treadmill_telemetry_t *t, const ftms_treadmi
     sample.hr_bpm = ftms->has_hr ? ftms->hr_bpm : 0;
     sample.elapsed_s = ftms->has_elapsed ? ftms->elapsed_s : 0;
     return sample;
+}
+
+telemetry_sample_t telemetry_update(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
+                                    uint32_t now_ms)
+{
+    t->last_sample = advance_telemetry(t, ftms, now_ms);
+    t->has_treadmill_packet = true;
+    return t->last_sample;
+}
+
+telemetry_sample_t telemetry_simulate(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
+                                      uint32_t now_ms)
+{
+    telemetry_sample_t sample = advance_telemetry(t, ftms, now_ms);
+    if (t->has_treadmill_packet) t->last_sample = sample;
+    return sample;
+}
+
+telemetry_sample_t telemetry_last_sample(const treadmill_telemetry_t *t)
+{
+    return t->last_sample;
+}
+
+void telemetry_forget_sample(treadmill_telemetry_t *t)
+{
+    t->last_sample = (telemetry_sample_t){0};
+    t->has_treadmill_packet = false;
 }

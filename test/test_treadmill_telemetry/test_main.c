@@ -40,6 +40,12 @@ static telemetry_sample_t update_with_odometer(uint32_t total_distance_m, uint16
     return telemetry_update(&s_telemetry, &ftms, now_ms);
 }
 
+static telemetry_sample_t simulate_at_speed(uint16_t speed_001kmh, uint32_t now_ms)
+{
+    ftms_treadmill_data_t ftms = ftms_at_speed(speed_001kmh);
+    return telemetry_simulate(&s_telemetry, &ftms, now_ms);
+}
+
 static ftms_treadmill_data_t ftms_with_optional_fields(bool present)
 {
     ftms_treadmill_data_t ftms = ftms_at_speed(1000);
@@ -309,6 +315,98 @@ static void test_simulated_kmh_round_trips_in_mph_mode(void)
     TEST_ASSERT_EQUAL_UINT16(497, telemetry_kmh_to_treadmill_units(8.0f, true));
 }
 
+static void test_last_sample_zero_before_first_packet(void)
+{
+    telemetry_sample_t sample = telemetry_last_sample(&s_telemetry);
+
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, sample.speed_kmh);
+    TEST_ASSERT_EQUAL_UINT32(0, sample.distance_m);
+    TEST_ASSERT_EQUAL_UINT8(0, sample.hr_bpm);
+}
+
+static void test_last_sample_is_latest_update(void)
+{
+    update_at_speed(1000, 1000);
+    update_at_speed(500, 2000);
+
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 5.0f, telemetry_last_sample(&s_telemetry).speed_kmh);
+}
+
+static void test_forget_sample_clears_measurements(void)
+{
+    update_with_odometer(100, 1000, 1000);
+    telemetry_forget_sample(&s_telemetry);
+
+    telemetry_sample_t sample = telemetry_last_sample(&s_telemetry);
+
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, sample.speed_kmh);
+    TEST_ASSERT_EQUAL_UINT32(0, sample.distance_m);
+    TEST_ASSERT_EQUAL_UINT8(0, sample.rsc.cadence_spm);
+    TEST_ASSERT_EQUAL_UINT16(0, sample.rsc.speed_256ths_mps);
+    TEST_ASSERT_EQUAL_UINT32(0, sample.rsc.total_distance_dm);
+    TEST_ASSERT_FALSE(sample.rsc.is_running);
+}
+
+// The odometer dropping from 100 to 20 is a treadmill reset, so 20 m is added
+static void test_forget_sample_keeps_odometer_distance(void)
+{
+    update_with_odometer(100, 0, 1000);
+    telemetry_forget_sample(&s_telemetry);
+
+    TEST_ASSERT_EQUAL_UINT32(120, update_with_odometer(20, 0, 2000).distance_m);
+}
+
+// 10.8 km/h is 3 m/s, so one second adds 3 m
+static void test_forget_sample_keeps_integration(void)
+{
+    update_at_speed(1080, 0);
+    telemetry_forget_sample(&s_telemetry);
+
+    TEST_ASSERT_EQUAL_UINT32(3, update_at_speed(1080, 1000).distance_m);
+}
+
+// Disconnect, simulation, reconnect: the panel must not show the simulated speed
+static void test_simulation_hidden_until_first_packet(void)
+{
+    update_at_speed(1000, 1000);
+    telemetry_forget_sample(&s_telemetry);
+
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 8.0f, simulate_at_speed(800, 2000).speed_kmh);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, telemetry_last_sample(&s_telemetry).speed_kmh);
+
+    update_at_speed(400, 3000);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 4.0f, telemetry_last_sample(&s_telemetry).speed_kmh);
+}
+
+static void test_simulation_hidden_after_init(void)
+{
+    simulate_at_speed(800, 1000);
+
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, telemetry_last_sample(&s_telemetry).speed_kmh);
+}
+
+// 10.8 km/h is 3 m/s, so each second adds 3 m
+static void test_simulation_adds_distance_without_treadmill(void)
+{
+    simulate_at_speed(1080, 0);
+    TEST_ASSERT_EQUAL_UINT32(30, simulate_at_speed(1080, 1000).rsc.total_distance_dm);
+
+    telemetry_sample_t hidden = telemetry_last_sample(&s_telemetry);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, hidden.speed_kmh);
+    TEST_ASSERT_EQUAL_UINT32(0, hidden.distance_m);
+
+    update_at_speed(1080, 2000);
+    TEST_ASSERT_EQUAL_UINT32(6, telemetry_last_sample(&s_telemetry).distance_m);
+}
+
+static void test_simulation_replaces_sample_after_packet(void)
+{
+    update_at_speed(1000, 1000);
+    simulate_at_speed(800, 2000);
+
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 8.0f, telemetry_last_sample(&s_telemetry).speed_kmh);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -339,5 +437,14 @@ int main(void)
     RUN_TEST(test_units_negative_gives_zero);
     RUN_TEST(test_units_saturate_at_max);
     RUN_TEST(test_simulated_kmh_round_trips_in_mph_mode);
+    RUN_TEST(test_last_sample_zero_before_first_packet);
+    RUN_TEST(test_last_sample_is_latest_update);
+    RUN_TEST(test_forget_sample_clears_measurements);
+    RUN_TEST(test_forget_sample_keeps_odometer_distance);
+    RUN_TEST(test_forget_sample_keeps_integration);
+    RUN_TEST(test_simulation_hidden_until_first_packet);
+    RUN_TEST(test_simulation_hidden_after_init);
+    RUN_TEST(test_simulation_adds_distance_without_treadmill);
+    RUN_TEST(test_simulation_replaces_sample_after_packet);
     return UNITY_END();
 }

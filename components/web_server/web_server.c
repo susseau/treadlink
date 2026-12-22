@@ -11,64 +11,39 @@
 #include "pwa_assets.h"
 #include "settings.h"
 #include "telemetry_service.h"
-#include "ble_ftms_client.h"
-#include "ftms_cmd.h"
+#include "device_status_reader.h"
 #include "wifi_manager.h"
+#include "wifi_policy.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_app_desc.h"
 #include "cJSON.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
 #include <stdlib.h>
 
 static const char *TAG = "web_server";
 
 static web_simulate_cb_t s_simulate_cb;
 
-typedef struct {
-    telemetry_sample_t sample;
-    bool treadmill_connected;
-    bool garmin_connected;
-} live_state_t;
-
-// Shared state protected by mutex
-static SemaphoreHandle_t s_mutex;
-static live_state_t s_live;
-
-// Measurements read as zero while the treadmill is not connected (avoids stale sim data)
-static live_state_t snapshot_visible_live_data(void)
-{
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
-    live_state_t live = s_live;
-    xSemaphoreGive(s_mutex);
-
-    if (!live.treadmill_connected) {
-        live.sample = (telemetry_sample_t){0};
-    }
-    return live;
-}
-
 static esp_err_t handler_status(httpd_req_t *req)
 {
-    live_state_t live = snapshot_visible_live_data();
+    device_status_t device = device_status_read();
     treadlink_config_t config = settings_get();
     const api_status_t status = {
         .version = esp_app_get_description()->version,
-        .treadmill_connected = live.treadmill_connected,
-        .garmin_connected = live.garmin_connected,
-        .speed_kmh = live.sample.speed_kmh,
-        .cadence_spm = live.sample.rsc.cadence_spm,
-        .distance_m = live.sample.distance_m,
-        .incline_pct = live.sample.incline_pct,
-        .hr_bpm = live.sample.hr_bpm,
-        .elapsed_s = live.sample.elapsed_s,
+        .treadmill_connected = device.treadmill == TREADMILL_LINK_CONNECTED,
+        .garmin_connected = device.garmin_connected,
+        .speed_kmh = device.sample.speed_kmh,
+        .cadence_spm = device.sample.rsc.cadence_spm,
+        .distance_m = device.sample.distance_m,
+        .incline_pct = device.sample.incline_pct,
+        .hr_bpm = device.sample.hr_bpm,
+        .elapsed_s = device.sample.elapsed_s,
         .speed_is_mph = telemetry_service_is_mph(),
         .treadmill_name = config.treadmill_name,
         .treadmill_addr = config.treadmill_addr,
-        .control = ftms_cmd_control_status(),
-        .reconnecting = ftms_client_get_state() == FTMS_STATE_RECONNECTING,
-        .wifi_state = wifi_state_name(wifi_manager_state()),
+        .control = device.control,
+        .reconnecting = device.treadmill == TREADMILL_LINK_LISTENING,
+        .wifi_state = wifi_state_name(device.wifi),
         .wifi_ssid = wifi_manager_sta_ssid(),
     };
     return http_json_send_obj(req, "200 OK", api_json_status(&status, workout_api_status_json()));
@@ -181,15 +156,6 @@ static esp_err_t register_api_modules(httpd_handle_t server)
     return ESP_OK;
 }
 
-esp_err_t web_server_init(void)
-{
-    s_mutex = xSemaphoreCreateMutex();
-    if (s_mutex == NULL) {
-        return ESP_ERR_NO_MEM;
-    }
-    return ESP_OK;
-}
-
 esp_err_t web_server_start(void)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
@@ -210,26 +176,4 @@ esp_err_t web_server_start(void)
     ESP_LOGI(TAG, "Web server started");
     event_log('I', "TreadLink started");
     return ESP_OK;
-}
-
-void web_server_update_data(const telemetry_sample_t *sample, bool treadmill_connected,
-                            bool garmin_connected)
-{
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
-    s_live.sample = *sample;
-    s_live.treadmill_connected = treadmill_connected;
-    s_live.garmin_connected = garmin_connected;
-    xSemaphoreGive(s_mutex);
-}
-
-void web_server_set_connection_status(bool treadmill_connected, bool garmin_connected)
-{
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
-    // A reconnect sets the flag before the first new sample, so the old one must not survive
-    if (!treadmill_connected && s_live.treadmill_connected) {
-        s_live.sample = (telemetry_sample_t){0};
-    }
-    s_live.treadmill_connected = treadmill_connected;
-    s_live.garmin_connected = garmin_connected;
-    xSemaphoreGive(s_mutex);
 }

@@ -38,6 +38,29 @@ telemetry_sample_t telemetry_service_on_ftms(const ftms_treadmill_data_t *ftms)
     return sample;
 }
 
+telemetry_sample_t telemetry_service_on_simulation(const ftms_treadmill_data_t *ftms)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    telemetry_sample_t sample = telemetry_simulate(&s_telemetry, ftms, event_log_now_ms());
+    xSemaphoreGive(s_mutex);
+    return sample;
+}
+
+telemetry_sample_t telemetry_service_last_sample(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    telemetry_sample_t sample = telemetry_last_sample(&s_telemetry);
+    xSemaphoreGive(s_mutex);
+    return sample;
+}
+
+void telemetry_service_forget_sample(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    telemetry_forget_sample(&s_telemetry);
+    xSemaphoreGive(s_mutex);
+}
+
 void telemetry_service_reset_distance(void)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
