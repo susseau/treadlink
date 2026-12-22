@@ -166,6 +166,41 @@ static const httpd_uri_t uri_simulate = {
     .uri = "/api/simulate", .method = HTTP_POST, .handler = handler_simulate
 };
 
+static esp_err_t register_own_routes(httpd_handle_t server)
+{
+    static const httpd_uri_t *const routes[] = {
+        &uri_index, &uri_status, &uri_log, &uri_simulate,
+    };
+    return http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
+}
+
+typedef struct {
+    const char *name;
+    esp_err_t (*register_routes)(httpd_handle_t server);
+} api_module_t;
+
+static const api_module_t s_api_modules[] = {
+    {"Own routes", register_own_routes},
+    {"Control API", control_api_register},
+    {"Treadmill API", treadmill_api_register},
+    {"Workout API", workout_api_register},
+    {"Config API", config_api_register},
+    {"OTA API", ota_api_register},
+    {"PWA assets", pwa_assets_register},
+};
+
+static esp_err_t register_api_modules(httpd_handle_t server)
+{
+    for (size_t i = 0; i < sizeof(s_api_modules) / sizeof(s_api_modules[0]); i++) {
+        esp_err_t err = s_api_modules[i].register_routes(server);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "%s registration failed: %s", s_api_modules[i].name, esp_err_to_name(err));
+            return err;
+        }
+    }
+    return ESP_OK;
+}
+
 esp_err_t web_server_init(void)
 {
     s_mutex = xSemaphoreCreateMutex();
@@ -189,37 +224,8 @@ esp_err_t web_server_start(void)
         return err;
     }
 
-    static const httpd_uri_t *const routes[] = {
-        &uri_index, &uri_status, &uri_log, &uri_simulate,
-    };
-    http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
-    control_api_register(server);
-    err = treadmill_api_register(server);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Treadmill API registration failed: %s", esp_err_to_name(err));
-        return err;
-    }
-    err = workout_api_register(server);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Workout API registration failed: %s", esp_err_to_name(err));
-        return err;
-    }
-    err = config_api_register(server);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Config API registration failed: %s", esp_err_to_name(err));
-        return err;
-    }
-    err = ota_api_register(server);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "OTA API registration failed: %s", esp_err_to_name(err));
-        return err;
-    }
-
-    err = pwa_assets_register(server);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "PWA assets registration failed: %s", esp_err_to_name(err));
-        return err;
-    }
+    err = register_api_modules(server);
+    if (err != ESP_OK) return err;
 
     ESP_LOGI(TAG, "Web server started");
     event_log('I', "TreadLink started");
