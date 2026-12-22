@@ -24,7 +24,6 @@
 
 static const char *TAG = "web_server";
 
-// Simulate callback
 static web_simulate_cb_t s_simulate_cb;
 
 typedef struct {
@@ -36,8 +35,6 @@ typedef struct {
 // Shared state protected by mutex
 static SemaphoreHandle_t s_mutex;
 static live_state_t s_live;
-
-// --- Handlers ---
 
 // Measurements read as zero while the treadmill is not connected (avoids stale sim data)
 static live_state_t snapshot_visible_live_data(void)
@@ -100,8 +97,6 @@ static esp_err_t handler_log(httpd_req_t *req)
     return http_json_send_obj(req, "200 OK", log_json);
 }
 
-// --- Simulate ---
-
 void web_server_set_simulate_callback(web_simulate_cb_t cb)
 {
     s_simulate_cb = cb;
@@ -135,8 +130,6 @@ static esp_err_t handler_simulate(httpd_req_t *req)
 
     return http_json_send(req, "200 OK", "{\"status\":\"ok\"}");
 }
-
-// --- URI registration ---
 
 static const httpd_uri_t uri_status = {
     .uri = "/api/status", .method = HTTP_GET, .handler = handler_status

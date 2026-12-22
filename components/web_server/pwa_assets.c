@@ -36,6 +36,15 @@ static const pwa_asset_t s_icon_512 = {icon_512_start, icon_512_end, "image/png"
 static const pwa_asset_t s_favicon_svg = {favicon_svg_start, favicon_svg_end, "image/svg+xml", "max-age=86400", NULL};
 static const pwa_asset_t s_favicon_ico = {favicon_ico_start, favicon_ico_end, "image/x-icon", "max-age=86400", NULL};
 
+static esp_err_t set_header(httpd_req_t *req, const char *name, const char *value)
+{
+    esp_err_t err = httpd_resp_set_hdr(req, name, value);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "%s: setting %s failed: %s", req->uri, name, esp_err_to_name(err));
+    }
+    return err;
+}
+
 static esp_err_t handler_asset(httpd_req_t *req)
 {
     const pwa_asset_t *asset = req->user_ctx;
@@ -45,17 +54,11 @@ static esp_err_t handler_asset(httpd_req_t *req)
         return err;
     }
     if (asset->content_encoding != NULL) {
-        err = httpd_resp_set_hdr(req, "Content-Encoding", asset->content_encoding);
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "%s: setting Content-Encoding failed: %s", req->uri, esp_err_to_name(err));
-            return err;
-        }
+        err = set_header(req, "Content-Encoding", asset->content_encoding);
+        if (err != ESP_OK) return err;
     }
-    err = httpd_resp_set_hdr(req, "Cache-Control", asset->cache_control);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "%s: setting Cache-Control failed: %s", req->uri, esp_err_to_name(err));
-        return err;
-    }
+    err = set_header(req, "Cache-Control", asset->cache_control);
+    if (err != ESP_OK) return err;
     return httpd_resp_send(req, (const char *)asset->start, asset->end - asset->start);
 }
 
