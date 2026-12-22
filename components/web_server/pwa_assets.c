@@ -27,14 +27,34 @@ typedef struct {
 } pwa_asset_t;
 
 // The panel must load the page of newly flashed firmware at once
-static const pwa_asset_t s_index = {index_html_gz_start, index_html_gz_end, "text/html", "no-cache", "gzip"};
+static const pwa_asset_t s_index = {
+    .start = index_html_gz_start, .end = index_html_gz_end,
+    .content_type = "text/html", .cache_control = "no-cache", .content_encoding = "gzip"
+};
 
 // The files change only with a firmware update, so a day of caching costs nothing
-static const pwa_asset_t s_manifest = {manifest_start, manifest_end, "application/manifest+json", "max-age=86400", NULL};
-static const pwa_asset_t s_icon_192 = {icon_192_start, icon_192_end, "image/png", "max-age=86400", NULL};
-static const pwa_asset_t s_icon_512 = {icon_512_start, icon_512_end, "image/png", "max-age=86400", NULL};
-static const pwa_asset_t s_favicon_svg = {favicon_svg_start, favicon_svg_end, "image/svg+xml", "max-age=86400", NULL};
-static const pwa_asset_t s_favicon_ico = {favicon_ico_start, favicon_ico_end, "image/x-icon", "max-age=86400", NULL};
+#define CACHE_FOR_A_DAY "max-age=86400"
+
+static const pwa_asset_t s_manifest = {
+    .start = manifest_start, .end = manifest_end,
+    .content_type = "application/manifest+json", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_icon_192 = {
+    .start = icon_192_start, .end = icon_192_end,
+    .content_type = "image/png", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_icon_512 = {
+    .start = icon_512_start, .end = icon_512_end,
+    .content_type = "image/png", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_favicon_svg = {
+    .start = favicon_svg_start, .end = favicon_svg_end,
+    .content_type = "image/svg+xml", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_favicon_ico = {
+    .start = favicon_ico_start, .end = favicon_ico_end,
+    .content_type = "image/x-icon", .cache_control = CACHE_FOR_A_DAY
+};
 
 static esp_err_t set_header(httpd_req_t *req, const char *name, const char *value)
 {

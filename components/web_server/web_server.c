@@ -102,17 +102,8 @@ void web_server_set_simulate_callback(web_simulate_cb_t cb)
     s_simulate_cb = cb;
 }
 
-static esp_err_t handler_simulate(httpd_req_t *req)
+static ftms_treadmill_data_t simulated_ftms_from_json(const cJSON *json)
 {
-    char buf[128];
-    cJSON *json = http_json_receive(req, buf, sizeof(buf));
-    if (!json) return ESP_OK;
-
-    if (!s_simulate_cb) {
-        cJSON_Delete(json);
-        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"no_callback\"}");
-    }
-
     const cJSON *speed_item = cJSON_GetObjectItem(json, "speed_kmh");
     const cJSON *incline_item = cJSON_GetObjectItem(json, "incline_pct");
 
@@ -124,7 +115,21 @@ static esp_err_t handler_simulate(httpd_req_t *req)
         ftms.incline_01pct = (int16_t)(incline_item->valuedouble * 10.0);
         ftms.has_incline = true;
     }
+    return ftms;
+}
 
+static esp_err_t handler_simulate(httpd_req_t *req)
+{
+    char buf[128];
+    cJSON *json = http_json_receive(req, buf, sizeof(buf));
+    if (!json) return ESP_OK;
+
+    if (!s_simulate_cb) {
+        cJSON_Delete(json);
+        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"no_callback\"}");
+    }
+
+    ftms_treadmill_data_t ftms = simulated_ftms_from_json(json);
     cJSON_Delete(json);
     s_simulate_cb(&ftms);
 
