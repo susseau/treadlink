@@ -11,16 +11,14 @@
 #include <stdint.h>
 
 #define START_BODY_MAX_LENGTH 4096
-#define TRACE_CHUNK_ROWS 32
-#define TRACE_CSV_LINE_SIZE 96
+#define TRACE_TEXT_SIZE 1024
 
 static const char *TAG = "workout_api";
 
 // Static, not on the 6 KB server stack; the server runs one handler at a time
 static char s_start_body[START_BODY_MAX_LENGTH + 1];
 static workout_plan_t s_plan;
-static workout_trace_row_t s_trace_rows[TRACE_CHUNK_ROWS];
-static char s_trace_text[TRACE_CHUNK_ROWS * TRACE_CSV_LINE_SIZE];
+static char s_trace_text[TRACE_TEXT_SIZE];
 
 // false when the body is too long, does not arrive whole or is not a workout
 static bool receive_plan(httpd_req_t *req, workout_plan_t *plan)
@@ -54,43 +52,21 @@ static esp_err_t handler_workout_stop(httpd_req_t *req)
     return http_json_send(req, "200 OK", "{\"status\":\"idle\"}");
 }
 
-// Copies the next rows (the only step under the workout lock) and formats them
-// into s_trace_text; *count is 0 past the last row, false when a line does not fit
-static bool load_trace_chunk(uint16_t first, uint16_t *count, size_t *text_length)
-{
-    *count = workout_service_copy_trace(first, s_trace_rows, TRACE_CHUNK_ROWS);
-
-    size_t length = 0;
-    for (uint16_t i = 0; i < *count; i++) {
-        size_t space = sizeof(s_trace_text) - length;
-        int written = workout_trace_format_csv(&s_trace_rows[i], s_trace_text + length, space);
-        if (written < 0 || (size_t)written >= space) {
-            return false;
-        }
-        length += (size_t)written;
-    }
-    *text_length = length;
-    return true;
-}
-
 static esp_err_t send_trace_rows(httpd_req_t *req)
 {
     uint16_t first = 0;
-    while (true) {
-        uint16_t count;
-        size_t text_length;
-        if (!load_trace_chunk(first, &count, &text_length)) {
-            ESP_LOGE(TAG, "Trace CSV line does not fit the chunk buffer, rows from %u", (unsigned)first);
+    while (first < workout_service_trace_rows()) {
+        uint16_t written = workout_service_write_trace_csv(first, s_trace_text, sizeof(s_trace_text));
+        if (written == 0) {
+            ESP_LOGE(TAG, "No CSV text for trace row %u, download aborted", (unsigned)first);
             return ESP_FAIL;
         }
-        if (count == 0) {
-            return ESP_OK;
-        }
-        if (httpd_resp_send_chunk(req, s_trace_text, (ssize_t)text_length) != ESP_OK) {
+        if (httpd_resp_sendstr_chunk(req, s_trace_text) != ESP_OK) {
             return ESP_FAIL;
         }
-        first += count;
+        first += written;
     }
+    return ESP_OK;
 }
 
 static esp_err_t handler_workout_trace(httpd_req_t *req)

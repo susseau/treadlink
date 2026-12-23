@@ -5,6 +5,7 @@
 #include "workout.h"
 #include "workout_trace.h"
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 // Firmware adapter of the workout module (see workout.h): one workout behind a
@@ -24,5 +25,6 @@ void workout_service_on_disconnect(void);
 workout_status_t workout_service_get_status(void);
 bool workout_service_is_idle(void);
 uint16_t workout_service_trace_rows(void);
-// Copies up to max_rows trace rows from index first under the workout lock; returns how many
-uint16_t workout_service_copy_trace(uint16_t first, workout_trace_row_t *out, uint16_t max_rows);
+// See workout_trace_write_csv. The text is built under the workout lock, so size
+// bounds how long the lock is held
+uint16_t workout_service_write_trace_csv(uint16_t first, char *buf, size_t size);

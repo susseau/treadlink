@@ -41,11 +41,10 @@ typedef struct { workout_trace_row_t rows[WORKOUT_TRACE_CAPACITY]; uint16_t coun
 void workout_trace_clear(workout_trace_t *trace);
 bool workout_trace_append(workout_trace_t *trace, const workout_trace_row_t *row);  // false when full
 uint16_t workout_trace_count(const workout_trace_t *trace);
-typedef struct { uint16_t first; uint16_t max_rows; } workout_trace_slice_t;
-// Copies up to slice.max_rows rows from index slice.first; returns how many
-uint16_t workout_trace_copy(const workout_trace_t *trace, workout_trace_slice_t slice,
-                            workout_trace_row_t *out);
 
 extern const char WORKOUT_TRACE_CSV_HEADER[];  // header line with "\n"
-// One CSV line with "\n"; returns the snprintf length
-int workout_trace_format_csv(const workout_trace_row_t *row, char *buf, size_t size);
+// Writes whole CSV lines from row first, as many as fit in buf with the final NUL;
+// returns how many. 0 means either no row first or a buf too small for its line:
+// compare first with workout_trace_count() to tell them apart.
+uint16_t workout_trace_write_csv(const workout_trace_t *trace, uint16_t first,
+                                 char *buf, size_t size);

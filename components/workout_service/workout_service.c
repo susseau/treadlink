@@ -169,11 +169,10 @@ uint16_t workout_service_trace_rows(void)
     return rows;
 }
 
-uint16_t workout_service_copy_trace(uint16_t first, workout_trace_row_t *out, uint16_t max_rows)
+uint16_t workout_service_write_trace_csv(uint16_t first, char *buf, size_t size)
 {
-    const workout_trace_slice_t slice = {.first = first, .max_rows = max_rows};
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    uint16_t copied = workout_trace_copy(&s_trace, slice, out);
+    uint16_t written = workout_trace_write_csv(&s_trace, first, buf, size);
     xSemaphoreGive(s_mutex);
-    return copied;
+    return written;
 }
