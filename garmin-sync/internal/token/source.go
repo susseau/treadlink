@@ -123,15 +123,12 @@ func (s *Source) accessUnless(ctx context.Context, stale func(garmin.Token) bool
 // refreshDaily refreshes the token of the file when it is a day old. Without a usable token
 // there is nothing to do until a login.
 func (s *Source) refreshDaily(ctx context.Context) error {
-	s.mutex.Lock()
-	stored, err := s.usable()
-	if err != nil || time.Since(stored.RefreshedAt) < dailyInterval {
-		s.mutex.Unlock()
+	_, err := s.accessUnless(ctx, func(stored garmin.Token) bool {
+		return time.Since(stored.RefreshedAt) >= dailyInterval
+	})
+	if errors.Is(err, garmin.ErrLoginRequired) {
 		return nil
 	}
-	run := s.joinRefresh(stored)
-	s.mutex.Unlock()
-	_, err = run.wait(ctx)
 	return err
 }
 
