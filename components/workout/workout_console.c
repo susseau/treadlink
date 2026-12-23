@@ -11,7 +11,7 @@
 
 static void clamp_console_speed(workout_t *w, float speed_kmh);
 static void follow_console_speed(workout_t *w, float speed_kmh);
-static void compare_with_target(workout_t *w, float speed_kmh);
+static void confirm_or_adopt_speed(workout_t *w, float speed_kmh);
 static void adopt_manual_change(workout_t *w, float speed_kmh);
 
 void workout_console_watch(workout_t *w, float speed_kmh)
@@ -46,12 +46,12 @@ static void follow_console_speed(workout_t *w, float speed_kmh)
 {
     if (!w->has_target) return;
 
-    compare_with_target(w, speed_kmh);
+    confirm_or_adopt_speed(w, speed_kmh);
     // Last, because it moves the range the comparison judges the speed by
     workout_note_belt_speed(w, speed_kmh);
 }
 
-static void compare_with_target(workout_t *w, float speed_kmh)
+static void confirm_or_adopt_speed(workout_t *w, float speed_kmh)
 {
     float distance_kmh = fabsf(speed_kmh - w->target_kmh);
     if (!w->target_confirmed) {

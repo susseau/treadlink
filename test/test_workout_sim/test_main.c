@@ -9,7 +9,6 @@
 #include "workout_plan_json.h"
 #include "workout_sim.h"
 
-#define SIM_STEP_MS 1000
 #define START_KMH 6.0f
 #define START_HR_BPM 90.0f
 #define SEED_COUNT 20
@@ -37,6 +36,7 @@ typedef struct {
 
 typedef struct {
     workout_sim_t sim;
+    workout_status_t status;            // after the last second
     uint8_t step;                       // 1-based, as in the status
     step_run_t step_runs[STEP_COUNT];
 } trial_t;
@@ -95,16 +95,15 @@ static void start_trial(trial_t *trial, float speed_max_kmh, uint32_t seed)
 static void run_trial(trial_t *trial)
 {
     while (trial->sim.now_s < RUN_END_S) {
-        workout_status_t status = workout_sim_run_second(&trial->sim);
-        if (status.state == WORKOUT_FINISHED) return;
-        if (status.step > trial->step) begin_step_run(trial, status.step);
+        trial->status = workout_sim_run_second(&trial->sim);
+        if (trial->status.state == WORKOUT_FINISHED) return;
+        if (trial->status.step > trial->step) begin_step_run(trial, trial->status.step);
     }
 }
 
 static void assert_all_steps_finished(const trial_t *trial, const char *trial_name)
 {
-    workout_status_t status = workout_get_status(&trial->sim.workout, trial->sim.now_s * SIM_STEP_MS);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(WORKOUT_FINISHED, status.state, trial_name);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(WORKOUT_FINISHED, trial->status.state, trial_name);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(STEP_COUNT, trial->step, trial_name);
     for (uint8_t step = 2; step <= STEP_COUNT; step++) {
         TEST_ASSERT_GREATER_THAN_UINT32_MESSAGE(0, trial->step_runs[step - 1].started_at_s, trial_name);
