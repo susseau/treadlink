@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/susseau/treadlink/garmin-sync/internal/garmin"
@@ -55,6 +56,7 @@ func TestConvert(t *testing.T) {
 	t.Run("zero lower bound", zeroLowerBound)
 	t.Run("refusals", refusals)
 	t.Run("limits that pass", limitsThatPass)
+	t.Run("skipped rest is outside the limits", skippedRestIsOutsideTheLimits)
 }
 
 func tempoFromTheSpec(t *testing.T) {
@@ -255,6 +257,22 @@ func limitsThatPass(t *testing.T) {
 			}
 		})
 	}
+}
+
+func skippedRestIsOutsideTheLimits(t *testing.T) {
+	steps := slices.Repeat([]garmin.Step{interval(60)}, 63)
+	steps = append(steps, repeat(1, interval(60), recovery(60)))
+
+	runConversions(t, map[string]conversion{
+		"8400 s before the skip and 7200 s after": {
+			workoutOf(repeat(2, interval(3000), recovery(1200))),
+			`[{"repeat":1,"steps":[{"hr_low":115,"hr_high":138,"duration_s":3000},{"hr_low":115,"hr_high":138,"duration_s":1200}]},{"hr_low":115,"hr_high":138,"duration_s":3000}]`,
+		},
+		"65 steps before the skip and 64 after": {
+			workoutOf(steps...),
+			`[` + strings.Repeat(step60JSON+`,`, 63) + step60JSON + `]`,
+		},
+	})
 }
 
 func runConversions(t *testing.T, cases map[string]conversion) {
