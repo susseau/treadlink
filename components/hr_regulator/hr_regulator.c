@@ -4,8 +4,6 @@
 
 #define MS_PER_S 1000.0f
 #define STEPS_PER_KMH 10.0f  // speeds are commanded in 0.1 km/h steps
-// One 0.1 km/h step, less a margin for float rounding in the comparison
-#define MIN_CHANGE_KMH (0.1f - 0.001f)
 
 // Kp, Ki and the window come from a scan on the runner simulator
 // (test/test_regulator_sim): Kp 0.005-0.03, Ki 0.0016-0.005, window 5-10 s, runner gain
@@ -109,6 +107,11 @@ hr_reg_cycle_t hr_reg_last_cycle(const hr_reg_t *reg)
     return reg->last_cycle;
 }
 
+float hr_reg_round_speed(float speed_kmh, hr_reg_speed_limits_t limits)
+{
+    return clampf(round_to_step(speed_kmh), limits.min_kmh, limits.max_kmh);
+}
+
 static bool start_cycle(hr_reg_t *reg, uint32_t now_ms)
 {
     if (reg->has_cycle && now_ms - reg->last_cycle_ms < reg->params.cycle_ms) {
@@ -155,14 +158,14 @@ static bool is_command_gap_over(const hr_reg_t *reg, uint32_t now_ms)
 static bool limited_command(const hr_reg_t *reg, const hr_reg_input_t *in, float average_bpm, float *command_kmh)
 {
     float change_kmh = round_to_step(reg->setpoint_kmh) - in->current_kmh;
-    if (fabsf(change_kmh) < MIN_CHANGE_KMH) {
+    if (fabsf(change_kmh) < HR_REG_MIN_CHANGE_KMH) {
         return false;
     }
     bool in_range = average_bpm >= (float)reg->hr_low && average_bpm <= (float)reg->hr_high;
     float limit_kmh = in_range ? reg->params.step_in_range_kmh : reg->params.step_out_of_range_kmh;
-    float stepped_kmh = round_to_step(in->current_kmh + clampf(change_kmh, -limit_kmh, limit_kmh));
-    // Clamp last: rounding a clamped value could cross a limit that is not a multiple of 0.1 km/h
-    *command_kmh = clampf(stepped_kmh, in->floor_kmh, in->max_kmh);
+    float stepped_kmh = in->current_kmh + clampf(change_kmh, -limit_kmh, limit_kmh);
+    hr_reg_speed_limits_t limits = { .min_kmh = in->floor_kmh, .max_kmh = in->max_kmh };
+    *command_kmh = hr_reg_round_speed(stepped_kmh, limits);
     return true;
 }
 

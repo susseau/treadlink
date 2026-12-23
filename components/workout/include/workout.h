@@ -3,12 +3,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "hr_regulator.h"
+#include "speed_jump.h"
 #include "workout_plan.h"
 #include "workout_trace.h"
 
 // Heart rate workout made of steps: waits for the belt to start, then lets the
 // regulator pick the speed that keeps the heart rate inside the range of the
-// current step until the time of all steps is up. All speeds in km/h.
+// current step until the time of all steps is up. A step with another range
+// starts with a speed jump. All speeds in km/h.
 // No ESP-IDF dependency; the caller passes time in ms.
 
 typedef enum {
@@ -79,6 +81,7 @@ typedef struct {
     float target_kmh;
     bool has_target;
     bool target_confirmed;
+    speed_jump_t jump;            // off outside running
     bool belt_standing;
     uint32_t belt_standing_since_ms;
     bool over_max_latched;        // console speed above the maximum already answered with a command

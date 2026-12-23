@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "workout.c" "workout_plan.c" "workout_report.c"
+    SRCS "speed_jump.c" "workout.c" "workout_plan.c" "workout_report.c"
     INCLUDE_DIRS "include"
     REQUIRES hr_regulator workout_trace
 )

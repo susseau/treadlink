@@ -248,6 +248,12 @@ The web interface provides:
   heart rate is inside the range, by up to 0.5 km/h outside it.
 - **Follows you** — a speed change on the console, or the return after a
   lost or too high heart rate, becomes the new starting point.
+- **Jumps on a step change** — when a step brings a new range, TreadLink
+  estimates the speed for its middle and goes there at once instead of
+  creeping. Upwards it overshoots that speed for at most 60 s, until the
+  heart rate reaches the middle of the range; downwards it goes straight.
+  A workout with `jump` set to `direct` never overshoots. A speed change on
+  the console ends the jump.
 - **Minimum speed as the floor** — the minimum speed from the settings is
   the lowest speed the regulator chooses, e.g. your slowest jog.
 

@@ -64,7 +64,14 @@ workout_trace_row_t workout_trace_row(const workout_t *w, uint32_t now_ms)
 
 static workout_trace_phase_t trace_phase(const workout_t *w)
 {
-    return w->state == WORKOUT_RUNNING ? WORKOUT_TRACE_PHASE_REGULATOR : WORKOUT_TRACE_PHASE_NONE;
+    if (w->state != WORKOUT_RUNNING) return WORKOUT_TRACE_PHASE_NONE;
+
+    switch (speed_jump_phase(&w->jump)) {
+    case SPEED_JUMP_BOOST: return WORKOUT_TRACE_PHASE_BOOST;
+    case SPEED_JUMP_TARGET: return WORKOUT_TRACE_PHASE_TARGET;
+    case SPEED_JUMP_OFF: break;
+    }
+    return WORKOUT_TRACE_PHASE_REGULATOR;
 }
 
 static void add_trace_hr_average(const workout_t *w, uint32_t now_ms, workout_trace_row_t *row)
@@ -74,10 +81,11 @@ static void add_trace_hr_average(const workout_t *w, uint32_t now_ms, workout_tr
     if (row->has_hr_avg) row->hr_avg_01bpm = (uint16_t)lroundf(average_bpm * TRACE_01BPM_PER_BPM);
 }
 
-// Outside running the regulator does not compute, so its last increments would mislead
+// Outside running and in a jump the regulator does not compute, so its last
+// increments would mislead
 static void add_trace_increments(const workout_t *w, workout_trace_row_t *row)
 {
-    if (w->state != WORKOUT_RUNNING) return;
+    if (trace_phase(w) != WORKOUT_TRACE_PHASE_REGULATOR) return;
 
     hr_reg_cycle_t cycle = hr_reg_last_cycle(&w->regulator);
     row->has_increments = true;

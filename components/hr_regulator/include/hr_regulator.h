@@ -10,6 +10,8 @@
 // No ESP-IDF dependency; the caller passes time in ms.
 
 #define HR_REG_SAMPLE_CAPACITY 64
+// One 0.1 km/h step, less a margin for float rounding in the comparison
+#define HR_REG_MIN_CHANGE_KMH (0.1f - 0.001f)
 
 typedef struct {
     uint32_t cycle_ms;              // 5000: computation cycle
@@ -23,6 +25,8 @@ typedef struct {
 } hr_reg_params_t;
 
 typedef struct { float dv_p_kmh; float dv_i_kmh; } hr_reg_cycle_t;
+
+typedef struct { float min_kmh; float max_kmh; } hr_reg_speed_limits_t;
 
 extern const hr_reg_params_t HR_REG_DEFAULT_PARAMS;
 
@@ -68,3 +72,5 @@ void hr_reg_resync(hr_reg_t *reg);
 bool hr_reg_average_bpm(const hr_reg_t *reg, uint32_t now_ms, float *average_bpm);
 // P and I increments of the last computed cycle; zeros before the first one
 hr_reg_cycle_t hr_reg_last_cycle(const hr_reg_t *reg);
+// Rounds to 0.1 km/h, then clamps, so a limit off the 0.1 grid is never exceeded
+float hr_reg_round_speed(float speed_kmh, hr_reg_speed_limits_t limits);
