@@ -236,13 +236,13 @@ static esp_err_t get_trace(void)
     return call_route("/api/workout/trace", HTTP_GET, &req);
 }
 
-static void append_trace_rows(uint16_t row_count)
+static void record_trace_rows(uint16_t row_count)
 {
     for (uint16_t i = 1; i <= row_count; i++) {
-        workout_trace_row_t row = {
+        workout_trace_sample_t sample = {
             .t_s = i * 5, .state = "running", .hr_bpm = 124, .hr_low = 115, .hr_high = 138, .step = 1,
         };
-        TEST_ASSERT_TRUE(workout_trace_append(&s_trace, &row));
+        TEST_ASSERT_TRUE(workout_trace_record(&s_trace, &sample));
     }
 }
 
@@ -341,7 +341,7 @@ static void test_trace_download_holds_every_row(void)
         length += (size_t)snprintf(expected + length, sizeof(expected) - length,
                                    "%u,running,124,,0.00,,115,138,,,1,\n", t_s);
     }
-    append_trace_rows(100);
+    record_trace_rows(100);
 
     esp_err_t result = get_trace();
 
@@ -361,7 +361,7 @@ static void test_empty_trace_download_holds_header_only(void)
 
 static void test_trace_read_without_rows_aborts_download(void)
 {
-    append_trace_rows(3);
+    record_trace_rows(3);
     s_trace_read_gives_nothing = true;
 
     esp_err_t result = get_trace();
@@ -372,7 +372,7 @@ static void test_trace_read_without_rows_aborts_download(void)
 
 static void test_failed_chunk_send_aborts_download(void)
 {
-    append_trace_rows(100);
+    record_trace_rows(100);
     s_failing_sendstr_call = 2;  // the first portion of rows, after the header
 
     esp_err_t result = get_trace();

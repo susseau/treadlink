@@ -396,7 +396,7 @@ static void test_trace_row_every_5_s(void)
     for (int index = 0; index < 120; index++) {
         TEST_ASSERT_EQUAL_UINT16(5 * (index + 1), harness.trace_rows[index].t_s);
         TEST_ASSERT_EQUAL_STRING("running", harness.trace_rows[index].state);
-        TEST_ASSERT_EQUAL_UINT16(600, harness.trace_rows[index].speed_001kmh);
+        TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, 6.0f, harness.trace_rows[index].speed_kmh);
         TEST_ASSERT_EQUAL_UINT8(117, harness.trace_rows[index].hr_low);
         TEST_ASSERT_EQUAL_UINT8(125, harness.trace_rows[index].hr_bpm);
     }
@@ -490,20 +490,7 @@ static void test_trace_row_holds_adopted_console_target(void)
 
     TEST_ASSERT_EQUAL_INT(1, harness.trace_row_count);
     TEST_ASSERT_TRUE(harness.trace_rows[0].has_target);
-    TEST_ASSERT_EQUAL_UINT16(600, harness.trace_rows[0].target_001kmh);
-}
-
-// 6.237 km/h is 623.7: truncation would give 623
-static void test_trace_row_rounds_speed(void)
-{
-    harness_start_running(&HARNESS_TEN_MINUTE_PLAN, 6.237f);
-
-    for (int second = 0; second < 5; second++) {
-        harness_feed_moving(6.237f, 125);
-    }
-
-    TEST_ASSERT_EQUAL_INT(1, harness.trace_row_count);
-    TEST_ASSERT_EQUAL_UINT16(624, harness.trace_rows[0].speed_001kmh);
+    TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, 6.0f, harness.trace_rows[0].target_kmh);
 }
 
 static void test_trace_row_holds_hr_average(void)
@@ -516,7 +503,7 @@ static void test_trace_row_holds_hr_average(void)
 
     TEST_ASSERT_EQUAL_INT(1, harness.trace_row_count);
     TEST_ASSERT_TRUE(harness.trace_rows[0].has_hr_avg);
-    TEST_ASSERT_EQUAL_UINT16(1250, harness.trace_rows[0].hr_avg_01bpm);
+    TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, 125.0f, harness.trace_rows[0].hr_avg_bpm);
 }
 
 // At a steady 90 bpm the error is 127 - 90 = 37: dv_i = 0.003 x 37 x 5 s = 0.555 km/h,
@@ -532,8 +519,8 @@ static void test_running_trace_row_holds_regulator_increments(void)
     TEST_ASSERT_EQUAL_INT(2, harness.trace_row_count);
     TEST_ASSERT_EQUAL_STRING("running", harness.trace_rows[1].state);
     TEST_ASSERT_TRUE(harness.trace_rows[1].has_increments);
-    TEST_ASSERT_EQUAL_INT16(0, harness.trace_rows[1].dv_p_0001kmh);
-    TEST_ASSERT_EQUAL_INT16(555, harness.trace_rows[1].dv_i_0001kmh);
+    TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, 0.0f, harness.trace_rows[1].dv_p_kmh);
+    TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, 0.555f, harness.trace_rows[1].dv_i_kmh);
 }
 
 static void test_lifecycle_ended_on_disconnect_while_running(void)
@@ -601,7 +588,6 @@ int main(void)
     RUN_TEST(test_no_lifecycle_when_stopped_in_armed);
     RUN_TEST(test_null_trace_and_lifecycle_are_skipped);
     RUN_TEST(test_trace_row_holds_adopted_console_target);
-    RUN_TEST(test_trace_row_rounds_speed);
     RUN_TEST(test_trace_row_holds_hr_average);
     RUN_TEST(test_running_trace_row_holds_regulator_increments);
     RUN_TEST(test_lifecycle_ended_on_disconnect_while_running);

@@ -26,7 +26,7 @@ typedef struct {
     char log_levels[HARNESS_MAX_RECORDED];
     char log_texts[HARNESS_MAX_RECORDED][HARNESS_LOG_TEXT_SIZE];
     int log_count;
-    workout_trace_row_t trace_rows[HARNESS_MAX_TRACE_ROWS];
+    workout_trace_sample_t trace_rows[HARNESS_MAX_TRACE_ROWS];
     int trace_row_count;
     workout_lifecycle_t lifecycle_events[HARNESS_MAX_RECORDED];
     int lifecycle_event_count;

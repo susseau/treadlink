@@ -245,11 +245,11 @@ static void test_trace_step_changes_after_boundary(void)
     for (int index = 0; index < 8; index++) {
         TEST_ASSERT_EQUAL_UINT16(5 * (index + 1), harness.trace_rows[index].t_s);
     }
-    const workout_trace_row_t *last_before_boundary = &harness.trace_rows[5];
+    const workout_trace_sample_t *last_before_boundary = &harness.trace_rows[5];
     TEST_ASSERT_EQUAL_UINT16(30, last_before_boundary->t_s);
     TEST_ASSERT_EQUAL_UINT8(1, last_before_boundary->step);
     TEST_ASSERT_EQUAL_UINT8(WORKOUT_TRACE_PHASE_REGULATOR, last_before_boundary->phase);
-    const workout_trace_row_t *first_after_boundary = &harness.trace_rows[6];
+    const workout_trace_sample_t *first_after_boundary = &harness.trace_rows[6];
     TEST_ASSERT_EQUAL_UINT16(35, first_after_boundary->t_s);
     TEST_ASSERT_EQUAL_UINT8(2, first_after_boundary->step);
 }
