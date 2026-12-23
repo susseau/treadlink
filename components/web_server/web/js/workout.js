@@ -173,11 +173,18 @@ function hasStepShape(step) {
 
 function describeWorkout(plan) {
   return [
+    ...describeWorkoutHeading(plan),
     describeWorkoutItems(plan.steps),
     'Kroki: ' + sumWorkoutSteps(plan.steps, () => 1),
     'Czas: ' + formatElapsed(sumWorkoutSteps(plan.steps, step => step.duration_s)),
     'Skok: ' + WORKOUT_JUMP_LABELS[plan.jump || 'boost']
   ].join('\n');
+}
+
+// The name and the date that are present, as one row; an empty list when there is neither
+function describeWorkoutHeading(plan) {
+  const labels = [plan.name, plan.date].filter(label => typeof label === 'string' && label !== '');
+  return labels.length > 0 ? [labels.join(' · ')] : [];
 }
 
 function describeWorkoutItems(items) {

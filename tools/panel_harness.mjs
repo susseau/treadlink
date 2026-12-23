@@ -49,6 +49,7 @@ export function loadPanel(overrides = {}) {
     clearInterval() {},
     setTimeout: () => 0,
     clearTimeout() {},
+    AbortController,
     ...overrides,
   });
   vm.runInContext(script, context);
@@ -84,6 +85,8 @@ function fakeElement() {
     innerHTML: '',
     value: '',
     checked: false,
+    open: false,
+    disabled: false,
     appendChild() {},
     addEventListener() {},
   };
