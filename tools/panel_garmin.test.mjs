@@ -23,12 +23,15 @@ const YESTERDAY_WORKOUT = {
 const URL_KEY = 'treadlink-garmin-url';
 const NO_CONNECTION = 'Brak połączenia z usługą Garmin';
 
-// Lets respond(options) answer only today's workout of the Garmin service and leaves every
-// other request pending
+// Lets respond(options) answer today's workout of the Garmin service, rejects the same request
+// sent to any other address and leaves the requests to the device pending
 function garminServiceFetch(requests, respond) {
   return (url, options) => {
     requests.push({ url, options });
-    if (url !== SERVICE_URL + '/api/workout/today') return new Promise(() => {});
+    if (!url.endsWith('/api/workout/today')) return new Promise(() => {});
+    if (url !== SERVICE_URL + '/api/workout/today') {
+      return Promise.reject(new TypeError(`unexpected service address: ${url}`));
+    }
     return respond(options);
   };
 }
