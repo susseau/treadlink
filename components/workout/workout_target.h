@@ -3,6 +3,9 @@
 #include <stdbool.h>
 #include "workout.h"
 
+// A telemetry speed this close to the target confirms it
+#define CONFIRM_TOLERANCE_KMH 0.15f
+
 // Target speed of a workout: the last commanded speed, or a console speed the
 // workout adopted. Private to the component.
 

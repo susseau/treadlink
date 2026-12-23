@@ -1,7 +1,6 @@
 #include "workout.h"
-#include <math.h>
-#include <stdio.h>
 #include <string.h>
+#include "workout_console.h"
 #include "workout_jump.h"
 #include "workout_report.h"
 #include "workout_target.h"
@@ -10,11 +9,6 @@
 #define HR_LOST_MS 15000
 #define HR_HIGH_STOP_MS 60000
 #define BELT_STOP_MS 10000
-#define CONFIRM_TOLERANCE_KMH 0.15f
-#define MANUAL_CHANGE_KMH 0.3f
-// Margin for the echo of the limit in mph mode, e.g. 6.84 mph = 11.008 km/h
-#define MAX_SPEED_ECHO_KMH 0.05f
-#define LOG_TEXT_SIZE 96
 #define TRACE_PERIOD_MS 5000
 
 static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
@@ -29,10 +23,6 @@ static void command_safety_min_speed(workout_t *w);
 static bool is_above_min_speed(const workout_t *w);
 static void end_when_belt_stands_long(workout_t *w, uint32_t now_ms);
 static void on_moving_belt_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
-static void watch_console_speed(workout_t *w, float speed_kmh);
-static void clamp_console_speed(workout_t *w, float speed_kmh);
-static void follow_console_speed(workout_t *w, float speed_kmh);
-static void adopt_manual_change(workout_t *w, float speed_kmh);
 static void watch_hr(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
 static void on_hr_above_max(workout_t *w, uint32_t now_ms);
 static void on_hr_within_max(workout_t *w, uint32_t now_ms);
@@ -221,62 +211,11 @@ static void on_moving_belt_telemetry(workout_t *w, const workout_telemetry_t *t,
     bool below_min = t->speed_kmh < w->limits.speed_min_kmh;
     w->floor_kmh = below_min ? t->speed_kmh : w->limits.speed_min_kmh;
     step_points_add_speed(&w->step_points, t->speed_kmh, now_ms);
-    watch_console_speed(w, t->speed_kmh);
+    workout_console_watch(w, t->speed_kmh);
     watch_hr(w, t, now_ms);
 
     bool at_min = t->speed_kmh <= w->limits.speed_min_kmh + CONFIRM_TOLERANCE_KMH;
     if (w->state == WORKOUT_HR_HIGH && !w->stop_timer_running && at_min) start_stop_timer(w, now_ms);
-}
-
-static void watch_console_speed(workout_t *w, float speed_kmh)
-{
-    if (speed_kmh > w->limits.speed_max_kmh + MAX_SPEED_ECHO_KMH) {
-        clamp_console_speed(w, speed_kmh);
-        return;
-    }
-    w->over_max_latched = false;
-    // After the time is up nobody follows the target, so a console change is not reported
-    if (w->state != WORKOUT_FINISHED) follow_console_speed(w, speed_kmh);
-}
-
-// One command per excursion above the maximum: the command queue repeats it until confirmed
-static void clamp_console_speed(workout_t *w, float speed_kmh)
-{
-    if (w->over_max_latched) return;
-
-    w->over_max_latched = true;
-    workout_jump_cancel(w);
-    workout_command_speed(w, w->limits.speed_max_kmh, true);
-    // The regulator restarts from the clamped speed, not from its setpoint before the excursion
-    hr_reg_resync(&w->regulator);
-
-    char text[LOG_TEXT_SIZE];
-    snprintf(text, sizeof(text), "Prędkość z konsoli %.1f km/h ponad limitem — ustawiam %.1f km/h",
-             (double)speed_kmh, (double)w->limits.speed_max_kmh);
-    w->io.log('W', text, w->io.ctx);
-}
-
-static void follow_console_speed(workout_t *w, float speed_kmh)
-{
-    if (!w->has_target) return;
-
-    float distance_kmh = fabsf(speed_kmh - w->target_kmh);
-    if (!w->target_confirmed) {
-        w->target_confirmed = distance_kmh <= CONFIRM_TOLERANCE_KMH;
-        return;
-    }
-    if (distance_kmh > MANUAL_CHANGE_KMH) adopt_manual_change(w, speed_kmh);
-}
-
-static void adopt_manual_change(workout_t *w, float speed_kmh)
-{
-    workout_jump_cancel(w);
-    workout_set_target(w, speed_kmh);
-    hr_reg_resync(&w->regulator);
-
-    char text[LOG_TEXT_SIZE];
-    snprintf(text, sizeof(text), "Ręczna zmiana prędkości: %.1f km/h", (double)speed_kmh);
-    w->io.log('I', text, w->io.ctx);
 }
 
 // A standing elapsed time means a paused treadmill that repeats its last heart rate
@@ -446,7 +385,7 @@ static void drive_speed(workout_t *w, uint32_t now_ms)
 }
 
 // Above the maximum the queue drops a normal speed while the safety command of
-// clamp_console_speed is unconfirmed
+// workout_console.c is unconfirmed
 static void regulate(workout_t *w, uint32_t now_ms)
 {
     if (w->over_max_latched) return;
