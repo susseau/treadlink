@@ -34,7 +34,7 @@
   <div class="form-label" style="margin-top:8px">Czas (min)</div>
   <input type="number" id="wk-minutes" step="1" min="1" max="120" value="10">
   <button class="btn btn-accent" onclick="startWorkout()" style="margin-top:14px">Rozpocznij</button>
-  <details class="wk-steps">
+  <details class="wk-steps" id="wk-steps-details">
     <summary>Trening z kroków (JSON)</summary>
     <button class="btn btn-accent" id="wk-garmin-fetch" onclick="fetchGarminWorkout()" style="margin-bottom:8px">Pobierz z Garmina</button>
     <textarea id="wk-steps-json" rows="10" spellcheck="false" autocomplete="off" aria-label="Trening z kroków (JSON)" oninput="renderWorkoutPreview()"></textarea>
@@ -267,7 +267,7 @@
 
       <div class="section-label">Trening z Garmina</div>
       <div class="form-label">Adres usługi Garmin</div>
-      <input type="url" id="cfg-garmin-url" placeholder="https://garmin.example.com">
+      <input type="url" id="cfg-garmin-url" placeholder="https://garmin.example.com" onchange="saveGarminUrl()">
 
       <div class="section-label">Network</div>
       <select id="cfg-wifi-mode">

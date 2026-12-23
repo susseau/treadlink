@@ -236,6 +236,34 @@ The web interface provides:
   remembers the last text that started a workout and fills it in after a
   reload.
 
+  "Pobierz z Garmina" in the same place fetches today's Garmin Coach run from
+  the `garmin-sync` service and shows it in the preview without starting it.
+  Enter the address of the service in the settings under "Adres usługi
+  Garmin"; it is saved at once, in this browser only and separately for each
+  address of the panel. A failed fetch clears the steps field, so an earlier
+  workout cannot be mistaken for today's:
+
+  | Message | What to do |
+  | --- | --- |
+  | Wpisz adres usługi Garmin w ustawieniach | Enter the address |
+  | Dziś dzień odpoczynku | Nothing: the plan has only rest today |
+  | Brak biegu w planie na dziś | Check today's plan in Garmin Connect |
+  | Zaloguj się ponownie do Garmina na komputerze | Log in from the computer |
+  | Garmin nie odpowiada, spróbuj później | Try again later |
+  | Trening ma krok bez zakresu tętna | Run it from the watch |
+  | Trening ma krok bez czasu trwania | Run it from the watch |
+  | Krok albo trening jest za krótki | Run it from the watch |
+  | Trening jest dłuższy niż 2 godziny | Run it from the watch |
+  | Trening ma ponad 64 kroki | Run it from the watch |
+  | Garmin nie podał kroków treningu | Run it from the watch |
+  | Nieznany układ kroków treningu | Run it from the watch |
+  | Brak połączenia z usługą Garmin | Check the address and the service |
+
+  "Run it from the watch" means that TreadLink cannot run this workout: a
+  step has no heart-rate range or no set time, the workout breaks the limits
+  above, or its steps are missing or in an unknown layout. A missing address
+  leaves the steps field as it was.
+
   During a workout with more than one step the view shows the current step
   and its repetition ("Krok 4/7 · powt. 2/3"), a large countdown of the step,
   the time left in the whole workout and the next step ("Dalej: 115–138 ·

@@ -73,7 +73,7 @@ async function startWorkout() {
 async function startWorkoutFromText() {
   const text = $('wk-steps-json').value;
   const started = await sendWorkout(text);
-  if (started) saveWorkoutText(text);
+  if (started) saveInBrowser(WORKOUT_TEXT_KEY, text);
 }
 
 // Resolves to true when the device accepted the workout
@@ -96,34 +96,15 @@ async function sendWorkout(body) {
   }
 }
 
-function saveWorkoutText(text) {
-  try {
-    localStorage.setItem(WORKOUT_TEXT_KEY, text);
-  } catch(e) {
-    // Blocked or full storage only costs the text after a reload; the workout has started
-    console.warn('Workout text not saved', e);
-  }
-}
-
 function restoreWorkoutText() {
-  $('wk-steps-json').value = readSavedWorkoutText();
+  $('wk-steps-json').value = readFromBrowser(WORKOUT_TEXT_KEY);
   renderWorkoutPreview();
-}
-
-function readSavedWorkoutText() {
-  try {
-    return localStorage.getItem(WORKOUT_TEXT_KEY) || '';
-  } catch(e) {
-    // Blocked storage must not stop the rest of the panel from loading
-    console.warn('Workout text not restored', e);
-    return '';
-  }
 }
 
 function renderWorkoutPreview() {
   const text = $('wk-steps-json').value;
   const parsed = parseWorkoutText(text);
-  $('wk-steps-start').disabled = !parsed.ok;
+  $('wk-steps-start').disabled = isGarminFetching || !parsed.ok;
   if (text.trim() === '') {
     $('wk-steps-preview').textContent = '';
     return;
