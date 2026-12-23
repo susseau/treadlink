@@ -104,24 +104,9 @@ func cors(t *testing.T) {
 	for _, result := range results {
 		for _, r := range requests {
 			t.Run(r.name+" "+result.name, func(t *testing.T) {
-				handler := api.New(api.Config{Today: result.today, Origins: []string{panelOrigin}})
-				request := httptest.NewRequest(http.MethodGet, workoutPath, nil)
-				if r.origin != "" {
-					request.Header.Set("Origin", r.origin)
-				}
-				response := httptest.NewRecorder()
+				response := sendFrom(r.origin, result.today)
 
-				handler.ServeHTTP(response, request)
-
-				if response.Code != result.status {
-					t.Errorf("status = %d, want %d", response.Code, result.status)
-				}
-				if got := response.Header().Values("Access-Control-Allow-Origin"); !slices.Equal(got, r.allowed) {
-					t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, r.allowed)
-				}
-				if got := response.Header().Values("Vary"); !slices.Equal(got, []string{"Origin"}) {
-					t.Errorf("Vary = %q, want Origin", got)
-				}
+				assertCORS(t, response, result.status, r.allowed)
 			})
 		}
 	}
@@ -177,6 +162,17 @@ func send(config api.Config, method, path string) *httptest.ResponseRecorder {
 	return response
 }
 
+// sendFrom asks for the workout as a page from origin, or without the header when it is empty.
+func sendFrom(origin string, todayFunc func(context.Context) (today.Workout, error)) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodGet, workoutPath, nil)
+	if origin != "" {
+		request.Header.Set("Origin", origin)
+	}
+	response := httptest.NewRecorder()
+	api.New(api.Config{Today: todayFunc, Origins: []string{panelOrigin}}).ServeHTTP(response, request)
+	return response
+}
+
 func failingWith(err error) func(context.Context) (today.Workout, error) {
 	return func(context.Context) (today.Workout, error) { return today.Workout{}, err }
 }
@@ -204,6 +200,19 @@ func assertAnswer(t *testing.T, response *httptest.ResponseRecorder, status int,
 	}
 	if !reflect.DeepEqual(decodeJSON(t, response.Body.String()), decodeJSON(t, body)) {
 		t.Errorf("body = %s, want %s", response.Body, body)
+	}
+}
+
+func assertCORS(t *testing.T, response *httptest.ResponseRecorder, status int, allowed []string) {
+	t.Helper()
+	if response.Code != status {
+		t.Errorf("status = %d, want %d", response.Code, status)
+	}
+	if got := response.Header().Values("Access-Control-Allow-Origin"); !slices.Equal(got, allowed) {
+		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, allowed)
+	}
+	if got := response.Header().Values("Vary"); !slices.Equal(got, []string{"Origin"}) {
+		t.Errorf("Vary = %q, want Origin", got)
 	}
 }
 
