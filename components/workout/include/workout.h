@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "hr_regulator.h"
+#include "hr_speed_memory.h"
 #include "speed_jump.h"
 #include "step_points.h"
 #include "workout_plan.h"
@@ -85,6 +86,8 @@ typedef struct {
     speed_jump_t jump;            // off outside running
     uint32_t jump_command_ms;     // last command of the jump: its confirmation deadline counts from here
     step_points_t step_points;    // of this workout only: cleared at start
+    hr_speed_memory_t memory;     // between workouts: survives start, grows only when a workout ends
+    bool has_unsaved_memory;      // a workout added a point the caller has not taken yet
     bool belt_standing;
     uint32_t belt_standing_since_ms;
     bool over_max_latched;        // console speed above the maximum already answered with a command
@@ -94,6 +97,10 @@ typedef struct {
 } workout_t;
 
 void workout_init(workout_t *w, const workout_io_t *io, const hr_reg_params_t *params);
+// Speeds remembered by earlier workouts, e.g. read from flash after a restart
+void workout_load_memory(workout_t *w, const hr_speed_memory_t *memory);
+// true once after a workout that added a point: the caller saves the memory
+bool workout_take_unsaved_memory(workout_t *w, hr_speed_memory_t *memory);
 workout_start_result_t workout_start(workout_t *w, const workout_plan_t *plan,
                                      const workout_limits_t *limits, bool has_control,
                                      uint32_t now_ms);

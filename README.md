@@ -254,6 +254,10 @@ The web interface provides:
   heart rate reaches the middle of the range; downwards it goes straight.
   A workout with `jump` set to `direct` never overshoots. A speed change on
   the console ends the jump.
+- **Remembers your speeds** — a step of at least 3 minutes that ends inside
+  its range leaves the speed you ran at that heart rate. TreadLink keeps
+  these speeds, also after a restart, and uses them for the next jumps
+  instead of estimating.
 - **Minimum speed as the floor** — the minimum speed from the settings is
   the lowest speed the regulator chooses, e.g. your slowest jog.
 

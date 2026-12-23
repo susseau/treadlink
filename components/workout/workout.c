@@ -26,6 +26,7 @@ static void begin_step_point(workout_t *w);
 static void adopt_console_speed(workout_t *w);
 static void notify_lifecycle(workout_t *w, workout_lifecycle_t event);
 static void end_workout(workout_t *w, workout_state_t state);
+static void remember_step_points(workout_t *w);
 static bool is_in_progress(workout_state_t state);
 static void command_min_speed(workout_t *w);
 static void command_safety_min_speed(workout_t *w);
@@ -47,6 +48,7 @@ static void advance_step(workout_t *w, uint32_t now_ms);
 static bool is_step_over(const workout_t *w, uint32_t now_ms);
 static bool has_same_range(const workout_step_t *step, const workout_step_t *other);
 static void start_jump(workout_t *w, uint32_t now_ms);
+static float step_center_bpm(const workout_step_t *step);
 static jump_reference_t jump_reference(const workout_t *w, speed_point_t current);
 static void log_jump(workout_t *w, const char *source);
 static void command_jump_speed(workout_t *w, uint32_t now_ms);
@@ -71,6 +73,20 @@ void workout_init(workout_t *w, const workout_io_t *io, const hr_reg_params_t *p
     w->state = WORKOUT_IDLE;
 }
 
+void workout_load_memory(workout_t *w, const hr_speed_memory_t *memory)
+{
+    w->memory = *memory;
+}
+
+bool workout_take_unsaved_memory(workout_t *w, hr_speed_memory_t *memory)
+{
+    if (!w->has_unsaved_memory) return false;
+
+    *memory = w->memory;
+    w->has_unsaved_memory = false;
+    return true;
+}
+
 workout_start_result_t workout_start(workout_t *w, const workout_plan_t *plan,
                                      const workout_limits_t *limits, bool has_control,
                                      uint32_t now_ms)
@@ -82,7 +98,11 @@ workout_start_result_t workout_start(workout_t *w, const workout_plan_t *plan,
 
     workout_io_t io = w->io;
     hr_reg_params_t params = w->params;
+    hr_speed_memory_t memory = w->memory;
+    bool has_unsaved_memory = w->has_unsaved_memory;
     workout_init(w, &io, &params);
+    w->memory = memory;
+    w->has_unsaved_memory = has_unsaved_memory;
     w->plan = *plan;
     w->limits = *limits;
     w->floor_kmh = limits->speed_min_kmh;
@@ -167,7 +187,20 @@ static void end_workout(workout_t *w, workout_state_t state)
     bool ends_now = is_in_progress(w->state);
     cancel_jump(w);
     w->state = state;
-    if (ends_now) notify_lifecycle(w, WORKOUT_LIFECYCLE_ENDED);
+    if (!ends_now) return;
+
+    remember_step_points(w);
+    notify_lifecycle(w, WORKOUT_LIFECYCLE_ENDED);
+}
+
+// Only now, so the jumps of one workout all saw the same memory
+static void remember_step_points(workout_t *w)
+{
+    uint8_t count = step_points_count(&w->step_points);
+    for (uint8_t index = 0; index < count; index++) {
+        hr_speed_memory_put(&w->memory, step_points_at(&w->step_points, index));
+    }
+    if (count > 0) w->has_unsaved_memory = true;
 }
 
 static bool is_in_progress(workout_state_t state)
@@ -415,7 +448,7 @@ static void start_jump(workout_t *w, uint32_t now_ms)
     speed_jump_start_t start = {
         .current = current,
         .reference = reference.point,
-        .center_bpm = ((float)step->hr_low + (float)step->hr_high) / 2.0f,
+        .center_bpm = step_center_bpm(step),
         .speed_min_kmh = w->limits.speed_min_kmh,
         .speed_max_kmh = w->limits.speed_max_kmh,
         .allows_boost = w->plan.jump == WORKOUT_JUMP_BOOST,
@@ -425,11 +458,21 @@ static void start_jump(workout_t *w, uint32_t now_ms)
     command_jump_speed(w, now_ms);
 }
 
+static float step_center_bpm(const workout_step_t *step)
+{
+    return ((float)step->hr_low + (float)step->hr_high) / 2.0f;
+}
+
 static jump_reference_t jump_reference(const workout_t *w, speed_point_t current)
 {
+    const workout_step_t *step = &w->plan.steps[w->step_index];
     speed_point_t repeated;
-    if (step_points_find(&w->step_points, &w->plan.steps[w->step_index], &repeated)) {
+    if (step_points_find(&w->step_points, step, &repeated)) {
         return (jump_reference_t){ .point = repeated, .source = "poprzednie powtórzenie" };
+    }
+    speed_point_t remembered;
+    if (hr_speed_memory_find(&w->memory, step_center_bpm(step), &remembered)) {
+        return (jump_reference_t){ .point = remembered, .source = "pamięć" };
     }
     return (jump_reference_t){ .point = current, .source = "oszacowanie" };
 }
