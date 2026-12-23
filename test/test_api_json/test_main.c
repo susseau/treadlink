@@ -80,6 +80,8 @@ static workout_status_t running_workout(void)
         .hr_high = 140,
         .remaining_s = 600,
         .has_target = false,
+        .step = 1,
+        .step_count = 2,
     };
 }
 
@@ -105,7 +107,8 @@ static void test_status_keeps_panel_keys(void)
         "\"reconnecting\":false,"
         "\"wifi_state\":\"connected\",\"wifi_ssid\":\"Home\","
         "\"workout\":{\"state\":\"idle\",\"hr_low\":null,"
-        "\"hr_high\":null,\"remaining_s\":null,\"target_kmh\":null,\"trace_rows\":0}}",
+        "\"hr_high\":null,\"remaining_s\":null,\"target_kmh\":null,"
+        "\"step\":null,\"step_count\":null,\"trace_rows\":0}}",
         printed);
 }
 
@@ -267,7 +270,7 @@ static void test_workout_without_target(void)
 
     TEST_ASSERT_EQUAL_STRING(
         "{\"state\":\"running\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":600,"
-        "\"target_kmh\":null,\"trace_rows\":5}",
+        "\"target_kmh\":null,\"step\":1,\"step_count\":2,\"trace_rows\":5}",
         printed);
 }
 
