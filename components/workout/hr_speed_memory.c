@@ -5,6 +5,8 @@
 
 #define BLOB_VERSION 1
 #define ENTRY_SIZE 4
+#define DECIBPM_PER_BPM 10.0f
+#define CMH_PER_KMH 100.0f  // hundredths of km/h
 #define SLOT_WIDTH_DECIBPM 50
 #define REACH_DECIBPM 100
 #define SPEED_MAX_CMH 3000
@@ -16,8 +18,8 @@ static uint16_t read_uint16(const uint8_t *bytes);
 // The slot comes from the rounded heart rate, so 139.96 bpm goes where 140.0 is stored
 void hr_speed_memory_put(hr_speed_memory_t *m, speed_point_t point)
 {
-    long hr_decibpm = lroundf(point.hr_bpm * 10.0f);
-    long speed_cmh = lroundf(point.speed_kmh * 100.0f);
+    long hr_decibpm = lroundf(point.hr_bpm * DECIBPM_PER_BPM);
+    long speed_cmh = lroundf(point.speed_kmh * CMH_PER_KMH);
     if (hr_decibpm < 0 || hr_decibpm >= HR_SPEED_MEMORY_SLOT_COUNT * SLOT_WIDTH_DECIBPM) return;
     if (speed_cmh <= 0 || speed_cmh > SPEED_MAX_CMH) return;
 
@@ -30,7 +32,7 @@ void hr_speed_memory_put(hr_speed_memory_t *m, speed_point_t point)
 // Slots go from the lowest heart rate, so the first of two equally distant points stays
 bool hr_speed_memory_find(const hr_speed_memory_t *m, float center_bpm, speed_point_t *point)
 {
-    long center_decibpm = lroundf(center_bpm * 10.0f);
+    long center_decibpm = lroundf(center_bpm * DECIBPM_PER_BPM);
     long nearest_decibpm = REACH_DECIBPM + 1;
     for (size_t slot = 0; slot < HR_SPEED_MEMORY_SLOT_COUNT; slot++) {
         hr_speed_entry_t entry = m->entries[slot];
@@ -40,8 +42,8 @@ bool hr_speed_memory_find(const hr_speed_memory_t *m, float center_bpm, speed_po
         if (distance_decibpm >= nearest_decibpm) continue;
 
         nearest_decibpm = distance_decibpm;
-        point->hr_bpm = (float)entry.hr_decibpm / 10.0f;
-        point->speed_kmh = (float)entry.speed_cmh / 100.0f;
+        point->hr_bpm = (float)entry.hr_decibpm / DECIBPM_PER_BPM;
+        point->speed_kmh = (float)entry.speed_cmh / CMH_PER_KMH;
     }
     return nearest_decibpm <= REACH_DECIBPM;
 }

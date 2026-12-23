@@ -1,7 +1,6 @@
 #include <string.h>
 #include <unity.h>
 #include "hr_speed_memory.h"
-#include "step_points.h"
 #include "workout.h"
 #include "workout_harness.h"
 
@@ -106,9 +105,17 @@ static void assert_step_c_is_estimated(void)
     assert_last_speed_command(11.0f);
 }
 
-static void assert_step_point(uint8_t index, float hr_bpm, float speed_kmh)
+static hr_speed_memory_t take_saved_memory(void)
 {
-    speed_point_t point = step_points_at(&harness.workout.step_points, index);
+    hr_speed_memory_t memory = { 0 };
+    TEST_ASSERT_TRUE(workout_take_unsaved_memory(&harness.workout, &memory));
+    return memory;
+}
+
+static void assert_nearest_point(const hr_speed_memory_t *memory, float center_bpm, float hr_bpm, float speed_kmh)
+{
+    speed_point_t point = { 0 };
+    TEST_ASSERT_TRUE(hr_speed_memory_find(memory, center_bpm, &point));
     TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, hr_bpm, point.hr_bpm);
     TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, speed_kmh, point.speed_kmh);
 }
@@ -279,8 +286,9 @@ static void test_finished_workout_keeps_last_step_point(void)
     feed_step_a();
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_FINISHED, harness_status().state);
-    TEST_ASSERT_EQUAL_UINT8(2, step_points_count(&harness.workout.step_points));
-    assert_step_point(1, 142.0f, 9.5f);
+    hr_speed_memory_t memory = take_saved_memory();
+    assert_nearest_point(&memory, 139.0f, 139.0f, 9.2f);
+    assert_nearest_point(&memory, 142.0f, 142.0f, 9.5f);
 }
 
 static void test_workout_stopped_mid_step_leaves_no_point_of_that_step(void)
@@ -291,20 +299,20 @@ static void test_workout_stopped_mid_step_leaves_no_point_of_that_step(void)
     feed_seconds(150, FAST_KMH, FAST_BPM);
     workout_stop(&harness.workout);
 
-    TEST_ASSERT_EQUAL_UINT8(1, step_points_count(&harness.workout.step_points));
-    assert_step_point(0, 139.0f, 9.2f);
+    hr_speed_memory_t memory = take_saved_memory();
+    assert_nearest_point(&memory, 142.0f, 139.0f, 9.2f);
 }
 
-static void test_points_are_in_step_order(void)
+// Both repetitions fall into the same 5 bpm slot of the memory, which keeps the last point it gets
+static void test_later_step_replaces_point_in_memory(void)
 {
-    harness_start_running(&TWO_REPETITIONS_PLAN, 9.2f);
-    feed_seconds(LONG_STEP_S, 9.2f, 139);
+    harness_start_running(&MEASURED_LAST_STEP_PLAN, 9.2f);
+    feed_seconds(LONG_STEP_S, 9.2f, 141);
     feed_step_b();
     feed_step_a();
 
-    TEST_ASSERT_EQUAL_UINT8(2, step_points_count(&harness.workout.step_points));
-    assert_step_point(0, 139.0f, 9.2f);
-    assert_step_point(1, 142.0f, 9.5f);
+    hr_speed_memory_t memory = take_saved_memory();
+    assert_nearest_point(&memory, 141.0f, 142.0f, 9.5f);
 }
 
 static void load_memory_point(float hr_bpm, float speed_kmh)
@@ -338,12 +346,8 @@ static void feed_until_hr_protection_stops(void)
 
 static void assert_memory_of_step_a_is_taken_once(void)
 {
-    hr_speed_memory_t memory = { 0 };
-    TEST_ASSERT_TRUE(workout_take_unsaved_memory(&harness.workout, &memory));
-    speed_point_t point = { 0 };
-    TEST_ASSERT_TRUE(hr_speed_memory_find(&memory, 143.0f, &point));
-    TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, 142.0f, point.hr_bpm);
-    TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, FAST_KMH, point.speed_kmh);
+    hr_speed_memory_t memory = take_saved_memory();
+    assert_nearest_point(&memory, 143.0f, 142.0f, FAST_KMH);
 
     TEST_ASSERT_FALSE(workout_take_unsaved_memory(&harness.workout, &memory));
 }
@@ -494,7 +498,7 @@ int main(void)
     RUN_TEST(test_points_do_not_survive_restart);
     RUN_TEST(test_finished_workout_keeps_last_step_point);
     RUN_TEST(test_workout_stopped_mid_step_leaves_no_point_of_that_step);
-    RUN_TEST(test_points_are_in_step_order);
+    RUN_TEST(test_later_step_replaces_point_in_memory);
     RUN_TEST(test_next_workout_uses_memory);
     RUN_TEST(test_previous_step_beats_memory);
     RUN_TEST(test_memory_is_fixed_during_workout);

@@ -2,7 +2,7 @@
 
 #define WINDOW_MS 60000
 // A shorter step ends before the heart rate settles
-#define MIN_STEP_DURATION_S 180
+#define MIN_MEASURED_STEP_S 180
 
 static bool is_in_window(const step_points_t *p, uint32_t now_ms);
 static bool average_point(const step_points_t *p, speed_point_t *average);
@@ -10,7 +10,7 @@ static bool average_point(const step_points_t *p, speed_point_t *average);
 void step_points_begin(step_points_t *p, const workout_step_t *step,
                        uint32_t end_ms)
 {
-    p->is_measuring = step->duration_s >= MIN_STEP_DURATION_S;
+    p->is_measuring = step->duration_s >= MIN_MEASURED_STEP_S;
     p->hr_low = (uint8_t)step->hr_low;
     p->hr_high = (uint8_t)step->hr_high;
     p->window_start_ms = end_ms - WINDOW_MS;
