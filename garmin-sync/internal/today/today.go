@@ -19,6 +19,13 @@ const (
 	sportOfPlan = "running"
 )
 
+var (
+	// ErrRestDay means the plan has only rest today.
+	ErrRestDay = errors.New("rest day in the plan for today")
+	// ErrNoWorkout means the plan has no run today, or there is no plan.
+	ErrNoWorkout = errors.New("no running workout in the plan for today")
+)
+
 // Workout is today's workout in the format of POST /api/workout/start of the device, with the
 // name and the date added.
 type Workout struct {
@@ -53,15 +60,10 @@ func (s *Service) Today(ctx context.Context) (Workout, error) {
 	if err != nil {
 		return Workout{}, err
 	}
-	entries, err := s.Garmin.Plan(ctx, accessToken, date)
-	if err != nil {
-		return Workout{}, err
+	source, err := s.fetchPlanned(ctx, accessToken, date)
+	if errors.Is(err, garmin.ErrUnauthorized) {
+		return Workout{}, fmt.Errorf("%w: %w", garmin.ErrLoginRequired, err)
 	}
-	entry, found := runOf(entries, date)
-	if !found {
-		return Workout{}, errors.New("no running workout in the plan for today")
-	}
-	source, err := s.Garmin.Workout(ctx, accessToken, entry.WorkoutUUID)
 	if err != nil {
 		return Workout{}, err
 	}
@@ -72,11 +74,40 @@ func (s *Service) Today(ctx context.Context) (Workout, error) {
 	return Workout{Name: source.Name, Date: date, Steps: steps}, nil
 }
 
-func runOf(entries []garmin.PlanEntry, date string) (garmin.PlanEntry, bool) {
+// fetchPlanned returns the workout the plan has on date.
+func (s *Service) fetchPlanned(ctx context.Context, accessToken, date string) (garmin.Workout, error) {
+	entries, err := s.Garmin.Plan(ctx, accessToken, date)
+	if err != nil {
+		return garmin.Workout{}, err
+	}
+	run, err := runOf(entries, date)
+	if err != nil {
+		return garmin.Workout{}, err
+	}
+	if run.WorkoutUUID == "" {
+		return garmin.Workout{}, workout.RefusalError{Reason: workout.ReasonNoDetails}
+	}
+	return s.Garmin.Workout(ctx, accessToken, run.WorkoutUUID)
+}
+
+// runOf returns the first run on date. Without one, it is a rest day only when the plan has
+// nothing but rest on that date.
+func runOf(entries []garmin.PlanEntry, date string) (garmin.PlanEntry, error) {
+	hasRest, hasOtherSport := false, false
 	for _, entry := range entries {
-		if entry.Date == date && entry.Sport == sportOfPlan && !entry.IsRestDay {
-			return entry, true
+		switch {
+		case entry.Date != date:
+			continue
+		case entry.IsRestDay:
+			hasRest = true
+		case entry.Sport == sportOfPlan:
+			return entry, nil
+		default:
+			hasOtherSport = true
 		}
 	}
-	return garmin.PlanEntry{}, false
+	if hasRest && !hasOtherSport {
+		return garmin.PlanEntry{}, ErrRestDay
+	}
+	return garmin.PlanEntry{}, ErrNoWorkout
 }

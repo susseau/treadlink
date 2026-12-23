@@ -1,6 +1,6 @@
 // Tests the whole service: a panel request goes through the handler, the token file and a
-// substituted Garmin server, with a token file that is missing or damaged and with a failing Garmin;
-// also the configuration read from the environment.
+// substituted Garmin server, with a token file that is missing, damaged or incomplete and
+// with a failing Garmin; also the configuration read from the environment.
 // Nothing to clean up: the token file lives in t.TempDir and the server is closed by t.Cleanup.
 // Run: go -C garmin-sync test ./cmd/server
 package main
@@ -38,6 +38,7 @@ func TestServer(t *testing.T) {
 	t.Run("base workout reaches the panel", baseWorkoutReachesThePanel)
 	t.Run("missing token file", missingTokenFile)
 	t.Run("damaged token file", damagedTokenFile)
+	t.Run("incomplete token file", incompleteTokenFile)
 	t.Run("Garmin failures", garminFailures)
 	t.Run("configuration", configuration)
 }
@@ -71,6 +72,18 @@ func missingTokenFile(t *testing.T) {
 
 func damagedTokenFile(t *testing.T) {
 	assertLoginRequired(t, writeTokenFile(t, "abc"))
+}
+
+func incompleteTokenFile(t *testing.T) {
+	contents := map[string]string{
+		"no access token":  `{"refresh_token": "refresh-1"}`,
+		"no refresh token": `{"access_token": "access-1"}`,
+	}
+	for name, content := range contents {
+		t.Run(name, func(t *testing.T) {
+			assertLoginRequired(t, writeTokenFile(t, content))
+		})
+	}
 }
 
 func garminFailures(t *testing.T) {

@@ -1,6 +1,12 @@
 package garmin
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+// ErrLoginRequired means there is no usable token: it is missing or Garmin rejected it.
+var ErrLoginRequired = errors.New("login required")
 
 // Token is the Garmin Connect login of one account, as kept in the token file.
 type Token struct {

@@ -1,6 +1,9 @@
 package token
 
-import "context"
+import (
+	"context"
+	"log"
+)
 
 // Source hands out the access token for Garmin requests.
 type Source struct {
@@ -18,4 +21,13 @@ func (s *Source) Access(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return token.AccessToken, nil
+}
+
+// LoginRequired reads the file on every call and does not ask Garmin.
+func (s *Source) LoginRequired() bool {
+	if _, err := s.file.Read(); err != nil {
+		log.Printf("token state: %v", err)
+		return true
+	}
+	return false
 }

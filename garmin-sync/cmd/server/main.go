@@ -81,12 +81,18 @@ func envOr(name, fallback string) string {
 }
 
 func newHandler(settings config, garminClient *garmin.Client, now func() time.Time) http.Handler {
+	tokens := token.NewSource(token.File{Path: settings.tokenFile})
 	service := &today.Service{
 		Garmin: garminClient,
-		Tokens: token.NewSource(token.File{Path: settings.tokenFile}),
+		Tokens: tokens,
 		Now:    now,
 	}
-	return api.New(api.Config{Today: service.Today, Origins: settings.origins})
+	return api.New(api.Config{
+		Today:         service.Today,
+		LoginRequired: tokens.LoginRequired,
+		Origins:       settings.origins,
+		Version:       version,
+	})
 }
 
 // serveUntilTerminated lets the requests in progress finish after SIGTERM, for at most
