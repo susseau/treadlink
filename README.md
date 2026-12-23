@@ -242,12 +242,34 @@ In DSM open Control Panel > Login Portal > Advanced > Reverse Proxy and add:
 
 The name needs a DNS record pointing to the NAS and a certificate, as in
 [HTTPS through a reverse proxy](#https-through-a-reverse-proxy); assign the
-certificate in Control Panel > Security > Certificate > Settings. Then enter
-`https://garmin.example.com` in the panel settings under "Adres usługi Garmin".
+certificate in Control Panel > Security > Certificate > Settings.
 
 A panel opened over HTTPS needs the service over HTTPS too: browsers block
 plain HTTP requests from such a page. Do not expose the proxy to the internet:
 the service has no login.
+
+### Signing in
+
+The first time, go in this order: deploy the service, add the proxy, sign in,
+and enter the service address, such as `https://garmin.example.com`, in the
+panel settings under "Adres usługi Garmin".
+
+Sign in on a computer with a web browser, Go, `jq` and ssh access to the NAS:
+
+```bash
+tools/garmin/login.sh
+```
+
+The script opens the Garmin sign-in page in the browser and waits up to 10
+minutes. Enter the password and the MFA code only on that page: the script and
+the NAS never see them. The NAS receives only a token, saved in `data/`, and
+the service uses it without a restart. The script succeeds once the service
+reports `ok`. Like the deployment, it connects to `ds220` unless you set
+`NAS_HOST`.
+
+The service renews the token every day. Sign in again when the panel shows
+"Zaloguj się ponownie do Garmina na komputerze", for example after the NAS was
+off for 30 days. A failed sign-in keeps the old token.
 
 ## Web UI
 
@@ -309,7 +331,7 @@ The web interface provides:
   | Wpisz adres usługi Garmin w ustawieniach | Enter the address |
   | Dziś dzień odpoczynku | Nothing: the plan has only rest today |
   | Brak biegu w planie na dziś | Check today's plan in Garmin Connect |
-  | Zaloguj się ponownie do Garmina na komputerze | Log in from the computer |
+  | Zaloguj się ponownie do Garmina na komputerze | [Sign in](#signing-in) from the computer |
   | Garmin nie odpowiada, spróbuj później | Try again later |
   | Trening ma krok bez zakresu tętna | Run it from the watch |
   | Trening ma krok bez czasu trwania | Run it from the watch |
