@@ -27,11 +27,11 @@ static esp_err_t handler_control(httpd_req_t *req)
         return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_command\"}");
     }
     if (!ftms_cmd_has_control()) {
-        return http_json_send(req, "200 OK",
+        return http_json_send(req, "409 Conflict",
                               "{\"error\":\"no_control\",\"msg\":\"Treadmill control not available\"}");
     }
     if (send_request(&request) != ESP_OK) {
-        return http_json_send(req, "200 OK", "{\"error\":\"command_failed\"}");
+        return http_json_send(req, "409 Conflict", "{\"error\":\"command_failed\"}");
     }
     return http_json_send(req, "200 OK", "{\"status\":\"ok\"}");
 }
