@@ -1,7 +1,9 @@
 // Tests the token source: the refresh on demand and once a day, a token file replaced by a new
-// login, and a rejection remembered until that login. Time is the fake clock of testing/synctest
-// and the refresh function is substituted, so nothing reaches the network.
-// Nothing to clean up: the token file lives in t.TempDir.
+// login, a token file that cannot take the new token, and a rejection remembered until that
+// login. Time is the fake clock of testing/synctest and the refresh function is substituted, so
+// nothing reaches the network.
+// Nothing to clean up: the token file lives in t.TempDir, and t.Cleanup reopens the directory a
+// test closed for writing.
 // Run: go -C garmin-sync test ./internal/token
 package token_test
 
@@ -31,6 +33,8 @@ func TestSource(t *testing.T) {
 	t.Run("rejected refresh", onFakeClock(rejectedRefresh))
 	t.Run("new login after a rejection", onFakeClock(newLoginAfterARejection))
 	t.Run("login during a refresh", onFakeClock(loginDuringARefresh))
+	t.Run("token directory closed for writing", onFakeClock(tokenDirectoryClosedForWriting))
+	t.Run("token file damaged during a refresh", onFakeClock(tokenFileDamagedDuringARefresh))
 	t.Run("network error", onFakeClock(networkError))
 	t.Run("renew", onFakeClock(renew))
 	t.Run("reject", onFakeClock(reject))
@@ -177,6 +181,54 @@ func loginDuringARefresh(t *testing.T) {
 	}
 	assertStored(t, file, "access-9", "refresh-9")
 	assertRefreshes(t, login, 1)
+}
+
+func tokenDirectoryClosedForWriting(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes to a read-only directory")
+	}
+	file := storedToken(t, tokenValidFor(30*time.Second))
+	closeForWriting(t, filepath.Dir(file.Path))
+	login := &fakeRefresh{}
+	source := token.NewSource(file, login.refresh)
+
+	access, err := source.Access(context.Background())
+
+	if err != nil {
+		t.Fatalf("Access: %v", err)
+	}
+	if access != "access-2" {
+		t.Errorf("access token = %q, want access-2", access)
+	}
+	assertStored(t, file, "access-1", "refresh-1")
+	assertOnlyOwnerFile(t, file)
+}
+
+func tokenFileDamagedDuringARefresh(t *testing.T) {
+	file := storedToken(t, tokenValidFor(30*time.Second))
+	login := &fakeRefresh{delay: time.Second}
+	source := token.NewSource(file, login.refresh)
+	answers := make(chan string, 1)
+
+	go func() {
+		access, err := source.Access(context.Background())
+		if err != nil {
+			t.Errorf("Access: %v", err)
+		}
+		answers <- access
+	}()
+	synctest.Wait()
+	if err := os.WriteFile(file.Path, []byte("not a token"), 0o600); err != nil {
+		t.Fatalf("damage token file: %v", err)
+	}
+
+	if access := <-answers; access != "access-2" {
+		t.Errorf("access token = %q, want access-2", access)
+	}
+	if _, err := file.Read(); !errors.Is(err, garmin.ErrLoginRequired) {
+		t.Errorf("token file read error = %v, want ErrLoginRequired of the damaged file", err)
+	}
+	assertOnlyOwnerFile(t, file)
 }
 
 func networkError(t *testing.T) {
@@ -366,6 +418,16 @@ func storedToken(t *testing.T, stored garmin.Token) token.File {
 	file := token.File{Path: filepath.Join(t.TempDir(), "token.json")}
 	storeToken(t, file, stored)
 	return file
+}
+
+// closeForWriting takes the write permission from directory until the end of the test, so
+// t.TempDir can remove it.
+func closeForWriting(t *testing.T, directory string) {
+	t.Helper()
+	if err := os.Chmod(directory, 0o500); err != nil {
+		t.Fatalf("close token directory: %v", err)
+	}
+	t.Cleanup(func() { os.Chmod(directory, 0o700) })
 }
 
 // storeToken writes the file the way the login command does.
