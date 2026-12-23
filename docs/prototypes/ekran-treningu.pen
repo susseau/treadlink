@@ -1138,7 +1138,7 @@
               "x": 518,
               "y": 528,
               "name": "FinishWorkout",
-              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening. Pasa nie zatrzymuje.",
+              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening i zwalnia pas do prędkości minimalnej. Pasa nie zatrzymuje: robi to Zatrzymaj pas w podsumowaniu.",
               "width": 294,
               "height": 96,
               "fill": "$ink",
@@ -2155,7 +2155,7 @@
               "x": 518,
               "y": 528,
               "name": "FinishWorkout",
-              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening. Pasa nie zatrzymuje.",
+              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening i zwalnia pas do prędkości minimalnej. Pasa nie zatrzymuje: robi to Zatrzymaj pas w podsumowaniu.",
               "width": 294,
               "height": 96,
               "fill": "$ink",
@@ -3181,7 +3181,7 @@
               "x": 518,
               "y": 528,
               "name": "FinishWorkout",
-              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening. Pasa nie zatrzymuje.",
+              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening i zwalnia pas do prędkości minimalnej. Pasa nie zatrzymuje: robi to Zatrzymaj pas w podsumowaniu.",
               "width": 294,
               "height": 96,
               "fill": "$ink",
@@ -4188,7 +4188,7 @@
               "x": 518,
               "y": 528,
               "name": "FinishWorkout",
-              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening. Pasa nie zatrzymuje.",
+              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening i zwalnia pas do prędkości minimalnej. Pasa nie zatrzymuje: robi to Zatrzymaj pas w podsumowaniu.",
               "width": 294,
               "height": 96,
               "fill": "$ink",
@@ -5190,7 +5190,7 @@
               "x": 518,
               "y": 528,
               "name": "FinishWorkout",
-              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening. Pasa nie zatrzymuje.",
+              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening i zwalnia pas do prędkości minimalnej. Pasa nie zatrzymuje: robi to Zatrzymaj pas w podsumowaniu.",
               "width": 294,
               "height": 96,
               "fill": "$ink",
@@ -6197,7 +6197,7 @@
               "x": 518,
               "y": 528,
               "name": "FinishWorkout",
-              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening. Pasa nie zatrzymuje.",
+              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening i zwalnia pas do prędkości minimalnej. Pasa nie zatrzymuje: robi to Zatrzymaj pas w podsumowaniu.",
               "width": 294,
               "height": 96,
               "fill": "$live",
@@ -7234,7 +7234,7 @@
               "x": 518,
               "y": 528,
               "name": "FinishWorkout",
-              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening. Pasa nie zatrzymuje.",
+              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening i zwalnia pas do prędkości minimalnej. Pasa nie zatrzymuje: robi to Zatrzymaj pas w podsumowaniu.",
               "width": 294,
               "height": 96,
               "fill": "$ink",
@@ -8241,7 +8241,7 @@
               "x": 518,
               "y": 528,
               "name": "FinishWorkout",
-              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening. Pasa nie zatrzymuje.",
+              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening i zwalnia pas do prędkości minimalnej. Pasa nie zatrzymuje: robi to Zatrzymaj pas w podsumowaniu.",
               "width": 294,
               "height": 96,
               "fill": "$ink",
@@ -9248,7 +9248,7 @@
               "x": 518,
               "y": 528,
               "name": "FinishWorkout",
-              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening. Pasa nie zatrzymuje.",
+              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening i zwalnia pas do prędkości minimalnej. Pasa nie zatrzymuje: robi to Zatrzymaj pas w podsumowaniu.",
               "width": 294,
               "height": 96,
               "fill": "$ink",
@@ -10274,7 +10274,7 @@
               "x": 518,
               "y": 528,
               "name": "FinishWorkout",
-              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening. Pasa nie zatrzymuje.",
+              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening i zwalnia pas do prędkości minimalnej. Pasa nie zatrzymuje: robi to Zatrzymaj pas w podsumowaniu.",
               "width": 294,
               "height": 96,
               "fill": "$ink",
@@ -11096,7 +11096,7 @@
               "x": 518,
               "y": 528,
               "name": "FinishWorkout",
-              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening. Pasa nie zatrzymuje.",
+              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening i zwalnia pas do prędkości minimalnej. Pasa nie zatrzymuje: robi to Zatrzymaj pas w podsumowaniu.",
               "width": 294,
               "height": 96,
               "fill": "$ink",
@@ -12082,7 +12082,8 @@
               "id": "Ezni0",
               "x": 0,
               "y": 428,
-              "name": "HeartRate",
+              "name": "HeartRateLimit",
+              "context": "Limit tętna z ustawień. Bieżącego tętna tu nie ma: bieżnia podaje je dopiero, gdy pas ruszy.",
               "width": 212,
               "height": 212,
               "layout": "vertical",
@@ -12116,7 +12117,7 @@
                       "fontSize": 22,
                       "fontWeight": "500",
                       "lineHeight": 1,
-                      "content": "bpm"
+                      "content": "maks. bpm"
                     }
                   ]
                 },
@@ -12124,12 +12125,12 @@
                   "type": "text",
                   "id": "xaGKJ",
                   "name": "HeartRateValue",
-                  "fill": "$live",
+                  "fill": "$ink",
                   "fontFamily": "$num",
                   "fontSize": 104,
                   "fontWeight": "600",
                   "lineHeight": 0.8,
-                  "content": "72"
+                  "content": "175"
                 }
               ]
             },
@@ -12929,7 +12930,8 @@
               "id": "N408CH",
               "x": 0,
               "y": 428,
-              "name": "HeartRate",
+              "name": "HeartRateLimit",
+              "context": "Limit tętna z ustawień. Bieżącego tętna tu nie ma: bieżnia podaje je dopiero, gdy pas ruszy.",
               "width": 212,
               "height": 212,
               "layout": "vertical",
@@ -12963,7 +12965,7 @@
                       "fontSize": 22,
                       "fontWeight": "500",
                       "lineHeight": 1,
-                      "content": "bpm"
+                      "content": "maks. bpm"
                     }
                   ]
                 },
@@ -12971,12 +12973,12 @@
                   "type": "text",
                   "id": "M7d7du",
                   "name": "HeartRateValue",
-                  "fill": "$live",
+                  "fill": "$ink",
                   "fontFamily": "$num",
                   "fontSize": 104,
                   "fontWeight": "600",
                   "lineHeight": 0.8,
-                  "content": "72"
+                  "content": "175"
                 }
               ]
             },
@@ -13811,8 +13813,8 @@
               "id": "j6Zyp",
               "x": 0,
               "y": 428,
-              "name": "HeartRate",
-              "context": "Tętno przychodzi przez bieżnię, więc bez niej jest kreska.",
+              "name": "HeartRateLimit",
+              "context": "Limit tętna z ustawień. Bieżącego tętna tu nie ma: bieżnia podaje je dopiero, gdy pas ruszy.",
               "width": 212,
               "height": 212,
               "layout": "vertical",
@@ -13846,7 +13848,7 @@
                       "fontSize": 22,
                       "fontWeight": "500",
                       "lineHeight": 1,
-                      "content": "bpm"
+                      "content": "maks. bpm"
                     }
                   ]
                 },
@@ -13859,7 +13861,7 @@
                   "fontSize": 104,
                   "fontWeight": "600",
                   "lineHeight": 0.8,
-                  "content": "–"
+                  "content": "175"
                 }
               ]
             },
