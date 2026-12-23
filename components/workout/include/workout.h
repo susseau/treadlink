@@ -82,6 +82,7 @@ typedef struct {
     bool has_target;
     bool target_confirmed;
     speed_jump_t jump;            // off outside running
+    uint32_t jump_command_ms;     // last command of the jump: its confirmation deadline counts from here
     bool belt_standing;
     uint32_t belt_standing_since_ms;
     bool over_max_latched;        // console speed above the maximum already answered with a command

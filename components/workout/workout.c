@@ -8,6 +8,7 @@
 #define HR_LOST_MS 15000
 #define HR_HIGH_STOP_MS 60000
 #define BELT_STOP_MS 10000
+#define JUMP_CONFIRM_MS 30000
 #define STOPPED_SPEED_KMH 0.05f
 #define CONFIRM_TOLERANCE_KMH 0.15f
 #define MANUAL_CHANGE_KMH 0.3f
@@ -46,7 +47,7 @@ static bool has_same_range(const workout_step_t *step, const workout_step_t *oth
 static void start_jump(workout_t *w, uint32_t now_ms);
 static jump_reference_t jump_reference(speed_point_t current);
 static void log_jump(workout_t *w, const char *source);
-static void command_jump_speed(workout_t *w);
+static void command_jump_speed(workout_t *w, uint32_t now_ms);
 static void cancel_jump(workout_t *w);
 static bool is_hr_lost(const workout_t *w, uint32_t now_ms);
 static void on_hr_lost(workout_t *w);
@@ -54,6 +55,8 @@ static bool is_time_up(const workout_t *w, uint32_t now_ms);
 static void finish(workout_t *w);
 static void stop_belt(workout_t *w, uint32_t now_ms);
 static void drive_speed(workout_t *w, uint32_t now_ms);
+static bool is_jump_confirmation_overdue(const workout_t *w, uint32_t now_ms);
+static void on_jump_unconfirmed(workout_t *w);
 static void advance_jump(workout_t *w, uint32_t now_ms);
 static void regulate(workout_t *w, uint32_t now_ms);
 static void trace_when_due(workout_t *w, uint32_t now_ms);
@@ -135,7 +138,7 @@ static void enter_running(workout_t *w, uint32_t now_ms)
     notify_lifecycle(w, WORKOUT_LIFECYCLE_STARTED);
 }
 
-// The regulator starts from the speed the user set on the console, so no command goes
+// The regulator starts from the speed the console reports, so no command goes
 static void adopt_console_speed(workout_t *w)
 {
     set_target(w, w->telemetry_kmh);
@@ -396,7 +399,7 @@ static void start_jump(workout_t *w, uint32_t now_ms)
     };
     speed_jump_start(&w->jump, &start, now_ms);
     log_jump(w, reference.source);
-    command_jump_speed(w);
+    command_jump_speed(w, now_ms);
 }
 
 static jump_reference_t jump_reference(speed_point_t current)
@@ -414,12 +417,13 @@ static void log_jump(workout_t *w, const char *source)
 
 // An unconfirmed target means the belt is still changing speed, so a telemetry
 // that happens to match says nothing and the command goes
-static void command_jump_speed(workout_t *w)
+static void command_jump_speed(workout_t *w, uint32_t now_ms)
 {
     float speed_kmh = speed_jump_speed_kmh(&w->jump);
     bool at_speed = fabsf(speed_kmh - w->telemetry_kmh) < HR_REG_MIN_CHANGE_KMH;
     if (!at_speed || !w->target_confirmed) {
         command_speed(w, speed_kmh, false);
+        w->jump_command_ms = now_ms;
         return;
     }
     set_target(w, speed_kmh);
@@ -478,9 +482,11 @@ static void stop_belt(workout_t *w, uint32_t now_ms)
     w->io.stop(w->io.ctx);
 }
 
-// The tick that ends the jump already regulates
+// The tick that ends the jump already regulates. The deadline goes first, so an
+// overdue jump sends no further command
 static void drive_speed(workout_t *w, uint32_t now_ms)
 {
+    if (is_jump_confirmation_overdue(w, now_ms)) on_jump_unconfirmed(w);
     if (speed_jump_phase(&w->jump) != SPEED_JUMP_OFF) {
         advance_jump(w, now_ms);
         if (speed_jump_phase(&w->jump) != SPEED_JUMP_OFF) return;
@@ -489,11 +495,26 @@ static void drive_speed(workout_t *w, uint32_t now_ms)
     regulate(w, now_ms);
 }
 
+static bool is_jump_confirmation_overdue(const workout_t *w, uint32_t now_ms)
+{
+    if (speed_jump_phase(&w->jump) == SPEED_JUMP_OFF || w->target_confirmed) return false;
+
+    return now_ms - w->jump_command_ms >= JUMP_CONFIRM_MS;
+}
+
+// The regulator takes over from the speed the belt really has
+static void on_jump_unconfirmed(workout_t *w)
+{
+    speed_jump_cancel(&w->jump);
+    adopt_console_speed(w);
+    w->io.log('W', "Brak potwierdzenia skoku prędkości w 30 s", w->io.ctx);
+}
+
 static void advance_jump(workout_t *w, uint32_t now_ms)
 {
     speed_jump_cycle_t cycle = { .now_ms = now_ms };
     cycle.has_average = hr_reg_average_bpm(&w->regulator, now_ms, &cycle.average_bpm);
-    if (speed_jump_advance(&w->jump, &cycle)) command_jump_speed(w);
+    if (speed_jump_advance(&w->jump, &cycle)) command_jump_speed(w, now_ms);
 }
 
 // Above the maximum the queue drops a normal speed while the safety command of
