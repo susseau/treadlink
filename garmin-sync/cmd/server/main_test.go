@@ -1,5 +1,6 @@
 // Tests the whole service: a panel request goes through the handler, the token file and a
-// substituted Garmin server; also the configuration read from the environment.
+// substituted Garmin server, with a token file that is missing or damaged and with a failing Garmin;
+// also the configuration read from the environment.
 // Nothing to clean up: the token file lives in t.TempDir and the server is closed by t.Cleanup.
 // Run: go -C garmin-sync test ./cmd/server
 package main
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,13 +36,15 @@ const (
 
 func TestServer(t *testing.T) {
 	t.Run("base workout reaches the panel", baseWorkoutReachesThePanel)
+	t.Run("missing token file", missingTokenFile)
+	t.Run("damaged token file", damagedTokenFile)
+	t.Run("Garmin failures", garminFailures)
 	t.Run("configuration", configuration)
 }
 
 func baseWorkoutReachesThePanel(t *testing.T) {
-	settings := config{tokenFile: writeTokenFile(t), origins: []string{panelOrigin}}
-	now := func() time.Time { return time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC) }
-	handler := newHandler(settings, garminWithBaseWorkout(t), now)
+	settings := config{tokenFile: writeTokenFile(t, tokenJSON), origins: []string{panelOrigin}}
+	handler := newHandler(settings, garminWithBaseWorkout(t), morning)
 	request := httptest.NewRequest(http.MethodGet, "/api/workout/today", nil)
 	request.Header.Set("Origin", panelOrigin)
 	response := httptest.NewRecorder()
@@ -58,6 +62,33 @@ func baseWorkoutReachesThePanel(t *testing.T) {
 	}
 	if !reflect.DeepEqual(decodeJSON(t, response.Body.String()), decodeJSON(t, baseWorkoutJSON)) {
 		t.Errorf("body = %s, want %s", response.Body, baseWorkoutJSON)
+	}
+}
+
+func missingTokenFile(t *testing.T) {
+	assertLoginRequired(t, filepath.Join(t.TempDir(), "token.json"))
+}
+
+func damagedTokenFile(t *testing.T) {
+	assertLoginRequired(t, writeTokenFile(t, "abc"))
+}
+
+func garminFailures(t *testing.T) {
+	tokenFile := writeTokenFile(t, tokenJSON)
+	client := garminWithPlanStatuses(t, http.StatusTooManyRequests, http.StatusInternalServerError)
+	handler := newHandler(config{tokenFile: tokenFile}, client, morning)
+
+	afterTooManyRequests := get(handler, "/api/workout/today")
+	afterServerError := get(handler, "/api/workout/today")
+
+	assertAnswer(t, afterTooManyRequests, http.StatusBadGateway, `{"error":"garmin_error"}`)
+	assertAnswer(t, afterServerError, http.StatusBadGateway, `{"error":"garmin_error"}`)
+	content, err := os.ReadFile(tokenFile)
+	if err != nil {
+		t.Fatalf("read token file: %v", err)
+	}
+	if string(content) != tokenJSON {
+		t.Errorf("token file = %s, want it unchanged", content)
 	}
 }
 
@@ -86,10 +117,40 @@ func configuration(t *testing.T) {
 	})
 }
 
-func writeTokenFile(t *testing.T) string {
+func morning() time.Time {
+	return time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+}
+
+func get(handler http.Handler, path string) *httptest.ResponseRecorder {
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+	return response
+}
+
+func assertLoginRequired(t *testing.T, tokenFile string) {
+	t.Helper()
+	handler := newHandler(config{tokenFile: tokenFile}, garminWithoutRequests(t), morning)
+
+	assertAnswer(t, get(handler, "/api/workout/today"), http.StatusServiceUnavailable,
+		`{"error":"login_required"}`)
+	assertAnswer(t, get(handler, "/api/health"), http.StatusOK,
+		`{"status":"login_required","version":"dev"}`)
+}
+
+func assertAnswer(t *testing.T, response *httptest.ResponseRecorder, status int, body string) {
+	t.Helper()
+	if response.Code != status {
+		t.Errorf("status = %d, want %d", response.Code, status)
+	}
+	if got := strings.TrimSpace(response.Body.String()); got != body {
+		t.Errorf("body = %s, want %s", got, body)
+	}
+}
+
+func writeTokenFile(t *testing.T, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "token.json")
-	if err := os.WriteFile(path, []byte(tokenJSON), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatalf("write token file: %v", err)
 	}
 	return path
@@ -102,10 +163,9 @@ func garminWithBaseWorkout(t *testing.T) *garmin.Client {
 	plan := example(t, "plan.json")
 	base := example(t, "base.json")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, expected := "", r.Header.Get("Authorization") == "Bearer access-1"
+		body, expected := "", hasFileToken(r)
 		switch {
-		case r.Method == http.MethodPost && r.URL.RequestURI() == "/graphql-gateway/graphql" &&
-			graphQLQuery(r) == planQuery:
+		case isPlanRequest(r):
 			body = plan
 		case r.Method == http.MethodGet && r.URL.RequestURI() == basePath:
 			body = base
@@ -121,6 +181,46 @@ func garminWithBaseWorkout(t *testing.T) *garmin.Client {
 	}))
 	t.Cleanup(server.Close)
 	return &garmin.Client{HTTP: server.Client(), APIURL: server.URL}
+}
+
+// garminWithPlanStatuses answers the plan requests with the given statuses in order. Any other
+// request, or one more plan request, fails the test.
+func garminWithPlanStatuses(t *testing.T, statuses ...int) *garmin.Client {
+	t.Helper()
+	remaining := make(chan int, len(statuses))
+	for _, status := range statuses {
+		remaining <- status
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !hasFileToken(r) || !isPlanRequest(r) {
+			t.Errorf("unexpected Garmin request %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		select {
+		case status := <-remaining:
+			w.WriteHeader(status)
+		default:
+			t.Error("more plan requests than expected")
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return &garmin.Client{HTTP: server.Client(), APIURL: server.URL}
+}
+
+func garminWithoutRequests(t *testing.T) *garmin.Client {
+	t.Helper()
+	return garminWithPlanStatuses(t)
+}
+
+func hasFileToken(r *http.Request) bool {
+	return r.Header.Get("Authorization") == "Bearer access-1"
+}
+
+func isPlanRequest(r *http.Request) bool {
+	return r.Method == http.MethodPost && r.URL.RequestURI() == "/graphql-gateway/graphql" &&
+		graphQLQuery(r) == planQuery
 }
 
 func graphQLQuery(r *http.Request) string {
