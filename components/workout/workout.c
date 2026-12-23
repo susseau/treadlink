@@ -2,10 +2,10 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "workout_report.h"
 
 #define MIN_DURATION_S 60
 #define MAX_DURATION_S 7200
-#define MS_PER_S 1000
 #define HR_FRESH_MS 5000
 #define HR_LOST_MS 15000
 #define HR_HIGH_STOP_MS 60000
@@ -17,9 +17,6 @@
 #define MAX_SPEED_ECHO_KMH 0.05f
 #define LOG_TEXT_SIZE 96
 #define TRACE_PERIOD_MS 5000
-#define TRACE_01BPM_PER_BPM 10.0f
-#define TRACE_001KMH_PER_KMH 100.0f
-#define TRACE_0001KMH_PER_KMH 1000.0f
 
 static bool is_plan_valid(const workout_plan_t *plan, const workout_limits_t *limits);
 static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
@@ -49,12 +46,7 @@ static bool is_time_up(const workout_t *w, uint32_t now_ms);
 static void finish(workout_t *w);
 static void stop_belt(workout_t *w, uint32_t now_ms);
 static void regulate(workout_t *w, uint32_t now_ms);
-static uint32_t remaining_s(const workout_t *w, uint32_t now_ms);
-static uint32_t running_ms(const workout_t *w, uint32_t now_ms);
 static void trace_when_due(workout_t *w, uint32_t now_ms);
-static workout_trace_row_t build_trace_row(const workout_t *w, uint32_t now_ms);
-static void add_trace_hr_average(const workout_t *w, uint32_t now_ms, workout_trace_row_t *row);
-static void add_trace_increments(const workout_t *w, workout_trace_row_t *row);
 
 void workout_init(workout_t *w, const workout_io_t *io, const hr_reg_params_t *params)
 {
@@ -366,7 +358,7 @@ static void on_hr_lost(workout_t *w)
 
 static bool is_time_up(const workout_t *w, uint32_t now_ms)
 {
-    return running_ms(w, now_ms) >= w->plan.duration_s * MS_PER_S;
+    return workout_running_ms(w, now_ms) >= w->plan.duration_s * MS_PER_S;
 }
 
 // The queue drops a normal speed while the safety command of hr_lost or hr_high
@@ -384,7 +376,7 @@ static void finish(workout_t *w)
 
 static void stop_belt(workout_t *w, uint32_t now_ms)
 {
-    w->stopped_remaining_s = remaining_s(w, now_ms);
+    w->stopped_remaining_s = workout_remaining_s(w, now_ms);
     end_workout(w, WORKOUT_STOPPED);
     w->io.stop(w->io.ctx);
 }
@@ -407,21 +399,6 @@ static void regulate(workout_t *w, uint32_t now_ms)
     command_speed(w, target_kmh, false);
 }
 
-static uint32_t remaining_s(const workout_t *w, uint32_t now_ms)
-{
-    if (w->state == WORKOUT_ARMED) return w->plan.duration_s;
-    if (w->state == WORKOUT_STOPPED) return w->stopped_remaining_s;
-    if (w->state == WORKOUT_FINISHED) return 0;
-
-    uint32_t running_s = running_ms(w, now_ms) / MS_PER_S;
-    return running_s < w->plan.duration_s ? w->plan.duration_s - running_s : 0;
-}
-
-static uint32_t running_ms(const workout_t *w, uint32_t now_ms)
-{
-    return now_ms - w->running_since_ms;
-}
-
 // Signed difference keeps the comparison right when the ms counter wraps
 static void trace_when_due(workout_t *w, uint32_t now_ms)
 {
@@ -430,69 +407,6 @@ static void trace_when_due(workout_t *w, uint32_t now_ms)
     w->next_trace_ms += TRACE_PERIOD_MS;
     if (w->io.trace == NULL) return;
 
-    workout_trace_row_t row = build_trace_row(w, now_ms);
+    workout_trace_row_t row = workout_trace_row(w, now_ms);
     w->io.trace(&row, w->io.ctx);
-}
-
-// The target is the workout's, so it also holds a console speed adopted without a command
-static workout_trace_row_t build_trace_row(const workout_t *w, uint32_t now_ms)
-{
-    workout_trace_row_t row = {
-        .t_s = (uint16_t)(running_ms(w, now_ms) / MS_PER_S),
-        .state = workout_state_name(w->state),
-        .hr_bpm = w->last_hr_bpm,
-        .hr_low = w->plan.hr_low,
-        .hr_high = w->plan.hr_high,
-        .speed_001kmh = (uint16_t)lroundf(w->telemetry_kmh * TRACE_001KMH_PER_KMH),
-        .has_target = w->has_target,
-        .target_001kmh = (uint16_t)lroundf(w->target_kmh * TRACE_001KMH_PER_KMH),
-    };
-    add_trace_hr_average(w, now_ms, &row);
-    add_trace_increments(w, &row);
-    return row;
-}
-
-static void add_trace_hr_average(const workout_t *w, uint32_t now_ms, workout_trace_row_t *row)
-{
-    float average_bpm;
-    row->has_hr_avg = hr_reg_average_bpm(&w->regulator, now_ms, &average_bpm);
-    if (row->has_hr_avg) row->hr_avg_01bpm = (uint16_t)lroundf(average_bpm * TRACE_01BPM_PER_BPM);
-}
-
-// Outside running the regulator does not compute, so its last increments would mislead
-static void add_trace_increments(const workout_t *w, workout_trace_row_t *row)
-{
-    if (w->state != WORKOUT_RUNNING) return;
-
-    hr_reg_cycle_t cycle = hr_reg_last_cycle(&w->regulator);
-    row->has_increments = true;
-    row->dv_p_0001kmh = (int16_t)lroundf(cycle.dv_p_kmh * TRACE_0001KMH_PER_KMH);
-    row->dv_i_0001kmh = (int16_t)lroundf(cycle.dv_i_kmh * TRACE_0001KMH_PER_KMH);
-}
-
-workout_status_t workout_get_status(const workout_t *w, uint32_t now_ms)
-{
-    workout_status_t status = { .state = w->state };
-    if (w->state == WORKOUT_IDLE) return status;
-
-    status.hr_low = w->plan.hr_low;
-    status.hr_high = w->plan.hr_high;
-    status.target_kmh = w->target_kmh;
-    status.has_target = w->has_target;
-    status.remaining_s = remaining_s(w, now_ms);
-    return status;
-}
-
-const char *workout_state_name(workout_state_t state)
-{
-    switch (state) {
-    case WORKOUT_IDLE: return "idle";
-    case WORKOUT_ARMED: return "armed";
-    case WORKOUT_RUNNING: return "running";
-    case WORKOUT_HR_LOST: return "hr_lost";
-    case WORKOUT_HR_HIGH: return "hr_high";
-    case WORKOUT_STOPPED: return "stopped";
-    case WORKOUT_FINISHED: return "finished";
-    }
-    return "idle";
 }

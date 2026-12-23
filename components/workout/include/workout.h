@@ -50,7 +50,7 @@ typedef struct {
     bool has_target;      // true after the first set_speed or adopted manual change
 } workout_status_t;
 
-// Fields are private to workout.c; the type is public only for static allocation.
+// Fields are private to the component; the type is public only for static allocation.
 typedef struct {
     workout_io_t io;
     hr_reg_params_t params;
