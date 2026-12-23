@@ -18,6 +18,7 @@ readonly WAIT_INTERVAL_S="${DEPLOY_WAIT_INTERVAL_S:-2}"
 
 main() {
   [[ $# -eq 0 ]] || fail "takes no arguments; set NAS_HOST to choose the NAS"
+  require_wait_settings
   require_clean_tree
   require_local_tools
 
@@ -47,6 +48,14 @@ nas() {
 
 nas_with_input() {
   ssh "${SSH_OPTIONS[@]}" "$NAS_HOST" "$1"
+}
+
+require_wait_settings() {
+  # Bash arithmetic reads a leading zero as an octal number
+  [[ "$WAIT_ATTEMPTS" =~ ^[1-9][0-9]*$ ]] ||
+    fail "DEPLOY_WAIT_ATTEMPTS must be a whole number above 0, without leading zeros"
+  [[ "$WAIT_INTERVAL_S" =~ ^[0-9]+$ ]] ||
+    fail "DEPLOY_WAIT_INTERVAL_S must be a whole number of seconds"
 }
 
 require_clean_tree() {
@@ -97,7 +106,7 @@ write_nas_file() {
 }
 
 wait_for_version() {
-  local expected="$1" health=""
+  local expected="$1" health="" attempt
   for ((attempt = 0; attempt < WAIT_ATTEMPTS; attempt++)); do
     sleep "$WAIT_INTERVAL_S"
     health="$(nas "curl -fsS --max-time $HEALTH_TIMEOUT_S $HEALTH_URL" || true)"

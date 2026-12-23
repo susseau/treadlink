@@ -316,6 +316,24 @@ test_missing_podman() {
   check "missing podman: exit 1, no ssh" failed_without_calls "ssh"
 }
 
+test_invalid_wait_settings() {
+  local attempts
+  for attempts in abc 0 08; do
+    setup
+    ATTEMPTS="$attempts" run_deploy "$NEW_HEALTH"
+    check "invalid wait attempts '$attempts': message" error_is \
+      "deploy: DEPLOY_WAIT_ATTEMPTS must be a whole number above 0, without leading zeros"
+    check "invalid wait attempts '$attempts': exit 1, no podman or ssh" \
+      failed_without_calls "podman|ssh"
+  done
+
+  setup
+  INTERVAL_S=soon run_deploy "$NEW_HEALTH"
+  check "invalid wait interval: message" error_is \
+    "deploy: DEPLOY_WAIT_INTERVAL_S must be a whole number of seconds"
+  check "invalid wait interval: exit 1, no podman or ssh" failed_without_calls "podman|ssh"
+}
+
 test_deploys_the_new_version
 test_login_required_is_a_success
 test_waits_for_the_new_version
@@ -330,6 +348,7 @@ test_rejects_arguments
 test_invalid_version
 test_missing_jq
 test_missing_podman
+test_invalid_wait_settings
 
 if [[ "$failures" -gt 0 ]]; then
   echo "$failures check(s) failed"
