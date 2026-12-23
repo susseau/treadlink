@@ -1,4 +1,5 @@
-// Tests which plan entry becomes today's workout, on a substituted Garmin, token and clock.
+// Tests which plan entry becomes today's workout and what happens to an access token Garmin
+// rejects, on a substituted Garmin, token and clock.
 // Nothing to clean up.
 // Run: go -C garmin-sync test ./internal/today
 package today_test
@@ -17,10 +18,11 @@ import (
 )
 
 const (
-	accessToken = "access-1"
-	baseUUID    = "00000000-0000-4000-8000-000000000023"
-	tempoUUID   = "00000000-0000-4000-8000-000000000026"
-	cyclingUUID = "00000000-0000-4000-8000-000000000099"
+	accessToken  = "access-1"
+	renewedToken = "access-2"
+	baseUUID     = "00000000-0000-4000-8000-000000000023"
+	tempoUUID    = "00000000-0000-4000-8000-000000000026"
+	cyclingUUID  = "00000000-0000-4000-8000-000000000099"
 )
 
 var (
@@ -39,8 +41,8 @@ func TestToday(t *testing.T) {
 	t.Run("no workout", noWorkout)
 	t.Run("run next to a rest entry", runNextToARestEntry)
 	t.Run("entry without uuid", entryWithoutUUID)
-	t.Run("token rejected on the plan", tokenRejectedOnThePlan)
-	t.Run("token rejected on the workout", tokenRejectedOnTheWorkout)
+	t.Run("rejected access token", rejectedAccessToken)
+	t.Run("rejected twice", rejectedTwice)
 }
 
 func warsawDate(t *testing.T) {
@@ -133,36 +135,73 @@ func entryWithoutUUID(t *testing.T) {
 	assertFetched(t, source)
 }
 
-func tokenRejectedOnThePlan(t *testing.T) {
-	source := &fakeGarmin{planErr: fmt.Errorf("garmin plan: %w", garmin.ErrUnauthorized)}
-
-	_, err := serviceAt(morning, source).Today(context.Background())
-
-	if !errors.Is(err, garmin.ErrLoginRequired) {
-		t.Errorf("error = %v, want ErrLoginRequired", err)
+func rejectedAccessToken(t *testing.T) {
+	sources := map[string]*fakeGarmin{
+		"on the plan": {
+			entries:          []garmin.PlanEntry{baseToday},
+			planUnauthorized: []string{accessToken},
+		},
+		"on the steps": {
+			entries:             []garmin.PlanEntry{baseToday},
+			workoutUnauthorized: []string{accessToken},
+		},
 	}
-	assertFetched(t, source)
+	for name, source := range sources {
+		t.Run(name, func(t *testing.T) {
+			tokens := &fakeTokens{}
+
+			got, err := serviceWith(source, tokens).Today(context.Background())
+
+			if err != nil {
+				t.Fatalf("Today: %v", err)
+			}
+			if got.Name != "Baza" {
+				t.Errorf("Name = %q, want Baza", got.Name)
+			}
+			if want := []string{accessToken}; !slices.Equal(tokens.renewed, want) {
+				t.Errorf("renewed tokens %q, want %q", tokens.renewed, want)
+			}
+			if len(tokens.rejected) != 0 {
+				t.Errorf("rejected tokens %q, want none", tokens.rejected)
+			}
+		})
+	}
 }
 
-func tokenRejectedOnTheWorkout(t *testing.T) {
+func rejectedTwice(t *testing.T) {
 	source := &fakeGarmin{
-		entries:    []garmin.PlanEntry{baseToday},
-		workoutErr: fmt.Errorf("garmin workout: %w", garmin.ErrUnauthorized),
+		entries:          []garmin.PlanEntry{baseToday},
+		planUnauthorized: []string{accessToken, renewedToken},
 	}
+	tokens := &fakeTokens{}
 
-	_, err := serviceAt(morning, source).Today(context.Background())
+	_, err := serviceWith(source, tokens).Today(context.Background())
 
 	if !errors.Is(err, garmin.ErrLoginRequired) {
 		t.Errorf("error = %v, want ErrLoginRequired", err)
 	}
-	assertFetched(t, source, baseUUID)
+	if want := []string{renewedToken}; !slices.Equal(tokens.rejected, want) {
+		t.Errorf("rejected tokens %q, want %q", tokens.rejected, want)
+	}
+	if want := []string{"2026-12-23", "2026-12-23"}; !slices.Equal(source.askedDates, want) {
+		t.Errorf("plan asked for %q, want two attempts %q", source.askedDates, want)
+	}
+	assertFetched(t, source)
 }
 
 func serviceAt(now time.Time, source *fakeGarmin) *today.Service {
 	return &today.Service{
 		Garmin: source,
-		Tokens: fakeTokens{},
+		Tokens: &fakeTokens{},
 		Now:    func() time.Time { return now },
+	}
+}
+
+func serviceWith(source *fakeGarmin, tokens *fakeTokens) *today.Service {
+	return &today.Service{
+		Garmin: source,
+		Tokens: tokens,
+		Now:    func() time.Time { return morning },
 	}
 }
 
@@ -173,38 +212,58 @@ func assertFetched(t *testing.T, source *fakeGarmin, want ...string) {
 	}
 }
 
-type fakeTokens struct{}
+// fakeTokens hands out access-1, renews only it, to access-2, and notes what the service renews
+// and rejects.
+type fakeTokens struct {
+	renewed  []string
+	rejected []string
+}
 
-func (fakeTokens) Access(context.Context) (string, error) {
+func (*fakeTokens) Access(context.Context) (string, error) {
 	return accessToken, nil
 }
 
-// fakeGarmin knows the steps of Baza and Tempo only, and refuses any other token or workout.
-// planErr and workoutErr, when set, are the answers to the expected requests.
+func (f *fakeTokens) Renew(_ context.Context, access string) (string, error) {
+	f.renewed = append(f.renewed, access)
+	if access != accessToken {
+		return "", fmt.Errorf("unexpected renewal of %q", access)
+	}
+	return renewedToken, nil
+}
+
+func (f *fakeTokens) Reject(access string) {
+	f.rejected = append(f.rejected, access)
+}
+
+// fakeGarmin knows the steps of Baza and Tempo only, and refuses any workout or token other than
+// access-1 and access-2. planUnauthorized and workoutUnauthorized are the tokens it answers 401.
 type fakeGarmin struct {
-	entries      []garmin.PlanEntry
-	planErr      error
-	workoutErr   error
-	askedDates   []string
-	fetchedUUIDs []string
+	entries             []garmin.PlanEntry
+	planUnauthorized    []string
+	workoutUnauthorized []string
+	askedDates          []string
+	fetchedUUIDs        []string
 }
 
 func (f *fakeGarmin) Plan(_ context.Context, token, date string) ([]garmin.PlanEntry, error) {
-	if token != accessToken {
+	if !isKnownToken(token) {
 		return nil, fmt.Errorf("unexpected token %q", token)
 	}
 	f.askedDates = append(f.askedDates, date)
-	return f.entries, f.planErr
+	if slices.Contains(f.planUnauthorized, token) {
+		return nil, fmt.Errorf("garmin plan: %w", garmin.ErrUnauthorized)
+	}
+	return f.entries, nil
 }
 
 func (f *fakeGarmin) Workout(_ context.Context, token, uuid string) (garmin.Workout, error) {
 	f.fetchedUUIDs = append(f.fetchedUUIDs, uuid)
 	name, known := map[string]string{baseUUID: "Baza", tempoUUID: "Tempo"}[uuid]
-	if token != accessToken || !known {
+	if !isKnownToken(token) || !known {
 		return garmin.Workout{}, fmt.Errorf("unexpected token %q or workout %q", token, uuid)
 	}
-	if f.workoutErr != nil {
-		return garmin.Workout{}, f.workoutErr
+	if slices.Contains(f.workoutUnauthorized, token) {
+		return garmin.Workout{}, fmt.Errorf("garmin workout: %w", garmin.ErrUnauthorized)
 	}
 	duration, low, high := 600.0, 115.0, 138.0
 	return garmin.Workout{Name: name, Steps: []garmin.Step{{
@@ -216,4 +275,8 @@ func (f *fakeGarmin) Workout(_ context.Context, token, uuid string) (garmin.Work
 		TargetLow:    &low,
 		TargetHigh:   &high,
 	}}}, nil
+}
+
+func isKnownToken(token string) bool {
+	return token == accessToken || token == renewedToken
 }
