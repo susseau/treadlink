@@ -211,6 +211,23 @@ void test_speed_is_sent_within_limits(void)
     TEST_ASSERT_EQUAL_INT(CMDQ_NORMAL, s_sent_priority);
 }
 
+void test_incline_is_sent_within_limits(void)
+{
+    post_control("{\"action\":\"set_incline\",\"incline_pct\":20}");
+    assert_response("200 OK", "{\"status\":\"ok\"}");
+    TEST_ASSERT_EQUAL_INT(1, s_incline_calls);
+    TEST_ASSERT_EQUAL_INT16(150, s_sent_incline_01pct);
+    TEST_ASSERT_EQUAL_INT(0, s_speed_calls + s_start_calls + s_stop_calls);
+}
+
+void test_start_is_sent(void)
+{
+    post_control("{\"action\":\"start\"}");
+    assert_response("200 OK", "{\"status\":\"ok\"}");
+    TEST_ASSERT_EQUAL_INT(1, s_start_calls);
+    TEST_ASSERT_EQUAL_INT(0, s_speed_calls + s_incline_calls + s_stop_calls);
+}
+
 void test_no_control_reports_conflict(void)
 {
     s_has_control = false;
@@ -236,6 +253,8 @@ int main(void)
     RUN_TEST(test_text_incline_is_rejected);
     RUN_TEST(test_unknown_action_with_control_sends_nothing);
     RUN_TEST(test_speed_is_sent_within_limits);
+    RUN_TEST(test_incline_is_sent_within_limits);
+    RUN_TEST(test_start_is_sent);
     RUN_TEST(test_no_control_reports_conflict);
     RUN_TEST(test_failed_command_reports_conflict);
     return UNITY_END();
