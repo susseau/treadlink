@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { html } from './panel_harness.mjs';
+import { GROUP_STEP, NO_NEXT_STEP, html } from './panel_harness.mjs';
 
 const CHROME = process.env.CHROME_BIN || 'google-chrome';
 const CHROME_TIMEOUT_MS = 60_000;
@@ -18,22 +18,6 @@ const WINDOWS = [
 ];
 
 const STATES = ['armed', 'running', 'hr_lost', 'hr_high', 'stopped', 'finished'];
-
-const GROUP_STEP = {
-  hr_low: 138,
-  hr_high: 148,
-  remaining_s: 1295,
-  step: 4,
-  step_count: 7,
-  repeat: 2,
-  repeat_count: 3,
-  step_remaining_s: 95,
-  next_hr_low: 115,
-  next_hr_high: 138,
-  next_duration_s: 180,
-};
-
-const NO_NEXT_STEP = { next_hr_low: null, next_hr_high: null, next_duration_s: null };
 
 const VIEWS = [
   {

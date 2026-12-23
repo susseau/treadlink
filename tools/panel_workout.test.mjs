@@ -2,7 +2,7 @@
 // Run: node --test tools/panel_workout.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadPanel } from './panel_harness.mjs';
+import { GROUP_STEP, NO_NEXT_STEP, loadPanel } from './panel_harness.mjs';
 
 const STORAGE_KEY = 'treadlink-workout-json';
 
@@ -201,24 +201,6 @@ test('brak localStorage nie psuje panelu', async () => {
   assert.equal(workoutStarts(requests).length, 1);
   assert.equal(panel.getElementById('toast').textContent, '');
 });
-
-// Step 4 of the example: the second repetition of 138–148
-const GROUP_STEP = {
-  state: 'running',
-  hr_low: 138,
-  hr_high: 148,
-  remaining_s: 1295,
-  step: 4,
-  step_count: 7,
-  repeat: 2,
-  repeat_count: 3,
-  step_remaining_s: 95,
-  next_hr_low: 115,
-  next_hr_high: 138,
-  next_duration_s: 180,
-};
-
-const NO_NEXT_STEP = { next_hr_low: null, next_hr_high: null, next_duration_s: null };
 
 function showWorkout(workout) {
   const panel = loadPanel();

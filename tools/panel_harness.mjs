@@ -7,6 +7,24 @@ const INDEX_HTML = new URL('../components/web_server/web/index.html', import.met
 export const html = fs.readFileSync(INDEX_HTML, 'utf8');
 const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
 
+// "workout" of /api/status in step 4 of the README example: the second repetition of 138–148
+export const GROUP_STEP = {
+  state: 'running',
+  hr_low: 138,
+  hr_high: 148,
+  remaining_s: 1295,
+  step: 4,
+  step_count: 7,
+  repeat: 2,
+  repeat_count: 3,
+  step_remaining_s: 95,
+  next_hr_low: 115,
+  next_hr_high: 138,
+  next_duration_s: 180,
+};
+
+export const NO_NEXT_STEP = { next_hr_low: null, next_hr_high: null, next_duration_s: null };
+
 // overrides replace fields of the script's global context, e.g. fetch or localStorage
 export function loadPanel(overrides = {}) {
   const elements = new Map();

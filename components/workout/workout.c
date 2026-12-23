@@ -44,6 +44,7 @@ static void on_hr_above_max(workout_t *w, uint32_t now_ms);
 static void on_hr_within_max(workout_t *w, uint32_t now_ms);
 static void start_stop_timer(workout_t *w, uint32_t now_ms);
 static void note_interruption(workout_t *w, uint32_t now_ms);
+static bool is_belt_moving(const workout_t *w);
 static void advance_step(workout_t *w, uint32_t now_ms);
 static bool is_step_over(const workout_t *w, uint32_t now_ms);
 static bool has_same_range(const workout_step_t *step, const workout_step_t *other);
@@ -398,13 +399,17 @@ void workout_tick(workout_t *w, uint32_t now_ms)
         stop_belt(w, now_ms);
         return;
     }
-    if (w->state == WORKOUT_RUNNING && w->telemetry_kmh > STOPPED_SPEED_KMH) drive_speed(w, now_ms);
+    if (w->state == WORKOUT_RUNNING && is_belt_moving(w)) drive_speed(w, now_ms);
 }
 
 static void note_interruption(workout_t *w, uint32_t now_ms)
 {
-    bool belt_moves = w->telemetry_kmh > STOPPED_SPEED_KMH;
-    if (w->state != WORKOUT_RUNNING || !belt_moves) step_points_interrupt(&w->step_points, now_ms);
+    if (w->state != WORKOUT_RUNNING || !is_belt_moving(w)) step_points_interrupt(&w->step_points, now_ms);
+}
+
+static bool is_belt_moving(const workout_t *w)
+{
+    return w->telemetry_kmh > STOPPED_SPEED_KMH;
 }
 
 // A late tick may pass several boundaries at once; the last step stays until the workout ends
@@ -437,8 +442,7 @@ static bool has_same_range(const workout_step_t *step, const workout_step_t *oth
 // Without a jump the regulator alone leads the speed into the new range
 static void start_jump(workout_t *w, uint32_t now_ms)
 {
-    bool belt_moves = w->telemetry_kmh > STOPPED_SPEED_KMH;
-    if (w->state != WORKOUT_RUNNING || !belt_moves || w->over_max_latched) return;
+    if (w->state != WORKOUT_RUNNING || !is_belt_moving(w) || w->over_max_latched) return;
     float average_bpm;
     if (!hr_reg_average_bpm(&w->regulator, now_ms, &average_bpm)) return;
 
