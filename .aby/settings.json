@@ -37,7 +37,9 @@
       }
     }
   },
-  "gates": { "check": "pio test -e native && bash tools/flash/ota_upload.test.sh && bash tools/flash/wifi.test.sh && bash cmake/project_version.test.sh && python3 tools/cmake_cache_guard_test.py && python3 tools/pwa_assets_test.py && node --test tools/panel_wake_lock_test.mjs && node --test tools/panel_render.test.mjs && node --test tools/panel_workout.test.mjs && node --test tools/panel_layout.test.mjs && pio run" },
+  "gates": {
+    "check": "pio test -e native && bash tools/flash/ota_upload.test.sh && bash tools/flash/wifi.test.sh && bash cmake/project_version.test.sh && python3 tools/cmake_cache_guard_test.py && python3 tools/pwa_assets_test.py && node --test tools/panel_wake_lock_test.mjs && node --test tools/panel_render.test.mjs && node --test tools/panel_workout.test.mjs && node --test tools/panel_layout.test.mjs && pio run"
+  },
   "backlog": { "ready_limit": 15, "refill_below": 5 },
-  "rules": { "root": "~/projects/rules" }
+  "rules": { "root": "~/projects/rules", "packs": ["tests"] }
 }
