@@ -1,11 +1,13 @@
+// Whole multi-step workout on the simulated runner; every trial builds its own simulation, nothing to clean up.
+// Run: pio test -e native -f test_workout_sim
 #include <stdio.h>
 #include <string.h>
 #include <unity.h>
-#include "hr_regulator.h"
 #include "run_metrics.h"
 #include "runner_sim.h"
 #include "workout.h"
 #include "workout_plan_json.h"
+#include "workout_sim.h"
 
 #define SIM_STEP_MS 1000
 #define START_KMH 6.0f
@@ -34,9 +36,7 @@ typedef struct {
 } step_run_t;
 
 typedef struct {
-    runner_sim_t sim;
-    workout_t workout;
-    uint32_t now_s;
+    workout_sim_t sim;
     uint8_t step;                       // 1-based, as in the status
     step_run_t step_runs[STEP_COUNT];
 } trial_t;
@@ -60,25 +60,6 @@ static runner_sim_params_t runner_params(uint32_t seed)
     };
 }
 
-static void command_sim_speed(float speed_kmh, bool safety, void *ctx)
-{
-    (void)safety;
-    trial_t *trial = ctx;
-    runner_sim_command(&trial->sim, speed_kmh, trial->now_s * SIM_STEP_MS);
-}
-
-static void ignore_stop(void *ctx)
-{
-    (void)ctx;
-}
-
-static void ignore_log(char level, const char *text, void *ctx)
-{
-    (void)level;
-    (void)text;
-    (void)ctx;
-}
-
 // The even steps of the workout are the fast ones
 static bool is_fast_step(uint8_t step)
 {
@@ -91,50 +72,30 @@ static void begin_step_run(trial_t *trial, uint8_t step)
                                                    : (run_metrics_range_t){ 115, 138, 0 };
     trial->step = step;
     step_run_t *step_run = &trial->step_runs[step - 1];
-    step_run->started_at_s = trial->now_s;
+    step_run->started_at_s = trial->sim.now_s;
     run_metrics_init(&step_run->metrics, range);
+    workout_sim_measure(&trial->sim, &step_run->metrics);
 }
 
 static void start_trial(trial_t *trial, float speed_max_kmh, uint32_t seed)
 {
     memset(trial, 0, sizeof(*trial));
-    runner_sim_params_t params = runner_params(seed);
-    runner_sim_init(&trial->sim, &params, START_KMH, START_HR_BPM);
-    workout_io_t io = {
-        .set_speed = command_sim_speed, .stop = ignore_stop, .log = ignore_log, .ctx = trial,
+    workout_sim_runner_t runner = {
+        .params = runner_params(seed), .speed_kmh = START_KMH, .hr_bpm = START_HR_BPM,
     };
-    workout_init(&trial->workout, &io, &HR_REG_DEFAULT_PARAMS);
+    workout_sim_init(&trial->sim, &runner);
 
     workout_plan_t plan;
     TEST_ASSERT_TRUE(workout_plan_json_parse(WORKOUT_JSON, strlen(WORKOUT_JSON), &plan));
     workout_limits_t limits = { .speed_max_kmh = speed_max_kmh, .speed_min_kmh = 1.6f, .hr_max_bpm = 180 };
-    TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, workout_start(&trial->workout, &plan, &limits, true, 0));
+    TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, workout_sim_start(&trial->sim, &plan, &limits));
     begin_step_run(trial, 1);
-}
-
-// The reading of this second precedes the workout cycle, so it still belongs to the ending step
-static void run_second(trial_t *trial)
-{
-    trial->now_s++;
-    uint32_t now_ms = trial->now_s * SIM_STEP_MS;
-    runner_sim_advance(&trial->sim, now_ms);
-    uint8_t hr_bpm = runner_sim_hr_bpm(&trial->sim);
-    float speed_kmh = runner_sim_speed_kmh(&trial->sim);
-    run_metrics_note_second(&trial->step_runs[trial->step - 1].metrics,
-                            (run_metrics_second_t){ trial->now_s, hr_bpm, speed_kmh });
-
-    workout_telemetry_t telemetry = {
-        .speed_kmh = speed_kmh, .hr_bpm = hr_bpm, .elapsed_s = (uint16_t)trial->now_s, .has_elapsed = true,
-    };
-    workout_on_telemetry(&trial->workout, &telemetry, now_ms);
-    workout_tick(&trial->workout, now_ms);
 }
 
 static void run_trial(trial_t *trial)
 {
-    while (trial->now_s < RUN_END_S) {
-        run_second(trial);
-        workout_status_t status = workout_get_status(&trial->workout, trial->now_s * SIM_STEP_MS);
+    while (trial->sim.now_s < RUN_END_S) {
+        workout_status_t status = workout_sim_run_second(&trial->sim);
         if (status.state == WORKOUT_FINISHED) return;
         if (status.step > trial->step) begin_step_run(trial, status.step);
     }
@@ -142,7 +103,7 @@ static void run_trial(trial_t *trial)
 
 static void assert_all_steps_finished(const trial_t *trial, const char *trial_name)
 {
-    workout_status_t status = workout_get_status(&trial->workout, trial->now_s * SIM_STEP_MS);
+    workout_status_t status = workout_get_status(&trial->sim.workout, trial->sim.now_s * SIM_STEP_MS);
     TEST_ASSERT_EQUAL_INT_MESSAGE(WORKOUT_FINISHED, status.state, trial_name);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(STEP_COUNT, trial->step, trial_name);
     for (uint8_t step = 2; step <= STEP_COUNT; step++) {
