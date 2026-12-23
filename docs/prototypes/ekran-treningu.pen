@@ -222,7 +222,7 @@
             {
               "type": "frame",
               "id": "keL2i",
-              "x": 440,
+              "x": 496,
               "y": 8,
               "name": "Connections",
               "context": "Połączone: sama ikona. Problem: przekreślona ikona i nazwa. Łączenie: ikona i nazwa bez przekreślenia. Wi-Fi jest przekreślone także wtedy, gdy tablet nie dostaje danych z urządzenia.",
@@ -332,34 +332,6 @@
                       ]
                     }
                   ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "eXWh3",
-              "x": 796,
-              "y": 8,
-              "name": "OpenSettings",
-              "context": "Otwiera ustawienia na pełnym ekranie; trening biegnie dalej.",
-              "width": 48,
-              "height": 48,
-              "stroke": "$line",
-              "strokeWidth": 1,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "dJhG7",
-                  "name": "OpenSettingsIcon",
-                  "width": 24,
-                  "height": 24,
-                  "library": "lucide",
-                  "icon": "settings",
-                  "fill": "$ink"
                 }
               ]
             },
@@ -969,30 +941,21 @@
                       "content": "4:42"
                     }
                   ]
-                },
-                {
-                  "type": "rectangle",
-                  "id": "d5BZtB",
-                  "x": 511,
-                  "y": 226,
-                  "name": "NumbersDivider",
-                  "width": 2,
-                  "height": 110,
-                  "fill": "$line"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "W6xOv",
-              "x": 32,
-              "y": 494,
+              "x": 0,
+              "y": 428,
               "name": "Incline",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -1040,15 +1003,15 @@
             {
               "type": "frame",
               "id": "V8075R",
-              "x": 816,
-              "y": 494,
+              "x": 812,
+              "y": 428,
               "name": "Speed",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
-              "alignItems": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -1266,7 +1229,7 @@
             {
               "type": "frame",
               "id": "r4vTB",
-              "x": 440,
+              "x": 496,
               "y": 8,
               "name": "Connections",
               "context": "Połączone: sama ikona. Problem: przekreślona ikona i nazwa. Łączenie: ikona i nazwa bez przekreślenia. Wi-Fi jest przekreślone także wtedy, gdy tablet nie dostaje danych z urządzenia.",
@@ -1376,34 +1339,6 @@
                       ]
                     }
                   ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "eS0Ex",
-              "x": 796,
-              "y": 8,
-              "name": "OpenSettings",
-              "context": "Otwiera ustawienia na pełnym ekranie; trening biegnie dalej.",
-              "width": 48,
-              "height": 48,
-              "stroke": "$line",
-              "strokeWidth": 1,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "HRT9K",
-                  "name": "OpenSettingsIcon",
-                  "width": 24,
-                  "height": 24,
-                  "library": "lucide",
-                  "icon": "settings",
-                  "fill": "$ink"
                 }
               ]
             },
@@ -2023,30 +1958,21 @@
                       "content": "4:42"
                     }
                   ]
-                },
-                {
-                  "type": "rectangle",
-                  "id": "MF7eb",
-                  "x": 511,
-                  "y": 226,
-                  "name": "NumbersDivider",
-                  "width": 2,
-                  "height": 110,
-                  "fill": "$line"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "BmiMG",
-              "x": 32,
-              "y": 494,
+              "x": 0,
+              "y": 428,
               "name": "Incline",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -2094,15 +2020,15 @@
             {
               "type": "frame",
               "id": "g3WuS",
-              "x": 816,
-              "y": 494,
+              "x": 812,
+              "y": 428,
               "name": "Speed",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
-              "alignItems": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -2320,7 +2246,7 @@
             {
               "type": "frame",
               "id": "Y7ewT",
-              "x": 440,
+              "x": 496,
               "y": 8,
               "name": "Connections",
               "context": "Połączone: sama ikona. Problem: przekreślona ikona i nazwa. Łączenie: ikona i nazwa bez przekreślenia. Wi-Fi jest przekreślone także wtedy, gdy tablet nie dostaje danych z urządzenia.",
@@ -2430,34 +2356,6 @@
                       ]
                     }
                   ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "Ca696",
-              "x": 796,
-              "y": 8,
-              "name": "OpenSettings",
-              "context": "Otwiera ustawienia na pełnym ekranie; trening biegnie dalej.",
-              "width": 48,
-              "height": 48,
-              "stroke": "$line",
-              "strokeWidth": 1,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "L96LI",
-                  "name": "OpenSettingsIcon",
-                  "width": 24,
-                  "height": 24,
-                  "library": "lucide",
-                  "icon": "settings",
-                  "fill": "$ink"
                 }
               ]
             },
@@ -3086,30 +2984,21 @@
                       "content": "4:42"
                     }
                   ]
-                },
-                {
-                  "type": "rectangle",
-                  "id": "g9I5wM",
-                  "x": 511,
-                  "y": 226,
-                  "name": "NumbersDivider",
-                  "width": 2,
-                  "height": 110,
-                  "fill": "$line"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "wtNm4",
-              "x": 32,
-              "y": 494,
+              "x": 0,
+              "y": 428,
               "name": "Incline",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -3157,15 +3046,15 @@
             {
               "type": "frame",
               "id": "TgxhL",
-              "x": 816,
-              "y": 494,
+              "x": 812,
+              "y": 428,
               "name": "Speed",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
-              "alignItems": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -3383,7 +3272,7 @@
             {
               "type": "frame",
               "id": "XbXf6",
-              "x": 440,
+              "x": 496,
               "y": 8,
               "name": "Connections",
               "context": "Połączone: sama ikona. Problem: przekreślona ikona i nazwa. Łączenie: ikona i nazwa bez przekreślenia. Wi-Fi jest przekreślone także wtedy, gdy tablet nie dostaje danych z urządzenia.",
@@ -3493,34 +3382,6 @@
                       ]
                     }
                   ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "X16Tgx",
-              "x": 796,
-              "y": 8,
-              "name": "OpenSettings",
-              "context": "Otwiera ustawienia na pełnym ekranie; trening biegnie dalej.",
-              "width": 48,
-              "height": 48,
-              "stroke": "$line",
-              "strokeWidth": 1,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "mWNrh",
-                  "name": "OpenSettingsIcon",
-                  "width": 24,
-                  "height": 24,
-                  "library": "lucide",
-                  "icon": "settings",
-                  "fill": "$ink"
                 }
               ]
             },
@@ -4130,30 +3991,21 @@
                       "content": "1:48"
                     }
                   ]
-                },
-                {
-                  "type": "rectangle",
-                  "id": "Q4iDe",
-                  "x": 511,
-                  "y": 226,
-                  "name": "NumbersDivider",
-                  "width": 2,
-                  "height": 110,
-                  "fill": "$line"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "QcSuI",
-              "x": 32,
-              "y": 494,
+              "x": 0,
+              "y": 428,
               "name": "Incline",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -4201,15 +4053,15 @@
             {
               "type": "frame",
               "id": "E7V8h",
-              "x": 816,
-              "y": 494,
+              "x": 812,
+              "y": 428,
               "name": "Speed",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
-              "alignItems": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -4427,7 +4279,7 @@
             {
               "type": "frame",
               "id": "zORZZ",
-              "x": 440,
+              "x": 496,
               "y": 8,
               "name": "Connections",
               "context": "Połączone: sama ikona. Problem: przekreślona ikona i nazwa. Łączenie: ikona i nazwa bez przekreślenia. Wi-Fi jest przekreślone także wtedy, gdy tablet nie dostaje danych z urządzenia.",
@@ -4537,34 +4389,6 @@
                       ]
                     }
                   ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "k1osV",
-              "x": 796,
-              "y": 8,
-              "name": "OpenSettings",
-              "context": "Otwiera ustawienia na pełnym ekranie; trening biegnie dalej.",
-              "width": 48,
-              "height": 48,
-              "stroke": "$line",
-              "strokeWidth": 1,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "HGdNf",
-                  "name": "OpenSettingsIcon",
-                  "width": 24,
-                  "height": 24,
-                  "library": "lucide",
-                  "icon": "settings",
-                  "fill": "$ink"
                 }
               ]
             },
@@ -5184,30 +5008,21 @@
                       "content": "4:42"
                     }
                   ]
-                },
-                {
-                  "type": "rectangle",
-                  "id": "HIKet",
-                  "x": 511,
-                  "y": 226,
-                  "name": "NumbersDivider",
-                  "width": 2,
-                  "height": 110,
-                  "fill": "$line"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "OQ9MD",
-              "x": 32,
-              "y": 494,
+              "x": 0,
+              "y": 428,
               "name": "Incline",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -5255,15 +5070,15 @@
             {
               "type": "frame",
               "id": "YrYGK",
-              "x": 816,
-              "y": 494,
+              "x": 812,
+              "y": 428,
               "name": "Speed",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
-              "alignItems": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -5479,7 +5294,7 @@
             {
               "type": "frame",
               "id": "boUaj",
-              "x": 440,
+              "x": 496,
               "y": 8,
               "name": "Connections",
               "context": "Połączone: sama ikona. Problem: przekreślona ikona i nazwa. Łączenie: ikona i nazwa bez przekreślenia. Wi-Fi jest przekreślone także wtedy, gdy tablet nie dostaje danych z urządzenia.",
@@ -5589,34 +5404,6 @@
                       ]
                     }
                   ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "VEyj8",
-              "x": 796,
-              "y": 8,
-              "name": "OpenSettings",
-              "context": "Otwiera ustawienia na pełnym ekranie; trening biegnie dalej.",
-              "width": 48,
-              "height": 48,
-              "stroke": "$line",
-              "strokeWidth": 1,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "ljDu9",
-                  "name": "OpenSettingsIcon",
-                  "width": 24,
-                  "height": 24,
-                  "library": "lucide",
-                  "icon": "settings",
-                  "fill": "$ink"
                 }
               ]
             },
@@ -6226,30 +6013,21 @@
                       "content": "4:42"
                     }
                   ]
-                },
-                {
-                  "type": "rectangle",
-                  "id": "gI72g",
-                  "x": 511,
-                  "y": 226,
-                  "name": "NumbersDivider",
-                  "width": 2,
-                  "height": 110,
-                  "fill": "$line"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "XqmIe",
-              "x": 32,
-              "y": 494,
+              "x": 0,
+              "y": 428,
               "name": "Incline",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -6297,15 +6075,15 @@
             {
               "type": "frame",
               "id": "Dlmxt",
-              "x": 816,
-              "y": 494,
+              "x": 812,
+              "y": 428,
               "name": "Speed",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
-              "alignItems": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -6523,7 +6301,7 @@
             {
               "type": "frame",
               "id": "U28Kf",
-              "x": 440,
+              "x": 496,
               "y": 8,
               "name": "Connections",
               "context": "Połączone: sama ikona. Problem: przekreślona ikona i nazwa. Łączenie: ikona i nazwa bez przekreślenia. Wi-Fi jest przekreślone także wtedy, gdy tablet nie dostaje danych z urządzenia.",
@@ -6663,34 +6441,6 @@
                       "content": "Zegarek"
                     }
                   ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "l9UYcV",
-              "x": 796,
-              "y": 8,
-              "name": "OpenSettings",
-              "context": "Otwiera ustawienia na pełnym ekranie; trening biegnie dalej.",
-              "width": 48,
-              "height": 48,
-              "stroke": "$line",
-              "strokeWidth": 1,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "HCWWJ",
-                  "name": "OpenSettingsIcon",
-                  "width": 24,
-                  "height": 24,
-                  "library": "lucide",
-                  "icon": "settings",
-                  "fill": "$ink"
                 }
               ]
             },
@@ -7300,30 +7050,21 @@
                       "content": "4:42"
                     }
                   ]
-                },
-                {
-                  "type": "rectangle",
-                  "id": "ZFcFe",
-                  "x": 511,
-                  "y": 226,
-                  "name": "NumbersDivider",
-                  "width": 2,
-                  "height": 110,
-                  "fill": "$line"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "JcvVF",
-              "x": 32,
-              "y": 494,
+              "x": 0,
+              "y": 428,
               "name": "Incline",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -7371,15 +7112,15 @@
             {
               "type": "frame",
               "id": "E31ENt",
-              "x": 816,
-              "y": 494,
+              "x": 812,
+              "y": 428,
               "name": "Speed",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
-              "alignItems": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -7597,7 +7338,7 @@
             {
               "type": "frame",
               "id": "OwJzX",
-              "x": 440,
+              "x": 496,
               "y": 8,
               "name": "Connections",
               "context": "Połączone: sama ikona. Problem: przekreślona ikona i nazwa. Łączenie: ikona i nazwa bez przekreślenia. Wi-Fi jest przekreślone także wtedy, gdy tablet nie dostaje danych z urządzenia.",
@@ -7707,34 +7448,6 @@
                       ]
                     }
                   ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "BMygH",
-              "x": 796,
-              "y": 8,
-              "name": "OpenSettings",
-              "context": "Otwiera ustawienia na pełnym ekranie; trening biegnie dalej.",
-              "width": 48,
-              "height": 48,
-              "stroke": "$line",
-              "strokeWidth": 1,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "bJ97n",
-                  "name": "OpenSettingsIcon",
-                  "width": 24,
-                  "height": 24,
-                  "library": "lucide",
-                  "icon": "settings",
-                  "fill": "$ink"
                 }
               ]
             },
@@ -8344,30 +8057,21 @@
                       "content": "4:42"
                     }
                   ]
-                },
-                {
-                  "type": "rectangle",
-                  "id": "x3L8cd",
-                  "x": 511,
-                  "y": 226,
-                  "name": "NumbersDivider",
-                  "width": 2,
-                  "height": 110,
-                  "fill": "$line"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "ar2GZ",
-              "x": 32,
-              "y": 494,
+              "x": 0,
+              "y": 428,
               "name": "Incline",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -8415,15 +8119,15 @@
             {
               "type": "frame",
               "id": "zMSgv",
-              "x": 816,
-              "y": 494,
+              "x": 812,
+              "y": 428,
               "name": "Speed",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
-              "alignItems": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -8641,7 +8345,7 @@
             {
               "type": "frame",
               "id": "egF7k",
-              "x": 440,
+              "x": 496,
               "y": 8,
               "name": "Connections",
               "context": "Połączone: sama ikona. Problem: przekreślona ikona i nazwa. Łączenie: ikona i nazwa bez przekreślenia. Wi-Fi jest przekreślone także wtedy, gdy tablet nie dostaje danych z urządzenia.",
@@ -8751,34 +8455,6 @@
                       ]
                     }
                   ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "VIplr",
-              "x": 796,
-              "y": 8,
-              "name": "OpenSettings",
-              "context": "Otwiera ustawienia na pełnym ekranie; trening biegnie dalej.",
-              "width": 48,
-              "height": 48,
-              "stroke": "$line",
-              "strokeWidth": 1,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "vMlK2",
-                  "name": "OpenSettingsIcon",
-                  "width": 24,
-                  "height": 24,
-                  "library": "lucide",
-                  "icon": "settings",
-                  "fill": "$ink"
                 }
               ]
             },
@@ -9388,30 +9064,21 @@
                       "content": "4:42"
                     }
                   ]
-                },
-                {
-                  "type": "rectangle",
-                  "id": "qzHMP",
-                  "x": 511,
-                  "y": 226,
-                  "name": "NumbersDivider",
-                  "width": 2,
-                  "height": 110,
-                  "fill": "$line"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "GIeJG",
-              "x": 32,
-              "y": 494,
+              "x": 0,
+              "y": 428,
               "name": "Incline",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -9459,15 +9126,15 @@
             {
               "type": "frame",
               "id": "Cw7ub",
-              "x": 816,
-              "y": 494,
+              "x": 812,
+              "y": 428,
               "name": "Speed",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
-              "alignItems": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -9685,7 +9352,7 @@
             {
               "type": "frame",
               "id": "Eu9h8",
-              "x": 440,
+              "x": 496,
               "y": 8,
               "name": "Connections",
               "context": "Połączone: sama ikona. Problem: przekreślona ikona i nazwa. Łączenie: ikona i nazwa bez przekreślenia. Wi-Fi jest przekreślone także wtedy, gdy tablet nie dostaje danych z urządzenia.",
@@ -9795,34 +9462,6 @@
                       ]
                     }
                   ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "YzPAC",
-              "x": 796,
-              "y": 8,
-              "name": "OpenSettings",
-              "context": "Otwiera ustawienia na pełnym ekranie; trening biegnie dalej.",
-              "width": 48,
-              "height": 48,
-              "stroke": "$line",
-              "strokeWidth": 1,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "E2Hozf",
-                  "name": "OpenSettingsIcon",
-                  "width": 24,
-                  "height": 24,
-                  "library": "lucide",
-                  "icon": "settings",
-                  "fill": "$ink"
                 }
               ]
             },
@@ -10451,30 +10090,21 @@
                       "content": "4:42"
                     }
                   ]
-                },
-                {
-                  "type": "rectangle",
-                  "id": "noHle",
-                  "x": 511,
-                  "y": 226,
-                  "name": "NumbersDivider",
-                  "width": 2,
-                  "height": 110,
-                  "fill": "$line"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "chx8X",
-              "x": 32,
-              "y": 494,
+              "x": 0,
+              "y": 428,
               "name": "Incline",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -10522,15 +10152,15 @@
             {
               "type": "frame",
               "id": "anzLb",
-              "x": 816,
-              "y": 494,
+              "x": 812,
+              "y": 428,
               "name": "Speed",
-              "width": 176,
-              "height": 130,
+              "width": 212,
+              "height": 212,
               "layout": "vertical",
               "gap": 8,
-              "justifyContent": "end",
-              "alignItems": "end",
+              "justifyContent": "center",
+              "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
@@ -10712,7 +10342,7 @@
               "fontSize": 24,
               "fontWeight": "600",
               "lineHeight": 1.4,
-              "content": "Ustawienia poza treningiem"
+              "content": "Ustawienia (tylko poza treningiem)"
             }
           ]
         },
@@ -10721,8 +10351,8 @@
           "id": "QWFnr",
           "x": 1144,
           "y": 2400,
-          "name": "Ustawienia poza treningiem",
-          "context": "Te same pola co dzisiejszy panel. Poza treningiem wszystko można edytować.",
+          "name": "Ustawienia",
+          "context": "Dostępne tylko poza treningiem; na ekranie treningu nie ma do nich przycisku. Zmiana sieci restartuje urządzenie.",
           "theme": {
             "mode": "light"
           },
@@ -10983,148 +10613,6 @@
                 },
                 {
                   "type": "frame",
-                  "id": "STSuK",
-                  "name": "SectionKadencja",
-                  "width": "fill_container",
-                  "height": 44,
-                  "gap": 8,
-                  "padding": [
-                    8,
-                    0,
-                    0,
-                    0
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "xwLrp",
-                      "name": "SectionTitle",
-                      "fill": "$targetInk",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "600",
-                      "lineHeight": 1,
-                      "content": "Kadencja"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "I9FTv",
-                  "name": "CadenceFactor",
-                  "context": "Mnożnik prędkości",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "vh15p",
-                      "name": "CadenceFactorLabel",
-                      "fill": "$ink",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Mnożnik prędkości"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "EjhxT",
-                      "name": "CadenceFactorField",
-                      "width": 110,
-                      "height": 42,
-                      "stroke": "$muted",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
-                      "cornerRadius": 6,
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "wjvci",
-                          "name": "CadenceFactorValue",
-                          "fill": "$ink",
-                          "fontFamily": "$num",
-                          "fontSize": 28,
-                          "fontWeight": "600",
-                          "lineHeight": 1,
-                          "content": "1,4"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "Pi1DW",
-                  "name": "CadenceOffset",
-                  "context": "Kadencja bazowa, kroki/min",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "PzWbZ",
-                      "name": "CadenceOffsetLabel",
-                      "fill": "$ink",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Kadencja bazowa, kroki/min"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "cHrQ2",
-                      "name": "CadenceOffsetField",
-                      "width": 110,
-                      "height": 42,
-                      "stroke": "$muted",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
-                      "cornerRadius": 6,
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "q7mCE",
-                          "name": "CadenceOffsetValue",
-                          "fill": "$ink",
-                          "fontFamily": "$num",
-                          "fontSize": 28,
-                          "fontWeight": "600",
-                          "lineHeight": 1,
-                          "content": "120"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
                   "id": "cjpmg",
                   "name": "SectionBienia",
                   "width": "fill_container",
@@ -11148,55 +10636,6 @@
                       "fontWeight": "600",
                       "lineHeight": 1,
                       "content": "Bieżnia"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "mNuKO",
-                  "name": "SpeedMph",
-                  "context": "Podaje prędkość w mph",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "v8mCr",
-                      "name": "SpeedMphLabel",
-                      "fill": "$ink",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Podaje prędkość w mph"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "Z1DBmJ",
-                      "name": "SpeedMphSwitch",
-                      "width": 60,
-                      "height": 34,
-                      "fill": "$muted",
-                      "cornerRadius": 6,
-                      "padding": 4,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "rectangle",
-                          "id": "hF4QM",
-                          "name": "SwitchThumb",
-                          "width": 26,
-                          "height": 26,
-                          "fill": "$surface",
-                          "cornerRadius": 4
-                        }
-                      ]
                     }
                   ]
                 },
@@ -11665,1054 +11104,6 @@
                 {
                   "type": "text",
                   "id": "nINAK",
-                  "name": "SaveLabel",
-                  "fill": "$bg",
-                  "fontFamily": "$txt",
-                  "fontSize": 28,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "content": "Zapisz ustawienia"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "frame",
-          "id": "Q6ofVR",
-          "x": 2288,
-          "y": 2354,
-          "name": "Podpis Ustawienia podczas treningu",
-          "context": "Opis na tablicy, nie część ekranu.",
-          "theme": {
-            "mode": "light"
-          },
-          "width": 1024,
-          "layout": "vertical",
-          "children": [
-            {
-              "type": "text",
-              "id": "Xay5G",
-              "name": "ScreenCaption",
-              "fill": "$ink",
-              "fontFamily": "$txt",
-              "fontSize": 24,
-              "fontWeight": "600",
-              "lineHeight": 1.4,
-              "content": "Ustawienia podczas treningu"
-            }
-          ]
-        },
-        {
-          "type": "frame",
-          "id": "zCtvQ",
-          "x": 2288,
-          "y": 2400,
-          "name": "Ustawienia podczas treningu",
-          "context": "Te same pola co dzisiejszy panel. Podczas treningu limity są zablokowane (tak działa urządzenie); sieć proponujemy blokować, bo jej zmiana restartuje urządzenie.",
-          "theme": {
-            "mode": "light"
-          },
-          "width": 1024,
-          "height": 640,
-          "fill": "$bg",
-          "layout": "none",
-          "clip": true,
-          "children": [
-            {
-              "type": "text",
-              "id": "C0XrIh",
-              "x": 32,
-              "y": 18,
-              "name": "SettingsTitle",
-              "fill": "$ink",
-              "fontFamily": "$txt",
-              "fontSize": 30,
-              "fontWeight": "600",
-              "lineHeight": 1,
-              "content": "Ustawienia"
-            },
-            {
-              "type": "frame",
-              "id": "Rjyfe",
-              "x": 362,
-              "y": 8,
-              "name": "LiveStrip",
-              "context": "Podgląd treningu, żeby nie tracić go z oczu w ustawieniach.",
-              "width": 300,
-              "height": 48,
-              "gap": 28,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "Uo7PN",
-                  "name": "LiveValue",
-                  "fill": "$live",
-                  "fontFamily": "$num",
-                  "fontSize": 42,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "content": "143"
-                },
-                {
-                  "type": "text",
-                  "id": "WQIqI",
-                  "name": "LiveCountdown",
-                  "fill": "$ink",
-                  "fontFamily": "$num",
-                  "fontSize": 42,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "content": "4:42"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "fGLdb",
-              "x": 944,
-              "y": 8,
-              "name": "CloseSettings",
-              "context": "Wraca do treningu bez zapisu.",
-              "width": 48,
-              "height": 48,
-              "stroke": "$line",
-              "strokeWidth": 1,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "OQ6K1",
-                  "name": "CloseSettingsIcon",
-                  "width": 24,
-                  "height": 24,
-                  "library": "lucide",
-                  "icon": "x",
-                  "fill": "$ink"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "uFF3f",
-              "x": 32,
-              "y": 72,
-              "name": "TrainingSettings",
-              "width": 464,
-              "layout": "vertical",
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "EmOO5",
-                  "name": "SectionLimitytreningu",
-                  "width": "fill_container",
-                  "height": 44,
-                  "gap": 8,
-                  "padding": [
-                    8,
-                    0,
-                    0,
-                    0
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "cA2yj",
-                      "name": "SectionTitle",
-                      "fill": "$targetInk",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "600",
-                      "lineHeight": 1,
-                      "content": "Limity treningu"
-                    },
-                    {
-                      "type": "icon",
-                      "id": "THy4g",
-                      "name": "LockIcon",
-                      "width": 18,
-                      "height": 18,
-                      "library": "lucide",
-                      "icon": "lock",
-                      "fill": "$muted"
-                    },
-                    {
-                      "type": "text",
-                      "id": "CZ3h6",
-                      "name": "LockReason",
-                      "fill": "$muted",
-                      "fontFamily": "$txt",
-                      "fontSize": 20,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "po treningu"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "M4GMpP",
-                  "name": "SpeedMax",
-                  "context": "Maks. prędkość, km/h",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "c0VP5",
-                      "name": "SpeedMaxLabel",
-                      "fill": "$muted",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Maks. prędkość, km/h"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "OdaVp",
-                      "name": "SpeedMaxField",
-                      "width": 110,
-                      "height": 42,
-                      "cornerRadius": 6,
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "Tu3lA",
-                          "name": "SpeedMaxValue",
-                          "fill": "$muted",
-                          "fontFamily": "$num",
-                          "fontSize": 28,
-                          "fontWeight": "600",
-                          "lineHeight": 1,
-                          "content": "11,0"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "ABQSk",
-                  "name": "SpeedMin",
-                  "context": "Min. prędkość, km/h",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "ZSrUG",
-                      "name": "SpeedMinLabel",
-                      "fill": "$muted",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Min. prędkość, km/h"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "C336SE",
-                      "name": "SpeedMinField",
-                      "width": 110,
-                      "height": 42,
-                      "cornerRadius": 6,
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "rnm3c",
-                          "name": "SpeedMinValue",
-                          "fill": "$muted",
-                          "fontFamily": "$num",
-                          "fontSize": 28,
-                          "fontWeight": "600",
-                          "lineHeight": 1,
-                          "content": "1,6"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "ZS3mz",
-                  "name": "HrMax",
-                  "context": "Maks. tętno, bpm",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "BJucG",
-                      "name": "HrMaxLabel",
-                      "fill": "$muted",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Maks. tętno, bpm"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "v8C94s",
-                      "name": "HrMaxField",
-                      "width": 110,
-                      "height": 42,
-                      "cornerRadius": 6,
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "ZUVju",
-                          "name": "HrMaxValue",
-                          "fill": "$muted",
-                          "fontFamily": "$num",
-                          "fontSize": 28,
-                          "fontWeight": "600",
-                          "lineHeight": 1,
-                          "content": "175"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "us6N0",
-                  "name": "SectionKadencja",
-                  "width": "fill_container",
-                  "height": 44,
-                  "gap": 8,
-                  "padding": [
-                    8,
-                    0,
-                    0,
-                    0
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "LISyp",
-                      "name": "SectionTitle",
-                      "fill": "$targetInk",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "600",
-                      "lineHeight": 1,
-                      "content": "Kadencja"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "a72paD",
-                  "name": "CadenceFactor",
-                  "context": "Mnożnik prędkości",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "nB1Tv",
-                      "name": "CadenceFactorLabel",
-                      "fill": "$ink",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Mnożnik prędkości"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "pHEbE",
-                      "name": "CadenceFactorField",
-                      "width": 110,
-                      "height": 42,
-                      "stroke": "$muted",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
-                      "cornerRadius": 6,
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "VL00O",
-                          "name": "CadenceFactorValue",
-                          "fill": "$ink",
-                          "fontFamily": "$num",
-                          "fontSize": 28,
-                          "fontWeight": "600",
-                          "lineHeight": 1,
-                          "content": "1,4"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "oIfzv",
-                  "name": "CadenceOffset",
-                  "context": "Kadencja bazowa, kroki/min",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "t9j28v",
-                      "name": "CadenceOffsetLabel",
-                      "fill": "$ink",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Kadencja bazowa, kroki/min"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "l1AqL",
-                      "name": "CadenceOffsetField",
-                      "width": 110,
-                      "height": 42,
-                      "stroke": "$muted",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
-                      "cornerRadius": 6,
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "FpNJB",
-                          "name": "CadenceOffsetValue",
-                          "fill": "$ink",
-                          "fontFamily": "$num",
-                          "fontSize": 28,
-                          "fontWeight": "600",
-                          "lineHeight": 1,
-                          "content": "120"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "DYeeY",
-                  "name": "SectionBienia",
-                  "width": "fill_container",
-                  "height": 44,
-                  "gap": 8,
-                  "padding": [
-                    8,
-                    0,
-                    0,
-                    0
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "RIO9V",
-                      "name": "SectionTitle",
-                      "fill": "$targetInk",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "600",
-                      "lineHeight": 1,
-                      "content": "Bieżnia"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "wgzMj",
-                  "name": "SpeedMph",
-                  "context": "Podaje prędkość w mph",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "x7UMB",
-                      "name": "SpeedMphLabel",
-                      "fill": "$ink",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Podaje prędkość w mph"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "s9E6u",
-                      "name": "SpeedMphSwitch",
-                      "width": 60,
-                      "height": 34,
-                      "fill": "$muted",
-                      "cornerRadius": 6,
-                      "padding": 4,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "rectangle",
-                          "id": "VIZoM",
-                          "name": "SwitchThumb",
-                          "width": 26,
-                          "height": 26,
-                          "fill": "$surface",
-                          "cornerRadius": 4
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "sU2p7",
-                  "name": "AutoConnect",
-                  "context": "Łącz po włączeniu",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "M7EvaF",
-                      "name": "AutoConnectLabel",
-                      "fill": "$ink",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Łącz po włączeniu"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "u9iKyI",
-                      "name": "AutoConnectSwitch",
-                      "width": 60,
-                      "height": 34,
-                      "fill": "$targetInk",
-                      "cornerRadius": 6,
-                      "padding": 4,
-                      "justifyContent": "end",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "rectangle",
-                          "id": "JPWRh",
-                          "name": "SwitchThumb",
-                          "width": 26,
-                          "height": 26,
-                          "fill": "$surface",
-                          "cornerRadius": 4
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "d8PSoc",
-              "x": 528,
-              "y": 72,
-              "name": "DeviceSettings",
-              "width": 464,
-              "layout": "vertical",
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "NxYGh",
-                  "name": "SectionWiFi",
-                  "width": "fill_container",
-                  "height": 44,
-                  "gap": 8,
-                  "padding": [
-                    8,
-                    0,
-                    0,
-                    0
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "GR9G2",
-                      "name": "SectionTitle",
-                      "fill": "$targetInk",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "600",
-                      "lineHeight": 1,
-                      "content": "Wi-Fi"
-                    },
-                    {
-                      "type": "icon",
-                      "id": "VGLgG",
-                      "name": "LockIcon",
-                      "width": 18,
-                      "height": 18,
-                      "library": "lucide",
-                      "icon": "lock",
-                      "fill": "$muted"
-                    },
-                    {
-                      "type": "text",
-                      "id": "t8M4A",
-                      "name": "LockReason",
-                      "fill": "$muted",
-                      "fontFamily": "$txt",
-                      "fontSize": 20,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "po treningu"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "jwnOd",
-                  "name": "WifiMode",
-                  "context": "Tryb",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "r5iGQr",
-                      "name": "WifiModeLabel",
-                      "fill": "$muted",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Tryb"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "XTMM9",
-                      "name": "WifiModeField",
-                      "width": 230,
-                      "height": 42,
-                      "cornerRadius": 6,
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "vwRGg",
-                          "name": "WifiModeValue",
-                          "fill": "$muted",
-                          "fontFamily": "$txt",
-                          "fontSize": 20,
-                          "fontWeight": "500",
-                          "lineHeight": 1,
-                          "content": "Domowa sieć"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "I4aWhs",
-                  "name": "WifiSsid",
-                  "context": "Nazwa sieci",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "Ge8DM",
-                      "name": "WifiSsidLabel",
-                      "fill": "$muted",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Nazwa sieci"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "Khbas",
-                      "name": "WifiSsidField",
-                      "width": 230,
-                      "height": 42,
-                      "cornerRadius": 6,
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "uUHVt",
-                          "name": "WifiSsidValue",
-                          "fill": "$muted",
-                          "fontFamily": "$txt",
-                          "fontSize": 20,
-                          "fontWeight": "500",
-                          "lineHeight": 1,
-                          "content": "Dom"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "bgTJl",
-                  "name": "WifiPass",
-                  "context": "Hasło",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "TGhTr",
-                      "name": "WifiPassLabel",
-                      "fill": "$muted",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Hasło"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "BYR61",
-                      "name": "WifiPassField",
-                      "width": 230,
-                      "height": 42,
-                      "cornerRadius": 6,
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "mYkJh",
-                          "name": "WifiPassValue",
-                          "fill": "$muted",
-                          "fontFamily": "$txt",
-                          "fontSize": 20,
-                          "fontWeight": "500",
-                          "lineHeight": 1,
-                          "content": "bez zmian"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "GsLS0",
-                  "name": "SectionAktualizacjaprzezWiFi",
-                  "width": "fill_container",
-                  "height": 44,
-                  "gap": 8,
-                  "padding": [
-                    8,
-                    0,
-                    0,
-                    0
-                  ],
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "aMhPE",
-                      "name": "SectionTitle",
-                      "fill": "$targetInk",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "600",
-                      "lineHeight": 1,
-                      "content": "Aktualizacja przez Wi-Fi"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "BSxi2",
-                  "name": "OtaCurrent",
-                  "context": "Obecny token",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "R5XKFf",
-                      "name": "OtaCurrentLabel",
-                      "fill": "$ink",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Obecny token"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "oVL8m",
-                      "name": "OtaCurrentField",
-                      "width": 230,
-                      "height": 42,
-                      "stroke": "$muted",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
-                      "cornerRadius": 6,
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "yIFh8",
-                          "name": "OtaCurrentValue",
-                          "fill": "$muted",
-                          "fontFamily": "$txt",
-                          "fontSize": 20,
-                          "fontWeight": "500",
-                          "lineHeight": 1,
-                          "content": "potrzebny do zmiany"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "u4A4q",
-                  "name": "OtaToken",
-                  "context": "Nowy token",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "rzszk",
-                      "name": "OtaTokenLabel",
-                      "fill": "$ink",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Nowy token"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "TnvyA",
-                      "name": "OtaTokenField",
-                      "width": 230,
-                      "height": 42,
-                      "stroke": "$muted",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
-                      "cornerRadius": 6,
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "H6oAQZ",
-                          "name": "OtaTokenValue",
-                          "fill": "$muted",
-                          "fontFamily": "$txt",
-                          "fontSize": 20,
-                          "fontWeight": "500",
-                          "lineHeight": 1,
-                          "content": "bez zmian"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "iZr0G",
-                  "name": "OtaDisable",
-                  "context": "Wyłącz aktualizacje",
-                  "width": "fill_container",
-                  "height": 52,
-                  "stroke": "$line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "justifyContent": "space_between",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "ORkXU",
-                      "name": "OtaDisableLabel",
-                      "fill": "$ink",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "Wyłącz aktualizacje"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "i21vY",
-                      "name": "OtaDisableSwitch",
-                      "width": 60,
-                      "height": 34,
-                      "fill": "$muted",
-                      "cornerRadius": 6,
-                      "padding": 4,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "rectangle",
-                          "id": "VUG4W",
-                          "name": "SwitchThumb",
-                          "width": 26,
-                          "height": 26,
-                          "fill": "$surface",
-                          "cornerRadius": 4
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "sFd0v",
-              "x": 528,
-              "y": 544,
-              "name": "SaveSettings",
-              "context": "Zapisuje wszystkie pola. Zmiana sieci restartuje urządzenie. Błąd pokazuje przy polu, którego dotyczy.",
-              "width": 464,
-              "height": 80,
-              "fill": "$ink",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "Mrh4Z",
                   "name": "SaveLabel",
                   "fill": "$bg",
                   "fontFamily": "$txt",
