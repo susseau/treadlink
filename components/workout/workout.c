@@ -471,6 +471,6 @@ static void trace_when_due(workout_t *w, uint32_t now_ms)
     w->next_trace_ms += TRACE_PERIOD_MS;
     if (w->io.trace == NULL) return;
 
-    workout_trace_row_t row = workout_trace_row(w, now_ms);
-    w->io.trace(&row, w->io.ctx);
+    workout_trace_sample_t sample = workout_trace_sample(w, now_ms);
+    w->io.trace(&sample, w->io.ctx);
 }

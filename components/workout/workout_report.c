@@ -1,15 +1,11 @@
 #include "workout_report.h"
-#include <math.h>
 
 #define STOPPED_SPEED_KMH 0.05f
-#define TRACE_01BPM_PER_BPM 10.0f
-#define TRACE_001KMH_PER_KMH 100.0f
-#define TRACE_0001KMH_PER_KMH 1000.0f
 
 static uint32_t step_remaining_s(const workout_t *w, uint32_t now_ms);
 static workout_trace_phase_t trace_phase(const workout_t *w);
-static void add_trace_hr_average(const workout_t *w, uint32_t now_ms, workout_trace_row_t *row);
-static void add_trace_increments(const workout_t *w, workout_trace_row_t *row);
+static void add_trace_hr_average(const workout_t *w, uint32_t now_ms, workout_trace_sample_t *sample);
+static void add_trace_increments(const workout_t *w, workout_trace_sample_t *sample);
 
 workout_status_t workout_get_status(const workout_t *w, uint32_t now_ms)
 {
@@ -43,10 +39,10 @@ static uint32_t step_remaining_s(const workout_t *w, uint32_t now_ms)
 }
 
 // The target is the workout's, so it also holds a console speed adopted without a command
-workout_trace_row_t workout_trace_row(const workout_t *w, uint32_t now_ms)
+workout_trace_sample_t workout_trace_sample(const workout_t *w, uint32_t now_ms)
 {
     const workout_step_t *step = &w->plan.steps[w->step_index];
-    workout_trace_row_t row = {
+    workout_trace_sample_t sample = {
         .t_s = (uint16_t)(workout_running_ms(w, now_ms) / MS_PER_S),
         .state = workout_state_name(w->state),
         .hr_bpm = w->last_hr_bpm,
@@ -54,13 +50,13 @@ workout_trace_row_t workout_trace_row(const workout_t *w, uint32_t now_ms)
         .hr_high = (uint8_t)step->hr_high,
         .step = w->step_index + 1,
         .phase = trace_phase(w),
-        .speed_001kmh = (uint16_t)lroundf(w->telemetry_kmh * TRACE_001KMH_PER_KMH),
+        .speed_kmh = w->telemetry_kmh,
         .has_target = w->has_target,
-        .target_001kmh = (uint16_t)lroundf(w->target_kmh * TRACE_001KMH_PER_KMH),
+        .target_kmh = w->target_kmh,
     };
-    add_trace_hr_average(w, now_ms, &row);
-    add_trace_increments(w, &row);
-    return row;
+    add_trace_hr_average(w, now_ms, &sample);
+    add_trace_increments(w, &sample);
+    return sample;
 }
 
 static workout_trace_phase_t trace_phase(const workout_t *w)
@@ -75,23 +71,21 @@ static workout_trace_phase_t trace_phase(const workout_t *w)
     return WORKOUT_TRACE_PHASE_REGULATOR;
 }
 
-static void add_trace_hr_average(const workout_t *w, uint32_t now_ms, workout_trace_row_t *row)
+static void add_trace_hr_average(const workout_t *w, uint32_t now_ms, workout_trace_sample_t *sample)
 {
-    float average_bpm;
-    row->has_hr_avg = hr_reg_average_bpm(&w->regulator, now_ms, &average_bpm);
-    if (row->has_hr_avg) row->hr_avg_01bpm = (uint16_t)lroundf(average_bpm * TRACE_01BPM_PER_BPM);
+    sample->has_hr_avg = hr_reg_average_bpm(&w->regulator, now_ms, &sample->hr_avg_bpm);
 }
 
 // Outside running and in a jump the regulator does not compute, so its last
 // increments would mislead
-static void add_trace_increments(const workout_t *w, workout_trace_row_t *row)
+static void add_trace_increments(const workout_t *w, workout_trace_sample_t *sample)
 {
     if (trace_phase(w) != WORKOUT_TRACE_PHASE_REGULATOR) return;
 
     hr_reg_cycle_t cycle = hr_reg_last_cycle(&w->regulator);
-    row->has_increments = true;
-    row->dv_p_0001kmh = (int16_t)lroundf(cycle.dv_p_kmh * TRACE_0001KMH_PER_KMH);
-    row->dv_i_0001kmh = (int16_t)lroundf(cycle.dv_i_kmh * TRACE_0001KMH_PER_KMH);
+    sample->has_increments = true;
+    sample->dv_p_kmh = cycle.dv_p_kmh;
+    sample->dv_i_kmh = cycle.dv_i_kmh;
 }
 
 uint32_t workout_remaining_s(const workout_t *w, uint32_t now_ms)

@@ -40,11 +40,11 @@ static void fake_log(char level, const char *text, void *ctx)
     harness.log_count++;
 }
 
-static void fake_trace(const workout_trace_row_t *row, void *ctx)
+static void fake_trace(const workout_trace_sample_t *sample, void *ctx)
 {
     (void)ctx;
     if (harness.trace_row_count < HARNESS_MAX_TRACE_ROWS) {
-        harness.trace_rows[harness.trace_row_count] = *row;
+        harness.trace_rows[harness.trace_row_count] = *sample;
     }
     harness.trace_row_count++;
 }

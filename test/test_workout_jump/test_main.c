@@ -1,3 +1,5 @@
+// Speed jump at the start of a workout step; setUp resets the harness, nothing else to clean up.
+// Run: pio test -e native -f test_workout_jump
 #include <string.h>
 #include <unity.h>
 #include "workout.h"
@@ -132,7 +134,7 @@ static void start_base_jump(void)
     harness_assert_speed_command(0, 10.8f, false);
 }
 
-static const workout_trace_row_t *trace_row_at(int t_s)
+static const workout_trace_sample_t *trace_row_at(int t_s)
 {
     int recorded_count = harness.trace_row_count < HARNESS_MAX_TRACE_ROWS ? harness.trace_row_count
                                                                            : HARNESS_MAX_TRACE_ROWS;
