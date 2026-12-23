@@ -29,6 +29,17 @@ func (i Item) MarshalJSON() ([]byte, error) {
 	return json.Marshal(i.Step)
 }
 
+// Values of RefusalError.Reason.
+const (
+	ReasonNoHRRange    = "no_hr_range"
+	ReasonNotTimed     = "not_timed"
+	ReasonTooShort     = "too_short"
+	ReasonTooLong      = "too_long"
+	ReasonTooManySteps = "too_many_steps"
+	ReasonNoDetails    = "no_details"
+	ReasonBadStructure = "bad_structure"
+)
+
 // RefusalError says why a Garmin workout cannot run on the device.
 type RefusalError struct {
 	Reason string
