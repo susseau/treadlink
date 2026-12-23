@@ -224,6 +224,7 @@ void test_failed_command_reports_conflict(void)
     s_command_result = ESP_ERR_INVALID_STATE;
     post_control("{\"action\":\"stop\"}");
     assert_response("409 Conflict", "{\"error\":\"command_failed\"}");
+    TEST_ASSERT_EQUAL_INT(1, s_stop_calls);
 }
 
 int main(void)
