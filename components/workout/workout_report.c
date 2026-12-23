@@ -1,6 +1,7 @@
 #include "workout_report.h"
 #include <math.h>
 
+#define STOPPED_SPEED_KMH 0.05f
 #define TRACE_01BPM_PER_BPM 10.0f
 #define TRACE_001KMH_PER_KMH 100.0f
 #define TRACE_0001KMH_PER_KMH 1000.0f
@@ -107,6 +108,11 @@ uint32_t workout_remaining_s(const workout_t *w, uint32_t now_ms)
 uint32_t workout_running_ms(const workout_t *w, uint32_t now_ms)
 {
     return now_ms - w->running_since_ms;
+}
+
+bool workout_is_belt_moving(const workout_t *w)
+{
+    return w->telemetry_kmh > STOPPED_SPEED_KMH;
 }
 
 const char *workout_state_name(workout_state_t state)
