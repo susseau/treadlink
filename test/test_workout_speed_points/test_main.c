@@ -1,5 +1,6 @@
 #include <string.h>
 #include <unity.h>
+#include "step_points.h"
 #include "workout.h"
 #include "workout_harness.h"
 
@@ -26,6 +27,10 @@ static const workout_plan_t BASE_PLAN = {
 
 static const workout_plan_t TWO_REPETITIONS_PLAN = {
     .steps = { STEP_A, STEP_B, STEP_A, STEP_B, STEP_C }, .step_count = 5, .jump = WORKOUT_JUMP_DIRECT,
+};
+
+static const workout_plan_t MEASURED_LAST_STEP_PLAN = {
+    .steps = { STEP_A, STEP_B, STEP_A }, .step_count = 3, .jump = WORKOUT_JUMP_DIRECT,
 };
 
 static const workout_plan_t PLAN_WITHOUT_C = {
@@ -76,6 +81,13 @@ static void assert_step_c_is_estimated(void)
 {
     harness_assert_last_log('I', STEP_C_ESTIMATE_LOG);
     assert_last_speed_command(11.0f);
+}
+
+static void assert_step_point(uint8_t index, float hr_bpm, float speed_kmh)
+{
+    speed_point_t point = step_points_at(&harness.workout.step_points, index);
+    TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, hr_bpm, point.hr_bpm);
+    TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, speed_kmh, point.speed_kmh);
 }
 
 static void test_repeated_range_uses_previous_step(void)
@@ -182,6 +194,20 @@ static void test_step_leaves_no_point(void)
     assert_step_c_is_estimated();
 }
 
+// The state is still running before the boundary tick, so only that tick can take the point away
+static void test_hr_lost_on_boundary_tick_leaves_no_point(void)
+{
+    harness_start_running(&BASE_PLAN, FAST_KMH);
+    feed_seconds(165, FAST_KMH, FAST_BPM);
+    feed_seconds(14, FAST_KMH, NO_HR);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, harness_status().state);
+    feed_seconds(1, FAST_KMH, NO_HR);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_HR_LOST, harness_status().state);
+    feed_step_b();
+
+    assert_step_c_is_estimated();
+}
+
 static void test_interruption_before_last_minute_is_ignored(void)
 {
     harness_start_running(&BASE_PLAN, FAST_KMH);
@@ -222,6 +248,42 @@ static void test_points_do_not_survive_restart(void)
     TEST_ASSERT_NULL_MESSAGE(strstr(last_log, PREVIOUS_STEP_SOURCE), last_log);
 }
 
+static void test_finished_workout_keeps_last_step_point(void)
+{
+    harness_start_running(&MEASURED_LAST_STEP_PLAN, 9.2f);
+    feed_seconds(LONG_STEP_S, 9.2f, 139);
+    feed_step_b();
+    feed_step_a();
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_FINISHED, harness_status().state);
+    TEST_ASSERT_EQUAL_UINT8(2, step_points_count(&harness.workout.step_points));
+    assert_step_point(1, 142.0f, 9.5f);
+}
+
+static void test_workout_stopped_mid_step_leaves_no_point_of_that_step(void)
+{
+    harness_start_running(&MEASURED_LAST_STEP_PLAN, 9.2f);
+    feed_seconds(LONG_STEP_S, 9.2f, 139);
+    feed_step_b();
+    feed_seconds(150, FAST_KMH, FAST_BPM);
+    workout_stop(&harness.workout);
+
+    TEST_ASSERT_EQUAL_UINT8(1, step_points_count(&harness.workout.step_points));
+    assert_step_point(0, 139.0f, 9.2f);
+}
+
+static void test_points_are_in_step_order(void)
+{
+    harness_start_running(&TWO_REPETITIONS_PLAN, 9.2f);
+    feed_seconds(LONG_STEP_S, 9.2f, 139);
+    feed_step_b();
+    feed_step_a();
+
+    TEST_ASSERT_EQUAL_UINT8(2, step_points_count(&harness.workout.step_points));
+    assert_step_point(0, 139.0f, 9.2f);
+    assert_step_point(1, 142.0f, 9.5f);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -231,8 +293,12 @@ int main(void)
     RUN_TEST(test_latest_repetition_wins);
     RUN_TEST(test_average_on_range_edge_counts);
     RUN_TEST(test_step_leaves_no_point);
+    RUN_TEST(test_hr_lost_on_boundary_tick_leaves_no_point);
     RUN_TEST(test_interruption_before_last_minute_is_ignored);
     RUN_TEST(test_other_range_is_not_used);
     RUN_TEST(test_points_do_not_survive_restart);
+    RUN_TEST(test_finished_workout_keeps_last_step_point);
+    RUN_TEST(test_workout_stopped_mid_step_leaves_no_point_of_that_step);
+    RUN_TEST(test_points_are_in_step_order);
     return UNITY_END();
 }
