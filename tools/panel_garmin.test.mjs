@@ -1,5 +1,6 @@
-// Tests fetching today's Garmin workout into the steps preview of
-// components/web_server/web/index.html. Nothing to clean up: the panel runs on a fake DOM.
+// Tests fetching today's Garmin workout into the steps preview, its refusal messages and the
+// saved service address in components/web_server/web/index.html. Nothing to clean up: the panel
+// runs on a fake DOM.
 // Run: node --test tools/panel_garmin.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -13,13 +14,89 @@ const BASE_WORKOUT = {
   steps: [{ hr_low: 115, hr_high: 138, duration_s: 2580 }],
 };
 
-// Answers only today's workout of the Garmin service and leaves every other request pending
-function garminServiceFetch(requests, workout) {
+const YESTERDAY_WORKOUT = {
+  name: 'Tempo',
+  date: '2026-12-22',
+  steps: [{ hr_low: 138, hr_high: 148, duration_s: 480 }],
+};
+
+const URL_KEY = 'treadlink-garmin-url';
+const NO_CONNECTION = 'Brak połączenia z usługą Garmin';
+
+// Lets respond(options) answer only today's workout of the Garmin service and leaves every
+// other request pending
+function garminServiceFetch(requests, respond) {
   return (url, options) => {
     requests.push({ url, options });
     if (url !== SERVICE_URL + '/api/workout/today') return new Promise(() => {});
-    return Promise.resolve({ ok: true, status: 200, json: async () => workout });
+    return respond(options);
   };
+}
+
+function jsonAnswer(status, body) {
+  return async () => ({ ok: status === 200, status, json: async () => body });
+}
+
+function rejectOnAbort({ signal }) {
+  return new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason));
+  });
+}
+
+// Promise.withResolvers needs Node 22, and CI runs the default Node of its runner
+function deferred() {
+  let resolve;
+  const promise = new Promise((resolvePromise) => { resolve = resolvePromise; });
+  return { promise, resolve };
+}
+
+// Timers that never run on their own; runAfter runs the pending ones set for the given delay
+function manualTimers() {
+  const pending = new Map();
+  let lastId = 0;
+  return {
+    overrides: {
+      setTimeout: (callback, delay) => {
+        lastId += 1;
+        pending.set(lastId, { callback, delay });
+        return lastId;
+      },
+      clearTimeout: (id) => pending.delete(id),
+    },
+    runAfter(delay) {
+      const due = [...pending.values()].filter((timer) => timer.delay === delay);
+      assert.equal(due.length, 1, `pending timers of ${delay} ms`);
+      due[0].callback();
+    },
+  };
+}
+
+function mapStorage(saved) {
+  return {
+    getItem: (key) => saved.get(key) ?? null,
+    setItem: (key, value) => saved.set(key, value),
+  };
+}
+
+// The service address is typed in and the steps field holds yesterday's valid workout
+function loadPanelWithYesterday(overrides) {
+  const panel = loadPanel(overrides);
+  panel.getElementById('cfg-garmin-url').value = SERVICE_URL;
+  pasteWorkout(panel, YESTERDAY_WORKOUT);
+  assert.equal(panel.getElementById('wk-steps-start').disabled, false);
+  return panel;
+}
+
+function assertRefused({ getElementById }, message, label) {
+  assert.equal(getElementById('toast').textContent, message, label);
+  assert.equal(getElementById('wk-steps-json').value, '', label);
+  assert.equal(getElementById('wk-steps-preview').textContent, '', label);
+  assert.equal(getElementById('wk-steps-start').disabled, true, label);
+}
+
+function assertButtonsDisabled({ getElementById }, { fetchButton, startButton }) {
+  assert.equal(getElementById('wk-garmin-fetch').disabled, fetchButton, 'wk-garmin-fetch');
+  assert.equal(getElementById('wk-steps-start').disabled, startButton, 'wk-steps-start');
 }
 
 function pasteWorkout({ context, getElementById }, workout) {
@@ -39,7 +116,7 @@ function openingTag(id) {
 
 test('pobrany trening jest w podglądzie i nie startuje', async () => {
   const requests = [];
-  const panel = loadPanel({ fetch: garminServiceFetch(requests, BASE_WORKOUT) });
+  const panel = loadPanel({ fetch: garminServiceFetch(requests, jsonAnswer(200, BASE_WORKOUT)) });
   panel.getElementById('cfg-garmin-url').value = SERVICE_URL;
 
   await panel.context.fetchGarminWorkout();
@@ -69,4 +146,173 @@ test('podgląd pokazuje nazwę i datę, które są', () => {
 test('strona ma przycisk i pole adresu', () => {
   assert.ok(openingTag('wk-garmin-fetch').includes('onclick="fetchGarminWorkout()"'));
   openingTag('cfg-garmin-url');
+});
+
+test('każda odmowa ma komunikat i czyści pole', async () => {
+  const unsupported = (reason) => jsonAnswer(422, { error: 'unsupported_workout', reason });
+  const refusals = [
+    ['rest_day', jsonAnswer(404, { error: 'rest_day' }), 'Dziś dzień odpoczynku'],
+    ['no_workout', jsonAnswer(404, { error: 'no_workout' }), 'Brak biegu w planie na dziś'],
+    [
+      'login_required',
+      jsonAnswer(503, { error: 'login_required' }),
+      'Zaloguj się ponownie do Garmina na komputerze',
+    ],
+    [
+      'garmin_error',
+      jsonAnswer(502, { error: 'garmin_error' }),
+      'Garmin nie odpowiada, spróbuj później',
+    ],
+    ['no_hr_range', unsupported('no_hr_range'), 'Trening ma krok bez zakresu tętna'],
+    ['not_timed', unsupported('not_timed'), 'Trening ma krok bez czasu trwania'],
+    ['too_short', unsupported('too_short'), 'Krok albo trening jest za krótki'],
+    ['too_long', unsupported('too_long'), 'Trening jest dłuższy niż 2 godziny'],
+    ['too_many_steps', unsupported('too_many_steps'), 'Trening ma ponad 64 kroki'],
+    ['no_details', unsupported('no_details'), 'Garmin nie podał kroków treningu'],
+    ['bad_structure', unsupported('bad_structure'), 'Nieznany układ kroków treningu'],
+    ['new_reason', unsupported('new_reason'), NO_CONNECTION],
+    ['new_error', jsonAnswer(500, { error: 'new_error' }), NO_CONNECTION],
+    ['empty steps', jsonAnswer(200, { steps: [] }), NO_CONNECTION],
+    [
+      'body is not JSON',
+      async () => ({
+        ok: true,
+        status: 200,
+        json: async () => { throw new SyntaxError('Unexpected token'); },
+      }),
+      NO_CONNECTION,
+    ],
+    ['rejected fetch', async () => { throw new TypeError('Failed to fetch'); }, NO_CONNECTION],
+  ];
+  for (const [label, respond, message] of refusals) {
+    const panel = loadPanelWithYesterday({ fetch: garminServiceFetch([], respond) });
+    await panel.context.fetchGarminWorkout();
+    assertRefused(panel, message, label);
+  }
+});
+
+test('cisza przez 20 s', async () => {
+  const timers = manualTimers();
+  const panel = loadPanelWithYesterday({
+    ...timers.overrides,
+    fetch: garminServiceFetch([], rejectOnAbort),
+  });
+
+  const fetching = panel.context.fetchGarminWorkout();
+  timers.runAfter(20000);
+  await fetching;
+
+  assertRefused(panel, NO_CONNECTION);
+});
+
+test('cisza w trakcie ciała odpowiedzi', async () => {
+  const timers = manualTimers();
+  const bodyRead = deferred();
+  const respond = async (options) => ({
+    ok: true,
+    status: 200,
+    json: () => {
+      bodyRead.resolve();
+      return rejectOnAbort(options);
+    },
+  });
+  const panel = loadPanelWithYesterday({
+    ...timers.overrides,
+    fetch: garminServiceFetch([], respond),
+  });
+
+  const fetching = panel.context.fetchGarminWorkout();
+  await bodyRead.promise;
+  timers.runAfter(20000);
+  await fetching;
+
+  assertRefused(panel, NO_CONNECTION);
+});
+
+test('brak adresu', async () => {
+  const requests = [];
+  const panel = loadPanelWithYesterday({
+    fetch: garminServiceFetch(requests, jsonAnswer(200, BASE_WORKOUT)),
+  });
+  panel.getElementById('cfg-garmin-url').value = '';
+
+  await panel.context.fetchGarminWorkout();
+
+  assert.equal(
+    panel.getElementById('toast').textContent,
+    'Wpisz adres usługi Garmin w ustawieniach',
+  );
+  assert.equal(requests.filter(({ url }) => url.endsWith('/api/workout/today')).length, 0);
+  assert.deepEqual(JSON.parse(panel.getElementById('wk-steps-json').value), YESTERDAY_WORKOUT);
+});
+
+test('przyciski w trakcie pobierania', async () => {
+  const outcomes = [
+    [jsonAnswer(200, BASE_WORKOUT), { fetchButton: false, startButton: false }],
+    [jsonAnswer(404, { error: 'rest_day' }), { fetchButton: false, startButton: true }],
+  ];
+  for (const [respond, disabledAfter] of outcomes) {
+    const answered = deferred();
+    const panel = loadPanelWithYesterday({
+      fetch: garminServiceFetch([], () => answered.promise),
+    });
+
+    const fetching = panel.context.fetchGarminWorkout();
+    assertButtonsDisabled(panel, { fetchButton: true, startButton: true });
+    panel.context.renderWorkoutPreview();
+    assertButtonsDisabled(panel, { fetchButton: true, startButton: true });
+
+    answered.resolve(respond());
+    await fetching;
+    assertButtonsDisabled(panel, disabledAfter);
+  }
+});
+
+test('adres zapisuje się od razu', () => {
+  const requests = [];
+  const saved = new Map();
+  const panel = loadPanel({
+    fetch: garminServiceFetch(requests, jsonAnswer(200, BASE_WORKOUT)),
+    localStorage: mapStorage(saved),
+  });
+  panel.getElementById('cfg-garmin-url').value = 'https://garmin.example.com// ';
+
+  panel.context.saveGarminUrl();
+
+  assert.equal(saved.get(URL_KEY), 'https://garmin.example.com');
+  assert.equal(panel.getElementById('cfg-garmin-url').value, 'https://garmin.example.com');
+  assert.equal(panel.getElementById('wk-steps-details').open, true);
+  const configPosts = requests.filter(
+    ({ url, options }) => url === '/api/config' && options?.method === 'POST',
+  );
+  assert.equal(configPosts.length, 0);
+});
+
+test('adres wraca po przeładowaniu', () => {
+  const restored = loadPanel({ localStorage: mapStorage(new Map([[URL_KEY, SERVICE_URL]])) });
+  assert.equal(restored.getElementById('cfg-garmin-url').value, SERVICE_URL);
+  assert.equal(restored.getElementById('wk-steps-details').open, true);
+
+  const empty = loadPanel({ localStorage: mapStorage(new Map()) });
+  assert.equal(empty.getElementById('wk-steps-details').open, false);
+});
+
+test('zablokowany localStorage', async () => {
+  const refuse = () => { throw new Error('storage is blocked'); };
+  const panel = loadPanel({
+    fetch: garminServiceFetch([], jsonAnswer(200, BASE_WORKOUT)),
+    localStorage: { getItem: refuse, setItem: refuse },
+  });
+  panel.getElementById('cfg-garmin-url').value = SERVICE_URL;
+  panel.context.saveGarminUrl();
+
+  await panel.context.fetchGarminWorkout();
+
+  assert.equal(previewRows(panel)[0], 'Baza · 2026-12-23');
+  assert.equal(panel.getElementById('wk-steps-start').disabled, false);
+});
+
+test('strona wiąże pole z zapisem', () => {
+  assert.ok(openingTag('cfg-garmin-url').includes('onchange="saveGarminUrl()"'));
+  assert.equal(openingTag('wk-steps-details'), '<details class="wk-steps" id="wk-steps-details">');
 });
