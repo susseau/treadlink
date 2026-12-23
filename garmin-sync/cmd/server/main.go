@@ -41,7 +41,7 @@ func main() {
 	tokens := newTokens(settings, garminClient)
 	server := &http.Server{
 		Addr:              settings.listenAddr,
-		Handler:           newHandler(settings, tokens, garminClient, time.Now),
+		Handler:           newHandler(settings, newService(tokens, garminClient, time.Now), tokens),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 	terminated, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
@@ -89,12 +89,15 @@ func newTokens(settings config, garminClient *garmin.Client) *token.Source {
 	return token.NewSource(token.File{Path: settings.tokenFile}, garminClient.Refresh)
 }
 
-func newHandler(settings config, tokens *token.Source, garminClient *garmin.Client, now func() time.Time) http.Handler {
-	service := &today.Service{
+func newService(tokens *token.Source, garminClient *garmin.Client, now func() time.Time) *today.Service {
+	return &today.Service{
 		Garmin: garminClient,
 		Tokens: tokens,
 		Now:    now,
 	}
+}
+
+func newHandler(settings config, service *today.Service, tokens *token.Source) http.Handler {
 	return api.New(api.Config{
 		Today:         service.Today,
 		LoginRequired: tokens.LoginRequired,

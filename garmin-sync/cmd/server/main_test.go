@@ -192,7 +192,8 @@ func morning() time.Time {
 
 // serviceHandler wires the handler and its token source the way main does.
 func serviceHandler(settings config, client *garmin.Client) http.Handler {
-	return newHandler(settings, newTokens(settings, client), client, morning)
+	tokens := newTokens(settings, client)
+	return newHandler(settings, newService(tokens, client, morning), tokens)
 }
 
 func get(handler http.Handler, path string) *httptest.ResponseRecorder {
