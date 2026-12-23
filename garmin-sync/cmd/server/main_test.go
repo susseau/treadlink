@@ -1,6 +1,6 @@
 // Tests the whole service: a panel request goes through the handler, the token file and a
 // substituted Garmin server, with a token file that is missing, damaged or incomplete and
-// with a failing Garmin; also the configuration read from the environment.
+// with a Garmin that fails or rejects the token; also the configuration read from the environment.
 // Nothing to clean up: the token file lives in t.TempDir and the server is closed by t.Cleanup.
 // Run: go -C garmin-sync test ./cmd/server
 package main
@@ -40,6 +40,7 @@ func TestServer(t *testing.T) {
 	t.Run("damaged token file", damagedTokenFile)
 	t.Run("incomplete token file", incompleteTokenFile)
 	t.Run("Garmin failures", garminFailures)
+	t.Run("token rejected by Garmin", tokenRejectedByGarmin)
 	t.Run("configuration", configuration)
 }
 
@@ -96,13 +97,18 @@ func garminFailures(t *testing.T) {
 
 	assertAnswer(t, afterTooManyRequests, http.StatusBadGateway, `{"error":"garmin_error"}`)
 	assertAnswer(t, afterServerError, http.StatusBadGateway, `{"error":"garmin_error"}`)
-	content, err := os.ReadFile(tokenFile)
-	if err != nil {
-		t.Fatalf("read token file: %v", err)
-	}
-	if string(content) != tokenJSON {
-		t.Errorf("token file = %s, want it unchanged", content)
-	}
+	assertTokenFileUnchanged(t, tokenFile)
+}
+
+func tokenRejectedByGarmin(t *testing.T) {
+	tokenFile := writeTokenFile(t, tokenJSON)
+	client := garminWithPlanStatuses(t, http.StatusUnauthorized)
+	handler := newHandler(config{tokenFile: tokenFile}, client, morning)
+
+	response := get(handler, "/api/workout/today")
+
+	assertAnswer(t, response, http.StatusServiceUnavailable, `{"error":"login_required"}`)
+	assertTokenFileUnchanged(t, tokenFile)
 }
 
 func configuration(t *testing.T) {
@@ -157,6 +163,17 @@ func assertAnswer(t *testing.T, response *httptest.ResponseRecorder, status int,
 	}
 	if got := strings.TrimSpace(response.Body.String()); got != body {
 		t.Errorf("body = %s, want %s", got, body)
+	}
+}
+
+func assertTokenFileUnchanged(t *testing.T, tokenFile string) {
+	t.Helper()
+	content, err := os.ReadFile(tokenFile)
+	if err != nil {
+		t.Fatalf("read token file: %v", err)
+	}
+	if string(content) != tokenJSON {
+		t.Errorf("token file = %s, want it unchanged", content)
 	}
 }
 

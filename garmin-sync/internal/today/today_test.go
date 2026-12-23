@@ -39,6 +39,8 @@ func TestToday(t *testing.T) {
 	t.Run("no workout", noWorkout)
 	t.Run("run next to a rest entry", runNextToARestEntry)
 	t.Run("entry without uuid", entryWithoutUUID)
+	t.Run("token rejected on the plan", tokenRejectedOnThePlan)
+	t.Run("token rejected on the workout", tokenRejectedOnTheWorkout)
 }
 
 func warsawDate(t *testing.T) {
@@ -131,6 +133,31 @@ func entryWithoutUUID(t *testing.T) {
 	assertFetched(t, source)
 }
 
+func tokenRejectedOnThePlan(t *testing.T) {
+	source := &fakeGarmin{planErr: fmt.Errorf("garmin plan: %w", garmin.ErrUnauthorized)}
+
+	_, err := serviceAt(morning, source).Today(context.Background())
+
+	if !errors.Is(err, garmin.ErrLoginRequired) {
+		t.Errorf("error = %v, want ErrLoginRequired", err)
+	}
+	assertFetched(t, source)
+}
+
+func tokenRejectedOnTheWorkout(t *testing.T) {
+	source := &fakeGarmin{
+		entries:    []garmin.PlanEntry{baseToday},
+		workoutErr: fmt.Errorf("garmin workout: %w", garmin.ErrUnauthorized),
+	}
+
+	_, err := serviceAt(morning, source).Today(context.Background())
+
+	if !errors.Is(err, garmin.ErrLoginRequired) {
+		t.Errorf("error = %v, want ErrLoginRequired", err)
+	}
+	assertFetched(t, source, baseUUID)
+}
+
 func serviceAt(now time.Time, source *fakeGarmin) *today.Service {
 	return &today.Service{
 		Garmin: source,
@@ -153,8 +180,11 @@ func (fakeTokens) Access(context.Context) (string, error) {
 }
 
 // fakeGarmin knows the steps of Baza and Tempo only, and refuses any other token or workout.
+// planErr and workoutErr, when set, are the answers to the expected requests.
 type fakeGarmin struct {
 	entries      []garmin.PlanEntry
+	planErr      error
+	workoutErr   error
 	askedDates   []string
 	fetchedUUIDs []string
 }
@@ -164,7 +194,7 @@ func (f *fakeGarmin) Plan(_ context.Context, token, date string) ([]garmin.PlanE
 		return nil, fmt.Errorf("unexpected token %q", token)
 	}
 	f.askedDates = append(f.askedDates, date)
-	return f.entries, nil
+	return f.entries, f.planErr
 }
 
 func (f *fakeGarmin) Workout(_ context.Context, token, uuid string) (garmin.Workout, error) {
@@ -172,6 +202,9 @@ func (f *fakeGarmin) Workout(_ context.Context, token, uuid string) (garmin.Work
 	name, known := map[string]string{baseUUID: "Baza", tempoUUID: "Tempo"}[uuid]
 	if token != accessToken || !known {
 		return garmin.Workout{}, fmt.Errorf("unexpected token %q or workout %q", token, uuid)
+	}
+	if f.workoutErr != nil {
+		return garmin.Workout{}, f.workoutErr
 	}
 	duration, low, high := 600.0, 115.0, 138.0
 	return garmin.Workout{Name: name, Steps: []garmin.Step{{
