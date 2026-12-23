@@ -1,5 +1,5 @@
 {
-  "name": "speed_limits",
+  "name": "treadmill_limits",
   "version": "0.0.0",
   "build": { "srcDir": ".", "includeDir": "include", "srcFilter": ["+<*.c>"] }
 }

@@ -301,7 +301,7 @@ components/
 ├── telemetry_service/    # Telemetry state behind a mutex for BLE and HTTP tasks
 ├── ftms_parse/          # FTMS Treadmill Data parser incl. heart rate
 ├── config_model/        # Config layout, limits, MAC parsing, migration
-├── speed_limits/        # Clamps every speed command to the configured limits
+├── treadmill_limits/    # Panel command → request within speed and incline limits (pure, tested native)
 ├── cmd_queue/           # Control Point queue, safety first, confirmed
 ├── api_json/           # JSON objects of the HTTP API (pure, tested native)
 ├── hr_regulator/        # Heart rate → speed regulator

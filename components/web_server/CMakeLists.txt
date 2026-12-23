@@ -1,7 +1,7 @@
 idf_component_register(
     SRCS "web_server.c" "control_api.c" "workout_api.c" "treadmill_api.c" "http_body.c" "http_json.c" "http_routes.c" "config_api.c" "ota_api.c" "pwa_assets.c"
     INCLUDE_DIRS "include"
-    REQUIRES esp_http_server json api_json settings ble_ftms_client telemetry_service speed_limits workout_service event_log wifi_manager
+    REQUIRES esp_http_server json api_json settings ble_ftms_client telemetry_service treadmill_limits workout_service event_log wifi_manager
              device_status ftms_parse wifi_policy
              app_update esp_app_format
 )

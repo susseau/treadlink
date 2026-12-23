@@ -1,4 +1,4 @@
 idf_component_register(
-    SRCS "speed_limits.c"
+    SRCS "treadmill_limits.c"
     INCLUDE_DIRS "include"
 )
