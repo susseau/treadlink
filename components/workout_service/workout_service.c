@@ -44,9 +44,9 @@ static void send_stop(void *ctx)
 }
 
 // The workout calls it from tick and telemetry, so already under s_mutex
-static void record_trace_row(const workout_trace_row_t *row, void *ctx)
+static void record_trace_row(const workout_trace_sample_t *sample, void *ctx)
 {
-    workout_trace_append(&s_trace, row);
+    workout_trace_record(&s_trace, sample);
 }
 
 // The heap during a workout was never measured: both ends of it go to the log

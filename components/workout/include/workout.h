@@ -40,8 +40,8 @@ typedef struct {
     void (*set_speed)(float speed_kmh, bool safety, void *ctx);
     void (*stop)(void *ctx);
     void (*log)(char level, const char *text, void *ctx);
-    void (*trace)(const workout_trace_row_t *row, void *ctx);      // every 5 s of the workout
-    void (*lifecycle)(workout_lifecycle_t event, void *ctx);       // once at start, once at end
+    void (*trace)(const workout_trace_sample_t *sample, void *ctx);  // every 5 s of the workout
+    void (*lifecycle)(workout_lifecycle_t event, void *ctx);         // once at start, once at end
     void *ctx;
 } workout_io_t;
 
