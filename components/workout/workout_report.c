@@ -5,6 +5,8 @@
 #define TRACE_001KMH_PER_KMH 100.0f
 #define TRACE_0001KMH_PER_KMH 1000.0f
 
+static uint32_t step_remaining_s(const workout_t *w, uint32_t now_ms);
+static workout_trace_phase_t trace_phase(const workout_t *w);
 static void add_trace_hr_average(const workout_t *w, uint32_t now_ms, workout_trace_row_t *row);
 static void add_trace_increments(const workout_t *w, workout_trace_row_t *row);
 
@@ -16,12 +18,27 @@ workout_status_t workout_get_status(const workout_t *w, uint32_t now_ms)
     const workout_step_t *step = &w->plan.steps[w->step_index];
     status.step = w->step_index + 1;
     status.step_count = w->plan.step_count;
+    status.repeat = step->repeat;
+    status.repeat_count = step->repeat_count;
     status.hr_low = (uint8_t)step->hr_low;
     status.hr_high = (uint8_t)step->hr_high;
     status.target_kmh = w->target_kmh;
     status.has_target = w->has_target;
     status.remaining_s = workout_remaining_s(w, now_ms);
+    status.step_remaining_s = step_remaining_s(w, now_ms);
+    status.has_next = w->step_index + 1 < w->plan.step_count;
+    if (status.has_next) status.next_step = w->plan.steps[w->step_index + 1];
     return status;
+}
+
+// Derived from the remaining time of the workout, so both freeze together at Stop.
+// Until the tick that changes the step, the time may already be past its end.
+static uint32_t step_remaining_s(const workout_t *w, uint32_t now_ms)
+{
+    uint32_t remaining_s = workout_remaining_s(w, now_ms);
+    uint32_t later_steps_s = workout_plan_duration_s(&w->plan) -
+                             workout_plan_step_end_s(&w->plan, w->step_index);
+    return remaining_s > later_steps_s ? remaining_s - later_steps_s : 0;
 }
 
 // The target is the workout's, so it also holds a console speed adopted without a command
@@ -34,6 +51,8 @@ workout_trace_row_t workout_trace_row(const workout_t *w, uint32_t now_ms)
         .hr_bpm = w->last_hr_bpm,
         .hr_low = (uint8_t)step->hr_low,
         .hr_high = (uint8_t)step->hr_high,
+        .step = w->step_index + 1,
+        .phase = trace_phase(w),
         .speed_001kmh = (uint16_t)lroundf(w->telemetry_kmh * TRACE_001KMH_PER_KMH),
         .has_target = w->has_target,
         .target_001kmh = (uint16_t)lroundf(w->target_kmh * TRACE_001KMH_PER_KMH),
@@ -41,6 +60,11 @@ workout_trace_row_t workout_trace_row(const workout_t *w, uint32_t now_ms)
     add_trace_hr_average(w, now_ms, &row);
     add_trace_increments(w, &row);
     return row;
+}
+
+static workout_trace_phase_t trace_phase(const workout_t *w)
+{
+    return w->state == WORKOUT_RUNNING ? WORKOUT_TRACE_PHASE_REGULATOR : WORKOUT_TRACE_PHASE_NONE;
 }
 
 static void add_trace_hr_average(const workout_t *w, uint32_t now_ms, workout_trace_row_t *row)

@@ -231,8 +231,11 @@ The web interface provides:
 - **Workout trace** — after a workout, "Pobierz przebieg" in the workout
   card downloads `przebieg-treningu.csv`: every 5 s the heart rate, its
   average, the speed, the target speed and the regulator's corrections. The
-  trace stays in memory until the next workout starts or TreadLink
-  restarts; it holds up to 2 hours.
+  last two columns are `step`, the number of the workout step counted from 1,
+  and `phase`, what drives the speed: `boost` (overshoot after a step change),
+  `target` (the target speed of the new step) or `regulator`; it is empty when
+  the state is not `running`. The trace stays in memory until the next workout
+  starts or TreadLink restarts; it holds up to 2 hours.
 
 ## Heart-rate regulation
 

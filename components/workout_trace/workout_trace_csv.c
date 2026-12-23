@@ -4,12 +4,13 @@
 #define DECIMAL_FIELD_SIZE 16
 
 const char WORKOUT_TRACE_CSV_HEADER[] =
-    "t_s,state,hr_bpm,hr_avg_bpm,speed_kmh,target_kmh,hr_low,hr_high,dv_p_kmh,dv_i_kmh\n";
+    "t_s,state,hr_bpm,hr_avg_bpm,speed_kmh,target_kmh,hr_low,hr_high,dv_p_kmh,dv_i_kmh,step,phase\n";
 
 typedef struct { char text[DECIMAL_FIELD_SIZE]; } decimal_field_t;
 
 static decimal_field_t decimal(int scaled, int decimals);
 static decimal_field_t optional_decimal(bool present, int scaled, int decimals);
+static const char *phase_name(workout_trace_phase_t phase);
 
 int workout_trace_format_csv(const workout_trace_row_t *row, char *buf, size_t size)
 {
@@ -19,9 +20,10 @@ int workout_trace_format_csv(const workout_trace_row_t *row, char *buf, size_t s
     decimal_field_t dv_p = optional_decimal(row->has_increments, row->dv_p_0001kmh, 3);
     decimal_field_t dv_i = optional_decimal(row->has_increments, row->dv_i_0001kmh, 3);
 
-    return snprintf(buf, size, "%u,%s,%u,%s,%s,%s,%u,%u,%s,%s\n",
+    return snprintf(buf, size, "%u,%s,%u,%s,%s,%s,%u,%u,%s,%s,%u,%s\n",
                     (unsigned)row->t_s, row->state, (unsigned)row->hr_bpm, hr_avg.text, speed.text,
-                    target.text, (unsigned)row->hr_low, (unsigned)row->hr_high, dv_p.text, dv_i.text);
+                    target.text, (unsigned)row->hr_low, (unsigned)row->hr_high, dv_p.text, dv_i.text,
+                    (unsigned)row->step, phase_name(row->phase));
 }
 
 // Fixed-point value with `decimals` digits after the point
@@ -40,4 +42,15 @@ static decimal_field_t optional_decimal(bool present, int scaled, int decimals)
         return (decimal_field_t){.text = ""};
     }
     return decimal(scaled, decimals);
+}
+
+static const char *phase_name(workout_trace_phase_t phase)
+{
+    switch (phase) {
+    case WORKOUT_TRACE_PHASE_NONE: return "";
+    case WORKOUT_TRACE_PHASE_BOOST: return "boost";
+    case WORKOUT_TRACE_PHASE_TARGET: return "target";
+    case WORKOUT_TRACE_PHASE_REGULATOR: return "regulator";
+    }
+    return "";
 }

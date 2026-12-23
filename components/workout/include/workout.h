@@ -47,7 +47,12 @@ typedef struct {
     uint8_t step_count;   // 0 in idle
     uint8_t hr_low;       // of the current step
     uint8_t hr_high;
+    uint8_t repeat;       // 1-based; 0 outside a group
+    uint8_t repeat_count; // 0 outside a group
     uint32_t remaining_s; // of the whole workout
+    uint32_t step_remaining_s;
+    bool has_next;
+    workout_step_t next_step; // valid only with has_next
     float target_kmh;
     bool has_target;      // true after the first set_speed or adopted manual change
 } workout_status_t;
