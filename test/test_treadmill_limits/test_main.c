@@ -63,6 +63,16 @@ static void test_incline_inside_limits_is_kept(void)
     assert_incline(25, decide("set_incline", NAN, 2.5));
 }
 
+static void test_incline_is_rounded_to_tenth(void)
+{
+    assert_incline(23, decide("set_incline", NAN, 2.26));
+}
+
+static void test_negative_incline_is_rounded_to_tenth(void)
+{
+    assert_incline(-23, decide("set_incline", NAN, -2.26));
+}
+
 static void test_start_needs_no_value(void)
 {
     TEST_ASSERT_EQUAL_INT(CONTROL_START, decide("start", NAN, NAN).kind);
@@ -103,6 +113,8 @@ int main(void)
     RUN_TEST(test_incline_above_max_is_capped);
     RUN_TEST(test_incline_below_min_is_raised);
     RUN_TEST(test_incline_inside_limits_is_kept);
+    RUN_TEST(test_incline_is_rounded_to_tenth);
+    RUN_TEST(test_negative_incline_is_rounded_to_tenth);
     RUN_TEST(test_start_needs_no_value);
     RUN_TEST(test_stop_needs_no_value);
     RUN_TEST(test_unknown_action_is_invalid);

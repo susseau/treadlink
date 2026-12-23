@@ -35,7 +35,7 @@ static control_request_t decide_incline(double requested_pct)
     if (isnan(requested_pct)) return (control_request_t){.kind = CONTROL_INVALID};
 
     double incline_pct = clamp(requested_pct, MIN_INCLINE_PCT, MAX_INCLINE_PCT);
-    return (control_request_t){.kind = CONTROL_SET_INCLINE, .incline_01pct = (int16_t)(incline_pct * 10.0)};
+    return (control_request_t){.kind = CONTROL_SET_INCLINE, .incline_01pct = (int16_t)lround(incline_pct * 10.0)};
 }
 
 // Works in double: casting an out-of-range value to float or int16_t is undefined, so cast only the result

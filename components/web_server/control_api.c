@@ -23,6 +23,9 @@ static esp_err_t handler_control(httpd_req_t *req)
     control_request_t request = decide_request(json);
     cJSON_Delete(json);
 
+    if (request.kind == CONTROL_INVALID) {
+        return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_command\"}");
+    }
     if (!ftms_cmd_has_control()) {
         return http_json_send(req, "200 OK",
                               "{\"error\":\"no_control\",\"msg\":\"Treadmill control not available\"}");
@@ -57,7 +60,6 @@ static double read_number(const cJSON *json, const char *name)
     return cJSON_IsNumber(item) ? item->valuedouble : NAN;
 }
 
-// An unknown action or a missing value does nothing and counts as success
 static esp_err_t send_request(const control_request_t *request)
 {
     esp_err_t err = ESP_OK;
@@ -77,7 +79,7 @@ static esp_err_t send_request(const control_request_t *request)
     case CONTROL_INVALID:
         break;
     }
-    return ESP_OK;
+    return ESP_FAIL;
 }
 
 static esp_err_t handler_control_status(httpd_req_t *req)
