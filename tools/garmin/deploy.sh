@@ -20,11 +20,11 @@ main() {
   [[ $# -eq 0 ]] || fail "takes no arguments; set NAS_HOST to choose the NAS"
   require_clean_tree
   require_local_tools
-  require_nas
 
   local version image
   version="$(deployed_version)"
   image="localhost/garmin-sync:$version"
+  require_nas
 
   echo "Building $image..."
   podman build --platform linux/amd64 --build-arg "VERSION=$version" -t "$image" \

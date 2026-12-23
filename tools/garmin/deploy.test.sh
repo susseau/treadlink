@@ -51,16 +51,17 @@ EOF
 reject() { echo "unexpected ssh $*" >&2; exit 99; }
 all="$*"
 options=""
+no_input=""
 while [[ "${1:-}" == -* ]]; do
   case "$1" in
-    -n) exec < /dev/null; shift ;;
+    -n) exec < /dev/null; no_input="-n "; shift ;;
     -o) options+=" $2"; shift 2 ;;
     *) reject "$all" ;;
   esac
 done
 [[ " $options " == *" BatchMode=yes "* && " $options " == *" ConnectTimeout=5 "* ]] || reject "$all"
 [[ $# -eq 2 && "$1" == ds220 ]] || reject "$all"
-echo "ssh $2" >> "$CALLS"
+echo "ssh $no_input$2" >> "$CALLS"
 
 command="${2//\/volume2/$NAS/volume2}"
 command="${command//\/usr\/local\/bin\/docker/$NAS/usr/local/bin/docker}"
@@ -129,15 +130,26 @@ setup() {
   : > "$CALLS"
 }
 
-# Arguments are the consecutive health answers of the NAS
+# A PATH with the fakes and only the listed system tools
+path_with_only() {
+  mkdir -p "$WORK/tools"
+  local tool
+  for tool in "$@"; do
+    ln -s "$(command -v "$tool")" "$WORK/tools/$tool"
+  done
+  echo "$WORK/bin:$WORK/tools"
+}
+
+# Arguments are the consecutive health answers of the NAS; ARGUMENT goes to deploy.sh
 run_deploy() {
   printf '%s\n' "$@" > "$WORK/health"
   (
     cd "$REPO/garmin-sync" || exit 97
     unset NAS_HOST
     export REPO NAS NAS_APP CALLS HEALTH="$WORK/health"
-    PATH="$WORK/bin:$PATH" DEPLOY_WAIT_ATTEMPTS="${ATTEMPTS:-2}" DEPLOY_WAIT_INTERVAL_S=0 \
-      bash "$REPO/tools/garmin/deploy.sh" > "$WORK/out" 2> "$WORK/err"
+    PATH="${TOOLS_PATH:-$WORK/bin:$PATH}" \
+      DEPLOY_WAIT_ATTEMPTS="${ATTEMPTS:-2}" DEPLOY_WAIT_INTERVAL_S="${INTERVAL_S:-0}" \
+      bash "$REPO/tools/garmin/deploy.sh" ${ARGUMENT:+"$ARGUMENT"} > "$WORK/out" 2> "$WORK/err"
   )
   echo $? > "$WORK/code"
 }
@@ -164,6 +176,10 @@ data_mode_is() { [[ "$(stat -c %a "$NAS_APP/data")" == "$1" ]]; }
 
 deployment_steps_are() {
   [[ "$(grep -E '^(podman build|docker load|write|docker compose up)' "$CALLS")" == "$1" ]]
+}
+
+ssh_calls_with_input_are() {
+  [[ "$(grep '^ssh ' "$CALLS" | grep -v '^ssh -n ')" == "$1" ]]
 }
 
 # The exit code is part of the check: a script that never ran makes no calls either
@@ -253,6 +269,53 @@ test_token_stays() {
   check "token stays: no ssh call names it" deployed_without_touching_token
 }
 
+test_ssh_without_input_uses_n() {
+  setup
+  run_deploy "$NEW_HEALTH"
+  check "ssh without input uses -n: exit 0" exit_code_is 0
+  check "ssh without input uses -n: only these calls read input" ssh_calls_with_input_are \
+"ssh /usr/local/bin/docker load
+ssh cat > /volume2/docker/garmin-sync/compose.yaml.new && mv /volume2/docker/garmin-sync/compose.yaml.new /volume2/docker/garmin-sync/compose.yaml
+ssh cat > /volume2/docker/garmin-sync/.env.new && mv /volume2/docker/garmin-sync/.env.new /volume2/docker/garmin-sync/.env"
+}
+
+test_rejects_arguments() {
+  setup
+  ARGUMENT=other-nas run_deploy "$NEW_HEALTH"
+  check "rejects arguments: message" error_is \
+    "deploy: takes no arguments; set NAS_HOST to choose the NAS"
+  check "rejects arguments: exit 1, no podman or ssh" failed_without_calls "podman|ssh"
+}
+
+test_invalid_version() {
+  local version
+  for version in "0.1.23 x" "0.1;rm"; do
+    setup
+    echo "$version" > "$REPO/VERSION"
+    run_deploy "$NEW_HEALTH"
+    check "invalid version '$version': message" error_is \
+      "deploy: invalid version: $version-abc1234"
+    check "invalid version '$version': exit 1, no podman or ssh" \
+      failed_without_calls "podman|ssh"
+  done
+}
+
+test_missing_jq() {
+  setup
+  TOOLS_PATH="$(path_with_only bash dirname)" run_deploy "$NEW_HEALTH"
+  check "missing jq: message" error_is "deploy: jq not found; install it on this computer"
+  check "missing jq: exit 1, no podman or ssh" failed_without_calls "podman|ssh"
+}
+
+test_missing_podman() {
+  setup
+  rm "$WORK/bin/podman"
+  TOOLS_PATH="$(path_with_only bash dirname jq)" run_deploy "$NEW_HEALTH"
+  check "missing podman: message" error_is \
+    "deploy: podman not found; install it on this computer"
+  check "missing podman: exit 1, no ssh" failed_without_calls "ssh"
+}
+
 test_deploys_the_new_version
 test_login_required_is_a_success
 test_waits_for_the_new_version
@@ -262,6 +325,11 @@ test_missing_configuration
 test_failed_build
 test_failed_transfer
 test_token_stays
+test_ssh_without_input_uses_n
+test_rejects_arguments
+test_invalid_version
+test_missing_jq
+test_missing_podman
 
 if [[ "$failures" -gt 0 ]]; then
   echo "$failures check(s) failed"
