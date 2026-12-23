@@ -1,3 +1,5 @@
+// HTTP API of the workout: start and trace download; setUp resets the fakes, nothing else to clean up.
+// Run: pio test -e native -f test_workout_api
 #include <stdio.h>
 #include <string.h>
 #include <unity.h>
@@ -18,6 +20,8 @@
 
 #define INVALID_WORKOUT "{\"error\":\"invalid_workout\"}"
 #define WORKOUT_ACTIVE "{\"error\":\"workout_active\"}"
+#define TRACE_HEADER \
+    "t_s,state,hr_bpm,hr_avg_bpm,speed_kmh,target_kmh,hr_low,hr_high,dv_p_kmh,dv_i_kmh,step,phase\n"
 
 // --- HTTP fakes ---
 
@@ -33,6 +37,13 @@ static char s_response_status[64];
 static char s_response_body[256];
 static const httpd_uri_t *const *s_routes;
 static size_t s_route_count;
+
+// The downloaded text, joined from its chunks; an empty chunk ends the download
+static char s_download[8192];
+static size_t s_download_length;
+static bool s_download_ended;
+static size_t s_sendstr_calls;
+static size_t s_failing_sendstr_call;  // 1-based, 0 = none fails
 
 int httpd_req_recv(httpd_req_t *req, char *buf, size_t buf_len)
 {
@@ -79,24 +90,42 @@ esp_err_t httpd_resp_set_hdr(httpd_req_t *req, const char *field, const char *va
     return ESP_OK;
 }
 
+static void receive_chunk(const char *text, size_t length)
+{
+    TEST_ASSERT_FALSE_MESSAGE(s_download_ended, "chunk after the end of the download");
+    if (length == 0) {
+        s_download_ended = true;
+        return;
+    }
+    TEST_ASSERT_TRUE_MESSAGE(length < sizeof(s_download) - s_download_length, "download too long");
+    memcpy(s_download + s_download_length, text, length);
+    s_download_length += length;
+    s_download[s_download_length] = '\0';
+}
+
 esp_err_t httpd_resp_send_chunk(httpd_req_t *req, const char *buf, ssize_t buf_len)
 {
     (void)req;
-    (void)buf;
-    (void)buf_len;
+    TEST_ASSERT_TRUE_MESSAGE(buf_len >= 0, "negative chunk length");
+    receive_chunk(buf, (size_t)buf_len);
     return ESP_OK;
 }
 
 esp_err_t httpd_resp_sendstr_chunk(httpd_req_t *req, const char *str)
 {
     (void)req;
-    (void)str;
+    s_sendstr_calls++;
+    if (s_sendstr_calls == s_failing_sendstr_call) return ESP_FAIL;
+
+    receive_chunk(str, strlen(str));
     return ESP_OK;
 }
 
 // --- Workout service fake: the real workout without the mutex and the treadmill ---
 
 static bool s_has_control;
+static workout_trace_t s_trace;
+static bool s_trace_read_gives_nothing;
 
 workout_start_result_t workout_service_start(const workout_plan_t *plan)
 {
@@ -115,15 +144,14 @@ workout_status_t workout_service_get_status(void)
 
 uint16_t workout_service_trace_rows(void)
 {
-    return 0;
+    return workout_trace_count(&s_trace);
 }
 
-uint16_t workout_service_copy_trace(uint16_t first, workout_trace_row_t *out, uint16_t max_rows)
+uint16_t workout_service_write_trace_csv(uint16_t first, char *buf, size_t size)
 {
-    (void)first;
-    (void)out;
-    (void)max_rows;
-    return 0;
+    if (s_trace_read_gives_nothing) return 0;
+
+    return workout_trace_write_csv(&s_trace, first, buf, size);
 }
 
 // --- Fixtures ---
@@ -132,10 +160,28 @@ void setUp(void)
 {
     harness_reset();
     s_has_control = true;
+    workout_trace_clear(&s_trace);
+    s_trace_read_gives_nothing = false;
+    s_download[0] = '\0';
+    s_download_length = 0;
+    s_download_ended = false;
+    s_sendstr_calls = 0;
+    s_failing_sendstr_call = 0;
     workout_api_register(NULL);
 }
 
 void tearDown(void) {}
+
+static esp_err_t call_route(const char *uri, httpd_method_t method, httpd_req_t *req)
+{
+    for (size_t i = 0; i < s_route_count; i++) {
+        if (strcmp(s_routes[i]->uri, uri) == 0 && s_routes[i]->method == method) {
+            return s_routes[i]->handler(req);
+        }
+    }
+    TEST_FAIL_MESSAGE(uri);
+    return ESP_FAIL;
+}
 
 static void post_start_in_reads(const char *text, size_t content_len, const int *reads, size_t read_count)
 {
@@ -147,14 +193,8 @@ static void post_start_in_reads(const char *text, size_t content_len, const int 
     s_response_status[0] = '\0';
     s_response_body[0] = '\0';
 
-    for (size_t i = 0; i < s_route_count; i++) {
-        if (strcmp(s_routes[i]->uri, "/api/workout/start") == 0 && s_routes[i]->method == HTTP_POST) {
-            httpd_req_t req = { .content_len = content_len };
-            s_routes[i]->handler(&req);
-            return;
-        }
-    }
-    TEST_FAIL_MESSAGE("no POST route for the workout start");
+    httpd_req_t req = { .content_len = content_len };
+    call_route("/api/workout/start", HTTP_POST, &req);
 }
 
 static void post_start(const char *text)
@@ -188,6 +228,22 @@ static void assert_rejected_in_idle(void)
 {
     assert_response("400 Bad Request", INVALID_WORKOUT, s_request_text);
     TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, harness_status().state);
+}
+
+static esp_err_t get_trace(void)
+{
+    httpd_req_t req = { .content_len = 0 };
+    return call_route("/api/workout/trace", HTTP_GET, &req);
+}
+
+static void append_trace_rows(uint16_t row_count)
+{
+    for (uint16_t i = 1; i <= row_count; i++) {
+        workout_trace_row_t row = {
+            .t_s = i * 5, .state = "running", .hr_bpm = 124, .hr_low = 115, .hr_high = 138, .step = 1,
+        };
+        TEST_ASSERT_TRUE(workout_trace_append(&s_trace, &row));
+    }
 }
 
 // --- Tests ---
@@ -277,6 +333,55 @@ static void test_error_order(void)
     assert_response("400 Bad Request", "{\"error\":\"no_control\"}", "valid plan without control");
 }
 
+static void test_trace_download_holds_every_row(void)
+{
+    static char expected[sizeof(s_download)];
+    size_t length = (size_t)snprintf(expected, sizeof(expected), "%s", TRACE_HEADER);
+    for (unsigned t_s = 5; t_s <= 500; t_s += 5) {
+        length += (size_t)snprintf(expected + length, sizeof(expected) - length,
+                                   "%u,running,124,,0.00,,115,138,,,1,\n", t_s);
+    }
+    append_trace_rows(100);
+
+    esp_err_t result = get_trace();
+
+    TEST_ASSERT_EQUAL_INT(ESP_OK, result);
+    TEST_ASSERT_EQUAL_STRING(expected, s_download);
+    TEST_ASSERT_TRUE(s_download_ended);
+}
+
+static void test_empty_trace_download_holds_header_only(void)
+{
+    esp_err_t result = get_trace();
+
+    TEST_ASSERT_EQUAL_INT(ESP_OK, result);
+    TEST_ASSERT_EQUAL_STRING(TRACE_HEADER, s_download);
+    TEST_ASSERT_TRUE(s_download_ended);
+}
+
+static void test_trace_read_without_rows_aborts_download(void)
+{
+    append_trace_rows(3);
+    s_trace_read_gives_nothing = true;
+
+    esp_err_t result = get_trace();
+
+    TEST_ASSERT_EQUAL_INT(ESP_FAIL, result);
+    TEST_ASSERT_FALSE(s_download_ended);
+}
+
+static void test_failed_chunk_send_aborts_download(void)
+{
+    append_trace_rows(100);
+    s_failing_sendstr_call = 2;  // the first portion of rows, after the header
+
+    esp_err_t result = get_trace();
+
+    TEST_ASSERT_EQUAL_INT(ESP_FAIL, result);
+    TEST_ASSERT_EQUAL_size_t(2, s_sendstr_calls);
+    TEST_ASSERT_FALSE(s_download_ended);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -287,5 +392,9 @@ int main(void)
     RUN_TEST(test_repeated_timeouts_reject_body);
     RUN_TEST(test_invalid_ranges_are_refused_when_idle);
     RUN_TEST(test_error_order);
+    RUN_TEST(test_trace_download_holds_every_row);
+    RUN_TEST(test_empty_trace_download_holds_header_only);
+    RUN_TEST(test_trace_read_without_rows_aborts_download);
+    RUN_TEST(test_failed_chunk_send_aborts_download);
     return UNITY_END();
 }

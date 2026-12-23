@@ -1,8 +1,9 @@
+// Workout trace buffer and its CSV text; setUp empties the trace, nothing else to clean up.
+// Run: pio test -e native -f test_workout_trace
 #include <unity.h>
 #include "workout_trace.h"
 
-#define CSV_LINE_SIZE 128
-#define COPY_CAPACITY 10
+#define CSV_TEXT_SIZE 128
 
 static workout_trace_t trace;
 
@@ -27,6 +28,18 @@ static void append_rows(uint16_t row_count)
     }
 }
 
+static void assert_csv_line(const workout_trace_row_t *row, const char *expected_line)
+{
+    char text[CSV_TEXT_SIZE];
+    workout_trace_clear(&trace);
+    TEST_ASSERT_TRUE(workout_trace_append(&trace, row));
+
+    uint16_t written = workout_trace_write_csv(&trace, 0, text, sizeof text);
+
+    TEST_ASSERT_EQUAL_UINT16(1, written);
+    TEST_ASSERT_EQUAL_STRING(expected_line, text);
+}
+
 void test_header_matches_spec(void)
 {
     TEST_ASSERT_EQUAL_STRING(
@@ -43,11 +56,8 @@ void test_full_row_format(void)
         .dv_p_0001kmh = -12, .dv_i_0001kmh = 7,
         .step = 4, .phase = WORKOUT_TRACE_PHASE_REGULATOR,
     };
-    char line[CSV_LINE_SIZE];
 
-    workout_trace_format_csv(&row, line, sizeof line);
-
-    TEST_ASSERT_EQUAL_STRING("5,running,124,123.8,6.52,6.50,115,138,-0.012,0.007,4,regulator\n", line);
+    assert_csv_line(&row, "5,running,124,123.8,6.52,6.50,115,138,-0.012,0.007,4,regulator\n");
 }
 
 void test_missing_fields_are_empty(void)
@@ -58,22 +68,16 @@ void test_missing_fields_are_empty(void)
         .speed_001kmh = 160,
         .step = 1, .phase = WORKOUT_TRACE_PHASE_NONE,
     };
-    char line[CSV_LINE_SIZE];
 
-    workout_trace_format_csv(&row, line, sizeof line);
-
-    TEST_ASSERT_EQUAL_STRING("10,hr_lost,0,,1.60,,115,138,,,1,\n", line);
+    assert_csv_line(&row, "10,hr_lost,0,,1.60,,115,138,,,1,\n");
 }
 
 static void assert_row_with_phase(workout_trace_phase_t phase, const char *expected_line)
 {
     workout_trace_row_t row = row_at(5);
     row.phase = phase;
-    char line[CSV_LINE_SIZE];
 
-    workout_trace_format_csv(&row, line, sizeof line);
-
-    TEST_ASSERT_EQUAL_STRING(expected_line, line);
+    assert_csv_line(&row, expected_line);
 }
 
 void test_phase_names(void)
@@ -82,30 +86,61 @@ void test_phase_names(void)
     assert_row_with_phase(WORKOUT_TRACE_PHASE_TARGET, "5,running,124,,0.00,,115,138,,,1,target\n");
 }
 
-void test_append_counts_rows(void)
+void test_csv_starts_at_requested_row(void)
 {
-    workout_trace_row_t copied[COPY_CAPACITY];
-
+    char text[CSV_TEXT_SIZE];
     append_rows(3);
-    uint16_t copied_count = workout_trace_copy(&trace, (workout_trace_slice_t){.first = 1, .max_rows = 10}, copied);
 
-    TEST_ASSERT_EQUAL_UINT16(3, workout_trace_count(&trace));
-    TEST_ASSERT_EQUAL_UINT16(2, copied_count);
-    TEST_ASSERT_EQUAL_UINT16(10, copied[0].t_s);
-    TEST_ASSERT_EQUAL_UINT16(15, copied[1].t_s);
+    uint16_t written = workout_trace_write_csv(&trace, 1, text, sizeof text);
+
+    TEST_ASSERT_EQUAL_UINT16(2, written);
+    TEST_ASSERT_EQUAL_STRING("10,running,124,,0.00,,115,138,,,1,\n15,running,124,,0.00,,115,138,,,1,\n", text);
 }
 
-void test_copy_limited_to_max_rows(void)
+void test_csv_holds_only_whole_lines(void)
 {
-    workout_trace_row_t copied[3] = {[2] = {.t_s = 999}};
+    char text[CSV_TEXT_SIZE];
+    append_rows(3);
 
-    append_rows(5);
-    uint16_t copied_count = workout_trace_copy(&trace, (workout_trace_slice_t){.first = 1, .max_rows = 2}, copied);
+    TEST_ASSERT_EQUAL_UINT16(2, workout_trace_write_csv(&trace, 0, text, 70));
+    TEST_ASSERT_EQUAL_STRING("5,running,124,,0.00,,115,138,,,1,\n10,running,124,,0.00,,115,138,,,1,\n", text);
 
-    TEST_ASSERT_EQUAL_UINT16(2, copied_count);
-    TEST_ASSERT_EQUAL_UINT16(10, copied[0].t_s);
-    TEST_ASSERT_EQUAL_UINT16(15, copied[1].t_s);
-    TEST_ASSERT_EQUAL_UINT16(999, copied[2].t_s);
+    TEST_ASSERT_EQUAL_UINT16(1, workout_trace_write_csv(&trace, 0, text, 69));
+    TEST_ASSERT_EQUAL_STRING("5,running,124,,0.00,,115,138,,,1,\n", text);
+}
+
+void test_csv_row_that_does_not_fit_is_not_written(void)
+{
+    char text[CSV_TEXT_SIZE] = "x";
+    append_rows(1);
+
+    TEST_ASSERT_EQUAL_UINT16(0, workout_trace_write_csv(&trace, 0, text, 34));
+    TEST_ASSERT_EQUAL_STRING("", text);
+
+    TEST_ASSERT_EQUAL_UINT16(1, workout_trace_write_csv(&trace, 0, text, 35));
+    TEST_ASSERT_EQUAL_STRING("5,running,124,,0.00,,115,138,,,1,\n", text);
+}
+
+void test_csv_with_zero_size_leaves_buffer_alone(void)
+{
+    char text[CSV_TEXT_SIZE] = "x";
+    append_rows(1);
+
+    uint16_t written = workout_trace_write_csv(&trace, 0, text, 0);
+
+    TEST_ASSERT_EQUAL_UINT16(0, written);
+    TEST_ASSERT_EQUAL_CHAR('x', text[0]);
+}
+
+void test_csv_past_last_row_is_empty(void)
+{
+    char text[CSV_TEXT_SIZE] = "x";
+    append_rows(1);
+
+    uint16_t written = workout_trace_write_csv(&trace, 1, text, sizeof text);
+
+    TEST_ASSERT_EQUAL_UINT16(0, written);
+    TEST_ASSERT_EQUAL_STRING("", text);
 }
 
 void test_full_buffer_stops_recording(void)
@@ -121,14 +156,15 @@ void test_full_buffer_stops_recording(void)
 
 void test_clear_empties(void)
 {
-    workout_trace_row_t copied[COPY_CAPACITY];
+    char text[CSV_TEXT_SIZE] = "x";
     append_rows(1);
 
     workout_trace_clear(&trace);
-    uint16_t copied_count = workout_trace_copy(&trace, (workout_trace_slice_t){.first = 0, .max_rows = 10}, copied);
+    uint16_t written = workout_trace_write_csv(&trace, 0, text, sizeof text);
 
     TEST_ASSERT_EQUAL_UINT16(0, workout_trace_count(&trace));
-    TEST_ASSERT_EQUAL_UINT16(0, copied_count);
+    TEST_ASSERT_EQUAL_UINT16(0, written);
+    TEST_ASSERT_EQUAL_STRING("", text);
 }
 
 int main(void)
@@ -138,8 +174,11 @@ int main(void)
     RUN_TEST(test_full_row_format);
     RUN_TEST(test_missing_fields_are_empty);
     RUN_TEST(test_phase_names);
-    RUN_TEST(test_append_counts_rows);
-    RUN_TEST(test_copy_limited_to_max_rows);
+    RUN_TEST(test_csv_starts_at_requested_row);
+    RUN_TEST(test_csv_holds_only_whole_lines);
+    RUN_TEST(test_csv_row_that_does_not_fit_is_not_written);
+    RUN_TEST(test_csv_with_zero_size_leaves_buffer_alone);
+    RUN_TEST(test_csv_past_last_row_is_empty);
     RUN_TEST(test_full_buffer_stops_recording);
     RUN_TEST(test_clear_empties);
     return UNITY_END();
