@@ -4,6 +4,7 @@
 
 // The ESP layer is built against the stand-in headers of this directory
 #include "../../components/settings/settings.c"
+#include "../../components/settings/nvs_blob.c"
 
 #define FLOAT_TOLERANCE 0.001f
 #define FAKE_NVS_ENTRIES 4

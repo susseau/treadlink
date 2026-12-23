@@ -26,12 +26,6 @@ esp_err_t http_json_send_obj(httpd_req_t *req, const char *status, cJSON *obj)
     return ESP_OK;
 }
 
-bool http_json_is_integer(const cJSON *item)
-{
-    // cJSON saturates valueint, so a fraction or an out-of-int value differs from valuedouble
-    return cJSON_IsNumber(item) && (double)item->valueint == item->valuedouble;
-}
-
 cJSON *http_json_receive(httpd_req_t *req, char *buf, size_t buf_size)
 {
     int len = httpd_req_recv(req, buf, buf_size - 1);

@@ -1,53 +1,13 @@
 // Tests the panel script of components/web_server/web/index.html.
 // Run: node --test tools/panel_render.test.mjs
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
+import { html, loadPanel } from './panel_harness.mjs';
 
-const INDEX_HTML = new URL('../components/web_server/web/index.html', import.meta.url);
 const WAITING = 'Czekam na bieżnię\u2026';
 const WAITING_STATUS = { treadmill_connected: false, reconnecting: true, treadmill_name: 'Bieżnia' };
 
-const html = fs.readFileSync(INDEX_HTML, 'utf8');
-const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
 const waitingBlock = html.match(/<div id="tm-reconnecting"[\s\S]*?<!-- Connected/)[0];
-
-function fakeElement() {
-  const element = {
-    style: {},
-    dataset: {},
-    textContent: '',
-    className: '',
-    innerHTML: '',
-    value: '',
-    checked: false,
-    appendChild() {},
-    addEventListener() {},
-  };
-  element.classList = { add() {}, remove() {}, toggle() {} };
-  return element;
-}
-
-function loadPanel() {
-  const elements = new Map();
-  const getElementById = (id) => {
-    if (!elements.has(id)) elements.set(id, fakeElement());
-    return elements.get(id);
-  };
-  const context = vm.createContext({
-    document: { getElementById, createElement: fakeElement, addEventListener() {}, hidden: false },
-    window: { addEventListener() {} },
-    localStorage: { getItem: () => null, setItem() {} },
-    fetch: () => new Promise(() => {}),
-    setInterval: () => 0,
-    clearInterval() {},
-    setTimeout: () => 0,
-    clearTimeout() {},
-  });
-  vm.runInContext(script, context);
-  return { context, getElementById };
-}
 
 test('panel script loads', () => {
   const { context } = loadPanel();

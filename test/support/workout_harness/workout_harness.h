@@ -5,7 +5,7 @@
 #include "workout.h"
 
 #define HARNESS_FLOAT_TOLERANCE 0.001f
-#define HARNESS_MAX_RECORDED 16
+#define HARNESS_MAX_RECORDED 64
 #define HARNESS_LOG_TEXT_SIZE 96
 #define HARNESS_FEED_PERIOD_MS 1000
 #define HARNESS_MAX_TRACE_ROWS 160
@@ -38,6 +38,7 @@ extern const workout_limits_t HARNESS_LIMITS;
 extern const workout_plan_t HARNESS_TEN_MINUTE_PLAN;
 extern const workout_plan_t HARNESS_ONE_MINUTE_PLAN;
 
+workout_plan_t harness_one_step_plan(int hr_low, int hr_high, int duration_s);
 void harness_reset(void);
 workout_start_result_t harness_start_workout(const workout_plan_t *plan);
 workout_status_t harness_status(void);

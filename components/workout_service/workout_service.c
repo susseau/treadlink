@@ -3,18 +3,26 @@
 #include "ftms_cmd.h"
 #include "settings.h"
 #include "event_log.h"
+#include "hr_speed_store.h"
+#include "nvs_blob.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
 #define TICK_PERIOD_MS 1000
-#define TICK_TASK_STACK 4096
+// The tick task also writes the speed memory to NVS
+#define TICK_TASK_STACK 6144
 #define TICK_TASK_PRIORITY 5
 
 static SemaphoreHandle_t s_mutex;
 static workout_t s_workout;
 static workout_trace_t s_trace;
+
+static const hr_speed_store_t HR_SPEED_STORE = {
+    .io = { .blob_get = nvs_blob_get, .blob_set = nvs_blob_set, .ctx = NULL },
+    .log = event_log_text,
+};
 
 // A refused command (no treadmill control) must not vanish silently, above all a safety one
 static void log_refused(esp_err_t err, bool safety, const char *what)
@@ -49,13 +57,24 @@ static void log_free_heap(workout_lifecycle_t event, void *ctx)
               (unsigned long)(esp_get_minimum_free_heap_size() / 1024));
 }
 
+// The NVS write was never measured on this stack: every attempt logs what is left
+static void save_memory(const hr_speed_memory_t *memory)
+{
+    hr_speed_store_save(&HR_SPEED_STORE, memory);
+    event_log('I', "Zapas stosu wątku treningu: %u B", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+}
+
+// The flash write takes long, so it runs on a copy, after the lock is released
 static void tick_task(void *arg)
 {
+    hr_speed_memory_t memory;
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(TICK_PERIOD_MS));
         xSemaphoreTake(s_mutex, portMAX_DELAY);
         workout_tick(&s_workout, event_log_now_ms());
+        bool has_unsaved_memory = workout_take_unsaved_memory(&s_workout, &memory);
         xSemaphoreGive(s_mutex);
+        if (has_unsaved_memory) save_memory(&memory);
     }
 }
 
@@ -70,6 +89,10 @@ esp_err_t workout_service_init(void)
         .trace = record_trace_row, .lifecycle = log_free_heap, .ctx = NULL,
     };
     workout_init(&s_workout, &io, &HR_REG_DEFAULT_PARAMS);
+    // Before the task exists, so nothing else touches the workout yet
+    hr_speed_memory_t memory;
+    hr_speed_store_load(&HR_SPEED_STORE, &memory);
+    workout_load_memory(&s_workout, &memory);
 
     if (xTaskCreate(tick_task, "workout", TICK_TASK_STACK, NULL, TICK_TASK_PRIORITY, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;

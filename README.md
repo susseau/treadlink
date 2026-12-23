@@ -202,12 +202,51 @@ The web interface provides:
   the belt from the treadmill console; TreadLink adjusts the speed to keep your
   heart rate in range. Without a fresh heart rate for 15 s it slows to the
   minimum speed and waits; above the maximum heart rate it slows to the minimum
-  speed and stops the belt if the heart rate stays too high
+  speed and stops the belt if the heart rate stays too high. A workout can
+  also have many steps, sent as JSON to `POST /api/workout/start`:
+
+  ```json
+  {
+    "jump": "boost",
+    "steps": [
+      { "hr_low": 115, "hr_high": 138, "duration_s": 420 },
+      {
+        "repeat": 3,
+        "steps": [
+          { "hr_low": 138, "hr_high": 148, "duration_s": 480 },
+          { "hr_low": 115, "hr_high": 138, "duration_s": 180 }
+        ]
+      }
+    ]
+  }
+  ```
+
+  - `jump` — how the speed goes up when a step changes the range: `boost`
+    (the default) overshoots the target speed for a moment so the heart rate
+    rises faster, `direct` goes straight to the target speed
+  - `repeat` — makes a group: its `steps` run 1–64 times in a row; a group
+    cannot contain another group
+  - limits — up to 64 steps after the groups are expanded, each step at least
+    30 s, the whole workout 60–7200 s, the body up to 4096 bytes
+
+  In the panel, paste the JSON under "Trening z kroków (JSON)" in the workout
+  card. A preview shows the steps and groups, the number of steps, the total
+  time and the kind of jump; then press "Rozpocznij z kroków". The panel
+  remembers the last text that started a workout and fills it in after a
+  reload.
+
+  During a workout with more than one step the view shows the current step
+  and its repetition ("Krok 4/7 · powt. 2/3"), a large countdown of the step,
+  the time left in the whole workout and the next step ("Dalej: 115–138 ·
+  3:00", or "Dalej: koniec" in the last step).
 - **Workout trace** — after a workout, "Pobierz przebieg" in the workout
   card downloads `przebieg-treningu.csv`: every 5 s the heart rate, its
   average, the speed, the target speed and the regulator's corrections. The
-  trace stays in memory until the next workout starts or TreadLink
-  restarts; it holds up to 2 hours.
+  last two columns are `step`, the number of the workout step counted from 1,
+  and `phase`, what drives the speed: `boost` (overshoot after a step change),
+  `target` (the target speed of the new step) or `regulator`; it is empty when
+  the state is not `running`. The trace stays in memory until the next workout
+  starts or TreadLink restarts; it holds up to 2 hours.
 
 ## Heart-rate regulation
 
@@ -220,6 +259,16 @@ The web interface provides:
   heart rate is inside the range, by up to 0.5 km/h outside it.
 - **Follows you** — a speed change on the console, or the return after a
   lost or too high heart rate, becomes the new starting point.
+- **Jumps on a step change** — when a step brings a new range, TreadLink
+  estimates the speed for its middle and goes there at once instead of
+  creeping. Upwards it overshoots that speed for at most 60 s, until the
+  heart rate reaches the middle of the range; downwards it goes straight.
+  A workout with `jump` set to `direct` never overshoots. A speed change on
+  the console ends the jump.
+- **Remembers your speeds** — a step of at least 3 minutes that ends inside
+  its range leaves the speed you ran at that heart rate. TreadLink keeps
+  these speeds, also after a restart, and uses them for the next jumps
+  instead of estimating.
 - **Minimum speed as the floor** — the minimum speed from the settings is
   the lowest speed the regulator chooses, e.g. your slowest jog.
 

@@ -1,66 +1,41 @@
 #include "workout_api.h"
 #include "api_json.h"
+#include "http_body.h"
 #include "http_json.h"
 #include "http_routes.h"
+#include "workout_plan_json.h"
 #include "workout_service.h"
 #include "workout_trace.h"
 #include "esp_log.h"
 #include <stdbool.h>
 #include <stdint.h>
 
-#define START_BODY_SIZE 128
+#define START_BODY_MAX_LENGTH 4096
 #define TRACE_CHUNK_ROWS 32
 #define TRACE_CSV_LINE_SIZE 96
 
 static const char *TAG = "workout_api";
 
 // Static, not on the 6 KB server stack; the server runs one handler at a time
+static char s_start_body[START_BODY_MAX_LENGTH + 1];
+static workout_plan_t s_plan;
 static workout_trace_row_t s_trace_rows[TRACE_CHUNK_ROWS];
 static char s_trace_text[TRACE_CHUNK_ROWS * TRACE_CSV_LINE_SIZE];
 
-// false when the field is missing, not an integer or outside min..max
-static bool read_integer(const cJSON *json, const char *name, int min, int max, int *value)
+// false when the body is too long, does not arrive whole or is not a workout
+static bool receive_plan(httpd_req_t *req, workout_plan_t *plan)
 {
-    const cJSON *item = cJSON_GetObjectItem(json, name);
-    if (!http_json_is_integer(item)) return false;
-    if (item->valueint < min || item->valueint > max) return false;
-    *value = item->valueint;
-    return true;
-}
-
-static bool parse_plan(const char *body, workout_plan_t *plan)
-{
-    cJSON *json = cJSON_Parse(body);
-    if (!json) return false;
-
-    int hr_low, hr_high, duration_s;
-    bool valid = read_integer(json, "hr_low", 0, UINT8_MAX, &hr_low) &&
-                 read_integer(json, "hr_high", 0, UINT8_MAX, &hr_high) &&
-                 read_integer(json, "duration_s", 0, INT32_MAX, &duration_s);
-    cJSON_Delete(json);
-    if (!valid) return false;
-
-    plan->hr_low = (uint8_t)hr_low;
-    plan->hr_high = (uint8_t)hr_high;
-    plan->duration_s = (uint32_t)duration_s;
-    return true;
+    return http_body_receive(req, s_start_body, sizeof(s_start_body))
+        && workout_plan_json_parse(s_start_body, req->content_len, plan);
 }
 
 static esp_err_t handler_workout_start(httpd_req_t *req)
 {
-    char body[START_BODY_SIZE];
-    int len = httpd_req_recv(req, body, sizeof(body) - 1);
-    if (len <= 0) {
-        return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
-    }
-    body[len] = '\0';
-
-    workout_plan_t plan;
-    if (!parse_plan(body, &plan)) {
+    if (!receive_plan(req, &s_plan)) {
         return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
     }
 
-    switch (workout_service_start(&plan)) {
+    switch (workout_service_start(&s_plan)) {
     case WORKOUT_START_OK:
         return http_json_send(req, "200 OK", "{\"status\":\"armed\"}");
     case WORKOUT_START_NO_CONTROL:

@@ -3,11 +3,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "hr_regulator.h"
+#include "hr_speed_memory.h"
+#include "speed_jump.h"
+#include "step_points.h"
+#include "workout_plan.h"
 #include "workout_trace.h"
 
-// One-step heart rate workout: waits for the belt to start, then lets the
-// regulator pick the speed that keeps the heart rate inside the planned range
-// until the time is up. All speeds in km/h.
+// Heart rate workout made of steps: waits for the belt to start, then lets the
+// regulator pick the speed that keeps the heart rate inside the range of the
+// current step until the time of all steps is up. A step with another range
+// starts with a speed jump. All speeds in km/h.
 // No ESP-IDF dependency; the caller passes time in ms.
 
 typedef enum {
@@ -15,7 +20,6 @@ typedef enum {
     WORKOUT_HR_HIGH, WORKOUT_STOPPED, WORKOUT_FINISHED,
 } workout_state_t;
 
-typedef struct { uint8_t hr_low; uint8_t hr_high; uint32_t duration_s; } workout_plan_t;
 typedef struct { float speed_max_kmh; float speed_min_kmh; uint8_t hr_max_bpm; } workout_limits_t;
 
 typedef enum {
@@ -43,20 +47,28 @@ typedef struct {
 
 typedef struct {
     workout_state_t state;
-    uint8_t hr_low;
+    uint8_t step;         // 1-based; 0 in idle
+    uint8_t step_count;   // 0 in idle
+    uint8_t hr_low;       // of the current step
     uint8_t hr_high;
-    uint32_t remaining_s;
+    uint8_t repeat;       // 1-based; 0 outside a group
+    uint8_t repeat_count; // 0 outside a group
+    uint32_t remaining_s; // of the whole workout
+    uint32_t step_remaining_s;
+    bool has_next;
+    workout_step_t next_step; // valid only with has_next
     float target_kmh;
     bool has_target;      // true after the first set_speed or adopted manual change
 } workout_status_t;
 
-// Fields are private to workout.c; the type is public only for static allocation.
+// Fields are private to the component; the type is public only for static allocation.
 typedef struct {
     workout_io_t io;
     hr_reg_params_t params;
     hr_reg_t regulator;
     workout_state_t state;
     workout_plan_t plan;
+    uint8_t step_index;           // current step in plan.steps
     workout_limits_t limits;      // copied at start: locked until the workout ends
     uint32_t running_since_ms;
     uint16_t first_elapsed_s;     // first telemetry after start: the belt runs once it is exceeded
@@ -71,6 +83,11 @@ typedef struct {
     float target_kmh;
     bool has_target;
     bool target_confirmed;
+    speed_jump_t jump;            // off outside running
+    uint32_t jump_command_ms;     // last command of the jump: its confirmation deadline counts from here
+    step_points_t step_points;    // of this workout only: cleared at start
+    hr_speed_memory_t memory;     // between workouts: survives start, grows only when a workout ends
+    bool has_unsaved_memory;      // a workout added a point the caller has not taken yet
     bool belt_standing;
     uint32_t belt_standing_since_ms;
     bool over_max_latched;        // console speed above the maximum already answered with a command
@@ -80,6 +97,10 @@ typedef struct {
 } workout_t;
 
 void workout_init(workout_t *w, const workout_io_t *io, const hr_reg_params_t *params);
+// Speeds remembered by earlier workouts, e.g. read from flash after a restart
+void workout_load_memory(workout_t *w, const hr_speed_memory_t *memory);
+// true once after a workout that added a point: the caller saves the memory
+bool workout_take_unsaved_memory(workout_t *w, hr_speed_memory_t *memory);
 workout_start_result_t workout_start(workout_t *w, const workout_plan_t *plan,
                                      const workout_limits_t *limits, bool has_control,
                                      uint32_t now_ms);

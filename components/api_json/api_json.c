@@ -2,8 +2,13 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "json_integer.h"
 
 static bool add_workout_fields(cJSON *obj, const workout_status_t *status);
+static bool add_idle_workout_fields(cJSON *obj);
+static bool add_repeat_fields(cJSON *obj, const workout_status_t *status);
+static bool add_next_step_fields(cJSON *obj, const workout_status_t *status);
+static bool add_null_next_step_fields(cJSON *obj);
 static bool add_live_fields(cJSON *obj, const api_status_t *status);
 static bool add_connection_fields(cJSON *obj, const api_status_t *status);
 static bool add_config_fields(cJSON *obj, const treadlink_config_t *config);
@@ -18,7 +23,6 @@ static void read_wifi_mode(const cJSON *json, settings_update_t *update);
 static bool read_float(const cJSON *json, const char *key, float *value);
 static bool read_bool(const cJSON *json, const char *key, bool *value);
 static bool read_string(const cJSON *json, const char *key, char *buf, size_t size);
-static bool is_integer(const cJSON *item);
 
 cJSON *api_json_control_status(bool has_control, bool connected)
 {
@@ -102,21 +106,62 @@ cJSON *api_json_log(const event_log_entry_t *entries, size_t count)
     return array;
 }
 
-// An idle workout has no zone, time or target yet, so the panel gets nulls
+// An idle workout has no zone, time, target or step yet, so the panel gets nulls
 static bool add_workout_fields(cJSON *obj, const workout_status_t *status)
 {
-    if (status->state == WORKOUT_IDLE) {
-        return cJSON_AddNullToObject(obj, "hr_low")
-            && cJSON_AddNullToObject(obj, "hr_high")
-            && cJSON_AddNullToObject(obj, "remaining_s")
-            && cJSON_AddNullToObject(obj, "target_kmh");
-    }
+    if (status->state == WORKOUT_IDLE) return add_idle_workout_fields(obj);
+
     return cJSON_AddNumberToObject(obj, "hr_low", status->hr_low)
         && cJSON_AddNumberToObject(obj, "hr_high", status->hr_high)
         && cJSON_AddNumberToObject(obj, "remaining_s", status->remaining_s)
         && (status->has_target
             ? add_rounded(obj, "target_kmh", status->target_kmh, 10.0)
-            : cJSON_AddNullToObject(obj, "target_kmh") != NULL);
+            : cJSON_AddNullToObject(obj, "target_kmh") != NULL)
+        && cJSON_AddNumberToObject(obj, "step", status->step)
+        && cJSON_AddNumberToObject(obj, "step_count", status->step_count)
+        && add_repeat_fields(obj, status)
+        && cJSON_AddNumberToObject(obj, "step_remaining_s", status->step_remaining_s)
+        && add_next_step_fields(obj, status);
+}
+
+static bool add_idle_workout_fields(cJSON *obj)
+{
+    return cJSON_AddNullToObject(obj, "hr_low")
+        && cJSON_AddNullToObject(obj, "hr_high")
+        && cJSON_AddNullToObject(obj, "remaining_s")
+        && cJSON_AddNullToObject(obj, "target_kmh")
+        && cJSON_AddNullToObject(obj, "step")
+        && cJSON_AddNullToObject(obj, "step_count")
+        && cJSON_AddNullToObject(obj, "repeat")
+        && cJSON_AddNullToObject(obj, "repeat_count")
+        && cJSON_AddNullToObject(obj, "step_remaining_s")
+        && add_null_next_step_fields(obj);
+}
+
+static bool add_repeat_fields(cJSON *obj, const workout_status_t *status)
+{
+    if (status->repeat_count == 0) {
+        return cJSON_AddNullToObject(obj, "repeat")
+            && cJSON_AddNullToObject(obj, "repeat_count");
+    }
+    return cJSON_AddNumberToObject(obj, "repeat", status->repeat)
+        && cJSON_AddNumberToObject(obj, "repeat_count", status->repeat_count);
+}
+
+static bool add_next_step_fields(cJSON *obj, const workout_status_t *status)
+{
+    if (!status->has_next) return add_null_next_step_fields(obj);
+
+    return cJSON_AddNumberToObject(obj, "next_hr_low", status->next_step.hr_low)
+        && cJSON_AddNumberToObject(obj, "next_hr_high", status->next_step.hr_high)
+        && cJSON_AddNumberToObject(obj, "next_duration_s", status->next_step.duration_s);
+}
+
+static bool add_null_next_step_fields(cJSON *obj)
+{
+    return cJSON_AddNullToObject(obj, "next_hr_low")
+        && cJSON_AddNullToObject(obj, "next_hr_high")
+        && cJSON_AddNullToObject(obj, "next_duration_s");
 }
 
 static bool add_live_fields(cJSON *obj, const api_status_t *status)
@@ -226,7 +271,7 @@ static bool read_limits(const cJSON *json, settings_update_t *update)
 {
     const cJSON *hr_max = cJSON_GetObjectItem(json, "hr_max_bpm");
     if (!is_number_or_absent(json, "speed_max_kmh") || !is_number_or_absent(json, "speed_min_kmh")
-        || (hr_max && !is_integer(hr_max))) {
+        || (hr_max && !json_is_integer(hr_max))) {
         return false;
     }
     update->has_speed_max_kmh = read_float(json, "speed_max_kmh", &update->speed_max_kmh);
@@ -260,7 +305,7 @@ static void read_wifi_mode(const cJSON *json, settings_update_t *update)
     const cJSON *item = cJSON_GetObjectItem(json, "wifi_mode");
     if (!cJSON_IsNumber(item)) return;
     update->has_wifi_mode = true;
-    update->wifi_mode = is_integer(item) ? item->valueint : -1;
+    update->wifi_mode = json_is_integer(item) ? item->valueint : -1;
 }
 
 static bool read_float(const cJSON *json, const char *key, float *value)
@@ -286,11 +331,4 @@ static bool read_string(const cJSON *json, const char *key, char *buf, size_t si
     if (!cJSON_IsString(item)) return false;
     snprintf(buf, size, "%s", item->valuestring);
     return true;
-}
-
-// Copy of http_json_is_integer (web_server), which api_json cannot use: http_json depends on httpd.
-// cJSON saturates valueint, so a fraction or an out-of-int value differs from valuedouble
-static bool is_integer(const cJSON *item)
-{
-    return cJSON_IsNumber(item) && (double)item->valueint == item->valuedouble;
 }
