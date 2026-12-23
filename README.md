@@ -188,6 +188,67 @@ Safari "Add to Home Screen". It then opens full screen with its own icon.
 Over plain HTTP (`tread.local`) browsers only add a bookmark shortcut.
 Over HTTPS the panel also keeps the screen on while the treadmill is connected.
 
+## Garmin Coach workouts
+
+`garmin-sync` is a small Go service for a home NAS. When the panel asks, it
+reads today's Garmin Coach run from Garmin Connect and returns it as TreadLink
+steps. It listens only on `127.0.0.1` of the NAS, so other devices at home
+reach it only through a reverse proxy. TreadLink works without it.
+
+### Deploying to a NAS
+
+You need:
+
+- on the computer: `podman` and `jq`
+- on the NAS: Docker with Compose v2 as `/usr/local/bin/docker`, and ssh login
+  with a key for a user in the `docker` group
+- that user's UID and GID in `garmin-sync/deploy/compose.yaml`: the file has
+  `1026:100`; if `id` on the NAS shows other numbers, change `user` and commit
+
+The service lives in `/volume2/docker/garmin-sync/` on the NAS. Before the
+first deployment, put its configuration there, based on the example:
+
+```bash
+ssh ds220 mkdir -p /volume2/docker/garmin-sync
+ssh ds220 'cat > /volume2/docker/garmin-sync/garmin-sync.env' \
+  < garmin-sync/deploy/garmin-sync.env.example
+```
+
+Then edit `garmin-sync.env` on the NAS: `PANEL_ORIGINS` lists every address you
+open the panel at, exactly as in the browser's address bar. Other pages cannot
+read the workout.
+
+Commit your changes and deploy:
+
+```bash
+tools/garmin/deploy.sh
+```
+
+The script connects to `ds220`; set `NAS_HOST` for another ssh host. It builds
+the image, sends it to the NAS, starts it and succeeds once the service reports
+the new version. It never touches the saved Garmin token in `data/`. The
+service starts again by itself after the NAS restarts.
+
+To change the panel addresses, edit `garmin-sync.env` on the NAS and run
+`tools/garmin/deploy.sh` again.
+
+### Proxy
+
+In DSM open Control Panel > Login Portal > Advanced > Reverse Proxy and add:
+
+| Source | Destination |
+| --- | --- |
+| `https://garmin.example.com` | `http://127.0.0.1:8090` |
+
+The name needs a DNS record pointing to the NAS and a certificate, as in
+[HTTPS through a reverse proxy](#https-through-a-reverse-proxy); assign the
+certificate in Control Panel > Security > Certificate > Settings. Then enter
+`https://garmin.example.com` in the panel settings under "Adres usługi Garmin".
+
+A panel opened over HTTPS needs the service over HTTPS too: browsers block
+plain HTTP requests from such a page. Do not expose the proxy to the internet:
+the service has no login.
+
 ## Web UI
 
 The web interface provides:
@@ -363,9 +424,11 @@ components/
 main/
 ├── main.c               # Orchestration + callbacks
 └── image_confirmation.c # Keeps or rolls back a new OTA image
+garmin-sync/             # Go service for a NAS: today's Garmin Coach run as steps
 test/                    # Native PC tests: pio test -e native
 tools/
 ├── flash/               # Build and flash over USB or Wi-Fi (OTA), with tests
+├── garmin/              # Deploys garmin-sync to a NAS, with tests
 ├── tablet-probe/        # Treadmill probe and trial pages with their server
 ├── panel_gzip.py        # Bundles and gzips the web UI before every pio run build
 ├── panel_bundle.py      # Joins the panel scripts listed in app.js.list

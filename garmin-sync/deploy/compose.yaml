@@ -1,0 +1,22 @@
+# garmin-sync on a Synology NAS; tools/garmin/deploy.sh copies this file there
+services:
+  garmin-sync:
+    # deploy.sh writes GARMIN_SYNC_VERSION to .env
+    image: localhost/garmin-sync:${GARMIN_SYNC_VERSION:?}
+    pull_policy: never
+    container_name: garmin-sync
+    restart: unless-stopped
+    # New bridge networks have no internet access on this NAS;
+    # the service listens on 127.0.0.1
+    network_mode: host
+    # Owner of data/ on the NAS
+    user: "1026:100"
+    env_file: garmin-sync.env
+    volumes:
+      # The directory, not the file: a new token replaces the file with a rename
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false
+    stop_grace_period: 30s
