@@ -13,8 +13,11 @@ workout_status_t workout_get_status(const workout_t *w, uint32_t now_ms)
     workout_status_t status = { .state = w->state };
     if (w->state == WORKOUT_IDLE) return status;
 
-    status.hr_low = w->plan.hr_low;
-    status.hr_high = w->plan.hr_high;
+    const workout_step_t *step = &w->plan.steps[w->step_index];
+    status.step = w->step_index + 1;
+    status.step_count = w->plan.step_count;
+    status.hr_low = (uint8_t)step->hr_low;
+    status.hr_high = (uint8_t)step->hr_high;
     status.target_kmh = w->target_kmh;
     status.has_target = w->has_target;
     status.remaining_s = workout_remaining_s(w, now_ms);
@@ -24,12 +27,13 @@ workout_status_t workout_get_status(const workout_t *w, uint32_t now_ms)
 // The target is the workout's, so it also holds a console speed adopted without a command
 workout_trace_row_t workout_trace_row(const workout_t *w, uint32_t now_ms)
 {
+    const workout_step_t *step = &w->plan.steps[w->step_index];
     workout_trace_row_t row = {
         .t_s = (uint16_t)(workout_running_ms(w, now_ms) / MS_PER_S),
         .state = workout_state_name(w->state),
         .hr_bpm = w->last_hr_bpm,
-        .hr_low = w->plan.hr_low,
-        .hr_high = w->plan.hr_high,
+        .hr_low = (uint8_t)step->hr_low,
+        .hr_high = (uint8_t)step->hr_high,
         .speed_001kmh = (uint16_t)lroundf(w->telemetry_kmh * TRACE_001KMH_PER_KMH),
         .has_target = w->has_target,
         .target_001kmh = (uint16_t)lroundf(w->target_kmh * TRACE_001KMH_PER_KMH),
@@ -59,12 +63,13 @@ static void add_trace_increments(const workout_t *w, workout_trace_row_t *row)
 
 uint32_t workout_remaining_s(const workout_t *w, uint32_t now_ms)
 {
-    if (w->state == WORKOUT_ARMED) return w->plan.duration_s;
+    uint32_t duration_s = workout_plan_duration_s(&w->plan);
+    if (w->state == WORKOUT_ARMED) return duration_s;
     if (w->state == WORKOUT_STOPPED) return w->stopped_remaining_s;
     if (w->state == WORKOUT_FINISHED) return 0;
 
     uint32_t running_s = workout_running_ms(w, now_ms) / MS_PER_S;
-    return running_s < w->plan.duration_s ? w->plan.duration_s - running_s : 0;
+    return running_s < duration_s ? duration_s - running_s : 0;
 }
 
 uint32_t workout_running_ms(const workout_t *w, uint32_t now_ms)

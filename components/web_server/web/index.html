@@ -511,9 +511,11 @@ function renderWorkout(w, liveHr, liveSpeedKmh) {
 
 async function startWorkout() {
   const body = {
-    hr_low: parseInt($('wk-hr-low').value),
-    hr_high: parseInt($('wk-hr-high').value),
-    duration_s: parseInt($('wk-minutes').value) * 60
+    steps: [{
+      hr_low: parseInt($('wk-hr-low').value),
+      hr_high: parseInt($('wk-hr-high').value),
+      duration_s: parseInt($('wk-minutes').value) * 60
+    }]
   };
   try {
     const r = await fetch('/api/workout/start', {

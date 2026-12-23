@@ -38,6 +38,7 @@ extern const workout_limits_t HARNESS_LIMITS;
 extern const workout_plan_t HARNESS_TEN_MINUTE_PLAN;
 extern const workout_plan_t HARNESS_ONE_MINUTE_PLAN;
 
+workout_plan_t harness_one_step_plan(int hr_low, int hr_high, int duration_s);
 void harness_reset(void);
 workout_start_result_t harness_start_workout(const workout_plan_t *plan);
 workout_status_t harness_status(void);

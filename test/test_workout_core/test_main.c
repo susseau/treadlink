@@ -67,7 +67,7 @@ static void test_valid_plan_arms_workout(void)
 // KA-18
 static void test_start_rejects_low_not_below_high(void)
 {
-    workout_plan_t plan = { .hr_low = 137, .hr_high = 137, .duration_s = 600 };
+    workout_plan_t plan = harness_one_step_plan(137, 137, 600);
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_START_INVALID, harness_start_workout(&plan));
     TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, harness_status().state);
@@ -75,15 +75,15 @@ static void test_start_rejects_low_not_below_high(void)
 
 static void test_start_rejects_high_above_hr_max(void)
 {
-    workout_plan_t plan = { .hr_low = 117, .hr_high = 180, .duration_s = 600 };
+    workout_plan_t plan = harness_one_step_plan(117, 180, 600);
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_START_INVALID, harness_start_workout(&plan));
 }
 
 static void test_start_rejects_duration_outside_60_7200(void)
 {
-    workout_plan_t too_short = { .hr_low = 117, .hr_high = 137, .duration_s = 59 };
-    workout_plan_t too_long = { .hr_low = 117, .hr_high = 137, .duration_s = 7201 };
+    workout_plan_t too_short = harness_one_step_plan(117, 137, 59);
+    workout_plan_t too_long = harness_one_step_plan(117, 137, 7201);
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_START_INVALID, harness_start_workout(&too_short));
     TEST_ASSERT_EQUAL_INT(WORKOUT_START_INVALID, harness_start_workout(&too_long));

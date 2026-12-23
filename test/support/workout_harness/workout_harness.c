@@ -7,8 +7,12 @@
 harness_state_t harness;
 
 const workout_limits_t HARNESS_LIMITS = { .speed_max_kmh = 11.0f, .speed_min_kmh = 1.6f, .hr_max_bpm = 175 };
-const workout_plan_t HARNESS_TEN_MINUTE_PLAN = { .hr_low = 117, .hr_high = 137, .duration_s = 600 };
-const workout_plan_t HARNESS_ONE_MINUTE_PLAN = { .hr_low = 117, .hr_high = 137, .duration_s = 60 };
+const workout_plan_t HARNESS_TEN_MINUTE_PLAN = {
+    .steps = { { .hr_low = 117, .hr_high = 137, .duration_s = 600 } }, .step_count = 1,
+};
+const workout_plan_t HARNESS_ONE_MINUTE_PLAN = {
+    .steps = { { .hr_low = 117, .hr_high = 137, .duration_s = 60 } }, .step_count = 1,
+};
 
 static void fake_set_speed(float speed_kmh, bool safety, void *ctx)
 {
@@ -58,6 +62,13 @@ const workout_io_t harness_io = {
     .set_speed = fake_set_speed, .stop = fake_stop, .log = fake_log,
     .trace = fake_trace, .lifecycle = fake_lifecycle, .ctx = NULL,
 };
+
+workout_plan_t harness_one_step_plan(int hr_low, int hr_high, int duration_s)
+{
+    return (workout_plan_t){
+        .steps = { { .hr_low = hr_low, .hr_high = hr_high, .duration_s = duration_s } }, .step_count = 1,
+    };
+}
 
 void harness_reset(void)
 {

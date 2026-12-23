@@ -34,7 +34,8 @@ typedef struct {
 
 // {"has_control":<bool>,"connected":<bool>}; NULL when out of memory
 cJSON *api_json_control_status(bool has_control, bool connected);
-// {"state":..., "hr_low", "hr_high", "remaining_s", "target_kmh", "trace_rows"}; NULL on OOM
+// {"state":..., "hr_low", "hr_high", "remaining_s", "target_kmh", "step", "step_count", "trace_rows"};
+// NULL on OOM
 cJSON *api_json_workout(const workout_status_t *status, unsigned trace_rows);
 // Takes ownership of workout (attached under "workout"); NULL workout or OOM -> NULL
 cJSON *api_json_status(const api_status_t *status, cJSON *workout);

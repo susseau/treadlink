@@ -4,8 +4,6 @@
 #include <string.h>
 #include "workout_report.h"
 
-#define MIN_DURATION_S 60
-#define MAX_DURATION_S 7200
 #define HR_FRESH_MS 5000
 #define HR_LOST_MS 15000
 #define HR_HIGH_STOP_MS 60000
@@ -18,7 +16,6 @@
 #define LOG_TEXT_SIZE 96
 #define TRACE_PERIOD_MS 5000
 
-static bool is_plan_valid(const workout_plan_t *plan, const workout_limits_t *limits);
 static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
 static void enter_running(workout_t *w, uint32_t now_ms);
 static void adopt_console_speed(workout_t *w);
@@ -40,6 +37,8 @@ static void watch_hr(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms
 static void on_hr_above_max(workout_t *w, uint32_t now_ms);
 static void on_hr_within_max(workout_t *w, uint32_t now_ms);
 static void start_stop_timer(workout_t *w, uint32_t now_ms);
+static void advance_step(workout_t *w, uint32_t now_ms);
+static bool is_step_over(const workout_t *w, uint32_t now_ms);
 static bool is_hr_lost(const workout_t *w, uint32_t now_ms);
 static void on_hr_lost(workout_t *w);
 static bool is_time_up(const workout_t *w, uint32_t now_ms);
@@ -62,7 +61,7 @@ workout_start_result_t workout_start(workout_t *w, const workout_plan_t *plan,
 {
     (void)now_ms;
     if (w->state != WORKOUT_IDLE) return WORKOUT_START_ACTIVE;
-    if (!is_plan_valid(plan, limits)) return WORKOUT_START_INVALID;
+    if (!workout_plan_is_valid(plan, limits->hr_max_bpm)) return WORKOUT_START_INVALID;
     if (!has_control) return WORKOUT_START_NO_CONTROL;
 
     workout_io_t io = w->io;
@@ -71,15 +70,10 @@ workout_start_result_t workout_start(workout_t *w, const workout_plan_t *plan,
     w->plan = *plan;
     w->limits = *limits;
     w->floor_kmh = limits->speed_min_kmh;
-    hr_reg_init(&w->regulator, &w->params, plan->hr_low, plan->hr_high);
+    const workout_step_t *first_step = &plan->steps[0];
+    hr_reg_init(&w->regulator, &w->params, (uint8_t)first_step->hr_low, (uint8_t)first_step->hr_high);
     w->state = WORKOUT_ARMED;
     return WORKOUT_START_OK;
-}
-
-static bool is_plan_valid(const workout_plan_t *plan, const workout_limits_t *limits)
-{
-    return plan->hr_low < plan->hr_high && plan->hr_high <= limits->hr_max_bpm &&
-           plan->duration_s >= MIN_DURATION_S && plan->duration_s <= MAX_DURATION_S;
 }
 
 void workout_stop(workout_t *w)
@@ -325,6 +319,7 @@ void workout_tick(workout_t *w, uint32_t now_ms)
 {
     if (w->state == WORKOUT_IDLE || w->state == WORKOUT_ARMED || w->state == WORKOUT_STOPPED) return;
 
+    if (is_in_progress(w->state)) advance_step(w, now_ms);
     trace_when_due(w, now_ms);
     if (is_hr_lost(w, now_ms)) on_hr_lost(w);
     bool counts_down = w->state == WORKOUT_RUNNING || w->state == WORKOUT_HR_LOST;
@@ -337,6 +332,24 @@ void workout_tick(workout_t *w, uint32_t now_ms)
         return;
     }
     if (w->state == WORKOUT_RUNNING && w->telemetry_kmh > STOPPED_SPEED_KMH) regulate(w, now_ms);
+}
+
+// A late tick may pass several boundaries at once; the last step stays until the workout ends
+static void advance_step(workout_t *w, uint32_t now_ms)
+{
+    uint8_t previous_index = w->step_index;
+    while (w->step_index + 1 < w->plan.step_count && is_step_over(w, now_ms)) {
+        w->step_index++;
+    }
+    if (w->step_index == previous_index) return;
+
+    const workout_step_t *step = &w->plan.steps[w->step_index];
+    hr_reg_set_range(&w->regulator, (uint8_t)step->hr_low, (uint8_t)step->hr_high);
+}
+
+static bool is_step_over(const workout_t *w, uint32_t now_ms)
+{
+    return workout_running_ms(w, now_ms) >= workout_plan_step_end_s(&w->plan, w->step_index) * MS_PER_S;
 }
 
 // Missing packets and a standing elapsed time both count as no fresh heart rate
@@ -358,7 +371,7 @@ static void on_hr_lost(workout_t *w)
 
 static bool is_time_up(const workout_t *w, uint32_t now_ms)
 {
-    return workout_running_ms(w, now_ms) >= w->plan.duration_s * MS_PER_S;
+    return workout_running_ms(w, now_ms) >= workout_plan_duration_s(&w->plan) * MS_PER_S;
 }
 
 // The queue drops a normal speed while the safety command of hr_lost or hr_high

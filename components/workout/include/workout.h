@@ -3,11 +3,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "hr_regulator.h"
+#include "workout_plan.h"
 #include "workout_trace.h"
 
-// One-step heart rate workout: waits for the belt to start, then lets the
-// regulator pick the speed that keeps the heart rate inside the planned range
-// until the time is up. All speeds in km/h.
+// Heart rate workout made of steps: waits for the belt to start, then lets the
+// regulator pick the speed that keeps the heart rate inside the range of the
+// current step until the time of all steps is up. All speeds in km/h.
 // No ESP-IDF dependency; the caller passes time in ms.
 
 typedef enum {
@@ -15,7 +16,6 @@ typedef enum {
     WORKOUT_HR_HIGH, WORKOUT_STOPPED, WORKOUT_FINISHED,
 } workout_state_t;
 
-typedef struct { uint8_t hr_low; uint8_t hr_high; uint32_t duration_s; } workout_plan_t;
 typedef struct { float speed_max_kmh; float speed_min_kmh; uint8_t hr_max_bpm; } workout_limits_t;
 
 typedef enum {
@@ -43,9 +43,11 @@ typedef struct {
 
 typedef struct {
     workout_state_t state;
-    uint8_t hr_low;
+    uint8_t step;         // 1-based; 0 in idle
+    uint8_t step_count;   // 0 in idle
+    uint8_t hr_low;       // of the current step
     uint8_t hr_high;
-    uint32_t remaining_s;
+    uint32_t remaining_s; // of the whole workout
     float target_kmh;
     bool has_target;      // true after the first set_speed or adopted manual change
 } workout_status_t;
@@ -57,6 +59,7 @@ typedef struct {
     hr_reg_t regulator;
     workout_state_t state;
     workout_plan_t plan;
+    uint8_t step_index;           // current step in plan.steps
     workout_limits_t limits;      // copied at start: locked until the workout ends
     uint32_t running_since_ms;
     uint16_t first_elapsed_s;     // first telemetry after start: the belt runs once it is exceeded
