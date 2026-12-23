@@ -22,6 +22,7 @@ typedef struct { speed_point_t point; const char *source; } jump_reference_t;
 
 static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
 static void enter_running(workout_t *w, uint32_t now_ms);
+static void begin_step_point(workout_t *w);
 static void adopt_console_speed(workout_t *w);
 static void notify_lifecycle(workout_t *w, workout_lifecycle_t event);
 static void end_workout(workout_t *w, workout_state_t state);
@@ -41,11 +42,12 @@ static void watch_hr(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms
 static void on_hr_above_max(workout_t *w, uint32_t now_ms);
 static void on_hr_within_max(workout_t *w, uint32_t now_ms);
 static void start_stop_timer(workout_t *w, uint32_t now_ms);
+static void note_interruption(workout_t *w, uint32_t now_ms);
 static void advance_step(workout_t *w, uint32_t now_ms);
 static bool is_step_over(const workout_t *w, uint32_t now_ms);
 static bool has_same_range(const workout_step_t *step, const workout_step_t *other);
 static void start_jump(workout_t *w, uint32_t now_ms);
-static jump_reference_t jump_reference(speed_point_t current);
+static jump_reference_t jump_reference(const workout_t *w, speed_point_t current);
 static void log_jump(workout_t *w, const char *source);
 static void command_jump_speed(workout_t *w, uint32_t now_ms);
 static void cancel_jump(workout_t *w);
@@ -108,10 +110,11 @@ void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t n
     }
     if (t->speed_kmh <= STOPPED_SPEED_KMH) {
         end_when_belt_stands_long(w, now_ms);
-        return;
+    } else {
+        w->belt_standing = false;
+        on_moving_belt_telemetry(w, t, now_ms);
     }
-    w->belt_standing = false;
-    on_moving_belt_telemetry(w, t, now_ms);
+    note_interruption(w, now_ms);
 }
 
 static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms)
@@ -134,8 +137,15 @@ static void enter_running(workout_t *w, uint32_t now_ms)
     w->last_elapsed_rise_ms = now_ms;
     w->last_hr_packet_ms = now_ms;
     w->next_trace_ms = now_ms + TRACE_PERIOD_MS;
+    begin_step_point(w);
     adopt_console_speed(w);
     notify_lifecycle(w, WORKOUT_LIFECYCLE_STARTED);
+}
+
+static void begin_step_point(workout_t *w)
+{
+    uint32_t end_ms = w->running_since_ms + workout_plan_step_end_s(&w->plan, w->step_index) * MS_PER_S;
+    step_points_begin(&w->step_points, &w->plan.steps[w->step_index], end_ms);
 }
 
 // The regulator starts from the speed the console reports, so no command goes
@@ -214,6 +224,7 @@ static void on_moving_belt_telemetry(workout_t *w, const workout_telemetry_t *t,
 {
     bool below_min = t->speed_kmh < w->limits.speed_min_kmh;
     w->floor_kmh = below_min ? t->speed_kmh : w->limits.speed_min_kmh;
+    step_points_add_speed(&w->step_points, t->speed_kmh, now_ms);
     watch_console_speed(w, t->speed_kmh);
     watch_hr(w, t, now_ms);
 
@@ -281,6 +292,7 @@ static void watch_hr(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms
     if (now_ms - w->last_elapsed_rise_ms > HR_FRESH_MS) return;
 
     hr_reg_add_sample(&w->regulator, t->hr_bpm, now_ms);
+    step_points_add_hr(&w->step_points, t->hr_bpm, now_ms);
     if (t->hr_bpm > w->limits.hr_max_bpm) {
         on_hr_above_max(w, now_ms);
     } else {
@@ -338,6 +350,9 @@ void workout_tick(workout_t *w, uint32_t now_ms)
 {
     if (w->state == WORKOUT_IDLE || w->state == WORKOUT_ARMED || w->state == WORKOUT_STOPPED) return;
 
+    // The tick enters hr_lost only after the step change, too late for the ended step
+    if (is_hr_lost(w, now_ms)) step_points_interrupt(&w->step_points, now_ms);
+    note_interruption(w, now_ms);
     if (is_in_progress(w->state)) advance_step(w, now_ms);
     trace_when_due(w, now_ms);
     if (is_hr_lost(w, now_ms)) on_hr_lost(w);
@@ -353,6 +368,12 @@ void workout_tick(workout_t *w, uint32_t now_ms)
     if (w->state == WORKOUT_RUNNING && w->telemetry_kmh > STOPPED_SPEED_KMH) drive_speed(w, now_ms);
 }
 
+static void note_interruption(workout_t *w, uint32_t now_ms)
+{
+    bool belt_moves = w->telemetry_kmh > STOPPED_SPEED_KMH;
+    if (w->state != WORKOUT_RUNNING || !belt_moves) step_points_interrupt(&w->step_points, now_ms);
+}
+
 // A late tick may pass several boundaries at once; the last step stays until the workout ends
 static void advance_step(workout_t *w, uint32_t now_ms)
 {
@@ -362,6 +383,8 @@ static void advance_step(workout_t *w, uint32_t now_ms)
     }
     if (w->step_index == previous_index) return;
 
+    step_points_end(&w->step_points);
+    begin_step_point(w);
     const workout_step_t *step = &w->plan.steps[w->step_index];
     hr_reg_set_range(&w->regulator, (uint8_t)step->hr_low, (uint8_t)step->hr_high);
     cancel_jump(w);
@@ -388,7 +411,7 @@ static void start_jump(workout_t *w, uint32_t now_ms)
 
     const workout_step_t *step = &w->plan.steps[w->step_index];
     speed_point_t current = { .hr_bpm = average_bpm, .speed_kmh = w->telemetry_kmh };
-    jump_reference_t reference = jump_reference(current);
+    jump_reference_t reference = jump_reference(w, current);
     speed_jump_start_t start = {
         .current = current,
         .reference = reference.point,
@@ -402,8 +425,12 @@ static void start_jump(workout_t *w, uint32_t now_ms)
     command_jump_speed(w, now_ms);
 }
 
-static jump_reference_t jump_reference(speed_point_t current)
+static jump_reference_t jump_reference(const workout_t *w, speed_point_t current)
 {
+    speed_point_t repeated;
+    if (step_points_find(&w->step_points, &w->plan.steps[w->step_index], &repeated)) {
+        return (jump_reference_t){ .point = repeated, .source = "poprzednie powtórzenie" };
+    }
     return (jump_reference_t){ .point = current, .source = "oszacowanie" };
 }
 
@@ -467,6 +494,7 @@ static bool is_time_up(const workout_t *w, uint32_t now_ms)
 static void finish(workout_t *w)
 {
     bool slowed_for_safety = w->state == WORKOUT_HR_LOST || w->state == WORKOUT_HR_HIGH;
+    step_points_end(&w->step_points);
     end_workout(w, WORKOUT_FINISHED);
     if (slowed_for_safety) {
         command_safety_min_speed(w);

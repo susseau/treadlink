@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "hr_regulator.h"
 #include "speed_jump.h"
+#include "step_points.h"
 #include "workout_plan.h"
 #include "workout_trace.h"
 
@@ -83,6 +84,7 @@ typedef struct {
     bool target_confirmed;
     speed_jump_t jump;            // off outside running
     uint32_t jump_command_ms;     // last command of the jump: its confirmation deadline counts from here
+    step_points_t step_points;    // of this workout only: cleared at start
     bool belt_standing;
     uint32_t belt_standing_since_ms;
     bool over_max_latched;        // console speed above the maximum already answered with a command
