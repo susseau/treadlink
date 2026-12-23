@@ -1,5 +1,6 @@
 #include "workout_api.h"
 #include "api_json.h"
+#include "http_body.h"
 #include "http_json.h"
 #include "http_routes.h"
 #include "workout_plan_json.h"
@@ -21,16 +22,11 @@ static workout_plan_t s_plan;
 static workout_trace_row_t s_trace_rows[TRACE_CHUNK_ROWS];
 static char s_trace_text[TRACE_CHUNK_ROWS * TRACE_CSV_LINE_SIZE];
 
-// false when the body is too long, does not arrive or is not a workout
+// false when the body is too long, does not arrive whole or is not a workout
 static bool receive_plan(httpd_req_t *req, workout_plan_t *plan)
 {
-    if (req->content_len > START_BODY_MAX_LENGTH) return false;
-
-    int length = httpd_req_recv(req, s_start_body, START_BODY_MAX_LENGTH);
-    if (length <= 0) return false;
-
-    s_start_body[length] = '\0';
-    return workout_plan_json_parse(s_start_body, (size_t)length, plan);
+    return http_body_receive(req, s_start_body, sizeof(s_start_body))
+        && workout_plan_json_parse(s_start_body, req->content_len, plan);
 }
 
 static esp_err_t handler_workout_start(httpd_req_t *req)

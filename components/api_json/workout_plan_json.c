@@ -3,14 +3,23 @@
 #include "cJSON.h"
 #include "json_integer.h"
 
+// cJSON parses recursively on the caller's stack; the web server has only 6 KB of it
+#define MAX_NESTING_DEPTH 16
+#define MAX_REPEAT 64
+
+static bool is_nested_too_deep(const char *text);
 static bool read_plan(const cJSON *json, workout_plan_t *plan);
-static bool read_step(const cJSON *json, workout_step_t *step);
+static bool read_jump(const cJSON *json, workout_jump_mode_t *jump);
+static const cJSON *get_steps(const cJSON *json);
+static bool append_group(const cJSON *json, const cJSON *repeat, workout_plan_t *plan);
+static bool append_step(const cJSON *json, workout_plan_t *plan);
 static bool read_integer(const cJSON *json, const char *key, int *value);
 
 bool workout_plan_json_parse(const char *text, size_t length, workout_plan_t *plan)
 {
     // cJSON stops at the first NUL and would accept a body with anything after it
     if (strlen(text) != length) return false;
+    if (is_nested_too_deep(text)) return false;
 
     cJSON *json = cJSON_ParseWithOpts(text, NULL, true);
     bool parsed = read_plan(json, plan);
@@ -18,31 +27,96 @@ bool workout_plan_json_parse(const char *text, size_t length, workout_plan_t *pl
     return parsed;
 }
 
+static bool is_nested_too_deep(const char *text)
+{
+    int depth = 0;
+    bool in_string = false;
+    for (const char *c = text; *c != '\0'; c++) {
+        if (*c == '"') {
+            in_string = !in_string;
+        } else if (in_string) {
+            // Skips the escaped character, so \" does not end the string
+            if (*c == '\\' && c[1] != '\0') c++;
+        } else if (*c == '{' || *c == '[') {
+            if (++depth > MAX_NESTING_DEPTH) return true;
+        } else if (*c == '}' || *c == ']') {
+            depth--;
+        }
+    }
+    return false;
+}
+
 static bool read_plan(const cJSON *json, workout_plan_t *plan)
 {
     memset(plan, 0, sizeof(*plan));
-    plan->jump = WORKOUT_JUMP_BOOST;
+    if (!read_jump(json, &plan->jump)) return false;
 
-    const cJSON *steps = cJSON_GetObjectItemCaseSensitive(json, "steps");
-    if (!cJSON_IsArray(steps) || cJSON_GetArraySize(steps) == 0) return false;
+    const cJSON *steps = get_steps(json);
+    if (!steps) return false;
 
     const cJSON *item;
     cJSON_ArrayForEach(item, steps) {
-        if (plan->step_count == WORKOUT_MAX_STEPS) return false;
-        if (!read_step(item, &plan->steps[plan->step_count])) return false;
-        plan->step_count++;
+        const cJSON *repeat = cJSON_GetObjectItemCaseSensitive(item, "repeat");
+        bool appended = repeat ? append_group(item, repeat, plan) : append_step(item, plan);
+        if (!appended) return false;
     }
     return true;
 }
 
-// Groups are not supported yet: running one as a single step would be a different workout
-static bool read_step(const cJSON *json, workout_step_t *step)
+static bool read_jump(const cJSON *json, workout_jump_mode_t *jump)
 {
-    if (cJSON_GetObjectItemCaseSensitive(json, "repeat")) return false;
+    *jump = WORKOUT_JUMP_BOOST;
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(json, "jump");
+    if (!item) return true;
+    if (!cJSON_IsString(item)) return false;
+    if (strcmp(item->valuestring, "boost") == 0) return true;
+    if (strcmp(item->valuestring, "direct") != 0) return false;
 
-    return read_integer(json, "hr_low", &step->hr_low)
-        && read_integer(json, "hr_high", &step->hr_high)
-        && read_integer(json, "duration_s", &step->duration_s);
+    *jump = WORKOUT_JUMP_DIRECT;
+    return true;
+}
+
+// NULL when "steps" is missing, not a list or empty
+static const cJSON *get_steps(const cJSON *json)
+{
+    const cJSON *steps = cJSON_GetObjectItemCaseSensitive(json, "steps");
+    return cJSON_IsArray(steps) && cJSON_GetArraySize(steps) > 0 ? steps : NULL;
+}
+
+static bool append_group(const cJSON *json, const cJSON *repeat, workout_plan_t *plan)
+{
+    if (!json_is_integer(repeat) || repeat->valueint < 1 || repeat->valueint > MAX_REPEAT) return false;
+
+    const cJSON *steps = get_steps(json);
+    if (!steps) return false;
+
+    for (int repetition = 1; repetition <= repeat->valueint; repetition++) {
+        const cJSON *item;
+        cJSON_ArrayForEach(item, steps) {
+            // A group inside a group
+            if (cJSON_GetObjectItemCaseSensitive(item, "repeat")) return false;
+            if (!append_step(item, plan)) return false;
+
+            workout_step_t *step = &plan->steps[plan->step_count - 1];
+            step->repeat = (uint8_t)repetition;
+            step->repeat_count = (uint8_t)repeat->valueint;
+        }
+    }
+    return true;
+}
+
+static bool append_step(const cJSON *json, workout_plan_t *plan)
+{
+    if (plan->step_count == WORKOUT_MAX_STEPS) return false;
+
+    workout_step_t *step = &plan->steps[plan->step_count];
+    if (!read_integer(json, "hr_low", &step->hr_low)
+        || !read_integer(json, "hr_high", &step->hr_high)
+        || !read_integer(json, "duration_s", &step->duration_s)) {
+        return false;
+    }
+    plan->step_count++;
+    return true;
 }
 
 static bool read_integer(const cJSON *json, const char *key, int *value)

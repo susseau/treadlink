@@ -202,7 +202,32 @@ The web interface provides:
   the belt from the treadmill console; TreadLink adjusts the speed to keep your
   heart rate in range. Without a fresh heart rate for 15 s it slows to the
   minimum speed and waits; above the maximum heart rate it slows to the minimum
-  speed and stops the belt if the heart rate stays too high
+  speed and stops the belt if the heart rate stays too high. A workout can
+  also have many steps, sent as JSON to `POST /api/workout/start`:
+
+  ```json
+  {
+    "jump": "boost",
+    "steps": [
+      { "hr_low": 115, "hr_high": 138, "duration_s": 420 },
+      {
+        "repeat": 3,
+        "steps": [
+          { "hr_low": 138, "hr_high": 148, "duration_s": 480 },
+          { "hr_low": 115, "hr_high": 138, "duration_s": 180 }
+        ]
+      }
+    ]
+  }
+  ```
+
+  - `jump` — how the speed goes up when a step changes the range: `boost`
+    (the default) overshoots the target speed for a moment so the heart rate
+    rises faster, `direct` goes straight to the target speed
+  - `repeat` — makes a group: its `steps` run 1–64 times in a row; a group
+    cannot contain another group
+  - limits — up to 64 steps after the groups are expanded, each step at least
+    30 s, the whole workout 60–7200 s, the body up to 4096 bytes
 - **Workout trace** — after a workout, "Pobierz przebieg" in the workout
   card downloads `przebieg-treningu.csv`: every 5 s the heart rate, its
   average, the speed, the target speed and the regulator's corrections. The
