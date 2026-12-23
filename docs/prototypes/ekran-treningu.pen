@@ -168,7 +168,7 @@
           "type": "frame",
           "id": "fOxNX",
           "x": 0,
-          "y": -46,
+          "y": 1554,
           "name": "Podpis W celu",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -194,7 +194,7 @@
           "type": "frame",
           "id": "C9Ox5",
           "x": 0,
-          "y": 0,
+          "y": 1600,
           "name": "W celu",
           "context": "Ekran treningu na tablecie bieżni, stan: W celu.",
           "theme": {
@@ -1175,7 +1175,7 @@
           "type": "frame",
           "id": "Yv42s",
           "x": 1144,
-          "y": -46,
+          "y": 1554,
           "name": "Podpis Trochę poza celem",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -1201,7 +1201,7 @@
           "type": "frame",
           "id": "wqlEe",
           "x": 1144,
-          "y": 0,
+          "y": 1600,
           "name": "Trochę poza celem",
           "context": "Ekran treningu na tablecie bieżni, stan: Trochę poza celem.",
           "theme": {
@@ -2192,7 +2192,7 @@
           "type": "frame",
           "id": "C3qLOE",
           "x": 2288,
-          "y": -46,
+          "y": 1554,
           "name": "Podpis Daleko poza celem",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -2218,7 +2218,7 @@
           "type": "frame",
           "id": "nS5R5",
           "x": 2288,
-          "y": 0,
+          "y": 1600,
           "name": "Daleko poza celem",
           "context": "Ekran treningu na tablecie bieżni, stan: Daleko poza celem.",
           "theme": {
@@ -3218,7 +3218,7 @@
           "type": "frame",
           "id": "YtCc0",
           "x": 0,
-          "y": 754,
+          "y": 2354,
           "name": "Podpis Krótka faza: odpoczynek",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -3244,7 +3244,7 @@
           "type": "frame",
           "id": "eajUX",
           "x": 0,
-          "y": 800,
+          "y": 2400,
           "name": "Krótka faza: odpoczynek",
           "context": "Ekran treningu na tablecie bieżni, stan: Krótka faza: odpoczynek.",
           "theme": {
@@ -4223,35 +4223,9 @@
         },
         {
           "type": "frame",
-          "id": "clKdX",
-          "x": 1144,
-          "y": 754,
-          "name": "Podpis Po dotknięciu Zwolnij",
-          "context": "Opis na tablicy, nie część ekranu.",
-          "theme": {
-            "mode": "light"
-          },
-          "width": 1024,
-          "layout": "vertical",
-          "children": [
-            {
-              "type": "text",
-              "id": "K0c2iN",
-              "name": "ScreenCaption",
-              "fill": "$ink",
-              "fontFamily": "$txt",
-              "fontSize": 24,
-              "fontWeight": "600",
-              "lineHeight": 1.4,
-              "content": "Po dotknięciu Zwolnij: czas stoi"
-            }
-          ]
-        },
-        {
-          "type": "frame",
           "id": "d0tpkw",
-          "x": 1144,
-          "y": 800,
+          "x": 2288,
+          "y": 2400,
           "name": "Po dotknięciu Zwolnij: czas stoi",
           "context": "Ekran treningu na tablecie bieżni, stan: Po dotknięciu Zwolnij.",
           "theme": {
@@ -5252,8 +5226,8 @@
         {
           "type": "frame",
           "id": "xCyLs",
-          "x": 2288,
-          "y": 754,
+          "x": 0,
+          "y": 3154,
           "name": "Podpis Po pierwszym dotknięciu Zakończ",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -5278,8 +5252,8 @@
         {
           "type": "frame",
           "id": "tlNDI",
-          "x": 2288,
-          "y": 800,
+          "x": 0,
+          "y": 3200,
           "name": "Po pierwszym dotknięciu Zakończ",
           "context": "Ekran treningu na tablecie bieżni, stan: Po pierwszym dotknięciu Zakończ.",
           "theme": {
@@ -6259,8 +6233,8 @@
         {
           "type": "frame",
           "id": "Y3Q0wq",
-          "x": 0,
-          "y": 1554,
+          "x": 1144,
+          "y": 4754,
           "name": "Podpis Zegarek rozłączony",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -6285,8 +6259,8 @@
         {
           "type": "frame",
           "id": "nKANe",
-          "x": 0,
-          "y": 1600,
+          "x": 1144,
+          "y": 4800,
           "name": "Zegarek rozłączony",
           "context": "Ekran treningu na tablecie bieżni, stan: Zegarek rozłączony.",
           "theme": {
@@ -7296,8 +7270,8 @@
         {
           "type": "frame",
           "id": "jsQbf",
-          "x": 1144,
-          "y": 1554,
+          "x": 2288,
+          "y": 4754,
           "name": "Podpis Cel: tempo (przyszłość)",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -7322,8 +7296,8 @@
         {
           "type": "frame",
           "id": "YpGFp",
-          "x": 1144,
-          "y": 1600,
+          "x": 2288,
+          "y": 4800,
           "name": "Cel: tempo (przyszłość)",
           "context": "Ekran treningu na tablecie bieżni, stan: Cel: tempo (przyszłość).",
           "theme": {
@@ -8303,8 +8277,8 @@
         {
           "type": "frame",
           "id": "AvEKn",
-          "x": 2288,
-          "y": 1554,
+          "x": 0,
+          "y": 5554,
           "name": "Podpis Ciemny motyw",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -8329,8 +8303,8 @@
         {
           "type": "frame",
           "id": "hu9Kx",
-          "x": 2288,
-          "y": 1600,
+          "x": 0,
+          "y": 5600,
           "name": "Ciemny motyw",
           "context": "Ekran treningu na tablecie bieżni, stan: Ciemny motyw.",
           "theme": {
@@ -9310,8 +9284,8 @@
         {
           "type": "frame",
           "id": "wTI45",
-          "x": 0,
-          "y": 2354,
+          "x": 1144,
+          "y": 5554,
           "name": "Podpis Ciemny motyw, daleko poza celem",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -9336,8 +9310,8 @@
         {
           "type": "frame",
           "id": "UUfx9",
-          "x": 0,
-          "y": 2400,
+          "x": 1144,
+          "y": 5600,
           "name": "Ciemny motyw, daleko poza celem",
           "context": "Ekran treningu na tablecie bieżni, stan: Ciemny motyw, daleko poza celem.",
           "theme": {
@@ -10335,1079 +10309,10 @@
         },
         {
           "type": "frame",
-          "id": "eiYG9",
-          "x": 1144,
-          "y": 2354,
-          "name": "Podpis Wykresy, pomysł 1: małe pod wartościami",
-          "context": "Opis na tablicy, nie część ekranu.",
-          "theme": {
-            "mode": "light"
-          },
-          "width": 1024,
-          "layout": "vertical",
-          "children": [
-            {
-              "type": "text",
-              "id": "w5IAuM",
-              "name": "ScreenCaption",
-              "fill": "$ink",
-              "fontFamily": "$txt",
-              "fontSize": 24,
-              "fontWeight": "600",
-              "lineHeight": 1.4,
-              "content": "Wykresy, pomysł 1: małe pod wartościami"
-            }
-          ]
-        },
-        {
-          "type": "frame",
-          "id": "mmnD6",
-          "x": 2288,
-          "y": 2354,
-          "name": "Podpis Wykresy, pomysł 2: cały trening po dotknięciu wykresu",
-          "context": "Opis na tablicy, nie część ekranu.",
-          "theme": {
-            "mode": "light"
-          },
-          "width": 1024,
-          "layout": "vertical",
-          "children": [
-            {
-              "type": "text",
-              "id": "tDL51",
-              "name": "ScreenCaption",
-              "fill": "$ink",
-              "fontFamily": "$txt",
-              "fontSize": 24,
-              "fontWeight": "600",
-              "lineHeight": 1.4,
-              "content": "Wykresy, pomysł 2: cały trening po dotknięciu wykresu"
-            }
-          ]
-        },
-        {
-          "type": "frame",
-          "id": "Uk2hw",
-          "x": 1144,
-          "y": 2400,
-          "name": "Wykresy, pomysł 1: małe pod wartościami",
-          "context": "Pod nachyleniem i prędkością przebieg od początku treningu. Bez osi: pokazuje kształt, wartość podaje liczba.",
-          "theme": {
-            "mode": "light"
-          },
-          "width": 1024,
-          "height": 640,
-          "fill": "$bg",
-          "layout": "none",
-          "clip": true,
-          "children": [
-            {
-              "type": "text",
-              "id": "HhWjb",
-              "x": 32,
-              "y": 20,
-              "name": "WorkoutName",
-              "fill": "$ink",
-              "fontFamily": "$txt",
-              "fontSize": 26,
-              "fontWeight": "600",
-              "lineHeight": 1,
-              "content": "Interwały 3 × 8 min"
-            },
-            {
-              "type": "frame",
-              "id": "pS4kL",
-              "x": 496,
-              "y": 8,
-              "name": "Connections",
-              "context": "Połączone: sama ikona. Problem: przekreślona ikona i nazwa. Łączenie: ikona i nazwa bez przekreślenia. Wi-Fi jest przekreślone także wtedy, gdy tablet nie dostaje danych z urządzenia.",
-              "width": 332,
-              "height": 48,
-              "gap": 22,
-              "justifyContent": "end",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "Pb0iG",
-                  "name": "WifiStatus",
-                  "gap": 8,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "DtVp1",
-                      "name": "WifiGlyph",
-                      "width": 28,
-                      "height": 28,
-                      "layout": "none",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "BkbgK",
-                          "x": 1,
-                          "y": 1,
-                          "name": "WifiIcon",
-                          "width": 26,
-                          "height": 26,
-                          "library": "lucide",
-                          "icon": "wifi",
-                          "fill": "$muted"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "CVrMz",
-                  "name": "TreadmillStatus",
-                  "gap": 8,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "k7a4cv",
-                      "name": "TreadmillGlyph",
-                      "width": 28,
-                      "height": 28,
-                      "layout": "none",
-                      "children": [
-                        {
-                          "type": "path",
-                          "id": "OSL6W",
-                          "x": 1,
-                          "y": 3,
-                          "name": "TreadmillIcon",
-                          "width": 26,
-                          "height": 22,
-                          "stroke": "$muted",
-                          "strokeWidth": 2,
-                          "strokeLinecap": "round",
-                          "strokeLinejoin": "round",
-                          "geometry": "M2 20l22 0m-22-5l17 0 3-13-8 0",
-                          "viewBox": [
-                            0,
-                            0,
-                            26,
-                            22
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "qRfwH",
-                  "name": "WatchStatus",
-                  "gap": 8,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "Lsbeh",
-                      "name": "WatchGlyph",
-                      "width": 28,
-                      "height": 28,
-                      "layout": "none",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "Ous98",
-                          "x": 1,
-                          "y": 1,
-                          "name": "WatchIcon",
-                          "width": 26,
-                          "height": 26,
-                          "library": "lucide",
-                          "icon": "watch",
-                          "fill": "$muted"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "VpbqF",
-              "x": 852,
-              "y": 8,
-              "name": "ThemeToggle",
-              "context": "Przełącza motyw; start w jasnym, wybór zapamiętuje przeglądarka.",
-              "width": 48,
-              "height": 48,
-              "stroke": "$line",
-              "strokeWidth": 1,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "XJDFF",
-                  "name": "ThemeToggleIcon",
-                  "width": 24,
-                  "height": 24,
-                  "library": "lucide",
-                  "icon": "moon",
-                  "fill": "$ink"
-                }
-              ]
-            },
-            {
-              "type": "text",
-              "id": "z5euu",
-              "x": 912,
-              "y": 20,
-              "name": "Clock",
-              "width": 80,
-              "fill": "$muted",
-              "fontFamily": "$num",
-              "fontSize": 26,
-              "fontWeight": "600",
-              "lineHeight": 1,
-              "textAlign": "right",
-              "content": "18:42",
-              "textGrowth": "fixed-width"
-            },
-            {
-              "type": "rectangle",
-              "id": "SvDns",
-              "x": 32,
-              "y": 82,
-              "name": "Phase1",
-              "width": 130.48000000000002,
-              "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
-            },
-            {
-              "type": "text",
-              "id": "gL6aa",
-              "x": 32,
-              "y": 102,
-              "name": "PhaseMinutes1",
-              "width": 130.48000000000002,
-              "fill": "$muted",
-              "fontFamily": "$num",
-              "fontSize": 20,
-              "fontWeight": "500",
-              "lineHeight": 1,
-              "textAlign": "center",
-              "content": "7",
-              "textGrowth": "fixed-width"
-            },
-            {
-              "type": "rectangle",
-              "id": "zyqxD",
-              "x": 166.48000000000002,
-              "y": 66,
-              "name": "Phase2",
-              "width": 149.12,
-              "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
-            },
-            {
-              "type": "text",
-              "id": "r9lBeI",
-              "x": 166.48000000000002,
-              "y": 102,
-              "name": "PhaseMinutes2",
-              "width": 149.12,
-              "fill": "$muted",
-              "fontFamily": "$num",
-              "fontSize": 20,
-              "fontWeight": "500",
-              "lineHeight": 1,
-              "textAlign": "center",
-              "content": "8",
-              "textGrowth": "fixed-width"
-            },
-            {
-              "type": "rectangle",
-              "id": "nmcn2",
-              "x": 319.6,
-              "y": 82,
-              "name": "Phase3",
-              "width": 55.92,
-              "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
-            },
-            {
-              "type": "text",
-              "id": "rCVyc",
-              "x": 319.6,
-              "y": 102,
-              "name": "PhaseMinutes3",
-              "width": 55.92,
-              "fill": "$muted",
-              "fontFamily": "$num",
-              "fontSize": 20,
-              "fontWeight": "500",
-              "lineHeight": 1,
-              "textAlign": "center",
-              "content": "3",
-              "textGrowth": "fixed-width"
-            },
-            {
-              "type": "rectangle",
-              "id": "vWyld",
-              "x": 379.52000000000004,
-              "y": 66,
-              "name": "Phase4",
-              "width": 149.12,
-              "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
-            },
-            {
-              "type": "rectangle",
-              "id": "aGmYr",
-              "x": 379.52000000000004,
-              "y": 66,
-              "name": "PhaseProgress",
-              "width": 61.139199999999995,
-              "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
-            },
-            {
-              "type": "rectangle",
-              "id": "ZZMZj",
-              "x": 438.65920000000006,
-              "y": 60,
-              "name": "PlanNow",
-              "width": 4,
-              "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
-            },
-            {
-              "type": "text",
-              "id": "Khdzp",
-              "x": 379.52000000000004,
-              "y": 102,
-              "name": "PhaseMinutes4",
-              "width": 149.12,
-              "fill": "$ink",
-              "fontFamily": "$num",
-              "fontSize": 20,
-              "fontWeight": "700",
-              "lineHeight": 1,
-              "textAlign": "center",
-              "content": "8",
-              "textGrowth": "fixed-width"
-            },
-            {
-              "type": "rectangle",
-              "id": "D9e6d",
-              "x": 532.6400000000001,
-              "y": 82,
-              "name": "Phase5",
-              "width": 55.92,
-              "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
-            },
-            {
-              "type": "text",
-              "id": "jTG4q",
-              "x": 532.6400000000001,
-              "y": 102,
-              "name": "PhaseMinutes5",
-              "width": 55.92,
-              "fill": "$muted",
-              "fontFamily": "$num",
-              "fontSize": 20,
-              "fontWeight": "500",
-              "lineHeight": 1,
-              "textAlign": "center",
-              "content": "3",
-              "textGrowth": "fixed-width"
-            },
-            {
-              "type": "rectangle",
-              "id": "qzJNY",
-              "x": 592.5600000000001,
-              "y": 66,
-              "name": "Phase6",
-              "width": 149.12,
-              "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
-            },
-            {
-              "type": "text",
-              "id": "cRILk",
-              "x": 592.5600000000001,
-              "y": 102,
-              "name": "PhaseMinutes6",
-              "width": 149.12,
-              "fill": "$muted",
-              "fontFamily": "$num",
-              "fontSize": 20,
-              "fontWeight": "500",
-              "lineHeight": 1,
-              "textAlign": "center",
-              "content": "8",
-              "textGrowth": "fixed-width"
-            },
-            {
-              "type": "rectangle",
-              "id": "m0brf",
-              "x": 745.6800000000001,
-              "y": 82,
-              "name": "Phase7",
-              "width": 55.92,
-              "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
-            },
-            {
-              "type": "text",
-              "id": "p73cR",
-              "x": 745.6800000000001,
-              "y": 102,
-              "name": "PhaseMinutes7",
-              "width": 55.92,
-              "fill": "$muted",
-              "fontFamily": "$num",
-              "fontSize": 20,
-              "fontWeight": "500",
-              "lineHeight": 1,
-              "textAlign": "center",
-              "content": "3",
-              "textGrowth": "fixed-width"
-            },
-            {
-              "type": "rectangle",
-              "id": "SnohG",
-              "x": 805.6,
-              "y": 82,
-              "name": "Phase8",
-              "width": 186.4,
-              "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
-            },
-            {
-              "type": "text",
-              "id": "m1Cdl",
-              "x": 805.6,
-              "y": 102,
-              "name": "PhaseMinutes8",
-              "width": 186.4,
-              "fill": "$muted",
-              "fontFamily": "$num",
-              "fontSize": 20,
-              "fontWeight": "500",
-              "lineHeight": 1,
-              "textAlign": "center",
-              "content": "10",
-              "textGrowth": "fixed-width"
-            },
-            {
-              "type": "frame",
-              "id": "g6An3",
-              "x": 0,
-              "y": 126,
-              "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
-              "width": 1024,
-              "height": 352,
-              "layout": "none",
-              "clip": true,
-              "children": [
-                {
-                  "type": "rectangle",
-                  "id": "VkAE5",
-                  "x": -6,
-                  "y": 182,
-                  "name": "PrevCorridor",
-                  "width": 214,
-                  "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
-                },
-                {
-                  "type": "rectangle",
-                  "id": "oeUz0",
-                  "x": 212,
-                  "y": 112,
-                  "name": "ActiveCorridor",
-                  "width": 600,
-                  "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
-                },
-                {
-                  "type": "text",
-                  "id": "s1Wfv",
-                  "x": 712,
-                  "y": 86,
-                  "name": "ActiveGoalHigh",
-                  "width": 90,
-                  "fill": "$targetInk",
-                  "fontFamily": "$num",
-                  "fontSize": 26,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "textAlign": "right",
-                  "content": "148",
-                  "textGrowth": "fixed-width"
-                },
-                {
-                  "type": "text",
-                  "id": "hku1W",
-                  "x": 712,
-                  "y": 186,
-                  "name": "ActiveGoalLow",
-                  "width": 90,
-                  "fill": "$targetInk",
-                  "fontFamily": "$num",
-                  "fontSize": 26,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "textAlign": "right",
-                  "content": "138",
-                  "textGrowth": "fixed-width"
-                },
-                {
-                  "type": "rectangle",
-                  "id": "NSOuK",
-                  "x": 816,
-                  "y": 182,
-                  "name": "NextCorridor",
-                  "width": 214,
-                  "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
-                },
-                {
-                  "type": "text",
-                  "id": "liGFG",
-                  "x": 918,
-                  "y": 156,
-                  "name": "NextGoalHigh",
-                  "width": 90,
-                  "fill": "$targetInk",
-                  "fontFamily": "$num",
-                  "fontSize": 26,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "textAlign": "right",
-                  "content": "138",
-                  "textGrowth": "fixed-width"
-                },
-                {
-                  "type": "text",
-                  "id": "tZVmr",
-                  "x": 918,
-                  "y": 266.5,
-                  "name": "NextGoalLow",
-                  "width": 90,
-                  "fill": "$targetInk",
-                  "fontFamily": "$num",
-                  "fontSize": 26,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "textAlign": "right",
-                  "content": "115",
-                  "textGrowth": "fixed-width"
-                },
-                {
-                  "type": "text",
-                  "id": "HnIJs",
-                  "x": 816,
-                  "y": 206.25,
-                  "name": "NextDuration",
-                  "width": 208,
-                  "fill": "$ink",
-                  "fontFamily": "$num",
-                  "fontSize": 32,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "textAlign": "center",
-                  "content": "3:00",
-                  "textGrowth": "fixed-width"
-                },
-                {
-                  "type": "text",
-                  "id": "C8zYy",
-                  "x": 222,
-                  "y": 85,
-                  "name": "PhaseName",
-                  "fill": "$ink",
-                  "fontFamily": "$txt",
-                  "fontSize": 22,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "content": "Bieg 2/3"
-                },
-                {
-                  "type": "path",
-                  "id": "xCrf4",
-                  "x": 0,
-                  "y": 0,
-                  "name": "MeasuredTrace",
-                  "width": 1024,
-                  "height": 352,
-                  "stroke": "$live",
-                  "strokeWidth": 5,
-                  "strokeLinecap": "round",
-                  "strokeLinejoin": "round",
-                  "geometry": "M0 182c20.8 10.5 41.6 23.8 62.4 31.5 27.7 10.3 55.5 24.5 83.2 24.5 20.8 0 41.6-7 62.4-7 1.3 0 2.7 0 4 0 16 0 32-17 48-24.5 16-7.5 32-13.5 48-21 16-7.5 32-20.9 48-24.5 16-3.6 32-4.8 48-7 18-2.5 36-4.7 54-7",
-                  "viewBox": [
-                    0,
-                    0,
-                    1024,
-                    352
-                  ]
-                },
-                {
-                  "type": "ellipse",
-                  "id": "PE2hq",
-                  "x": 445,
-                  "y": 134,
-                  "name": "NowDot",
-                  "width": 26,
-                  "height": 26,
-                  "stroke": "$bg",
-                  "strokeWidth": 4,
-                  "strokeAlignment": "outer",
-                  "fill": "$live"
-                },
-                {
-                  "type": "frame",
-                  "id": "oZBMO",
-                  "x": 100,
-                  "y": 12,
-                  "name": "OtherMetricSlot",
-                  "width": 392,
-                  "height": 48,
-                  "justifyContent": "end",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "F6Eq1",
-                      "name": "MetricSwap",
-                      "context": "Dotknięcie zamienia tętno i tempo miejscami, niezależnie od celu treningu.",
-                      "height": 48,
-                      "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
-                      "cornerRadius": 6,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "I8fOnA",
-                          "name": "MetricIcon",
-                          "width": 24,
-                          "height": 24,
-                          "library": "lucide",
-                          "icon": "footprints",
-                          "fill": "$muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "TuSSI",
-                          "name": "OtherValue",
-                          "fill": "$ink",
-                          "fontFamily": "$num",
-                          "fontSize": 38,
-                          "fontWeight": "600",
-                          "lineHeight": 1,
-                          "content": "6:23"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "fu0QV",
-                  "x": 532,
-                  "y": 12,
-                  "name": "TotalRemainingSlot",
-                  "width": 392,
-                  "height": 48,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "wENxb",
-                      "name": "TotalRemaining",
-                      "context": "Czas do końca treningu.",
-                      "height": 48,
-                      "gap": 10,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "c1Fi0d",
-                          "name": "TotalIcon",
-                          "width": 24,
-                          "height": 24,
-                          "library": "lucide",
-                          "icon": "flag",
-                          "fill": "$muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "HkwqI",
-                          "name": "TotalValue",
-                          "fill": "$ink",
-                          "fontFamily": "$num",
-                          "fontSize": 38,
-                          "fontWeight": "600",
-                          "lineHeight": 1,
-                          "content": "28:42"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "wB7wS",
-                  "x": 100,
-                  "y": 212,
-                  "name": "MeasuredSlot",
-                  "width": 392,
-                  "height": 128,
-                  "justifyContent": "end",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "alrOp",
-                      "name": "Measured",
-                      "context": "Pomiar zawsze pomarańczowy. W celu sama liczba; do 5 uderzeń poza celem dochodzi strzałka w stronę celu; dalej liczba i strzałka na pełnym tle. Po zmianie fazy najwyżej sama strzałka, aż tętno wejdzie w cel albo miną 2 min.",
-                      "gap": 10,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "XRTkY",
-                          "name": "MainValue",
-                          "fill": "$live",
-                          "fontFamily": "$num",
-                          "fontSize": 160,
-                          "fontWeight": "600",
-                          "lineHeight": 0.8,
-                          "content": "143"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "YP5lJ",
-                  "x": 532,
-                  "y": 212,
-                  "name": "CountdownSlot",
-                  "width": 392,
-                  "height": 128,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "hnuzH",
-                      "name": "PhaseCountdown",
-                      "fill": "$ink",
-                      "fontFamily": "$num",
-                      "fontSize": 160,
-                      "fontWeight": "600",
-                      "lineHeight": 0.8,
-                      "content": "4:42"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "V2ILNn",
-              "x": 0,
-              "y": 428,
-              "name": "Incline",
-              "width": 212,
-              "height": 212,
-              "layout": "vertical",
-              "gap": 10,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "oOXEc",
-                  "name": "InclineLabel",
-                  "gap": 8,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "ampxJ",
-                      "name": "InclineIcon",
-                      "width": 24,
-                      "height": 24,
-                      "library": "lucide",
-                      "icon": "trending-up",
-                      "fill": "$muted"
-                    },
-                    {
-                      "type": "text",
-                      "id": "BYpT1",
-                      "name": "InclineUnit",
-                      "fill": "$muted",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "%"
-                    }
-                  ]
-                },
-                {
-                  "type": "text",
-                  "id": "byNRs",
-                  "name": "InclineValue",
-                  "fill": "$ink",
-                  "fontFamily": "$num",
-                  "fontSize": 104,
-                  "fontWeight": "600",
-                  "lineHeight": 0.8,
-                  "content": "1,0"
-                },
-                {
-                  "type": "path",
-                  "id": "NvCP9",
-                  "name": "InclineHistory",
-                  "width": 148,
-                  "height": 38,
-                  "stroke": "$muted",
-                  "strokeWidth": 3,
-                  "strokeLinecap": "round",
-                  "strokeLinejoin": "round",
-                  "geometry": "M2 27h33.8v-7h13.6v-7h27v7h27.1v7h20.3v-7h22.2v0",
-                  "viewBox": [
-                    0,
-                    0,
-                    148,
-                    38
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "ITJg9",
-              "x": 812,
-              "y": 428,
-              "name": "Speed",
-              "width": 212,
-              "height": 212,
-              "layout": "vertical",
-              "gap": 10,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "a7vR1t",
-                  "name": "SpeedLabel",
-                  "gap": 8,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "GSepv",
-                      "name": "SpeedIcon",
-                      "width": 24,
-                      "height": 24,
-                      "library": "lucide",
-                      "icon": "gauge",
-                      "fill": "$muted"
-                    },
-                    {
-                      "type": "text",
-                      "id": "gjxNe",
-                      "name": "SpeedUnit",
-                      "fill": "$muted",
-                      "fontFamily": "$txt",
-                      "fontSize": 22,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "km/h"
-                    }
-                  ]
-                },
-                {
-                  "type": "text",
-                  "id": "bHXYm",
-                  "name": "SpeedValue",
-                  "fill": "$ink",
-                  "fontFamily": "$num",
-                  "fontSize": 104,
-                  "fontWeight": "600",
-                  "lineHeight": 0.8,
-                  "content": "9,4"
-                },
-                {
-                  "type": "path",
-                  "id": "HPUQF",
-                  "name": "SpeedHistory",
-                  "width": 148,
-                  "height": 38,
-                  "stroke": "$muted",
-                  "strokeWidth": 3,
-                  "strokeLinecap": "round",
-                  "strokeLinejoin": "round",
-                  "geometry": "M2 30.3h13.5v-5.3h20.3v-1.5h13.6v-18h13.5v1.5h13.5v2.2h17v1.6h10.1v17.2h10.2v-1.5h10.1v-20.2h10.2v0.7h6.7v1.5h5.3v0",
-                  "viewBox": [
-                    0,
-                    0,
-                    148,
-                    38
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "Jdy5p",
-              "x": 212,
-              "y": 482,
-              "name": "Totals",
-              "width": 600,
-              "height": 36,
-              "gap": 40,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "j0Kmr",
-                  "name": "ElapsedOfTotal",
-                  "fill": "$ink",
-                  "fontFamily": "$num",
-                  "fontSize": 34,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "content": "21:18 / 50:00"
-                },
-                {
-                  "type": "text",
-                  "id": "Loq0f",
-                  "name": "Distance",
-                  "fill": "$ink",
-                  "fontFamily": "$num",
-                  "fontSize": 34,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "content": "2,95 km"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "w0UlF",
-              "x": 212,
-              "y": 528,
-              "name": "SlowDown",
-              "context": "Jedno dotknięcie: prędkość minimalna z ustawień (domyślnie 1,6 km/h), regulacja tętnem i czas treningu wstrzymane do dotknięcia Wróć do planu. Pas się kręci, dystans rośnie.",
-              "width": 294,
-              "height": 96,
-              "stroke": "$ink",
-              "strokeWidth": 2,
-              "fill": "$surface",
-              "cornerRadius": 6,
-              "gap": 14,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "zdDzz",
-                  "name": "SlowDownIcon",
-                  "width": 32,
-                  "height": 32,
-                  "library": "lucide",
-                  "icon": "chevrons-down",
-                  "fill": "$ink"
-                },
-                {
-                  "type": "text",
-                  "id": "YiVSD",
-                  "name": "SlowDownLabel",
-                  "fill": "$ink",
-                  "fontFamily": "$txt",
-                  "fontSize": 30,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "content": "Zwolnij"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "phUiM",
-              "x": 518,
-              "y": 528,
-              "name": "FinishWorkout",
-              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening. Pasa nie zatrzymuje.",
-              "width": 294,
-              "height": 96,
-              "fill": "$ink",
-              "cornerRadius": 6,
-              "gap": 14,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "rectangle",
-                  "id": "wMJhA",
-                  "name": "StopSquare",
-                  "width": 26,
-                  "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
-                },
-                {
-                  "type": "text",
-                  "id": "s9xMg",
-                  "name": "FinishWorkoutLabel",
-                  "fill": "$bg",
-                  "fontFamily": "$txt",
-                  "fontSize": 30,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "content": "Zakończ"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "frame",
           "id": "orYtC",
-          "x": 2288,
+          "x": 1144,
           "y": 2400,
-          "name": "Wykresy, pomysł 2: cały trening po dotknięciu wykresu",
+          "name": "Po dotknięciu wykresu: cały trening",
           "context": "Dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem. Oś czasu pokrywa się z paskiem planu.",
           "theme": {
             "mode": "light"
@@ -12224,175 +11129,207 @@
             },
             {
               "type": "frame",
-              "id": "P25lQ",
+              "id": "u9AWe",
               "x": 0,
-              "y": 194,
+              "y": 192,
               "name": "WholeWorkoutChart",
-              "context": "Górny tor: tętno na tle celów wszystkich faz. Dolny tor: prędkość linią i nachylenie wypełnieniem. Dotknięcie wraca do bieżącej fazy.",
+              "context": "Górny tor: tętno na tle celów wszystkich faz. Dolny tor: prędkość linią, nachylenie wypełnieniem. Oś czasu jest taka jak w planie. Dotknięcie wraca do bieżącej fazy.",
               "width": 1024,
-              "height": 146,
+              "height": 148,
               "layout": "none",
               "children": [
                 {
                   "type": "rectangle",
-                  "id": "uaXPn",
+                  "id": "D576Gt",
                   "x": 32,
-                  "y": 26.444444444444443,
+                  "y": 24,
                   "name": "PhaseGoal1",
                   "width": 130.48000000000002,
-                  "height": 35.77777777777778,
+                  "height": 46,
                   "fill": "$targetSoft",
                   "cornerRadius": 3
                 },
                 {
                   "type": "rectangle",
-                  "id": "O85knk",
+                  "id": "wzG0p",
                   "x": 166.48000000000002,
-                  "y": 10.888888888888886,
+                  "y": 4,
                   "name": "PhaseGoal2",
                   "width": 149.12,
-                  "height": 15.555555555555557,
+                  "height": 20,
                   "fill": "$targetSoft",
                   "cornerRadius": 3
                 },
                 {
                   "type": "rectangle",
-                  "id": "YDuVE",
+                  "id": "FjNRC",
                   "x": 319.6,
-                  "y": 26.444444444444443,
+                  "y": 24,
                   "name": "PhaseGoal3",
                   "width": 55.92,
-                  "height": 35.77777777777778,
+                  "height": 46,
                   "fill": "$targetSoft",
                   "cornerRadius": 3
                 },
                 {
                   "type": "rectangle",
-                  "id": "k4iey",
+                  "id": "Wsqps",
                   "x": 379.52000000000004,
-                  "y": 10.888888888888886,
+                  "y": 4,
                   "name": "PhaseGoal4",
                   "width": 149.12,
-                  "height": 15.555555555555557,
+                  "height": 20,
                   "fill": "$target",
                   "cornerRadius": 3
                 },
                 {
                   "type": "rectangle",
-                  "id": "QMgnT",
+                  "id": "nmCkS",
                   "x": 532.6400000000001,
-                  "y": 26.444444444444443,
+                  "y": 24,
                   "name": "PhaseGoal5",
                   "width": 55.92,
-                  "height": 35.77777777777778,
+                  "height": 46,
                   "fill": "$targetSoft",
                   "cornerRadius": 3
                 },
                 {
                   "type": "rectangle",
-                  "id": "lpef5",
+                  "id": "MpfBr",
                   "x": 592.5600000000001,
-                  "y": 10.888888888888886,
+                  "y": 4,
                   "name": "PhaseGoal6",
                   "width": 149.12,
-                  "height": 15.555555555555557,
+                  "height": 20,
                   "fill": "$targetSoft",
                   "cornerRadius": 3
                 },
                 {
+                  "type": "text",
+                  "id": "M9qtI",
+                  "x": 592.5600000000001,
+                  "y": 30,
+                  "name": "UpcomingRunGoal",
+                  "width": 149.12,
+                  "fill": "$targetInk",
+                  "fontFamily": "$num",
+                  "fontSize": 22,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "center",
+                  "content": "138–148",
+                  "textGrowth": "fixed-width"
+                },
+                {
                   "type": "rectangle",
-                  "id": "F9xLh",
+                  "id": "YV0lM",
                   "x": 745.6800000000001,
-                  "y": 26.444444444444443,
+                  "y": 24,
                   "name": "PhaseGoal7",
                   "width": 55.92,
-                  "height": 35.77777777777778,
+                  "height": 46,
                   "fill": "$targetSoft",
                   "cornerRadius": 3
                 },
                 {
                   "type": "rectangle",
-                  "id": "B2bUsM",
+                  "id": "KKIsz",
                   "x": 805.6,
-                  "y": 26.444444444444443,
+                  "y": 24,
                   "name": "PhaseGoal8",
                   "width": 186.4,
-                  "height": 35.77777777777778,
+                  "height": 46,
                   "fill": "$targetSoft",
                   "cornerRadius": 3
                 },
                 {
+                  "type": "text",
+                  "id": "OjPcW",
+                  "x": 805.6,
+                  "y": 36,
+                  "name": "UpcomingEasyGoal",
+                  "width": 186.4,
+                  "fill": "$targetInk",
+                  "fontFamily": "$num",
+                  "fontSize": 22,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "center",
+                  "content": "115–138",
+                  "textGrowth": "fixed-width"
+                },
+                {
                   "type": "rectangle",
-                  "id": "QhXJC",
+                  "id": "tugV3",
                   "x": 439.65920000000006,
                   "y": 0,
                   "name": "NowLine",
                   "width": 2,
-                  "height": 146,
+                  "height": 148,
                   "fill": "$muted"
                 },
                 {
                   "type": "path",
-                  "id": "Z3NyWl",
+                  "id": "sKd9J",
                   "x": 0,
                   "y": 0,
                   "name": "InclineArea",
                   "width": 1024,
-                  "height": 146,
+                  "height": 148,
                   "fill": "$line",
-                  "geometry": "M32 138.5h93.2v-7.5h37.3v-7.5h78.5v7.5h74.6v7.5h59.9v-7.5h65.2v0 15h-408.7z",
+                  "geometry": "M32 141.3h93.2v-6.6h37.3v-6.7h78.5v6.7h74.6v6.6h59.9v-6.6h65.2v0 13.3h-408.7z",
                   "viewBox": [
                     0,
                     0,
                     1024,
-                    146
+                    148
                   ]
                 },
                 {
                   "type": "path",
-                  "id": "jGVdt",
+                  "id": "LSVeW",
                   "x": 0,
                   "y": 0,
                   "name": "SpeedTrace",
                   "width": 1024,
-                  "height": 146,
+                  "height": 148,
                   "stroke": "$ink",
                   "strokeWidth": 4,
                   "strokeLinecap": "round",
                   "strokeLinejoin": "round",
-                  "geometry": "M32 125h37.3v-7h55.9v-2h37.3v-24h41.3v2h37.2v3h46.6v2h28v23h32v-2h27.9v-27h32v1h18.6v2h14.6v0",
+                  "geometry": "M32 128.8h37.3v-7.4h55.9v-2.1h37.3v-25.2h41.3v2.1h37.2v3.1h46.6v2.2h28v24.1h32v-2.1h27.9v-28.3h32v1h18.6v2.1h14.6v0",
                   "viewBox": [
                     0,
                     0,
                     1024,
-                    146
+                    148
                   ]
                 },
                 {
                   "type": "path",
-                  "id": "lNDb0",
+                  "id": "ilDio",
                   "x": 0,
                   "y": 0,
                   "name": "HeartRateTrace",
                   "width": 1024,
-                  "height": 146,
+                  "height": 148,
                   "stroke": "$live",
                   "strokeWidth": 5,
                   "strokeLinecap": "round",
                   "strokeLinejoin": "round",
-                  "geometry": "M32 72c6.2-0.7 12.4-0.9 18.6-2 12.5-2.2 24.9-14.5 37.3-18.7 12.4-4.1 24.9-7.2 37.3-9.3 12.4-2.1 24.9-2.3 37.3-4.7 7.5-1.4 15.1-7.2 22.6-9.3 12.4-3.4 24.9-6.3 37.3-7.8 12.4-1.5 24.9-2.6 37.3-3.1 18.6-0.8 37.3-1.5 55.9-1.5 7.5 0 15.1 7.6 22.6 12.4 6.3 3.9 12.5 11.1 18.7 14 6.2 2.9 12.4 6.2 18.6 6.2 7.6 0 15.1-12.5 22.7-17.1 6.2-3.7 12.4-8 18.6-9.3 8-1.7 15.9-2.1 23.9-3.1",
+                  "geometry": "M32 80c6.2 0 12.4 0 18.6 0 12.5 0 24.9-18.7 37.3-24 12.4-5.3 24.9-9.3 37.3-12 12.4-2.7 24.9-2.9 37.3-6 7.5-1.9 15.1-9.3 22.6-12 12.4-4.4 24.9-8.1 37.3-10 12.4-1.9 24.9-3.3 37.3-4 18.6-1 37.3-2 55.9-2 7.5 0 15.1 9.8 22.6 16 6.3 5.1 12.5 14.3 18.7 18 6.2 3.7 12.4 8 18.6 8 7.6 0 15.1-16.2 22.7-22 6.2-4.8 12.4-10.3 18.6-12 8-2.1 15.9-2.7 23.9-4",
                   "viewBox": [
                     0,
                     0,
                     1024,
-                    146
+                    148
                   ]
                 },
                 {
                   "type": "ellipse",
-                  "id": "c2YK0",
+                  "id": "Nye48",
                   "x": 430.65920000000006,
-                  "y": 8.666666666666671,
+                  "y": 4,
                   "name": "NowDot",
                   "width": 20,
                   "height": 20,
@@ -12402,70 +11339,40 @@
                   "fill": "$live"
                 },
                 {
-                  "type": "frame",
-                  "id": "O3u3p",
-                  "x": 452.65920000000006,
-                  "y": 84,
-                  "name": "SpeedLegend",
-                  "height": 24,
-                  "gap": 6,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "JqNKd",
-                      "name": "SpeedLegendIcon",
-                      "width": 22,
-                      "height": 22,
-                      "library": "lucide",
-                      "icon": "gauge",
-                      "fill": "$muted"
-                    },
-                    {
-                      "type": "text",
-                      "id": "qQKew",
-                      "name": "SpeedLegendUnit",
-                      "fill": "$muted",
-                      "fontFamily": "$txt",
-                      "fontSize": 20,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "km/h"
-                    }
-                  ]
+                  "type": "icon",
+                  "id": "HDbkT",
+                  "x": 6,
+                  "y": 30,
+                  "name": "HeartRateLane",
+                  "width": 20,
+                  "height": 20,
+                  "library": "lucide",
+                  "icon": "heart",
+                  "fill": "$live"
                 },
                 {
-                  "type": "frame",
-                  "id": "KPs1g",
-                  "x": 452.65920000000006,
-                  "y": 121,
-                  "name": "InclineLegend",
-                  "height": 24,
-                  "gap": 6,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "IyRD6",
-                      "name": "InclineLegendIcon",
-                      "width": 22,
-                      "height": 22,
-                      "library": "lucide",
-                      "icon": "trending-up",
-                      "fill": "$muted"
-                    },
-                    {
-                      "type": "text",
-                      "id": "wn4SU",
-                      "name": "InclineLegendUnit",
-                      "fill": "$muted",
-                      "fontFamily": "$txt",
-                      "fontSize": 20,
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "%"
-                    }
-                  ]
+                  "type": "icon",
+                  "id": "U9HTpp",
+                  "x": 6,
+                  "y": 94,
+                  "name": "SpeedLane",
+                  "width": 20,
+                  "height": 20,
+                  "library": "lucide",
+                  "icon": "gauge",
+                  "fill": "$ink"
+                },
+                {
+                  "type": "icon",
+                  "id": "lHsYZ",
+                  "x": 6,
+                  "y": 128,
+                  "name": "InclineLane",
+                  "width": 20,
+                  "height": 20,
+                  "library": "lucide",
+                  "icon": "trending-up",
+                  "fill": "$muted"
                 }
               ]
             }
@@ -12474,8 +11381,8 @@
         {
           "type": "frame",
           "id": "pLZAy",
-          "x": 0,
-          "y": 3154,
+          "x": 1144,
+          "y": -46,
           "name": "Podpis Przed treningiem",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -12500,8 +11407,8 @@
         {
           "type": "frame",
           "id": "H2BAOh",
-          "x": 0,
-          "y": 3200,
+          "x": 1144,
+          "y": 0,
           "name": "Przed treningiem",
           "context": "Ekran przed treningiem. Plan na dziś pochodzi z Garmina przez usługę na NAS. Stan: Przed treningiem.",
           "theme": {
@@ -13287,8 +12194,8 @@
         {
           "type": "frame",
           "id": "qk0PE",
-          "x": 1144,
-          "y": 3154,
+          "x": 2288,
+          "y": -46,
           "name": "Podpis Po Rozpocznij: czeka na pas",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -13313,8 +12220,8 @@
         {
           "type": "frame",
           "id": "TCIPY",
-          "x": 1144,
-          "y": 3200,
+          "x": 2288,
+          "y": 0,
           "name": "Po Rozpocznij: czeka na pas",
           "context": "Ekran przed treningiem. Plan na dziś pochodzi z Garmina przez usługę na NAS. Stan: Po Rozpocznij: czeka na pas.",
           "theme": {
@@ -14134,8 +13041,8 @@
         {
           "type": "frame",
           "id": "N7qBX",
-          "x": 2288,
-          "y": 3154,
+          "x": 0,
+          "y": 754,
           "name": "Podpis Przed treningiem: bieżnia niepołączona",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -14160,8 +13067,8 @@
         {
           "type": "frame",
           "id": "uaU5d",
-          "x": 2288,
-          "y": 3200,
+          "x": 0,
+          "y": 800,
           "name": "Przed treningiem: bieżnia niepołączona",
           "context": "Ekran przed treningiem. Plan na dziś pochodzi z Garmina przez usługę na NAS. Stan: Przed treningiem: bieżnia niepołączona.",
           "theme": {
@@ -15017,8 +13924,8 @@
         {
           "type": "frame",
           "id": "ra0Yx",
-          "x": 0,
-          "y": 3954,
+          "x": 2288,
+          "y": 754,
           "name": "Podpis Dzień bez treningu",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -15043,8 +13950,8 @@
         {
           "type": "frame",
           "id": "p7LaRy",
-          "x": 0,
-          "y": 4000,
+          "x": 2288,
+          "y": 800,
           "name": "Dzień bez treningu",
           "context": "Ekran przed treningiem. Plan na dziś pochodzi z Garmina przez usługę na NAS. Stan: Dzień bez treningu.",
           "theme": {
@@ -15332,7 +14239,7 @@
         {
           "type": "frame",
           "id": "YWFCB",
-          "x": 1144,
+          "x": 0,
           "y": 3954,
           "name": "Podpis Ustawienia: Trening",
           "context": "Opis na tablicy, nie część ekranu.",
@@ -15358,7 +14265,7 @@
         {
           "type": "frame",
           "id": "WTjKx",
-          "x": 1144,
+          "x": 0,
           "y": 4000,
           "name": "Ustawienia: Trening",
           "context": "Ustawienia dostępne tylko poza treningiem. Każda zakładka zapisuje swoje pola.",
@@ -15873,7 +14780,7 @@
         {
           "type": "frame",
           "id": "eYFCy",
-          "x": 2288,
+          "x": 1144,
           "y": 3954,
           "name": "Podpis Ustawienia: Bieżnia",
           "context": "Opis na tablicy, nie część ekranu.",
@@ -15899,7 +14806,7 @@
         {
           "type": "frame",
           "id": "EFiJq",
-          "x": 2288,
+          "x": 1144,
           "y": 4000,
           "name": "Ustawienia: Bieżnia",
           "context": "Ustawienia dostępne tylko poza treningiem. Każda zakładka zapisuje swoje pola.",
@@ -16205,8 +15112,8 @@
         {
           "type": "frame",
           "id": "xKOGe",
-          "x": 0,
-          "y": 4754,
+          "x": 2288,
+          "y": 3954,
           "name": "Podpis Ustawienia: Wi-Fi",
           "context": "Opis na tablicy, nie część ekranu.",
           "theme": {
@@ -16231,8 +15138,8 @@
         {
           "type": "frame",
           "id": "OGA9b",
-          "x": 0,
-          "y": 4800,
+          "x": 2288,
+          "y": 4000,
           "name": "Ustawienia: Wi-Fi",
           "context": "Ustawienia dostępne tylko poza treningiem. Każda zakładka zapisuje swoje pola.",
           "theme": {
@@ -16658,7 +15565,7 @@
         {
           "type": "frame",
           "id": "ux5Ca",
-          "x": 1144,
+          "x": 0,
           "y": 4754,
           "name": "Podpis Ustawienia: Aktualizacje",
           "context": "Opis na tablicy, nie część ekranu.",
@@ -16684,7 +15591,7 @@
         {
           "type": "frame",
           "id": "p7wyM",
-          "x": 1144,
+          "x": 0,
           "y": 4800,
           "name": "Ustawienia: Aktualizacje",
           "context": "Ustawienia dostępne tylko poza treningiem. Każda zakładka zapisuje swoje pola.",
@@ -17046,6 +15953,2430 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Zapisz"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "fEEY7",
+          "x": 2288,
+          "y": 2354,
+          "name": "Podpis Po dotknięciu Zwolnij: czas stoi",
+          "context": "Opis na tablicy, nie część ekranu.",
+          "theme": {
+            "mode": "light"
+          },
+          "width": 1024,
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "text",
+              "id": "uYe48",
+              "name": "ScreenCaption",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "lineHeight": 1.4,
+              "content": "Po dotknięciu Zwolnij: czas stoi"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "p21ok",
+          "x": 1144,
+          "y": 2354,
+          "name": "Podpis Po dotknięciu wykresu: cały trening",
+          "context": "Opis na tablicy, nie część ekranu.",
+          "theme": {
+            "mode": "light"
+          },
+          "width": 1024,
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "text",
+              "id": "xnaqx",
+              "name": "ScreenCaption",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "lineHeight": 1.4,
+              "content": "Po dotknięciu wykresu: cały trening"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "hd6Vg",
+          "x": 0,
+          "y": -46,
+          "name": "Podpis Po otwarciu: gotowy do pobrania",
+          "context": "Opis na tablicy, nie część ekranu.",
+          "theme": {
+            "mode": "light"
+          },
+          "width": 1024,
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "text",
+              "id": "I3Tbq",
+              "name": "ScreenCaption",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "lineHeight": 1.4,
+              "content": "Po otwarciu: gotowy do pobrania"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "wHAZK",
+          "x": 0,
+          "y": 0,
+          "name": "Po otwarciu: gotowy do pobrania",
+          "context": "Ekran przed pobraniem planu. Stan: Po otwarciu: gotowy do pobrania.",
+          "theme": {
+            "mode": "light"
+          },
+          "width": 1024,
+          "height": 640,
+          "fill": "$bg",
+          "layout": "none",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "y5O78A",
+              "x": 32,
+              "y": 20,
+              "name": "ScreenTitle",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 26,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "content": "Trening na dziś"
+            },
+            {
+              "type": "frame",
+              "id": "Pa9tb",
+              "x": 440,
+              "y": 8,
+              "name": "Connections",
+              "context": "Te same wskaźniki co podczas treningu.",
+              "width": 332,
+              "height": 48,
+              "gap": 22,
+              "justifyContent": "end",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rHbpj",
+                  "name": "WifiStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "S6GKSo",
+                      "name": "WifiGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "CZiEK",
+                          "x": 1,
+                          "y": 1,
+                          "name": "WifiIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "wifi",
+                          "fill": "$muted"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "UyRHU",
+                  "name": "TreadmillStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "xUeWh",
+                      "name": "TreadmillGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "zkqCG",
+                          "x": 1,
+                          "y": 3,
+                          "name": "TreadmillIcon",
+                          "width": 26,
+                          "height": 22,
+                          "stroke": "$muted",
+                          "strokeWidth": 2,
+                          "strokeLinecap": "round",
+                          "strokeLinejoin": "round",
+                          "geometry": "M2 20l22 0m-22-5l17 0 3-13-8 0",
+                          "viewBox": [
+                            0,
+                            0,
+                            26,
+                            22
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dEYD0",
+                  "name": "WatchStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "yZZ17",
+                      "name": "WatchGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "O39vR",
+                          "x": 1,
+                          "y": 1,
+                          "name": "WatchIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "watch",
+                          "fill": "$muted"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "QKdyu",
+              "x": 796,
+              "y": 8,
+              "name": "OpenSettings",
+              "context": "Otwiera ustawienia; dostępne tylko poza treningiem.",
+              "width": 48,
+              "height": 48,
+              "stroke": "$line",
+              "strokeWidth": 1,
+              "fill": "$surface",
+              "cornerRadius": 6,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "WkNFS",
+                  "name": "OpenSettingsIcon",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "settings",
+                  "fill": "$ink"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "d67sd",
+              "x": 852,
+              "y": 8,
+              "name": "ThemeToggle",
+              "context": "Przełącza motyw, wybór zapamiętuje przeglądarka.",
+              "width": 48,
+              "height": 48,
+              "stroke": "$line",
+              "strokeWidth": 1,
+              "fill": "$surface",
+              "cornerRadius": 6,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "QHynT",
+                  "name": "ThemeToggleIcon",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "moon",
+                  "fill": "$ink"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "J0L3LL",
+              "x": 912,
+              "y": 20,
+              "name": "Clock",
+              "width": 80,
+              "fill": "$muted",
+              "fontFamily": "$num",
+              "fontSize": 26,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "right",
+              "content": "18:42",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "sTzu9",
+              "x": 112,
+              "y": 220,
+              "name": "MessageTitle",
+              "width": 800,
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 64,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "Interwały 3 × 8 min",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "L6OyJf",
+              "x": 112,
+              "y": 308,
+              "name": "MessageDetail",
+              "width": 800,
+              "fill": "$muted",
+              "fontFamily": "$txt",
+              "fontSize": 26,
+              "fontWeight": "500",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "50 minut, gotowy do pobrania z Garmina",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "frame",
+              "id": "fFygE",
+              "x": 212,
+              "y": 528,
+              "name": "DownloadWorkout",
+              "context": "Pobiera plan na dziś i przechodzi do ekranu startu.",
+              "width": 600,
+              "height": 96,
+              "fill": "$ink",
+              "cornerRadius": 6,
+              "gap": 14,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "Rc2k3",
+                  "name": "DownloadWorkoutIcon",
+                  "width": 32,
+                  "height": 32,
+                  "library": "lucide",
+                  "icon": "download",
+                  "fill": "$bg"
+                },
+                {
+                  "type": "text",
+                  "id": "fjmYG",
+                  "name": "DownloadWorkoutLabel",
+                  "fill": "$bg",
+                  "fontFamily": "$txt",
+                  "fontSize": 30,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "content": "Pobierz trening"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "n8wXo",
+          "x": 1144,
+          "y": 754,
+          "name": "Podpis Nie udało się pobrać",
+          "context": "Opis na tablicy, nie część ekranu.",
+          "theme": {
+            "mode": "light"
+          },
+          "width": 1024,
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "text",
+              "id": "rrKpq",
+              "name": "ScreenCaption",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "lineHeight": 1.4,
+              "content": "Nie udało się pobrać"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "PuQdy",
+          "x": 1144,
+          "y": 800,
+          "name": "Nie udało się pobrać",
+          "context": "Ekran przed pobraniem planu. Stan: Nie udało się pobrać.",
+          "theme": {
+            "mode": "light"
+          },
+          "width": 1024,
+          "height": 640,
+          "fill": "$bg",
+          "layout": "none",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "a9CTtY",
+              "x": 32,
+              "y": 20,
+              "name": "ScreenTitle",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 26,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "content": "Trening na dziś"
+            },
+            {
+              "type": "frame",
+              "id": "XY0fY",
+              "x": 440,
+              "y": 8,
+              "name": "Connections",
+              "context": "Te same wskaźniki co podczas treningu.",
+              "width": 332,
+              "height": 48,
+              "gap": 22,
+              "justifyContent": "end",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "TJ3lR",
+                  "name": "WifiStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "S8KgXw",
+                      "name": "WifiGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "eonzE",
+                          "x": 1,
+                          "y": 1,
+                          "name": "WifiIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "wifi",
+                          "fill": "$muted"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "q1sSdz",
+                  "name": "TreadmillStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "T7sz5L",
+                      "name": "TreadmillGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "WjuQV",
+                          "x": 1,
+                          "y": 3,
+                          "name": "TreadmillIcon",
+                          "width": 26,
+                          "height": 22,
+                          "stroke": "$muted",
+                          "strokeWidth": 2,
+                          "strokeLinecap": "round",
+                          "strokeLinejoin": "round",
+                          "geometry": "M2 20l22 0m-22-5l17 0 3-13-8 0",
+                          "viewBox": [
+                            0,
+                            0,
+                            26,
+                            22
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ajHMK",
+                  "name": "WatchStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "sfeyE",
+                      "name": "WatchGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "e1ZbC",
+                          "x": 1,
+                          "y": 1,
+                          "name": "WatchIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "watch",
+                          "fill": "$muted"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "FFsSk",
+              "x": 796,
+              "y": 8,
+              "name": "OpenSettings",
+              "context": "Otwiera ustawienia; dostępne tylko poza treningiem.",
+              "width": 48,
+              "height": 48,
+              "stroke": "$line",
+              "strokeWidth": 1,
+              "fill": "$surface",
+              "cornerRadius": 6,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "jBZ1s",
+                  "name": "OpenSettingsIcon",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "settings",
+                  "fill": "$ink"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "L1mmPV",
+              "x": 852,
+              "y": 8,
+              "name": "ThemeToggle",
+              "context": "Przełącza motyw, wybór zapamiętuje przeglądarka.",
+              "width": 48,
+              "height": 48,
+              "stroke": "$line",
+              "strokeWidth": 1,
+              "fill": "$surface",
+              "cornerRadius": 6,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "j1cyg",
+                  "name": "ThemeToggleIcon",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "moon",
+                  "fill": "$ink"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "sg4rE",
+              "x": 912,
+              "y": 20,
+              "name": "Clock",
+              "width": 80,
+              "fill": "$muted",
+              "fontFamily": "$num",
+              "fontSize": 26,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "right",
+              "content": "18:42",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "Nmnpm",
+              "x": 112,
+              "y": 220,
+              "name": "MessageTitle",
+              "width": 800,
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 64,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "Nie udało się pobrać",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "pjgD1",
+              "x": 112,
+              "y": 308,
+              "name": "MessageDetail",
+              "width": 800,
+              "fill": "$muted",
+              "fontFamily": "$txt",
+              "fontSize": 26,
+              "fontWeight": "500",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "Usługa treningów nie odpowiada. Sprawdź, czy NAS jest włączony.",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "frame",
+              "id": "JZkvf",
+              "x": 212,
+              "y": 528,
+              "name": "RetryDownload",
+              "context": "Ponawia pobieranie.",
+              "width": 600,
+              "height": 96,
+              "fill": "$ink",
+              "cornerRadius": 6,
+              "gap": 14,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "hMHrl",
+                  "name": "RetryDownloadIcon",
+                  "width": 32,
+                  "height": 32,
+                  "library": "lucide",
+                  "icon": "refresh-cw",
+                  "fill": "$bg"
+                },
+                {
+                  "type": "text",
+                  "id": "LSQmX",
+                  "name": "RetryDownloadLabel",
+                  "fill": "$bg",
+                  "fontFamily": "$txt",
+                  "fontSize": 30,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "content": "Spróbuj ponownie"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "g6OBJg",
+          "x": 1144,
+          "y": 3154,
+          "name": "Podpis Podsumowanie: pas jeszcze jedzie",
+          "context": "Opis na tablicy, nie część ekranu.",
+          "theme": {
+            "mode": "light"
+          },
+          "width": 1024,
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "text",
+              "id": "GRp9A",
+              "name": "ScreenCaption",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "lineHeight": 1.4,
+              "content": "Podsumowanie: pas jeszcze jedzie"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "YfnNd",
+          "x": 1144,
+          "y": 3200,
+          "name": "Podsumowanie: pas jeszcze jedzie",
+          "context": "Podsumowanie po treningu. Pas jeszcze jedzie, więc główny przycisk go zatrzymuje.",
+          "theme": {
+            "mode": "light"
+          },
+          "width": 1024,
+          "height": 640,
+          "fill": "$bg",
+          "layout": "none",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "M48Jl",
+              "x": 32,
+              "y": 20,
+              "name": "ScreenTitle",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 26,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "content": "Trening ukończony"
+            },
+            {
+              "type": "frame",
+              "id": "B1zfcz",
+              "x": 440,
+              "y": 8,
+              "name": "Connections",
+              "context": "Te same wskaźniki co podczas treningu.",
+              "width": 332,
+              "height": 48,
+              "gap": 22,
+              "justifyContent": "end",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "tFnCV",
+                  "name": "WifiStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Q15Ux",
+                      "name": "WifiGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "IfFMr",
+                          "x": 1,
+                          "y": 1,
+                          "name": "WifiIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "wifi",
+                          "fill": "$muted"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ruHWN",
+                  "name": "TreadmillStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "OLwII",
+                      "name": "TreadmillGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "IYoyO",
+                          "x": 1,
+                          "y": 3,
+                          "name": "TreadmillIcon",
+                          "width": 26,
+                          "height": 22,
+                          "stroke": "$muted",
+                          "strokeWidth": 2,
+                          "strokeLinecap": "round",
+                          "strokeLinejoin": "round",
+                          "geometry": "M2 20l22 0m-22-5l17 0 3-13-8 0",
+                          "viewBox": [
+                            0,
+                            0,
+                            26,
+                            22
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "bupJh",
+                  "name": "WatchStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "E1kDDD",
+                      "name": "WatchGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "LEe81",
+                          "x": 1,
+                          "y": 1,
+                          "name": "WatchIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "watch",
+                          "fill": "$muted"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "GOBqv",
+              "x": 796,
+              "y": 8,
+              "name": "OpenSettings",
+              "context": "Otwiera ustawienia; dostępne tylko poza treningiem.",
+              "width": 48,
+              "height": 48,
+              "stroke": "$line",
+              "strokeWidth": 1,
+              "fill": "$surface",
+              "cornerRadius": 6,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "J57mY7",
+                  "name": "OpenSettingsIcon",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "settings",
+                  "fill": "$ink"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dUCj9",
+              "x": 852,
+              "y": 8,
+              "name": "ThemeToggle",
+              "context": "Przełącza motyw, wybór zapamiętuje przeglądarka.",
+              "width": 48,
+              "height": 48,
+              "stroke": "$line",
+              "strokeWidth": 1,
+              "fill": "$surface",
+              "cornerRadius": 6,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "tPBQQ",
+                  "name": "ThemeToggleIcon",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "moon",
+                  "fill": "$ink"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "uHsKR",
+              "x": 912,
+              "y": 20,
+              "name": "Clock",
+              "width": 80,
+              "fill": "$muted",
+              "fontFamily": "$num",
+              "fontSize": 26,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "right",
+              "content": "18:42",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "AqH2N",
+              "x": 32,
+              "y": 92,
+              "name": "WorkoutName",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 56,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "content": "Interwały 3 × 8 min"
+            },
+            {
+              "type": "text",
+              "id": "qSi81",
+              "x": 552,
+              "y": 88,
+              "name": "TotalTime",
+              "width": 440,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 68,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "right",
+              "content": "50:00",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "DM2sq",
+              "x": 32,
+              "y": 408,
+              "name": "PhaseMinutes1",
+              "width": 130.48,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "7",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "Qaxjq",
+              "x": 166.48,
+              "y": 408,
+              "name": "PhaseMinutes2",
+              "width": 149.12,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "8",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "GNCo3",
+              "x": 319.6,
+              "y": 408,
+              "name": "PhaseMinutes3",
+              "width": 55.92,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "3",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "mRX0d",
+              "x": 379.52000000000004,
+              "y": 408,
+              "name": "PhaseMinutes4",
+              "width": 149.12,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "8",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "suJ0s",
+              "x": 532.6400000000001,
+              "y": 408,
+              "name": "PhaseMinutes5",
+              "width": 55.92,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "3",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "DzEBi",
+              "x": 592.5600000000001,
+              "y": 408,
+              "name": "PhaseMinutes6",
+              "width": 149.12,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "8",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "KkMyn",
+              "x": 745.6800000000001,
+              "y": 408,
+              "name": "PhaseMinutes7",
+              "width": 55.92,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "3",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "cZANt",
+              "x": 805.6,
+              "y": 408,
+              "name": "PhaseMinutes8",
+              "width": 186.4,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "10",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "frame",
+              "id": "n3VMSq",
+              "x": 0,
+              "y": 428,
+              "name": "HeartRate",
+              "width": 212,
+              "height": 212,
+              "layout": "vertical",
+              "gap": 8,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "IdPia",
+                  "name": "HeartRateLabel",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "IZeiB",
+                      "name": "HeartRateIcon",
+                      "width": 24,
+                      "height": 24,
+                      "library": "lucide",
+                      "icon": "heart",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "bASt5",
+                      "name": "HeartRateUnit",
+                      "fill": "$muted",
+                      "fontFamily": "$txt",
+                      "fontSize": 22,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "bpm"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "a19S8A",
+                  "name": "HeartRateValue",
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 104,
+                  "fontWeight": "600",
+                  "lineHeight": 0.8,
+                  "content": "124"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "VoYco",
+              "x": 812,
+              "y": 428,
+              "name": "Speed",
+              "width": 212,
+              "height": 212,
+              "layout": "vertical",
+              "gap": 8,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "j9GZiA",
+                  "name": "SpeedLimitLabel",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "XS3gH",
+                      "name": "SpeedLimitIcon",
+                      "width": 24,
+                      "height": 24,
+                      "library": "lucide",
+                      "icon": "gauge",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "uAHc7",
+                      "name": "SpeedLimitUnit",
+                      "fill": "$muted",
+                      "fontFamily": "$txt",
+                      "fontSize": 22,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "km/h"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "cQ2N8",
+                  "name": "SpeedLimitValue",
+                  "fill": "$ink",
+                  "fontFamily": "$num",
+                  "fontSize": 104,
+                  "fontWeight": "600",
+                  "lineHeight": 0.8,
+                  "content": "1,6"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "rtn0z",
+              "x": 32,
+              "y": 166,
+              "name": "SummaryStats",
+              "width": 960,
+              "height": 48,
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Sf91i",
+                  "name": "TimeInGoal",
+                  "context": "Część czasu treningu z tętnem w zakresie fazy.",
+                  "gap": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "DRrhJ",
+                      "name": "TimeInGoalIcon",
+                      "width": 26,
+                      "height": 26,
+                      "library": "lucide",
+                      "icon": "target",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "QfC1S",
+                      "name": "TimeInGoalValue",
+                      "fill": "$ink",
+                      "fontFamily": "$num",
+                      "fontSize": 44,
+                      "fontWeight": "600",
+                      "lineHeight": 1,
+                      "content": "82%"
+                    },
+                    {
+                      "type": "text",
+                      "id": "I4xqxz",
+                      "name": "TimeInGoalUnit",
+                      "fill": "$muted",
+                      "fontFamily": "$txt",
+                      "fontSize": 22,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "w celu"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "VLInc",
+                  "name": "AverageHeartRate",
+                  "context": "śr. bpm",
+                  "gap": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "D3y2wj",
+                      "name": "AverageHeartRateIcon",
+                      "width": 26,
+                      "height": 26,
+                      "library": "lucide",
+                      "icon": "heart",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "S7xGbD",
+                      "name": "AverageHeartRateValue",
+                      "fill": "$ink",
+                      "fontFamily": "$num",
+                      "fontSize": 44,
+                      "fontWeight": "600",
+                      "lineHeight": 1,
+                      "content": "139"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Pj2yH",
+                      "name": "AverageHeartRateUnit",
+                      "fill": "$muted",
+                      "fontFamily": "$txt",
+                      "fontSize": 22,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "śr. bpm"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sC2E6",
+                  "name": "AveragePace",
+                  "context": "śr. min/km",
+                  "gap": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "nIFsZ",
+                      "name": "AveragePaceIcon",
+                      "width": 26,
+                      "height": 26,
+                      "library": "lucide",
+                      "icon": "footprints",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "wP6vK",
+                      "name": "AveragePaceValue",
+                      "fill": "$ink",
+                      "fontFamily": "$num",
+                      "fontSize": 44,
+                      "fontWeight": "600",
+                      "lineHeight": 1,
+                      "content": "7:10"
+                    },
+                    {
+                      "type": "text",
+                      "id": "oVkll",
+                      "name": "AveragePaceUnit",
+                      "fill": "$muted",
+                      "fontFamily": "$txt",
+                      "fontSize": 22,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "śr. min/km"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "LjAri",
+                  "name": "Distance",
+                  "context": "km",
+                  "gap": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "Y5MVmm",
+                      "name": "DistanceIcon",
+                      "width": 26,
+                      "height": 26,
+                      "library": "lucide",
+                      "icon": "route",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "j8vipA",
+                      "name": "DistanceValue",
+                      "fill": "$ink",
+                      "fontFamily": "$num",
+                      "fontSize": 44,
+                      "fontWeight": "600",
+                      "lineHeight": 1,
+                      "content": "6,98"
+                    },
+                    {
+                      "type": "text",
+                      "id": "FxIye",
+                      "name": "DistanceUnit",
+                      "fill": "$muted",
+                      "fontFamily": "$txt",
+                      "fontSize": 22,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "km"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "s450c",
+              "x": 0,
+              "y": 236,
+              "name": "WholeWorkoutChart",
+              "context": "Górny tor: tętno na tle celów wszystkich faz. Dolny tor: prędkość linią, nachylenie wypełnieniem. Oś czasu jest taka jak w planie. Dane z zapisu przebiegu treningu.",
+              "width": 1024,
+              "height": 164,
+              "layout": "none",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "gxUD2",
+                  "x": 32,
+                  "y": 27.60000000000001,
+                  "name": "PhaseGoal1",
+                  "width": 130.48000000000002,
+                  "height": 52.89999999999999,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "bcSBW",
+                  "x": 166.48000000000002,
+                  "y": 4.6000000000000085,
+                  "name": "PhaseGoal2",
+                  "width": 149.12,
+                  "height": 23,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "pgxeq",
+                  "x": 319.6,
+                  "y": 27.60000000000001,
+                  "name": "PhaseGoal3",
+                  "width": 55.92,
+                  "height": 52.89999999999999,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "zt6H0",
+                  "x": 379.52000000000004,
+                  "y": 4.6000000000000085,
+                  "name": "PhaseGoal4",
+                  "width": 149.12,
+                  "height": 23,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "ssJge",
+                  "x": 532.6400000000001,
+                  "y": 27.60000000000001,
+                  "name": "PhaseGoal5",
+                  "width": 55.92,
+                  "height": 52.89999999999999,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "pgQJm",
+                  "x": 592.5600000000001,
+                  "y": 4.6000000000000085,
+                  "name": "PhaseGoal6",
+                  "width": 149.12,
+                  "height": 23,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "PYrhu",
+                  "x": 745.6800000000001,
+                  "y": 27.60000000000001,
+                  "name": "PhaseGoal7",
+                  "width": 55.92,
+                  "height": 52.89999999999999,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "P1mVuf",
+                  "x": 805.6,
+                  "y": 27.60000000000001,
+                  "name": "PhaseGoal8",
+                  "width": 186.4,
+                  "height": 52.89999999999999,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "path",
+                  "id": "Ie0tD",
+                  "x": 0,
+                  "y": 0,
+                  "name": "InclineArea",
+                  "width": 1024,
+                  "height": 164,
+                  "fill": "$line",
+                  "geometry": "M32 157.3h93.2v-6.6h37.3v-6.7h78.5v6.7h74.6v6.6h59.9v-6.6h153.1v6.6h60v-6.6h153.1v6.6h250.3v0 6.7h-960z",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    164
+                  ]
+                },
+                {
+                  "type": "path",
+                  "id": "RdQ11",
+                  "x": 0,
+                  "y": 0,
+                  "name": "SpeedTrace",
+                  "width": 1024,
+                  "height": 164,
+                  "stroke": "$ink",
+                  "strokeWidth": 4,
+                  "strokeLinecap": "round",
+                  "strokeLinejoin": "round",
+                  "geometry": "M32 144.3h37.3v-8.1h55.9v-2.3h37.3v-27.6h41.3v2.3h37.2v3.4h46.6v2.3h28v26.5h32v-2.3h27.9v-31h32v1.1h18.6v2.3h65.3v2.3h37.2v28.7h32v-2.2h28v-31.1h41.2v3.4h56v3.5h55.9v27.6h59.9v-2.3h59.9v3.5h74.6v3.4h55.9v0",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    164
+                  ]
+                },
+                {
+                  "type": "path",
+                  "id": "Xdg62",
+                  "x": 0,
+                  "y": 0,
+                  "name": "HeartRateTrace",
+                  "width": 1024,
+                  "height": 164,
+                  "stroke": "$live",
+                  "strokeWidth": 5,
+                  "strokeLinecap": "round",
+                  "strokeLinejoin": "round",
+                  "geometry": "M32 92c6.2 0 12.4 0 18.6 0 12.5 0 24.9-21.5 37.3-27.6 12.4-6.1 24.9-10.7 37.3-13.8 12.4-3.1 24.9-3.4 37.3-6.9 7.5-2.1 15.1-10.7 22.6-13.8 12.4-5.1 24.9-9.3 37.3-11.5 12.4-2.2 24.9-3.8 37.3-4.6 18.6-1.2 37.3-2.3 55.9-2.3 7.5 0 15.1 11.3 22.6 18.4 6.3 5.8 12.5 16.5 18.7 20.7 6.2 4.2 12.4 9.2 18.6 9.2 7.6 0 15.1-18.6 22.7-25.3 6.2-5.5 12.4-11.9 18.6-13.8 8-2.4 15.9-3.3 23.9-4.6 10.6-1.8 21.3-3.9 32-4.6 18.7-1.2 37.3-2.3 55.9-2.3 7.6 0 15.1 11.3 22.7 18.4 6.2 5.8 12.4 17.3 18.6 20.7 6.2 3.5 12.4 6.9 18.7 6.9 7.5 0 15.1-20.1 22.6-25.3 9.3-6.4 18.6-11.7 28-13.8 15.5-3.5 31-5.9 46.6-6.9 18.6-1.2 37.2-2.3 55.9-2.3 10.6 0 21.3 16.2 31.9 23 9.4 6 18.7 14.3 28 16.1 26.2 5.1 52.4 6.3 78.6 9.2 37.2 4.1 74.5 7.7 111.8 11.5",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    164
+                  ]
+                },
+                {
+                  "type": "icon",
+                  "id": "ZWsyi",
+                  "x": 6,
+                  "y": 36,
+                  "name": "HeartRateLane",
+                  "width": 20,
+                  "height": 20,
+                  "library": "lucide",
+                  "icon": "heart",
+                  "fill": "$live"
+                },
+                {
+                  "type": "icon",
+                  "id": "DnEHr",
+                  "x": 6,
+                  "y": 106,
+                  "name": "SpeedLane",
+                  "width": 20,
+                  "height": 20,
+                  "library": "lucide",
+                  "icon": "gauge",
+                  "fill": "$ink"
+                },
+                {
+                  "type": "icon",
+                  "id": "kGNQ1",
+                  "x": 6,
+                  "y": 144,
+                  "name": "InclineLane",
+                  "width": 20,
+                  "height": 20,
+                  "library": "lucide",
+                  "icon": "trending-up",
+                  "fill": "$muted"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "MStos",
+              "x": 212,
+              "y": 528,
+              "name": "StopBelt",
+              "context": "Wysyła zatrzymanie do bieżni. Gdy pas stanie, przycisk zmienia się w Gotowe.",
+              "width": 600,
+              "height": 96,
+              "fill": "$ink",
+              "cornerRadius": 6,
+              "gap": 14,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "luV58",
+                  "name": "StopBeltIcon",
+                  "width": 32,
+                  "height": 32,
+                  "library": "lucide",
+                  "icon": "square",
+                  "fill": "$bg"
+                },
+                {
+                  "type": "text",
+                  "id": "AKK6s",
+                  "name": "StopBeltLabel",
+                  "fill": "$bg",
+                  "fontFamily": "$txt",
+                  "fontSize": 30,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "content": "Zatrzymaj pas"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "DkgNh",
+          "x": 2288,
+          "y": 3154,
+          "name": "Podpis Podsumowanie: zakończony wcześniej, pas stoi",
+          "context": "Opis na tablicy, nie część ekranu.",
+          "theme": {
+            "mode": "light"
+          },
+          "width": 1024,
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "text",
+              "id": "SbLfJ",
+              "name": "ScreenCaption",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "lineHeight": 1.4,
+              "content": "Podsumowanie: zakończony wcześniej, pas stoi"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "J0qhZn",
+          "x": 2288,
+          "y": 3200,
+          "name": "Podsumowanie: zakończony wcześniej, pas stoi",
+          "context": "Podsumowanie po treningu. Pas stoi.",
+          "theme": {
+            "mode": "light"
+          },
+          "width": 1024,
+          "height": 640,
+          "fill": "$bg",
+          "layout": "none",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "E7WmF",
+              "x": 32,
+              "y": 20,
+              "name": "ScreenTitle",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 26,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "content": "Zakończony wcześniej"
+            },
+            {
+              "type": "frame",
+              "id": "D5TGT",
+              "x": 440,
+              "y": 8,
+              "name": "Connections",
+              "context": "Te same wskaźniki co podczas treningu.",
+              "width": 332,
+              "height": 48,
+              "gap": 22,
+              "justifyContent": "end",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "AwIO4",
+                  "name": "WifiStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "jx666",
+                      "name": "WifiGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "YRXfS",
+                          "x": 1,
+                          "y": 1,
+                          "name": "WifiIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "wifi",
+                          "fill": "$muted"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "xnk3D",
+                  "name": "TreadmillStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "k1vlV5",
+                      "name": "TreadmillGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "Qs6mw",
+                          "x": 1,
+                          "y": 3,
+                          "name": "TreadmillIcon",
+                          "width": 26,
+                          "height": 22,
+                          "stroke": "$muted",
+                          "strokeWidth": 2,
+                          "strokeLinecap": "round",
+                          "strokeLinejoin": "round",
+                          "geometry": "M2 20l22 0m-22-5l17 0 3-13-8 0",
+                          "viewBox": [
+                            0,
+                            0,
+                            26,
+                            22
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "D7LoXm",
+                  "name": "WatchStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "zc40B",
+                      "name": "WatchGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "zyfIw",
+                          "x": 1,
+                          "y": 1,
+                          "name": "WatchIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "watch",
+                          "fill": "$muted"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "H00zz",
+              "x": 796,
+              "y": 8,
+              "name": "OpenSettings",
+              "context": "Otwiera ustawienia; dostępne tylko poza treningiem.",
+              "width": 48,
+              "height": 48,
+              "stroke": "$line",
+              "strokeWidth": 1,
+              "fill": "$surface",
+              "cornerRadius": 6,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "Trza0",
+                  "name": "OpenSettingsIcon",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "settings",
+                  "fill": "$ink"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "G5TDm",
+              "x": 852,
+              "y": 8,
+              "name": "ThemeToggle",
+              "context": "Przełącza motyw, wybór zapamiętuje przeglądarka.",
+              "width": 48,
+              "height": 48,
+              "stroke": "$line",
+              "strokeWidth": 1,
+              "fill": "$surface",
+              "cornerRadius": 6,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "OMWy3",
+                  "name": "ThemeToggleIcon",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "moon",
+                  "fill": "$ink"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "j3RjY",
+              "x": 912,
+              "y": 20,
+              "name": "Clock",
+              "width": 80,
+              "fill": "$muted",
+              "fontFamily": "$num",
+              "fontSize": 26,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "right",
+              "content": "18:42",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "ECGwO",
+              "x": 32,
+              "y": 92,
+              "name": "WorkoutName",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 56,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "content": "Interwały 3 × 8 min"
+            },
+            {
+              "type": "text",
+              "id": "Sg0q8",
+              "x": 552,
+              "y": 88,
+              "name": "TotalTime",
+              "width": 440,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 68,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "right",
+              "content": "21:18 / 50:00",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "QT1aV",
+              "x": 32,
+              "y": 408,
+              "name": "PhaseMinutes1",
+              "width": 130.48,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "7",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "j1Waf",
+              "x": 166.48,
+              "y": 408,
+              "name": "PhaseMinutes2",
+              "width": 149.12,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "8",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "Y6bBak",
+              "x": 319.6,
+              "y": 408,
+              "name": "PhaseMinutes3",
+              "width": 55.92,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "3",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "MRxnQ",
+              "x": 379.52000000000004,
+              "y": 408,
+              "name": "PhaseMinutes4",
+              "width": 149.12,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "8",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "f8gFT",
+              "x": 532.6400000000001,
+              "y": 408,
+              "name": "PhaseMinutes5",
+              "width": 55.92,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "3",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "l5rC7",
+              "x": 592.5600000000001,
+              "y": 408,
+              "name": "PhaseMinutes6",
+              "width": 149.12,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "8",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "a1iRI",
+              "x": 745.6800000000001,
+              "y": 408,
+              "name": "PhaseMinutes7",
+              "width": 55.92,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "3",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "text",
+              "id": "ebIHN",
+              "x": 805.6,
+              "y": 408,
+              "name": "PhaseMinutes8",
+              "width": 186.4,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "10",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "frame",
+              "id": "l1AcB2",
+              "x": 32,
+              "y": 166,
+              "name": "SummaryStats",
+              "width": 960,
+              "height": 48,
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Ub08o",
+                  "name": "TimeInGoal",
+                  "context": "Część czasu treningu z tętnem w zakresie fazy.",
+                  "gap": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "jDBYU",
+                      "name": "TimeInGoalIcon",
+                      "width": 26,
+                      "height": 26,
+                      "library": "lucide",
+                      "icon": "target",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "wpMNd",
+                      "name": "TimeInGoalValue",
+                      "fill": "$ink",
+                      "fontFamily": "$num",
+                      "fontSize": 44,
+                      "fontWeight": "600",
+                      "lineHeight": 1,
+                      "content": "78%"
+                    },
+                    {
+                      "type": "text",
+                      "id": "r99kT",
+                      "name": "TimeInGoalUnit",
+                      "fill": "$muted",
+                      "fontFamily": "$txt",
+                      "fontSize": 22,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "w celu"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Nwm7f",
+                  "name": "AverageHeartRate",
+                  "context": "śr. bpm",
+                  "gap": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "wWAJY",
+                      "name": "AverageHeartRateIcon",
+                      "width": 26,
+                      "height": 26,
+                      "library": "lucide",
+                      "icon": "heart",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "E1pLbG",
+                      "name": "AverageHeartRateValue",
+                      "fill": "$ink",
+                      "fontFamily": "$num",
+                      "fontSize": 44,
+                      "fontWeight": "600",
+                      "lineHeight": 1,
+                      "content": "136"
+                    },
+                    {
+                      "type": "text",
+                      "id": "N4FrF",
+                      "name": "AverageHeartRateUnit",
+                      "fill": "$muted",
+                      "fontFamily": "$txt",
+                      "fontSize": 22,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "śr. bpm"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "CTspW",
+                  "name": "AveragePace",
+                  "context": "śr. min/km",
+                  "gap": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "gE8jA",
+                      "name": "AveragePaceIcon",
+                      "width": 26,
+                      "height": 26,
+                      "library": "lucide",
+                      "icon": "footprints",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fC8oL",
+                      "name": "AveragePaceValue",
+                      "fill": "$ink",
+                      "fontFamily": "$num",
+                      "fontSize": 44,
+                      "fontWeight": "600",
+                      "lineHeight": 1,
+                      "content": "7:13"
+                    },
+                    {
+                      "type": "text",
+                      "id": "S289b1",
+                      "name": "AveragePaceUnit",
+                      "fill": "$muted",
+                      "fontFamily": "$txt",
+                      "fontSize": 22,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "śr. min/km"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "DmYKm",
+                  "name": "Distance",
+                  "context": "km",
+                  "gap": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "uoF3e",
+                      "name": "DistanceIcon",
+                      "width": 26,
+                      "height": 26,
+                      "library": "lucide",
+                      "icon": "route",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "T7hTd",
+                      "name": "DistanceValue",
+                      "fill": "$ink",
+                      "fontFamily": "$num",
+                      "fontSize": 44,
+                      "fontWeight": "600",
+                      "lineHeight": 1,
+                      "content": "2,95"
+                    },
+                    {
+                      "type": "text",
+                      "id": "DSEt7",
+                      "name": "DistanceUnit",
+                      "fill": "$muted",
+                      "fontFamily": "$txt",
+                      "fontSize": 22,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "km"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Ko77C",
+              "x": 0,
+              "y": 236,
+              "name": "WholeWorkoutChart",
+              "context": "Górny tor: tętno na tle celów wszystkich faz. Dolny tor: prędkość linią, nachylenie wypełnieniem. Oś czasu jest taka jak w planie. Dane z zapisu przebiegu treningu.",
+              "width": 1024,
+              "height": 164,
+              "layout": "none",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "lfNnE",
+                  "x": 32,
+                  "y": 27.60000000000001,
+                  "name": "PhaseGoal1",
+                  "width": 130.48000000000002,
+                  "height": 52.89999999999999,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "ulg2V",
+                  "x": 166.48000000000002,
+                  "y": 4.6000000000000085,
+                  "name": "PhaseGoal2",
+                  "width": 149.12,
+                  "height": 23,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "uI8tz",
+                  "x": 319.6,
+                  "y": 27.60000000000001,
+                  "name": "PhaseGoal3",
+                  "width": 55.92,
+                  "height": 52.89999999999999,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "xNy1B",
+                  "x": 379.52000000000004,
+                  "y": 4.6000000000000085,
+                  "name": "PhaseGoal4",
+                  "width": 149.12,
+                  "height": 23,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "I22hDZ",
+                  "x": 532.6400000000001,
+                  "y": 27.60000000000001,
+                  "name": "PhaseGoal5",
+                  "width": 55.92,
+                  "height": 52.89999999999999,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "MN1R2",
+                  "x": 592.5600000000001,
+                  "y": 4.6000000000000085,
+                  "name": "PhaseGoal6",
+                  "width": 149.12,
+                  "height": 23,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "Lhm6l",
+                  "x": 745.6800000000001,
+                  "y": 27.60000000000001,
+                  "name": "PhaseGoal7",
+                  "width": 55.92,
+                  "height": 52.89999999999999,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "rectangle",
+                  "id": "t2G62y",
+                  "x": 805.6,
+                  "y": 27.60000000000001,
+                  "name": "PhaseGoal8",
+                  "width": 186.4,
+                  "height": 52.89999999999999,
+                  "fill": "$targetSoft",
+                  "cornerRadius": 3
+                },
+                {
+                  "type": "path",
+                  "id": "CKBW7",
+                  "x": 0,
+                  "y": 0,
+                  "name": "InclineArea",
+                  "width": 1024,
+                  "height": 164,
+                  "fill": "$line",
+                  "geometry": "M32 157.3h93.2v-6.6h37.3v-6.7h78.5v6.7h74.6v6.6h59.9v-6.6h65.2v0 13.3h-408.7z",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    164
+                  ]
+                },
+                {
+                  "type": "path",
+                  "id": "uqswg",
+                  "x": 0,
+                  "y": 0,
+                  "name": "SpeedTrace",
+                  "width": 1024,
+                  "height": 164,
+                  "stroke": "$ink",
+                  "strokeWidth": 4,
+                  "strokeLinecap": "round",
+                  "strokeLinejoin": "round",
+                  "geometry": "M32 144.3h37.3v-8.1h55.9v-2.3h37.3v-27.6h41.3v2.3h37.2v3.4h46.6v2.3h28v26.5h32v-2.3h27.9v-31h32v1.1h18.6v2.3h14.6v0",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    164
+                  ]
+                },
+                {
+                  "type": "path",
+                  "id": "wYD2V",
+                  "x": 0,
+                  "y": 0,
+                  "name": "HeartRateTrace",
+                  "width": 1024,
+                  "height": 164,
+                  "stroke": "$live",
+                  "strokeWidth": 5,
+                  "strokeLinecap": "round",
+                  "strokeLinejoin": "round",
+                  "geometry": "M32 92c6.2 0 12.4 0 18.6 0 12.5 0 24.9-21.5 37.3-27.6 12.4-6.1 24.9-10.7 37.3-13.8 12.4-3.1 24.9-3.4 37.3-6.9 7.5-2.1 15.1-10.7 22.6-13.8 12.4-5.1 24.9-9.3 37.3-11.5 12.4-2.2 24.9-3.8 37.3-4.6 18.6-1.2 37.3-2.3 55.9-2.3 7.5 0 15.1 11.3 22.6 18.4 6.3 5.8 12.5 16.5 18.7 20.7 6.2 4.2 12.4 9.2 18.6 9.2 7.6 0 15.1-18.6 22.7-25.3 6.2-5.5 12.4-11.9 18.6-13.8 8-2.4 15.9-3.1 23.9-4.6",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    164
+                  ]
+                },
+                {
+                  "type": "icon",
+                  "id": "o59p3I",
+                  "x": 6,
+                  "y": 36,
+                  "name": "HeartRateLane",
+                  "width": 20,
+                  "height": 20,
+                  "library": "lucide",
+                  "icon": "heart",
+                  "fill": "$live"
+                },
+                {
+                  "type": "icon",
+                  "id": "ZqaNg",
+                  "x": 6,
+                  "y": 106,
+                  "name": "SpeedLane",
+                  "width": 20,
+                  "height": 20,
+                  "library": "lucide",
+                  "icon": "gauge",
+                  "fill": "$ink"
+                },
+                {
+                  "type": "icon",
+                  "id": "P0myb",
+                  "x": 6,
+                  "y": 144,
+                  "name": "InclineLane",
+                  "width": 20,
+                  "height": 20,
+                  "library": "lucide",
+                  "icon": "trending-up",
+                  "fill": "$muted"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "CODwn",
+              "x": 212,
+              "y": 528,
+              "name": "CloseSummary",
+              "context": "Wraca do ekranu startowego.",
+              "width": 600,
+              "height": 96,
+              "fill": "$ink",
+              "cornerRadius": 6,
+              "gap": 14,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "mPKdp",
+                  "name": "CloseSummaryIcon",
+                  "width": 32,
+                  "height": 32,
+                  "library": "lucide",
+                  "icon": "check",
+                  "fill": "$bg"
+                },
+                {
+                  "type": "text",
+                  "id": "D8U4D",
+                  "name": "CloseSummaryLabel",
+                  "fill": "$bg",
+                  "fontFamily": "$txt",
+                  "fontSize": 30,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "content": "Gotowe"
                 }
               ]
             }
