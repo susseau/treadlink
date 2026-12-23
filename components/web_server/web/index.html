@@ -48,8 +48,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,sa
 .connected-addr{font-size:0.75em;color:var(--text-sec)}
 .section-label{font-size:0.8em;font-weight:500;color:var(--text-sec);margin-bottom:6px;margin-top:14px}
 .section-label:first-child{margin-top:0}
-input,select{width:100%;padding:10px 12px;border:1px solid var(--card-border);border-radius:8px;background:var(--bg);color:var(--text);font-size:0.9em;outline:none;transition:border-color 0.15s}
-input:focus,select:focus{border-color:var(--accent)}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--card-border);border-radius:8px;background:var(--bg);color:var(--text);font-size:0.9em;outline:none;transition:border-color 0.15s}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 .form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .form-label{font-size:0.72em;color:var(--text-sec);margin-bottom:4px}
 .check-row{display:flex;align-items:center;gap:8px;padding:8px 0;cursor:pointer;font-size:0.88em}
@@ -83,6 +83,10 @@ input:focus,select:focus{border-color:var(--accent)}
 .sim-banner.active{background:rgba(102,187,106,0.12);color:var(--green);border:1px solid rgba(102,187,106,0.25)}
 .sim-banner.inactive{background:var(--bg);color:var(--text-sec);border:1px solid var(--card-border)}
 .card-title{font-size:0.75em;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-sec);margin-bottom:12px}
+.wk-steps{margin-top:14px;font-size:0.9em}
+.wk-steps summary{color:var(--text-sec);cursor:pointer}
+.wk-steps textarea{margin-top:10px;font-family:'SF Mono',Menlo,'Cascadia Code',Consolas,monospace;resize:vertical}
+.wk-steps-preview{margin-top:8px;color:var(--text-sec);line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
 /* The console overlay covers the top and bottom 20% of the tablet screen, so the live view keeps everything in the middle 60% */
 .workout-live{position:fixed;inset:0;background:var(--bg);z-index:5;display:none}
 .workout-live.show{display:block}
@@ -119,6 +123,12 @@ input:focus,select:focus{border-color:var(--accent)}
   <div class="form-label" style="margin-top:8px">Czas (min)</div>
   <input type="number" id="wk-minutes" step="1" min="1" max="120" value="10">
   <button class="btn btn-accent" onclick="startWorkout()" style="margin-top:14px">Rozpocznij</button>
+  <details class="wk-steps">
+    <summary>Trening z kroków (JSON)</summary>
+    <textarea id="wk-steps-json" rows="10" spellcheck="false" autocomplete="off" aria-label="Trening z kroków (JSON)" oninput="renderWorkoutPreview()"></textarea>
+    <div class="wk-steps-preview" id="wk-steps-preview"></div>
+    <button class="btn btn-accent" id="wk-steps-start" onclick="startWorkoutFromText()" style="margin-top:14px">Rozpocznij z kroków</button>
+  </details>
   <a class="btn" id="wk-trace" href="/api/workout/trace" download="przebieg-treningu.csv" style="display:none;margin-top:8px">Pobierz przebieg</a>
 </div>
 
@@ -490,10 +500,17 @@ const WORKOUT_VIEWS = {
 };
 
 const WORKOUT_START_ERRORS = {
-  invalid_workout: 'Nieprawidłowy zakres albo czas',
+  invalid_workout: 'Nieprawidłowy trening: sprawdź zakresy, czasy i limit tętna',
   no_control: 'Brak sterowania bieżnią',
   workout_active: 'Trening już trwa'
 };
+
+const WORKOUT_JUMP_LABELS = {
+  boost: 'z nadbiciem',
+  direct: 'wprost'
+};
+
+const WORKOUT_TEXT_KEY = 'treadlink-workout-json';
 
 function renderWorkout(w, liveHr, liveSpeedKmh) {
   const active = w.state !== 'idle';
@@ -517,18 +534,131 @@ async function startWorkout() {
       duration_s: parseInt($('wk-minutes').value) * 60
     }]
   };
+  await sendWorkout(JSON.stringify(body));
+}
+
+async function startWorkoutFromText() {
+  const text = $('wk-steps-json').value;
+  const started = await sendWorkout(text);
+  if (started) saveWorkoutText(text);
+}
+
+// Resolves to true when the device accepted the workout
+async function sendWorkout(body) {
   try {
     const r = await fetch('/api/workout/start', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(body)
+      body: body
     });
     const d = await r.json();
     if (d.error) {
       showToast(WORKOUT_START_ERRORS[d.error] || 'Nie udało się rozpocząć treningu', false);
-      return;
+      return false;
     }
     poll();
-  } catch(e) { showToast('Brak połączenia z urządzeniem', false); }
+    return true;
+  } catch(e) {
+    showToast('Brak połączenia z urządzeniem', false);
+    return false;
+  }
+}
+
+function saveWorkoutText(text) {
+  try {
+    localStorage.setItem(WORKOUT_TEXT_KEY, text);
+  } catch(e) {
+    // Blocked or full storage only costs the text after a reload; the workout has started
+    console.warn('Workout text not saved', e);
+  }
+}
+
+function restoreWorkoutText() {
+  $('wk-steps-json').value = readSavedWorkoutText();
+  renderWorkoutPreview();
+}
+
+function readSavedWorkoutText() {
+  try {
+    return localStorage.getItem(WORKOUT_TEXT_KEY) || '';
+  } catch(e) {
+    // Blocked storage must not stop the rest of the panel from loading
+    console.warn('Workout text not restored', e);
+    return '';
+  }
+}
+
+function renderWorkoutPreview() {
+  const text = $('wk-steps-json').value;
+  const parsed = parseWorkoutText(text);
+  $('wk-steps-start').disabled = !parsed.ok;
+  if (text.trim() === '') {
+    $('wk-steps-preview').textContent = '';
+    return;
+  }
+  $('wk-steps-preview').textContent = parsed.ok ? describeWorkout(parsed.plan) : 'Nieprawidłowy trening';
+}
+
+// The rules come from the device parser, components/api_json/workout_plan_json.c. The panel checks
+// only the shape on purpose: ranges, limits and whole numbers in steps are left to the device
+function parseWorkoutText(text) {
+  let plan;
+  try {
+    plan = JSON.parse(text);
+  } catch(e) {
+    return {ok: false};
+  }
+  return hasWorkoutShape(plan) ? {ok: true, plan} : {ok: false};
+}
+
+function hasWorkoutShape(plan) {
+  return isKnownJump(plan?.jump)
+    && isFilledList(plan?.steps)
+    && plan.steps.every(item => isWorkoutGroup(item) ? hasGroupShape(item) : hasStepShape(item));
+}
+
+function isKnownJump(jump) {
+  return jump === undefined || Object.keys(WORKOUT_JUMP_LABELS).includes(jump);
+}
+
+function isFilledList(list) {
+  return Array.isArray(list) && list.length > 0;
+}
+
+function isWorkoutGroup(item) {
+  return item?.repeat !== undefined;
+}
+
+function hasGroupShape(group) {
+  return Number.isInteger(group.repeat) && group.repeat >= 1
+    && isFilledList(group.steps)
+    && group.steps.every(step => !isWorkoutGroup(step) && hasStepShape(step));
+}
+
+function hasStepShape(step) {
+  return ['hr_low', 'hr_high', 'duration_s'].every(key => typeof step?.[key] === 'number');
+}
+
+function describeWorkout(plan) {
+  return [
+    describeWorkoutItems(plan.steps),
+    'Kroki: ' + sumWorkoutSteps(plan.steps, () => 1),
+    'Czas: ' + formatElapsed(sumWorkoutSteps(plan.steps, step => step.duration_s)),
+    'Skok: ' + WORKOUT_JUMP_LABELS[plan.jump || 'boost']
+  ].join('\n');
+}
+
+function describeWorkoutItems(items) {
+  return items.map(item => isWorkoutGroup(item)
+    ? item.repeat + '× (' + describeWorkoutItems(item.steps) + ')'
+    : item.hr_low + '–' + item.hr_high + ' · ' + formatElapsed(item.duration_s)
+  ).join(', ');
+}
+
+// Multiplies instead of expanding the groups, because a pasted repeat can be huge
+function sumWorkoutSteps(items, valueOfStep) {
+  return items.reduce((sum, item) => sum + (isWorkoutGroup(item)
+    ? item.repeat * sumWorkoutSteps(item.steps, valueOfStep)
+    : valueOfStep(item)), 0);
 }
 
 async function stopWorkout() {
@@ -1164,6 +1294,7 @@ simUpdateBanner();
 
 $('cfg-wifi-mode').addEventListener('change', toggleStaFields);
 loadConfig();
+restoreWorkoutText();
 
 let pollTimer = setInterval(poll, 1000);
 let logTimer = setInterval(pollLog, 2000);

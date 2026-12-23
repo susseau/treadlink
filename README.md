@@ -228,6 +228,12 @@ The web interface provides:
     cannot contain another group
   - limits — up to 64 steps after the groups are expanded, each step at least
     30 s, the whole workout 60–7200 s, the body up to 4096 bytes
+
+  In the panel, paste the JSON under "Trening z kroków (JSON)" in the workout
+  card. A preview shows the steps and groups, the number of steps, the total
+  time and the kind of jump; then press "Rozpocznij z kroków". The panel
+  remembers the last text that started a workout and fills it in after a
+  reload.
 - **Workout trace** — after a workout, "Pobierz przebieg" in the workout
   card downloads `przebieg-treningu.csv`: every 5 s the heart rate, its
   average, the speed, the target speed and the regulator's corrections. The
