@@ -41,6 +41,10 @@ type Garmin interface {
 
 type Tokens interface {
 	Access(ctx context.Context) (string, error)
+	// Renew returns another token than access, which Garmin rejected.
+	Renew(ctx context.Context, access string) (string, error)
+	// Reject remembers that Garmin accepts neither access nor a token renewed from it.
+	Reject(access string)
 }
 
 type Service struct {
@@ -56,14 +60,7 @@ func (s *Service) Today(ctx context.Context) (Workout, error) {
 		return Workout{}, fmt.Errorf("load zone %s: %w", planZone, err)
 	}
 	date := s.Now().In(zone).Format(dateLayout)
-	accessToken, err := s.Tokens.Access(ctx)
-	if err != nil {
-		return Workout{}, err
-	}
-	source, err := s.fetchPlanned(ctx, accessToken, date)
-	if errors.Is(err, garmin.ErrUnauthorized) {
-		return Workout{}, fmt.Errorf("%w: %w", garmin.ErrLoginRequired, err)
-	}
+	source, err := s.fetchWithToken(ctx, date)
 	if err != nil {
 		return Workout{}, err
 	}
@@ -72,6 +69,29 @@ func (s *Service) Today(ctx context.Context) (Workout, error) {
 		return Workout{}, err
 	}
 	return Workout{Name: source.Name, Date: date, Steps: steps}, nil
+}
+
+// fetchWithToken asks Garmin once more with a renewed token when it rejects the first one: an
+// access token can stop working before its expiry time. A second rejection needs a new login.
+func (s *Service) fetchWithToken(ctx context.Context, date string) (garmin.Workout, error) {
+	accessToken, err := s.Tokens.Access(ctx)
+	if err != nil {
+		return garmin.Workout{}, err
+	}
+	source, err := s.fetchPlanned(ctx, accessToken, date)
+	if !errors.Is(err, garmin.ErrUnauthorized) {
+		return source, err
+	}
+	renewedToken, err := s.Tokens.Renew(ctx, accessToken)
+	if err != nil {
+		return garmin.Workout{}, err
+	}
+	source, err = s.fetchPlanned(ctx, renewedToken, date)
+	if errors.Is(err, garmin.ErrUnauthorized) {
+		s.Tokens.Reject(renewedToken)
+		return garmin.Workout{}, fmt.Errorf("%w: %w", garmin.ErrLoginRequired, err)
+	}
+	return source, err
 }
 
 // fetchPlanned returns the workout the plan has on date.

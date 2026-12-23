@@ -37,13 +37,18 @@ func main() {
 	if err != nil {
 		log.Fatalf("configuration: %v", err)
 	}
+	garminClient := garmin.NewClient()
+	tokens := newTokens(settings, garminClient)
 	server := &http.Server{
 		Addr:              settings.listenAddr,
-		Handler:           newHandler(settings, garmin.NewClient(), time.Now),
+		Handler:           newHandler(settings, tokens, garminClient, time.Now),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
+	terminated, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	defer stop()
+	go tokens.Run(terminated)
 	log.Printf("garmin-sync %s listens on %s", version, settings.listenAddr)
-	if err := serveUntilTerminated(server); err != nil {
+	if err := serveUntilTerminated(terminated, server); err != nil {
 		log.Fatalf("server: %v", err)
 	}
 }
@@ -80,8 +85,11 @@ func envOr(name, fallback string) string {
 	return fallback
 }
 
-func newHandler(settings config, garminClient *garmin.Client, now func() time.Time) http.Handler {
-	tokens := token.NewSource(token.File{Path: settings.tokenFile})
+func newTokens(settings config, garminClient *garmin.Client) *token.Source {
+	return token.NewSource(token.File{Path: settings.tokenFile}, garminClient.Refresh)
+}
+
+func newHandler(settings config, tokens *token.Source, garminClient *garmin.Client, now func() time.Time) http.Handler {
 	service := &today.Service{
 		Garmin: garminClient,
 		Tokens: tokens,
@@ -95,11 +103,9 @@ func newHandler(settings config, garminClient *garmin.Client, now func() time.Ti
 	})
 }
 
-// serveUntilTerminated lets the requests in progress finish after SIGTERM, for at most
+// serveUntilTerminated lets the requests in progress finish after terminated ends, for at most
 // shutdownTimeout.
-func serveUntilTerminated(server *http.Server) error {
-	terminated, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
-	defer stop()
+func serveUntilTerminated(terminated context.Context, server *http.Server) error {
 	failed := make(chan error, 1)
 	go func() { failed <- server.ListenAndServe() }()
 	select {

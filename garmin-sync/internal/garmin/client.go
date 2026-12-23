@@ -12,7 +12,8 @@ import (
 	"net/url"
 )
 
-// ErrUnauthorized means Garmin answered 401: the access token is not accepted.
+// ErrUnauthorized means Garmin does not accept the token: 401 to a request, 400 or 401 to a
+// refresh.
 var ErrUnauthorized = errors.New("token rejected")
 
 const (
@@ -24,12 +25,17 @@ const (
 
 // Client asks the Garmin Connect API of the mobile app.
 type Client struct {
-	HTTP   *http.Client
-	APIURL string
+	HTTP     *http.Client
+	APIURL   string
+	TokenURL string
 }
 
 func NewClient() *Client {
-	return &Client{HTTP: http.DefaultClient, APIURL: "https://connectapi.garmin.com"}
+	return &Client{
+		HTTP:     http.DefaultClient,
+		APIURL:   "https://connectapi.garmin.com",
+		TokenURL: "https://diauth.garmin.com/di-oauth2-service/oauth/token",
+	}
 }
 
 // PlanEntry is one day of the training plan.
@@ -100,11 +106,16 @@ func (c *Client) Workout(ctx context.Context, accessToken, uuid string) (Workout
 	return response.workout(), nil
 }
 
-// fetch decodes a 200 answer into result. Its errors name only the operation and the status:
-// response bodies, tokens and workout identifiers are private.
+// fetch sends request with the access token and decodes a 200 answer into result.
 func (c *Client) fetch(operation string, request *http.Request, accessToken string, result any) error {
-	setAppHeaders(request.Header)
 	request.Header.Set("Authorization", "Bearer "+accessToken)
+	return c.send(operation, request, result)
+}
+
+// send decodes a 200 answer into result. Its errors name only the operation and the status:
+// response bodies, tokens and workout identifiers are private.
+func (c *Client) send(operation string, request *http.Request, result any) error {
+	setAppHeaders(request.Header)
 	response, err := c.HTTP.Do(request)
 	if err != nil {
 		return fmt.Errorf("%s: %w", operation, withoutURL(err))
@@ -114,12 +125,22 @@ func (c *Client) fetch(operation string, request *http.Request, accessToken stri
 		return fmt.Errorf("%s: %w", operation, ErrUnauthorized)
 	}
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: HTTP %d", operation, response.StatusCode)
+		return statusError{operation: operation, status: response.StatusCode}
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, maxResponseBytes)).Decode(result); err != nil {
 		return fmt.Errorf("%s: unknown response shape: %w", operation, withoutURL(err))
 	}
 	return nil
+}
+
+// statusError is an answer with a status the client has no meaning for.
+type statusError struct {
+	operation string
+	status    int
+}
+
+func (e statusError) Error() string {
+	return fmt.Sprintf("%s: HTTP %d", e.operation, e.status)
 }
 
 // Garmin answered 200 to a trial request on a real account with exactly these headers.
