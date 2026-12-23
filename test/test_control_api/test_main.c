@@ -211,6 +211,21 @@ void test_speed_is_sent_within_limits(void)
     TEST_ASSERT_EQUAL_INT(CMDQ_NORMAL, s_sent_priority);
 }
 
+void test_no_control_reports_conflict(void)
+{
+    s_has_control = false;
+    post_control("{\"action\":\"stop\"}");
+    assert_response("409 Conflict", "{\"error\":\"no_control\",\"msg\":\"Treadmill control not available\"}");
+    assert_nothing_sent();
+}
+
+void test_failed_command_reports_conflict(void)
+{
+    s_command_result = ESP_ERR_INVALID_STATE;
+    post_control("{\"action\":\"stop\"}");
+    assert_response("409 Conflict", "{\"error\":\"command_failed\"}");
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -220,5 +235,7 @@ int main(void)
     RUN_TEST(test_text_incline_is_rejected);
     RUN_TEST(test_unknown_action_with_control_sends_nothing);
     RUN_TEST(test_speed_is_sent_within_limits);
+    RUN_TEST(test_no_control_reports_conflict);
+    RUN_TEST(test_failed_command_reports_conflict);
     return UNITY_END();
 }
