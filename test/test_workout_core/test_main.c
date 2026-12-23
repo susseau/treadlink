@@ -1,3 +1,5 @@
+// Workout state machine, its log and trace samples; setUp resets the harness, nothing else to clean up.
+// Run: pio test -e native -f test_workout_core
 #include <string.h>
 #include <unity.h>
 #include "hr_regulator.h"

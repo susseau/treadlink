@@ -1,3 +1,5 @@
+// Workout steps: boundaries, remaining time and the trace step; setUp resets the harness, nothing else to clean up.
+// Run: pio test -e native -f test_workout_steps
 #include <limits.h>
 #include <unity.h>
 #include "workout.h"

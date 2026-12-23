@@ -1,3 +1,5 @@
+// Speed jump at the start of a workout step; setUp resets the harness, nothing else to clean up.
+// Run: pio test -e native -f test_workout_jump
 #include <string.h>
 #include <unity.h>
 #include "workout.h"
