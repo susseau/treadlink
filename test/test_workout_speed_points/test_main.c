@@ -1,5 +1,6 @@
 #include <string.h>
 #include <unity.h>
+#include "hr_speed_memory.h"
 #include "step_points.h"
 #include "workout.h"
 #include "workout_harness.h"
@@ -12,6 +13,8 @@
 #define NO_HR 0
 #define LONG_STEP_S 180
 #define SHORT_STEP_S 60
+#define CUT_STEP_S 300
+#define MIN_KMH 1.6f
 #define PREVIOUS_STEP_SOURCE "poprzednie powtórzenie"
 #define STEP_C_ESTIMATE_LOG "Krok 3: skok do 11.0 km/h, źródło: oszacowanie"
 
@@ -39,6 +42,26 @@ static const workout_plan_t PLAN_WITHOUT_C = {
 
 static const workout_plan_t PLAN_WITHOUT_A = {
     .steps = { STEP_B, STEP_C }, .step_count = 2, .jump = WORKOUT_JUMP_DIRECT,
+};
+
+static const workout_plan_t PLAN_A = {
+    .steps = { STEP_A }, .step_count = 1, .jump = WORKOUT_JUMP_DIRECT,
+};
+
+static const workout_plan_t PLAN_B = {
+    .steps = { STEP_B }, .step_count = 1, .jump = WORKOUT_JUMP_DIRECT,
+};
+
+// B is long enough to end the workout inside it
+static const workout_plan_t PLAN_A_LONG_B = {
+    .steps = { STEP_A, { .hr_low = 115, .hr_high = 138, .duration_s = 300 } },
+    .step_count = 2, .jump = WORKOUT_JUMP_DIRECT,
+};
+
+// Its last minute starts at the 240th second
+static const workout_plan_t CUT_STEP_PLAN = {
+    .steps = { { .hr_low = 138, .hr_high = 148, .duration_s = CUT_STEP_S } },
+    .step_count = 1, .jump = WORKOUT_JUMP_DIRECT,
 };
 
 void setUp(void)
@@ -284,6 +307,178 @@ static void test_points_are_in_step_order(void)
     assert_step_point(1, 142.0f, 9.5f);
 }
 
+static void load_memory_point(float hr_bpm, float speed_kmh)
+{
+    hr_speed_memory_t memory = { 0 };
+    hr_speed_memory_put(&memory, (speed_point_t){ .hr_bpm = hr_bpm, .speed_kmh = speed_kmh });
+    workout_load_memory(&harness.workout, &memory);
+}
+
+static void run_workout_a_to_end(void)
+{
+    harness_start_running(&PLAN_A, FAST_KMH);
+    feed_step_a();
+    TEST_ASSERT_EQUAL_INT(WORKOUT_FINISHED, harness_status().state);
+}
+
+// Leaves the workout in step B, 10 s after the point of A
+static void run_step_a_into_long_b(void)
+{
+    harness_start_running(&PLAN_A_LONG_B, FAST_KMH);
+    feed_step_a();
+    feed_seconds(10, SLOW_KMH, SLOW_BPM);
+}
+
+// Stop comes 60 s after the belt slowed to the minimum with the heart rate above the maximum
+static void feed_until_hr_protection_stops(void)
+{
+    feed_seconds(61, MIN_KMH, HR_ABOVE_MAX_BPM);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_STOPPED, harness_status().state);
+}
+
+static void assert_memory_of_step_a_is_taken_once(void)
+{
+    hr_speed_memory_t memory = { 0 };
+    TEST_ASSERT_TRUE(workout_take_unsaved_memory(&harness.workout, &memory));
+    speed_point_t point = { 0 };
+    TEST_ASSERT_TRUE(hr_speed_memory_find(&memory, 143.0f, &point));
+    TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, 142.0f, point.hr_bpm);
+    TEST_ASSERT_FLOAT_WITHIN(HARNESS_FLOAT_TOLERANCE, FAST_KMH, point.speed_kmh);
+
+    TEST_ASSERT_FALSE(workout_take_unsaved_memory(&harness.workout, &memory));
+}
+
+static void assert_nothing_to_save(void)
+{
+    hr_speed_memory_t memory = { 0 };
+    TEST_ASSERT_FALSE(workout_take_unsaved_memory(&harness.workout, &memory));
+}
+
+// B and C alone: a point of an earlier workout can come only from the memory
+static void run_next_workout_to_step_c(void)
+{
+    workout_stop(&harness.workout);
+    harness_start_running(&PLAN_WITHOUT_A, SLOW_KMH);
+    feed_step_b();
+}
+
+static void assert_cut_step_saved_nothing(void)
+{
+    assert_nothing_to_save();
+    run_next_workout_to_step_c();
+    harness_assert_last_log('I', "Krok 2: skok do 11.0 km/h, źródło: oszacowanie");
+    assert_last_speed_command(11.0f);
+}
+
+static void test_next_workout_uses_memory(void)
+{
+    run_workout_a_to_end();
+
+    run_next_workout_to_step_c();
+
+    harness_assert_last_log('I', "Krok 2: skok do 9.7 km/h, źródło: pamięć");
+    assert_last_speed_command(9.7f);
+}
+
+static void test_previous_step_beats_memory(void)
+{
+    load_memory_point(143.0f, 8.0f);
+    harness_start_running(&BASE_PLAN, FAST_KMH);
+    feed_step_a();
+    feed_step_b();
+
+    harness_assert_last_log('I', "Krok 3: skok do 9.7 km/h, źródło: poprzednie powtórzenie");
+    assert_last_speed_command(9.7f);
+}
+
+// A leaves a point in the slot of the loaded one, but only the end of the workout adds it
+static void test_memory_is_fixed_during_workout(void)
+{
+    workout_plan_t plan = BASE_PLAN;
+    plan.steps[2].hr_low = 139;
+    load_memory_point(142.0f, 8.0f);
+    harness_start_running(&plan, FAST_KMH);
+    feed_step_a();
+    feed_step_b();
+
+    harness_assert_last_log('I', "Krok 3: skok do 8.3 km/h, źródło: pamięć");
+    assert_last_speed_command(8.3f);
+}
+
+static void test_memory_is_taken_once(void)
+{
+    run_workout_a_to_end();
+    assert_memory_of_step_a_is_taken_once();
+
+    // The user ends the workout
+    setUp();
+    run_step_a_into_long_b();
+    workout_stop(&harness.workout);
+    assert_memory_of_step_a_is_taken_once();
+
+    // Stop of the heart rate protection
+    setUp();
+    run_step_a_into_long_b();
+    feed_until_hr_protection_stops();
+    assert_memory_of_step_a_is_taken_once();
+
+    // Treadmill lost
+    setUp();
+    run_step_a_into_long_b();
+    workout_on_disconnect(&harness.workout);
+    assert_memory_of_step_a_is_taken_once();
+}
+
+static void test_workout_without_point_saves_nothing(void)
+{
+    harness_start_running(&PLAN_B, SLOW_KMH);
+    feed_step_b();
+    TEST_ASSERT_EQUAL_INT(WORKOUT_FINISHED, harness_status().state);
+
+    assert_nothing_to_save();
+}
+
+// Every end falls between the 245th and the 295th second, inside the measured minute
+static void test_cut_step_saves_nothing(void)
+{
+    // The user ends the workout
+    harness_start_running(&CUT_STEP_PLAN, FAST_KMH);
+    feed_seconds(250, FAST_KMH, FAST_BPM);
+    workout_stop(&harness.workout);
+    assert_cut_step_saved_nothing();
+
+    // Treadmill lost
+    setUp();
+    harness_start_running(&CUT_STEP_PLAN, FAST_KMH);
+    feed_seconds(250, FAST_KMH, FAST_BPM);
+    workout_on_disconnect(&harness.workout);
+    assert_cut_step_saved_nothing();
+
+    // The belt stands for 10 s
+    setUp();
+    harness_start_running(&CUT_STEP_PLAN, FAST_KMH);
+    feed_seconds(250, FAST_KMH, FAST_BPM);
+    feed_standing_seconds(11, FAST_BPM);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, harness_status().state);
+    assert_cut_step_saved_nothing();
+
+    // Stop of the heart rate protection
+    setUp();
+    harness_start_running(&CUT_STEP_PLAN, FAST_KMH);
+    feed_seconds(200, FAST_KMH, FAST_BPM);
+    feed_until_hr_protection_stops();
+    assert_cut_step_saved_nothing();
+}
+
+static void test_unsaved_memory_survives_new_start(void)
+{
+    run_workout_a_to_end();
+    workout_stop(&harness.workout);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, harness_start_workout(&PLAN_B));
+
+    assert_memory_of_step_a_is_taken_once();
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -300,5 +495,12 @@ int main(void)
     RUN_TEST(test_finished_workout_keeps_last_step_point);
     RUN_TEST(test_workout_stopped_mid_step_leaves_no_point_of_that_step);
     RUN_TEST(test_points_are_in_step_order);
+    RUN_TEST(test_next_workout_uses_memory);
+    RUN_TEST(test_previous_step_beats_memory);
+    RUN_TEST(test_memory_is_fixed_during_workout);
+    RUN_TEST(test_memory_is_taken_once);
+    RUN_TEST(test_workout_without_point_saves_nothing);
+    RUN_TEST(test_cut_step_saves_nothing);
+    RUN_TEST(test_unsaved_memory_survives_new_start);
     return UNITY_END();
 }
