@@ -98,6 +98,14 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 .wk-row{display:flex;gap:8vh;font-size:7vh;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
 .wk-unit{font-size:0.45em;color:var(--text-sec);font-weight:500;margin-left:4px}
 .wk-stop{width:auto;padding:1.8vh 8vh;font-size:3.5vh;margin-top:1vh}
+.wk-step{font-size:3.5vh;font-weight:600;line-height:1.1}
+.wk-step-remaining{font-size:9vh;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.wk-next{font-size:3.5vh;color:var(--text-sec);line-height:1.1}
+/* A workout with many steps has three more lines in the same 60vh, so the rest gets smaller */
+.multi-step .wk-band{gap:0.5vh}
+.multi-step .wk-state{font-size:4.5vh}
+.multi-step .wk-hr{font-size:12vh}
+.multi-step .wk-row{font-size:5vh}
 </style>
 </head>
 <body>
@@ -137,6 +145,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
     <div class="wk-state" id="wk-state"></div>
     <div class="wk-hr" id="wk-hr">--</div>
     <div class="wk-range" id="wk-range"></div>
+    <div class="wk-step" id="wk-step"></div>
+    <div class="wk-step-remaining" id="wk-step-remaining"></div>
+    <div class="wk-next" id="wk-next"></div>
     <div class="wk-row">
       <div><span id="wk-speed">--</span><span class="wk-unit">km/h</span></div>
       <div><span id="wk-remaining">--</span><span class="wk-unit">zostało</span></div>
@@ -524,6 +535,30 @@ function renderWorkout(w, liveHr, liveSpeedKmh) {
   $('wk-range').textContent = w.hr_low + '–' + w.hr_high;
   $('wk-speed').textContent = liveSpeedKmh.toFixed(1);
   $('wk-remaining').textContent = formatElapsed(w.remaining_s);
+  renderWorkoutStep(w);
+}
+
+function renderWorkoutStep(w) {
+  const isMultiStep = w.step_count > 1;
+  $('workout-live').classList.toggle('multi-step', isMultiStep);
+  ['wk-step', 'wk-step-remaining', 'wk-next'].forEach(id => {
+    $(id).style.display = isMultiStep ? '' : 'none';
+  });
+  if (!isMultiStep) return;
+
+  $('wk-step').textContent = describeStepPosition(w);
+  $('wk-step-remaining').textContent = formatElapsed(w.step_remaining_s);
+  $('wk-next').textContent = 'Dalej: ' + describeNextStep(w);
+}
+
+function describeStepPosition(w) {
+  const position = 'Krok ' + w.step + '/' + w.step_count;
+  return w.repeat === null ? position : position + ' · powt. ' + w.repeat + '/' + w.repeat_count;
+}
+
+function describeNextStep(w) {
+  if (w.next_duration_s === null) return 'koniec';
+  return describeWorkoutStep({hr_low: w.next_hr_low, hr_high: w.next_hr_high, duration_s: w.next_duration_s});
 }
 
 async function startWorkout() {
@@ -650,8 +685,12 @@ function describeWorkout(plan) {
 function describeWorkoutItems(items) {
   return items.map(item => isWorkoutGroup(item)
     ? item.repeat + '× (' + describeWorkoutItems(item.steps) + ')'
-    : item.hr_low + '–' + item.hr_high + ' · ' + formatElapsed(item.duration_s)
+    : describeWorkoutStep(item)
   ).join(', ');
+}
+
+function describeWorkoutStep(step) {
+  return step.hr_low + '–' + step.hr_high + ' · ' + formatElapsed(step.duration_s);
 }
 
 // Multiplies instead of expanding the groups, because a pasted repeat can be huge

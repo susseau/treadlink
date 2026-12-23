@@ -234,6 +234,11 @@ The web interface provides:
   time and the kind of jump; then press "Rozpocznij z kroków". The panel
   remembers the last text that started a workout and fills it in after a
   reload.
+
+  During a workout with more than one step the view shows the current step
+  and its repetition ("Krok 4/7 · powt. 2/3"), a large countdown of the step,
+  the time left in the whole workout and the next step ("Dalej: 115–138 ·
+  3:00", or "Dalej: koniec" in the last step).
 - **Workout trace** — after a workout, "Pobierz przebieg" in the workout
   card downloads `przebieg-treningu.csv`: every 5 s the heart rate, its
   average, the speed, the target speed and the regulator's corrections. The
