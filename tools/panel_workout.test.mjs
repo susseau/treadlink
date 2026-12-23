@@ -1,4 +1,4 @@
-// Tests the workout form of components/web_server/web/index.html.
+// Tests the workout form and the live workout view of components/web_server/web/index.html.
 // Run: node --test tools/panel_workout.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -200,4 +200,64 @@ test('brak localStorage nie psuje panelu', async () => {
 
   assert.equal(workoutStarts(requests).length, 1);
   assert.equal(panel.getElementById('toast').textContent, '');
+});
+
+// Step 4 of the example: the second repetition of 138–148
+const GROUP_STEP = {
+  state: 'running',
+  hr_low: 138,
+  hr_high: 148,
+  remaining_s: 1295,
+  step: 4,
+  step_count: 7,
+  repeat: 2,
+  repeat_count: 3,
+  step_remaining_s: 95,
+  next_hr_low: 115,
+  next_hr_high: 138,
+  next_duration_s: 180,
+};
+
+const NO_NEXT_STEP = { next_hr_low: null, next_hr_high: null, next_duration_s: null };
+
+function showWorkout(workout) {
+  const panel = loadPanel();
+  panel.context.renderWorkout(workout, 142, 8.5);
+  return panel;
+}
+
+test('krok w grupie', () => {
+  const { getElementById } = showWorkout(GROUP_STEP);
+  assert.equal(getElementById('wk-step').textContent, 'Krok 4/7 · powt. 2/3');
+  assert.equal(getElementById('wk-step-remaining').textContent, '1:35');
+  assert.equal(getElementById('wk-next').textContent, 'Dalej: 115–138 · 3:00');
+});
+
+test('krok poza grupą', () => {
+  const { getElementById } = showWorkout({
+    ...GROUP_STEP,
+    step: 1,
+    repeat: null,
+    repeat_count: null,
+  });
+  assert.equal(getElementById('wk-step').textContent, 'Krok 1/7');
+});
+
+test('ostatni krok', () => {
+  const { getElementById } = showWorkout({ ...GROUP_STEP, step: 7, repeat: 3, ...NO_NEXT_STEP });
+  assert.equal(getElementById('wk-next').textContent, 'Dalej: koniec');
+});
+
+test('trening jednokrokowy bez zmian', () => {
+  const { getElementById } = showWorkout({
+    ...GROUP_STEP,
+    step: 1,
+    step_count: 1,
+    repeat: null,
+    repeat_count: null,
+    ...NO_NEXT_STEP,
+  });
+  for (const id of ['wk-step', 'wk-step-remaining', 'wk-next']) {
+    assert.equal(getElementById(id).style.display, 'none', id);
+  }
 });
