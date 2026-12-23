@@ -9,9 +9,11 @@
 #define MIN_SPEED_KMH 1.6f
 #define FIRST_STEP_S 60
 #define SECOND_STEP_S 120
+#define SHORT_STEP_S 30
 #define OFF_GRID_MAX_KMH 10.06f
 #define TRACE_PERIOD_S 5
 #define JUMP_LOG_FRAGMENT "skok do"
+#define UNCONFIRMED_JUMP_LOG "Brak potwierdzenia skoku prędkości w 30 s"
 
 // A 117-137 for 60 s, then B 138-148: at 6.0 km/h and 127 bpm the jump targets 9.2 km/h
 // and boosts to 10.8 km/h. T0 in the comments is the tick of the step boundary.
@@ -30,6 +32,16 @@ static const workout_plan_t DOWN_PLAN = {
         { .hr_low = 115, .hr_high = 138, .duration_s = SECOND_STEP_S },
     },
     .step_count = 2,
+};
+
+// The base plan with B cut to 30 s by a third step C 115-138
+static const workout_plan_t THREE_STEP_PLAN = {
+    .steps = {
+        { .hr_low = 117, .hr_high = 137, .duration_s = FIRST_STEP_S },
+        { .hr_low = 138, .hr_high = 148, .duration_s = SHORT_STEP_S },
+        { .hr_low = 115, .hr_high = 138, .duration_s = 60 },
+    },
+    .step_count = 3,
 };
 
 // Speed the treadmill reports; it follows the last command unless a test holds it
@@ -151,6 +163,14 @@ static void assert_no_jump_log(void)
     TEST_ASSERT_LESS_OR_EQUAL_INT(HARNESS_MAX_RECORDED, harness.log_count);
     for (int i = 0; i < harness.log_count; i++) {
         TEST_ASSERT_NULL_MESSAGE(strstr(harness.log_texts[i], JUMP_LOG_FRAGMENT), harness.log_texts[i]);
+    }
+}
+
+static void assert_no_warning_log(void)
+{
+    TEST_ASSERT_LESS_OR_EQUAL_INT(HARNESS_MAX_RECORDED, harness.log_count);
+    for (int i = 0; i < harness.log_count; i++) {
+        TEST_ASSERT_NOT_EQUAL_CHAR_MESSAGE('W', harness.log_levels[i], harness.log_texts[i]);
     }
 }
 
@@ -489,23 +509,108 @@ static void test_console_limit_ends_jump(void)
 // C starts 30 s into the approach of B; its target is 10.8 + (126.5 - 127) / 5 = 10.7 km/h
 static void test_next_step_replaces_jump(void)
 {
-    workout_plan_t plan = {
-        .steps = {
-            { .hr_low = 117, .hr_high = 137, .duration_s = FIRST_STEP_S },
-            { .hr_low = 138, .hr_high = 148, .duration_s = 30 },
-            { .hr_low = 115, .hr_high = 138, .duration_s = 60 },
-        },
-        .step_count = 3,
-    };
-    start_running_at(&plan, SPEED_KMH);
+    start_running_at(&THREE_STEP_PLAN, SPEED_KMH);
     feed_seconds(FIRST_STEP_S, HR_BPM);
     harness_assert_speed_command(0, 10.8f, false);
 
-    feed_seconds(30, HR_BPM);
+    feed_seconds(SHORT_STEP_S, HR_BPM);
     harness_assert_last_log('I', "Krok 3: skok do 10.7 km/h, źródło: oszacowanie");
 
     feed_seconds(40, HR_BPM);
     assert_no_command_of(9.2f);
+}
+
+static void test_unconfirmed_jump_goes_to_regulator(void)
+{
+    start_base_jump();
+    hold_belt_at(SPEED_KMH);
+
+    feed_seconds(29, HR_BPM);
+    assert_no_warning_log();
+    TEST_ASSERT_EQUAL_INT(1, harness.speed_command_count);
+
+    feed_seconds(1, HR_BPM);
+    harness_assert_last_log('W', UNCONFIRMED_JUMP_LOG);
+    TEST_ASSERT_EQUAL_INT(2, harness.speed_command_count);
+    harness_assert_speed_command(1, 6.2f, false);
+
+    feed_seconds(80, HR_BPM);
+    assert_no_command_of(9.2f);
+}
+
+// The regulator command at T0+75 shows that the jump ended with 9.2 km/h still unconfirmed
+static void test_each_command_has_own_deadline(void)
+{
+    start_base_jump();
+    hold_belt_at(SPEED_KMH);
+    feed_seconds(2, HR_BPM);
+    hold_belt_at(10.8f);
+
+    feed_seconds(57, HR_BPM);
+    TEST_ASSERT_EQUAL_INT(1, harness.speed_command_count);
+    feed_seconds(1, HR_BPM);
+    TEST_ASSERT_EQUAL_INT(2, harness.speed_command_count);
+    harness_assert_speed_command(1, 9.2f, false);
+
+    feed_seconds(14, HR_BPM);
+    TEST_ASSERT_EQUAL_INT(2, harness.speed_command_count);
+    feed_seconds(1, HR_BPM);
+    TEST_ASSERT_EQUAL_INT(3, harness.speed_command_count);
+    harness_assert_speed_command(2, 11.0f, false);
+
+    feed_seconds(40, HR_BPM);
+    assert_no_warning_log();
+}
+
+// The average reaches the center 143 at T0+23, so the 15 s of settling end at T0+38
+static void test_new_command_restarts_deadline(void)
+{
+    start_base_jump();
+    hold_belt_at(SPEED_KMH);
+    feed_seconds(14, HR_BPM);
+
+    feed_seconds(8, 143);
+    TEST_ASSERT_EQUAL_INT(1, harness.speed_command_count);
+    feed_seconds(1, 143);
+    TEST_ASSERT_EQUAL_INT(2, harness.speed_command_count);
+    harness_assert_speed_command(1, 9.2f, false);
+
+    feed_seconds(15, 143);
+    assert_no_warning_log();
+}
+
+static void test_skipped_command_has_no_deadline(void)
+{
+    workout_plan_t plan = base_plan_with_second_range(118, 136);
+    start_running_at(&plan, SPEED_KMH);
+    feed_seconds(FIRST_STEP_S, HR_BPM);
+    TEST_ASSERT_EQUAL_INT(0, harness.speed_command_count);
+
+    feed_seconds(40, HR_BPM);
+
+    assert_no_warning_log();
+}
+
+// The target of C is 6.0 + (126.5 - 127) / 5 = 5.9 km/h
+static void test_old_command_waits_for_new_target(void)
+{
+    start_running_at(&THREE_STEP_PLAN, SPEED_KMH);
+    hold_belt_at(SPEED_KMH);
+    feed_seconds(FIRST_STEP_S + SHORT_STEP_S, HR_BPM);
+    TEST_ASSERT_EQUAL_INT(2, harness.speed_command_count);
+    harness_assert_speed_command(1, 5.9f, false);
+    int log_count_at_boundary = harness.log_count;
+
+    hold_belt_at(10.8f);
+    feed_seconds(3, HR_BPM);
+    TEST_ASSERT_EQUAL_INT(2, harness.speed_command_count);
+    TEST_ASSERT_EQUAL_INT(log_count_at_boundary, harness.log_count);
+
+    hold_belt_at(5.9f);
+    feed_seconds(1, HR_BPM);
+    hold_belt_at(10.8f);
+    feed_seconds(1, HR_BPM);
+    harness_assert_last_log('I', "Ręczna zmiana prędkości: 10.8 km/h");
 }
 
 static void test_jump_is_logged(void)
@@ -556,6 +661,11 @@ int main(void)
     RUN_TEST(test_hr_high_ends_jump);
     RUN_TEST(test_console_limit_ends_jump);
     RUN_TEST(test_next_step_replaces_jump);
+    RUN_TEST(test_unconfirmed_jump_goes_to_regulator);
+    RUN_TEST(test_each_command_has_own_deadline);
+    RUN_TEST(test_new_command_restarts_deadline);
+    RUN_TEST(test_skipped_command_has_no_deadline);
+    RUN_TEST(test_old_command_waits_for_new_target);
     RUN_TEST(test_jump_is_logged);
     RUN_TEST(test_trace_marks_phases);
     return UNITY_END();
