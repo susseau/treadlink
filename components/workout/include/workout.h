@@ -61,6 +61,14 @@ typedef struct {
     bool has_target;      // true after the first set_speed or adopted manual change
 } workout_status_t;
 
+// A command replaced before the belt confirmed it may still be executed
+typedef struct {
+    bool active;
+    float awaited_kmh;   // the superseded command, then the newest one
+    float newest_kmh;
+    uint32_t since_ms;
+} command_lag_t;
+
 // Fields are private to the component; the type is public only for static allocation.
 typedef struct {
     workout_io_t io;
@@ -77,12 +85,14 @@ typedef struct {
     uint32_t last_elapsed_rise_ms;
     uint32_t last_hr_packet_ms;
     float telemetry_kmh;
+    uint32_t telemetry_ms;        // when telemetry_kmh came
     uint8_t last_hr_bpm;          // from telemetry, 0 = none
     uint32_t next_trace_ms;
     float floor_kmh;              // speed_min_kmh, or console speed below it
     float target_kmh;
     bool has_target;
     bool target_confirmed;
+    command_lag_t command_lag;
     speed_jump_t jump;            // off outside running
     uint32_t jump_command_ms;     // last command of the jump: its confirmation deadline counts from here
     step_points_t step_points;    // of this workout only: cleared at start

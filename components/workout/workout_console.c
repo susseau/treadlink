@@ -11,6 +11,7 @@
 
 static void clamp_console_speed(workout_t *w, float speed_kmh);
 static void follow_console_speed(workout_t *w, float speed_kmh);
+static void compare_with_target(workout_t *w, float speed_kmh);
 static void adopt_manual_change(workout_t *w, float speed_kmh);
 
 void workout_console_watch(workout_t *w, float speed_kmh)
@@ -45,16 +46,31 @@ static void follow_console_speed(workout_t *w, float speed_kmh)
 {
     if (!w->has_target) return;
 
+    compare_with_target(w, speed_kmh);
+    // Last, because it moves the range the comparison judges the speed by
+    workout_note_belt_speed(w, speed_kmh);
+}
+
+static void compare_with_target(workout_t *w, float speed_kmh)
+{
     float distance_kmh = fabsf(speed_kmh - w->target_kmh);
     if (!w->target_confirmed) {
         w->target_confirmed = distance_kmh <= CONFIRM_TOLERANCE_KMH;
         return;
     }
-    if (distance_kmh > MANUAL_CHANGE_KMH) adopt_manual_change(w, speed_kmh);
+    if (distance_kmh <= MANUAL_CHANGE_KMH) return;
+
+    if (workout_is_command_lag(w, speed_kmh)) {
+        workout_adopt_console_speed(w);
+    } else {
+        adopt_manual_change(w, speed_kmh);
+    }
 }
 
 static void adopt_manual_change(workout_t *w, float speed_kmh)
 {
+    // After the user's decision old commands no longer explain a speed change
+    workout_forget_superseded_command(w);
     workout_jump_cancel(w);
     workout_set_target(w, speed_kmh);
     hr_reg_resync(&w->regulator);

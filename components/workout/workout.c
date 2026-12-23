@@ -98,6 +98,7 @@ void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t n
 
     note_elapsed(w, t, now_ms);
     w->telemetry_kmh = t->speed_kmh;
+    w->telemetry_ms = now_ms;
     w->last_hr_bpm = t->hr_bpm;
     if (w->state == WORKOUT_ARMED) {
         if (t->has_elapsed && t->elapsed_s > w->first_elapsed_s) enter_running(w, now_ms);
