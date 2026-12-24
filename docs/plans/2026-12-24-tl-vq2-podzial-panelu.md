@@ -397,7 +397,9 @@ bez zmiany treści funkcji; w `index.html` blok zastępuje jedna linia
   treścią stderr. `html` dostaje `<script>` + skrypt + `</script>` w miejscu
   znacznika `<script src="app.js"></script>`, zamiana przez funkcję jako drugi
   argument `replace` (treść skryptu może zawierać sekwencje `$` traktowane
-  specjalnie przez `replace`). Komentarz w linii 1 opisuje nowe źródło skryptu.
+  specjalnie przez `replace`). Brak znacznika `<script src="app.js"></script>`
+  w `index.html` rzuca błąd `index.html has no app.js script tag`. Komentarz w
+  linii 1 opisuje nowe źródło skryptu.
 - `tools/panel_render.test.mjs:1`, `tools/panel_workout.test.mjs:1`,
   `tools/panel_layout.test.mjs:1`: komentarz nagłówka wskazuje panel
   (`index.html` ze skryptami `js/` z `app.js.list`) zamiast skryptu w
