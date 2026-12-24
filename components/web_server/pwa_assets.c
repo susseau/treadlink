@@ -7,6 +7,8 @@ static const char *TAG = "pwa_assets";
 
 extern const uint8_t index_html_gz_start[] asm("_binary_index_html_gz_start");
 extern const uint8_t index_html_gz_end[] asm("_binary_index_html_gz_end");
+extern const uint8_t panel_css_gz_start[] asm("_binary_panel_css_gz_start");
+extern const uint8_t panel_css_gz_end[] asm("_binary_panel_css_gz_end");
 extern const uint8_t manifest_start[] asm("_binary_manifest_webmanifest_start");
 extern const uint8_t manifest_end[] asm("_binary_manifest_webmanifest_end");
 extern const uint8_t icon_192_start[] asm("_binary_icon_192_png_start");
@@ -26,13 +28,17 @@ typedef struct {
     const char *content_encoding; // NULL: sent as is
 } pwa_asset_t;
 
-// The panel must load the page of newly flashed firmware at once
+// The panel must load the page and styles of newly flashed firmware at once
 static const pwa_asset_t s_index = {
     .start = index_html_gz_start, .end = index_html_gz_end,
     .content_type = "text/html", .cache_control = "no-cache", .content_encoding = "gzip"
 };
+static const pwa_asset_t s_panel_css = {
+    .start = panel_css_gz_start, .end = panel_css_gz_end,
+    .content_type = "text/css", .cache_control = "no-cache", .content_encoding = "gzip"
+};
 
-// The files change only with a firmware update, so a day of caching costs nothing
+// The remaining files change only with a firmware update, so a day of caching costs nothing
 #define CACHE_FOR_A_DAY "max-age=86400"
 
 static const pwa_asset_t s_manifest = {
@@ -86,6 +92,10 @@ static const httpd_uri_t uri_index = {
     .uri = "/", .method = HTTP_GET, .handler = handler_asset,
     .user_ctx = (void *)&s_index
 };
+static const httpd_uri_t uri_panel_css = {
+    .uri = "/panel.css", .method = HTTP_GET, .handler = handler_asset,
+    .user_ctx = (void *)&s_panel_css
+};
 static const httpd_uri_t uri_manifest = {
     .uri = "/manifest.webmanifest", .method = HTTP_GET, .handler = handler_asset,
     .user_ctx = (void *)&s_manifest
@@ -110,7 +120,8 @@ static const httpd_uri_t uri_favicon_ico = {
 esp_err_t pwa_assets_register(httpd_handle_t server)
 {
     static const httpd_uri_t *const routes[] = {
-        &uri_index, &uri_manifest, &uri_icon_192, &uri_icon_512, &uri_favicon_svg, &uri_favicon_ico
+        &uri_index, &uri_panel_css, &uri_manifest, &uri_icon_192, &uri_icon_512, &uri_favicon_svg,
+        &uri_favicon_ico
     };
     return http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }

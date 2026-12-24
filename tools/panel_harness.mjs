@@ -3,8 +3,11 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const INDEX_HTML = new URL('../components/web_server/web/index.html', import.meta.url);
+const PANEL_CSS = new URL('../components/web_server/web/panel.css', import.meta.url);
+const STYLESHEET_LINK = '<link rel="stylesheet" href="panel.css">';
 
-export const html = fs.readFileSync(INDEX_HTML, 'utf8');
+// The page with its styles inline, so a test can open it without a server
+export const html = inlineStyles(fs.readFileSync(INDEX_HTML, 'utf8'));
 const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
 
 // "workout" of /api/status in step 4 of the README example: the second repetition of 138–148
@@ -45,6 +48,13 @@ export function loadPanel(overrides = {}) {
   });
   vm.runInContext(script, context);
   return { context, getElementById };
+}
+
+function inlineStyles(page) {
+  if (!page.includes(STYLESHEET_LINK)) throw new Error('index.html has no panel.css link');
+  const styles = fs.readFileSync(PANEL_CSS, 'utf8');
+  // A replacement function, because "$" in the styles is special in a replacement string
+  return page.replace(STYLESHEET_LINK, () => `<style>\n${styles}</style>`);
 }
 
 function fakeElement() {
