@@ -1,14 +1,19 @@
-// Runs the panel script of components/web_server/web/index.html on a fake DOM.
+// Runs the panel script, joined by tools/panel_bundle.py from components/web_server/web/js, on a fake DOM.
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const INDEX_HTML = new URL('../components/web_server/web/index.html', import.meta.url);
 const PANEL_CSS = new URL('../components/web_server/web/panel.css', import.meta.url);
+const PANEL_BUNDLE = new URL('./panel_bundle.py', import.meta.url);
 const STYLESHEET_LINK = '<link rel="stylesheet" href="panel.css">';
+const SCRIPT_TAG = '<script src="app.js"></script>';
 
-// The page with its styles inline, so a test can open it without a server
-export const html = inlineStyles(fs.readFileSync(INDEX_HTML, 'utf8'));
-const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
+const script = bundleScripts();
+
+// The page with its styles and script inline, so a test can open it without a server
+export const html = inlineScript(inlineStyles(fs.readFileSync(INDEX_HTML, 'utf8')));
 
 // "workout" of /api/status in step 4 of the README example: the second repetition of 138–148
 export const GROUP_STEP = {
@@ -50,11 +55,24 @@ export function loadPanel(overrides = {}) {
   return { context, getElementById };
 }
 
+function bundleScripts() {
+  const bundle = spawnSync('python3', [fileURLToPath(PANEL_BUNDLE)], { encoding: 'utf8' });
+  if (bundle.error) throw bundle.error;
+  if (bundle.status !== 0) throw new Error(bundle.stderr);
+  return bundle.stdout;
+}
+
 function inlineStyles(page) {
   if (!page.includes(STYLESHEET_LINK)) throw new Error('index.html has no panel.css link');
   const styles = fs.readFileSync(PANEL_CSS, 'utf8');
   // A replacement function, because "$" in the styles is special in a replacement string
   return page.replace(STYLESHEET_LINK, () => `<style>\n${styles}</style>`);
+}
+
+function inlineScript(page) {
+  if (!page.includes(SCRIPT_TAG)) throw new Error('index.html has no app.js script tag');
+  // A replacement function for the same reason as in inlineStyles
+  return page.replace(SCRIPT_TAG, () => `<script>\n${script}</script>`);
 }
 
 function fakeElement() {

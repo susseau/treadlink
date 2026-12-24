@@ -1,4 +1,4 @@
-// Tests the panel script of components/web_server/web/index.html.
+// Tests the panel in components/web_server/web: index.html with the js/ scripts from app.js.list.
 // Run: node --test tools/panel_render.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';

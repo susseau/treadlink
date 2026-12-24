@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const html = readFileSync(new URL('../components/web_server/web/index.html', import.meta.url), 'utf8');
-const block = html.match(/\/\/ wake-lock:start[\s\S]*?\/\/ wake-lock:end/);
+const script = readFileSync(new URL('../components/web_server/web/js/wake-lock.js', import.meta.url), 'utf8');
+const block = script.match(/\/\/ wake-lock:start[\s\S]*?\/\/ wake-lock:end/);
 
 class FakeLock extends EventTarget {
   released = false;
@@ -18,7 +18,7 @@ class FakeLock extends EventTarget {
 
 // answers: queued functions that replace the next request() result; by default it grants a new lock
 function loadPanel({ withApi = true } = {}) {
-  assert.ok(block, 'index.html has no wake-lock block');
+  assert.ok(block, 'js/wake-lock.js has no wake-lock block');
   const page = { hidden: false, requests: 0, answers: [], lock: null };
   const wakeLock = {
     request() {

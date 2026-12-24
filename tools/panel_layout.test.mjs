@@ -1,4 +1,5 @@
-// Measures the live workout view of components/web_server/web/index.html in a headless Chrome.
+// Measures the live workout view of the panel in components/web_server/web (index.html with the js/
+// scripts from app.js.list) in a headless Chrome.
 // Run: node --test tools/panel_layout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
