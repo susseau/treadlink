@@ -19,7 +19,16 @@ test('panel files stay within 500 lines', async () => {
 });
 
 test('a file of 501 lines is reported', async () => {
-  const root = await fixture('js/big.js', 501);
+  const root = await fixture('js/big.js', 'line\n'.repeat(501));
+  try {
+    assert.deepEqual(await findOversizedFiles(root), [{ path: 'js/big.js', lines: 501 }]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a 501-line file without a trailing newline is reported', async () => {
+  const root = await fixture('js/big.js', 'line\n'.repeat(500) + 'line');
   try {
     assert.deepEqual(await findOversizedFiles(root), [{ path: 'js/big.js', lines: 501 }]);
   } finally {
@@ -28,7 +37,7 @@ test('a file of 501 lines is reported', async () => {
 });
 
 test('a file of 500 lines passes', async () => {
-  const root = await fixture('page.html', 500);
+  const root = await fixture('page.html', 'line\n'.repeat(500));
   try {
     assert.deepEqual(await findOversizedFiles(root), []);
   } finally {
@@ -37,7 +46,16 @@ test('a file of 500 lines passes', async () => {
 });
 
 test('vendor files are skipped', async () => {
-  const root = await fixture('vendor/lib.js', 501);
+  const root = await fixture('vendor/lib.js', 'line\n'.repeat(501));
+  try {
+    assert.deepEqual(await findOversizedFiles(root), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('nested vendor files are skipped', async () => {
+  const root = await fixture('js/vendor/lib.js', 'line\n'.repeat(501));
   try {
     assert.deepEqual(await findOversizedFiles(root), []);
   } finally {
@@ -46,7 +64,7 @@ test('vendor files are skipped', async () => {
 });
 
 test('other file types are skipped', async () => {
-  const root = await fixture('icon.svg', 501);
+  const root = await fixture('icon.svg', 'line\n'.repeat(501));
   try {
     assert.deepEqual(await findOversizedFiles(root), []);
   } finally {
@@ -81,9 +99,9 @@ function countLines(text) {
   return text.endsWith('\n') ? newlines : newlines + 1;
 }
 
-async function fixture(path, lines) {
+async function fixture(path, content) {
   const root = await mkdtemp(join(tmpdir(), 'panel-size-'));
   await mkdir(dirname(join(root, path)), { recursive: true });
-  await writeFile(join(root, path), 'line\n'.repeat(lines));
+  await writeFile(join(root, path), content);
   return root;
 }
