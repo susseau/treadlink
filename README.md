@@ -323,6 +323,7 @@ tools/
 ├── flash/               # Build and flash over USB or Wi-Fi (OTA), with tests
 ├── panel_gzip.py        # Bundles and gzips the web UI before every pio run build
 ├── panel_bundle.py      # Joins the panel scripts listed in app.js.list
+├── panel_size.test.mjs  # Fails when a panel file exceeds 500 lines
 ├── cmake_reconfigure.py # Forces a CMake reconfigure after component CMake changes
 ├── cmake_cache_guard.py # Decides whether the CMake cache is stale
 └── cmake_cache_guard_test.py # Tests: python3 tools/cmake_cache_guard_test.py
