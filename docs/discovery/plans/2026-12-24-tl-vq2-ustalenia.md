@@ -109,6 +109,10 @@
 - Bez utrzymania: petite-vue (ostatnie wydanie 2022), Pico.css (repo
   zarchiwizowane 2026-10-04).
 - Solid i Svelte wymagają kompilacji.
+- Rekomendacja: Preact 10 + htm jako zwykłe skrypty w `vendor/` panelu (5,6 KB
+  gzip, bez kroku budowania), decyzja użytkownika 2026-12-24. Odrzucone: czysty
+  JS, odłożenie decyzji. `vendor/` jest poza limitem 500 linii. Wdrożenie przy
+  tl-s4z, nie w tl-vq2.
 - Wykresy: uPlot 1.6.32 to 21,9 KB i Chrome 85+; godzina treningu co 5 s to 720
   punktów, czyli jedna łamana SVG.
 - Panel dziś nie ma bibliotek ani katalogu `vendor/`
@@ -176,8 +180,5 @@
   kopiować pliki obok (`tools/panel_layout.test.mjs:90-99`).
 - Strażnik sufitu 500 linii: test w `check` czy tylko kryterium ręczne
   (`.aby/settings.json:41`).
-- Biblioteka pod ekran z tl-s4z: Preact 10 + htm jako skrypty klasyczne czy
-  czysty JS; obie drogi dopuszcza dzisiejszy układ skryptu
-  (`components/web_server/web/index.html:402-407`).
 - Liczba plików JS a gniazda serwera: każdy plik to osobne żądanie
   (`sdkconfig.seeed_xiao_esp32s3:2000`).
