@@ -58,6 +58,12 @@ class PwaAssetsTest(unittest.TestCase):
     def test_stylesheet_has_rules(self):
         self.assertIn(".multi-step .wk-row", read_web_file("panel.css"))
 
+    def test_panel_loads_bundled_script(self):
+        self.assertIn('<script src="app.js"></script>', read_web_file("index.html"))
+
+    def test_panel_has_no_inline_script(self):
+        self.assertNotIn("<script>", read_web_file("index.html"))
+
     def test_panel_header_shows_logo(self):
         self.assertIn('<img class="logo" src="icon-192.png" alt="">', read_web_file("index.html"))
 
