@@ -49,6 +49,15 @@ class PwaAssetsTest(unittest.TestCase):
     def test_panel_links_ico_favicon_for_browsers_without_svg(self):
         self.assertIn('<link rel="icon" href="favicon.ico" sizes="32x32">', read_web_file("index.html"))
 
+    def test_panel_links_stylesheet(self):
+        self.assertIn('<link rel="stylesheet" href="panel.css">', read_web_file("index.html"))
+
+    def test_panel_has_no_inline_styles(self):
+        self.assertNotIn("<style", read_web_file("index.html"))
+
+    def test_stylesheet_has_rules(self):
+        self.assertIn(".multi-step .wk-row", read_web_file("panel.css"))
+
     def test_panel_header_shows_logo(self):
         self.assertIn('<img class="logo" src="icon-192.png" alt="">', read_web_file("index.html"))
 

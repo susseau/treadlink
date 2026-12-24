@@ -36,3 +36,9 @@ test('waiting card keeps stop and scan', () => {
   assert.ok(waitingBlock.includes('Stop Reconnecting'));
   assert.ok(waitingBlock.includes('Scan for different treadmill'));
 });
+
+test('test page carries the styles inline', () => {
+  assert.ok(html.includes('<style>'));
+  assert.ok(html.includes('.multi-step .wk-row'));
+  assert.ok(!html.includes('href="panel.css"'));
+});
