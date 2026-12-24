@@ -1,7 +1,6 @@
 #include "web_server.h"
 #include "api_json.h"
-#include "http_json.h"
-#include "http_routes.h"
+#include "http_api.h"
 #include "event_log.h"
 #include "workout_api.h"
 #include "treadmill_api.h"
@@ -46,7 +45,7 @@ static esp_err_t handler_status(httpd_req_t *req)
         .wifi_state = wifi_state_name(device.wifi),
         .wifi_ssid = wifi_manager_sta_ssid(),
     };
-    return http_json_send_obj(req, "200 OK", api_json_status(&status, workout_api_status_json()));
+    return http_api_send_obj(req, "200 OK", api_json_status(&status, workout_api_status_json()));
 }
 
 static esp_err_t handler_log(httpd_req_t *req)
@@ -63,13 +62,13 @@ static esp_err_t handler_log(httpd_req_t *req)
     // The httpd task stack (config.stack_size) cannot hold EVENT_LOG_CAPACITY entries
     event_log_entry_t *entries = malloc(EVENT_LOG_CAPACITY * sizeof(event_log_entry_t));
     if (!entries) {
-        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"oom\"}");
+        return http_api_send(req, "500 Internal Server Error", "{\"error\":\"oom\"}");
     }
 
     size_t count = event_log_snapshot(after_id, entries, EVENT_LOG_CAPACITY);
     cJSON *log_json = api_json_log(entries, count);
     free(entries);
-    return http_json_send_obj(req, "200 OK", log_json);
+    return http_api_send_obj(req, "200 OK", log_json);
 }
 
 void web_server_set_simulate_callback(web_simulate_cb_t cb)
@@ -96,19 +95,19 @@ static ftms_treadmill_data_t simulated_ftms_from_json(const cJSON *json)
 static esp_err_t handler_simulate(httpd_req_t *req)
 {
     char buf[128];
-    cJSON *json = http_json_receive(req, buf, sizeof(buf));
+    cJSON *json = http_api_receive_json(req, buf, sizeof(buf));
     if (!json) return ESP_OK;
 
     if (!s_simulate_cb) {
         cJSON_Delete(json);
-        return http_json_send(req, "500 Internal Server Error", "{\"error\":\"no_callback\"}");
+        return http_api_send(req, "500 Internal Server Error", "{\"error\":\"no_callback\"}");
     }
 
     ftms_treadmill_data_t ftms = simulated_ftms_from_json(json);
     cJSON_Delete(json);
     s_simulate_cb(&ftms);
 
-    return http_json_send(req, "200 OK", "{\"status\":\"ok\"}");
+    return http_api_send(req, "200 OK", "{\"status\":\"ok\"}");
 }
 
 static const httpd_uri_t uri_status = {
@@ -126,7 +125,7 @@ static esp_err_t register_own_routes(httpd_handle_t server)
     static const httpd_uri_t *const routes[] = {
         &uri_status, &uri_log, &uri_simulate,
     };
-    return http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
+    return http_api_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }
 
 typedef struct {

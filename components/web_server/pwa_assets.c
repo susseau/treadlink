@@ -1,5 +1,5 @@
 #include "pwa_assets.h"
-#include "http_routes.h"
+#include "http_api.h"
 #include "esp_log.h"
 #include <stdint.h>
 
@@ -133,5 +133,5 @@ esp_err_t pwa_assets_register(httpd_handle_t server)
         &uri_index, &uri_panel_css, &uri_app_js, &uri_manifest, &uri_icon_192, &uri_icon_512,
         &uri_favicon_svg, &uri_favicon_ico
     };
-    return http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
+    return http_api_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }
