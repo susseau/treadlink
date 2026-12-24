@@ -7,9 +7,10 @@
 
 // Kp, Ki and the window come from a scan on the runner simulator
 // (test/test_regulator_sim): Kp 0.005-0.03, Ki 0.0016-0.005, window 5-10 s, runner gain
-// 5-10 bpm per km/h, time constant 40-90 s, 10 noise seeds. Ki below 0.0025 follows a
-// range change slower than the step regulator, Kp from 0.03 up turns the speed back and
-// forth on heart rate noise. The values sit in the middle of the passing region.
+// 5-10 bpm per km/h, time constant 40-90 s, 10 noise seeds.
+// Ki of 0.0016 climbs into a higher range no faster than the step regulator,
+// Kp from 0.03 up turns the speed back and forth on heart rate noise. The values sit
+// in the middle of the passing region.
 const hr_reg_params_t HR_REG_DEFAULT_PARAMS = {
     .cycle_ms = 5000,
     .hr_window_ms = 8000,

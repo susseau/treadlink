@@ -1,34 +1,25 @@
+// Tuning of the heart rate regulator checked by one-step workouts on the simulated runner, and the
+// simulator itself; every scenario builds its own simulation, nothing to clean up.
+// Run: pio test -e native -f test_regulator_sim
 #include <stdio.h>
 #include <unity.h>
-#include "hr_regulator.h"
 #include "run_metrics.h"
 #include "runner_sim.h"
 #include "step_regulator.h"
+#include "workout.h"
+#include "workout_sim.h"
 
 #define SIM_STEP_MS 1000
-#define FLOOR_KMH 1.6f
-#define MAX_KMH 11.0f
-#define START_KMH 6.0f
-#define START_HR_BPM 90.0f
 #define FLOAT_TOLERANCE 0.001f
 #define KA1_DURATION_S 2160
 #define KA1_MEAN_FROM_S 960
-#define RANGE_CHANGE_AT_S 600
-#define RANGE_CHANGE_END_S 1200
+#define KA4_DURATION_S 600
 
 typedef struct {
-    void *regulator;
-    void (*add_sample)(void *regulator, uint8_t hr_bpm, uint32_t now_ms);
-    bool (*step)(void *regulator, uint32_t now_ms, float current_kmh, float *target_kmh);
-    bool (*is_average_in_range)(void *regulator, uint32_t now_ms, const run_metrics_t *metrics);
-    void (*set_range)(void *regulator, uint8_t hr_low, uint8_t hr_high);
-} controller_t;
-
-typedef struct {
-    runner_sim_t *sim;
-    controller_t controller;
-    run_metrics_t *metrics;
-} closed_loop_t;
+    uint8_t hr_low, hr_high;
+    uint32_t duration_s;
+    uint32_t mean_from_s;
+} scenario_t;
 
 typedef struct {
     float hr_per_kmh;
@@ -39,6 +30,9 @@ typedef struct {
     float tau_rise_s;
     float tau_fall_s;  // 1.3 x tau_rise_s
 } grid_tau_t;
+
+static const scenario_t KA1_SCENARIO = { 115, 138, KA1_DURATION_S, KA1_MEAN_FROM_S };
+static const scenario_t KA4_SCENARIO = { 138, 148, KA4_DURATION_S, 0 };
 
 static const grid_gain_t GRID_GAINS[] = { { 5.0f, 92.0f }, { 10.0f, 57.0f } };
 static const grid_tau_t GRID_TAUS[] = { { 40.0f, 52.0f }, { 90.0f, 117.0f } };
@@ -62,142 +56,63 @@ static runner_sim_params_t default_sim_params(void)
     };
 }
 
-static void new_add_sample(void *regulator, uint8_t hr_bpm, uint32_t now_ms)
+static run_metrics_t init_metrics(const scenario_t *scenario)
 {
-    hr_reg_add_sample(regulator, hr_bpm, now_ms);
+    run_metrics_t metrics;
+    run_metrics_init(&metrics, (run_metrics_range_t){ scenario->hr_low, scenario->hr_high, scenario->mean_from_s });
+    return metrics;
 }
 
-static bool new_step(void *regulator, uint32_t now_ms, float current_kmh, float *target_kmh)
+// The scenario as a one-step workout
+static run_metrics_t run_workout(const scenario_t *scenario, const workout_sim_runner_t *runner)
 {
-    hr_reg_input_t input = {
-        .now_ms = now_ms, .current_kmh = current_kmh, .floor_kmh = FLOOR_KMH, .max_kmh = MAX_KMH,
+    workout_sim_t sim;
+    workout_sim_init(&sim, runner);
+    workout_plan_t plan = {
+        .steps = { { .hr_low = scenario->hr_low, .hr_high = scenario->hr_high, .duration_s = scenario->duration_s } },
+        .step_count = 1,
     };
-    return hr_reg_step(regulator, &input, target_kmh);
-}
+    workout_limits_t limits = { .speed_max_kmh = 11.0f, .speed_min_kmh = 1.6f, .hr_max_bpm = 180 };
+    TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, workout_sim_start(&sim, &plan, &limits));
+    run_metrics_t metrics = init_metrics(scenario);
+    workout_sim_measure(&sim, &metrics);
 
-// The same average and bounds the regulator picks its 0.1/0.5 km/h step limit with
-static bool new_is_average_in_range(void *regulator, uint32_t now_ms, const run_metrics_t *metrics)
-{
-    float average_bpm;
-    if (!hr_reg_average_bpm(regulator, now_ms, &average_bpm)) {
-        return false;
+    while (sim.now_s < scenario->duration_s) {
+        workout_sim_run_second(&sim);
     }
-    return average_bpm >= (float)metrics->hr_low && average_bpm <= (float)metrics->hr_high;
+    return metrics;
 }
 
-static void new_set_range(void *regulator, uint8_t hr_low, uint8_t hr_high)
+// The same scenario led by the step regulator; its commands are not measured
+static run_metrics_t run_step_regulator(const scenario_t *scenario, const workout_sim_runner_t *runner)
 {
-    hr_reg_set_range(regulator, hr_low, hr_high);
-}
+    runner_sim_t sim;
+    runner_sim_init(&sim, &runner->params, runner->speed_kmh, runner->hr_bpm);
+    step_reg_t regulator;
+    step_reg_init(&regulator, scenario->hr_low, scenario->hr_high);
+    run_metrics_t metrics = init_metrics(scenario);
 
-static controller_t new_controller(hr_reg_t *regulator)
-{
-    return (controller_t){ regulator, new_add_sample, new_step, new_is_average_in_range, new_set_range };
-}
+    for (uint32_t now_s = 1; now_s <= scenario->duration_s; now_s++) {
+        uint32_t now_ms = now_s * SIM_STEP_MS;
+        runner_sim_advance(&sim, now_ms);
+        uint8_t hr_bpm = runner_sim_hr_bpm(&sim);
+        float speed_kmh = runner_sim_speed_kmh(&sim);
+        run_metrics_note_second(&metrics, (run_metrics_second_t){ now_s, hr_bpm, speed_kmh });
 
-static void baseline_add_sample(void *regulator, uint8_t hr_bpm, uint32_t now_ms)
-{
-    step_reg_add_sample(regulator, hr_bpm, now_ms);
-}
-
-static bool baseline_step(void *regulator, uint32_t now_ms, float current_kmh, float *target_kmh)
-{
-    return step_reg_step(regulator, now_ms, current_kmh, target_kmh);
-}
-
-// The step regulator commands only with its average outside the range
-static bool baseline_is_average_in_range(void *regulator, uint32_t now_ms, const run_metrics_t *metrics)
-{
-    (void)regulator;
-    (void)now_ms;
-    (void)metrics;
-    return false;
-}
-
-static void baseline_set_range(void *regulator, uint8_t hr_low, uint8_t hr_high)
-{
-    step_reg_set_range(regulator, hr_low, hr_high);
-}
-
-static controller_t baseline_controller(step_reg_t *regulator)
-{
-    return (controller_t){
-        regulator, baseline_add_sample, baseline_step, baseline_is_average_in_range, baseline_set_range,
-    };
-}
-
-static void run_second(const closed_loop_t *loop, uint32_t now_s)
-{
-    uint32_t now_ms = now_s * SIM_STEP_MS;
-    runner_sim_advance(loop->sim, now_ms);
-    uint8_t hr_bpm = runner_sim_hr_bpm(loop->sim);
-    float speed_kmh = runner_sim_speed_kmh(loop->sim);
-    run_metrics_note_second(loop->metrics, (run_metrics_second_t){ now_s, hr_bpm, speed_kmh });
-
-    controller_t controller = loop->controller;
-    controller.add_sample(controller.regulator, hr_bpm, now_ms);
-    float target_kmh;
-    if (!controller.step(controller.regulator, now_ms, speed_kmh, &target_kmh)) {
-        return;
+        step_reg_add_sample(&regulator, hr_bpm, now_ms);
+        float target_kmh;
+        if (step_reg_step(&regulator, now_ms, speed_kmh, &target_kmh)) {
+            runner_sim_command(&sim, target_kmh, now_ms);
+        }
     }
-    run_metrics_note_command(loop->metrics, (run_metrics_command_t){
-        .now_s = now_s,
-        .from_kmh = speed_kmh,
-        .to_kmh = target_kmh,
-        .avg_in_range = controller.is_average_in_range(controller.regulator, now_ms, loop->metrics),
-    });
-    runner_sim_command(loop->sim, target_kmh, now_ms);
-}
-
-// Runs the closed loop for (from_s, to_s]
-static void run_loop(const closed_loop_t *loop, uint32_t from_s, uint32_t to_s)
-{
-    for (uint32_t now_s = from_s + 1; now_s <= to_s; now_s++) {
-        run_second(loop, now_s);
-    }
+    return metrics;
 }
 
 // KA-1 scenario: 36 min with the 115-138 target, started at 6.0 km/h
 static run_metrics_t run_ka1_scenario(const runner_sim_params_t *params)
 {
-    runner_sim_t sim;
-    runner_sim_init(&sim, params, START_KMH, START_HR_BPM);
-    hr_reg_t regulator;
-    hr_reg_init(&regulator, &HR_REG_DEFAULT_PARAMS, 115, 138);
-    run_metrics_t metrics;
-    run_metrics_init(&metrics, (run_metrics_range_t){ 115, 138, KA1_MEAN_FROM_S });
-
-    closed_loop_t loop = { &sim, new_controller(&regulator), &metrics };
-    run_loop(&loop, 0, KA1_DURATION_S);
-    return metrics;
-}
-
-// 600 s in 115-138, then 600 s in 138-148; returns the measures of the second part
-static run_metrics_t run_range_change(controller_t controller)
-{
-    runner_sim_params_t params = default_sim_params();
-    runner_sim_t sim;
-    runner_sim_init(&sim, &params, START_KMH, START_HR_BPM);
-    run_metrics_t before_change;
-    run_metrics_init(&before_change, (run_metrics_range_t){ 115, 138, 0 });
-    closed_loop_t loop = { &sim, controller, &before_change };
-    run_loop(&loop, 0, RANGE_CHANGE_AT_S);
-
-    controller.set_range(controller.regulator, 138, 148);
-    run_metrics_t after_change;
-    run_metrics_init(&after_change, (run_metrics_range_t){ 138, 148, RANGE_CHANGE_AT_S });
-    loop.metrics = &after_change;
-    run_loop(&loop, RANGE_CHANGE_AT_S, RANGE_CHANGE_END_S);
-    return after_change;
-}
-
-// Seconds from the range change to the start of the first 30 s in a row inside the new range
-static uint32_t settle_time_s(const run_metrics_t *after_change)
-{
-    if (!after_change->settled) {
-        return RANGE_CHANGE_END_S - RANGE_CHANGE_AT_S;
-    }
-    return after_change->settled_since_s - RANGE_CHANGE_AT_S;
+    workout_sim_runner_t runner = { .params = *params, .speed_kmh = 6.0f, .hr_bpm = 90.0f };
+    return run_workout(&KA1_SCENARIO, &runner);
 }
 
 static void assert_ka3(const runner_sim_params_t *params)
@@ -281,18 +196,17 @@ void test_ka3_robustness_grid(void)
     }
 }
 
-void test_ka4_range_change_beats_step_regulator(void)
+void test_ka4_rise_from_below_range_beats_step_regulator(void)
 {
-    hr_reg_t new_regulator;
-    hr_reg_init(&new_regulator, &HR_REG_DEFAULT_PARAMS, 115, 138);
-    step_reg_t baseline_regulator;
-    step_reg_init(&baseline_regulator, 115, 138);
+    workout_sim_runner_t runner = { .params = default_sim_params(), .speed_kmh = 7.0f, .hr_bpm = 127.0f };
 
-    run_metrics_t new_metrics = run_range_change(new_controller(&new_regulator));
-    run_metrics_t baseline_metrics = run_range_change(baseline_controller(&baseline_regulator));
+    run_metrics_t workout_metrics = run_workout(&KA4_SCENARIO, &runner);
+    run_metrics_t baseline_metrics = run_step_regulator(&KA4_SCENARIO, &runner);
 
-    TEST_ASSERT_LESS_THAN_UINT32(settle_time_s(&baseline_metrics), settle_time_s(&new_metrics));
-    TEST_ASSERT_TRUE(new_metrics.largest_step_outside_kmh <= 0.5f + FLOAT_TOLERANCE);
+    TEST_ASSERT_TRUE(workout_metrics.settled);
+    TEST_ASSERT_TRUE(baseline_metrics.settled);
+    TEST_ASSERT_LESS_THAN_UINT32(baseline_metrics.settled_since_s, workout_metrics.settled_since_s);
+    TEST_ASSERT_TRUE(workout_metrics.largest_step_outside_kmh <= 0.5f + FLOAT_TOLERANCE);
 }
 
 void test_sim_repeats_reading_for_refresh_period(void)
@@ -327,7 +241,7 @@ int main(void)
     RUN_TEST(test_ka1_default_model_reaches_and_holds_center);
     RUN_TEST(test_ka2_few_small_spaced_commands_in_range);
     RUN_TEST(test_ka3_robustness_grid);
-    RUN_TEST(test_ka4_range_change_beats_step_regulator);
+    RUN_TEST(test_ka4_rise_from_below_range_beats_step_regulator);
     RUN_TEST(test_sim_repeats_reading_for_refresh_period);
     RUN_TEST(test_sim_falls_slower_than_rises);
     return UNITY_END();
