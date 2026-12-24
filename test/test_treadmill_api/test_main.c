@@ -1,67 +1,15 @@
-#include <stdarg.h>
+// HTTP API of the treadmill connection; setUp resets the fakes, nothing else to clean up.
+// Run: pio test -e native -f test_treadmill_api
 #include <stdio.h>
 #include <string.h>
 #include <unity.h>
+#include "http_fakes.h"
 
-// The ESP layer is built against the stand-in headers of this directory
+// The ESP layer is built against the stand-in headers of test/support/idf
+#include "../../components/web_server/http_api.c"
 #include "../../components/web_server/treadmill_api.c"
 
 #define CONNECT_A_REQUEST "{\"addr\":\"66:55:44:33:22:11\",\"addr_type\":0,\"name\":\"A\"}"
-
-// --- HTTP fakes ---
-
-static const char *s_request_text;
-static char s_response_status[64];
-static char s_response_body[256];
-static const httpd_uri_t *const *s_routes;
-static size_t s_route_count;
-
-cJSON *http_json_receive(httpd_req_t *req, char *buf, size_t buf_size)
-{
-    (void)req;
-    (void)buf;
-    (void)buf_size;
-    return cJSON_Parse(s_request_text);
-}
-
-esp_err_t http_json_send(httpd_req_t *req, const char *status, const char *body)
-{
-    (void)req;
-    snprintf(s_response_status, sizeof(s_response_status), "%s", status);
-    snprintf(s_response_body, sizeof(s_response_body), "%s", body);
-    return ESP_OK;
-}
-
-esp_err_t http_json_send_obj(httpd_req_t *req, const char *status, cJSON *obj)
-{
-    char *body = cJSON_PrintUnformatted(obj);
-    cJSON_Delete(obj);
-    TEST_ASSERT_NOT_NULL_MESSAGE(body, "response object did not print");
-    esp_err_t err = http_json_send(req, status, body);
-    cJSON_free(body);
-    return err;
-}
-
-esp_err_t http_routes_register(httpd_handle_t server, const httpd_uri_t *const routes[], size_t count)
-{
-    (void)server;
-    s_routes = routes;
-    s_route_count = count;
-    return ESP_OK;
-}
-
-static void post(const char *uri, const char *request_text)
-{
-    s_request_text = request_text;
-    for (size_t i = 0; i < s_route_count; i++) {
-        if (strcmp(s_routes[i]->uri, uri) == 0 && s_routes[i]->method == HTTP_POST) {
-            httpd_req_t req = {0};
-            s_routes[i]->handler(&req);
-            return;
-        }
-    }
-    TEST_FAIL_MESSAGE("no POST route for the uri");
-}
 
 // --- Settings fake ---
 
@@ -107,19 +55,11 @@ const ftms_scan_result_t *ftms_client_get_scan_results(uint8_t *count)
     return NULL;
 }
 
-void event_log(char level, const char *fmt, ...)
-{
-    (void)level;
-    (void)fmt;
-}
-
 // --- Fixtures ---
 
 void setUp(void)
 {
-    s_request_text = NULL;
-    s_response_status[0] = '\0';
-    s_response_body[0] = '\0';
+    http_fakes_reset();
     s_save_calls = 0;
     s_saved_addr[0] = '\0';
     s_saved_addr_type = 0xFF;
@@ -140,10 +80,10 @@ void test_refused_connect_keeps_saved_target(void)
 {
     s_connect_result = ESP_FAIL;
 
-    post("/api/connect", CONNECT_A_REQUEST);
+    http_fakes_post("/api/connect", CONNECT_A_REQUEST);
 
-    TEST_ASSERT_EQUAL_STRING("500 Internal Server Error", s_response_status);
-    TEST_ASSERT_EQUAL_STRING("{\"error\":\"connect_failed\"}", s_response_body);
+    TEST_ASSERT_EQUAL_STRING("500 Internal Server Error", http_fakes_status());
+    TEST_ASSERT_EQUAL_STRING("{\"error\":\"connect_failed\"}", http_fakes_body());
     TEST_ASSERT_EQUAL_INT(0, s_save_calls);
 }
 
@@ -151,10 +91,10 @@ void test_accepted_connect_saves_target(void)
 {
     s_connect_result = ESP_OK;
 
-    post("/api/connect", CONNECT_A_REQUEST);
+    http_fakes_post("/api/connect", CONNECT_A_REQUEST);
 
-    TEST_ASSERT_EQUAL_STRING("200 OK", s_response_status);
-    TEST_ASSERT_EQUAL_STRING("{\"status\":\"connecting\"}", s_response_body);
+    TEST_ASSERT_EQUAL_STRING("200 OK", http_fakes_status());
+    TEST_ASSERT_EQUAL_STRING("{\"status\":\"connecting\"}", http_fakes_body());
     TEST_ASSERT_EQUAL_INT(1, s_save_calls);
     TEST_ASSERT_EQUAL_STRING("66:55:44:33:22:11", s_saved_addr);
     TEST_ASSERT_EQUAL_UINT8(0, s_saved_addr_type);
@@ -165,22 +105,22 @@ void test_accepted_scan_reports_scanning(void)
 {
     s_scan_result = ESP_OK;
 
-    post("/api/scan", NULL);
+    http_fakes_post("/api/scan", NULL);
 
-    TEST_ASSERT_EQUAL_STRING("200 OK", s_response_status);
-    TEST_ASSERT_EQUAL_STRING("{\"status\":\"scanning\"}", s_response_body);
-    TEST_ASSERT_NULL(strstr(s_response_body, "scan_failed"));
+    TEST_ASSERT_EQUAL_STRING("200 OK", http_fakes_status());
+    TEST_ASSERT_EQUAL_STRING("{\"status\":\"scanning\"}", http_fakes_body());
+    TEST_ASSERT_NULL(strstr(http_fakes_body(), "scan_failed"));
 }
 
 void test_scan_with_treadmill_connected_reports_conflict(void)
 {
     s_scan_result = ESP_ERR_INVALID_STATE;
 
-    post("/api/scan", NULL);
+    http_fakes_post("/api/scan", NULL);
 
-    TEST_ASSERT_EQUAL_STRING("409 Conflict", s_response_status);
-    TEST_ASSERT_EQUAL_STRING("{\"error\":\"treadmill_connected\"}", s_response_body);
-    TEST_ASSERT_NULL(strstr(s_response_body, "scan_failed"));
+    TEST_ASSERT_EQUAL_STRING("409 Conflict", http_fakes_status());
+    TEST_ASSERT_EQUAL_STRING("{\"error\":\"treadmill_connected\"}", http_fakes_body());
+    TEST_ASSERT_NULL(strstr(http_fakes_body(), "scan_failed"));
 }
 
 int main(void)
