@@ -275,8 +275,8 @@ git add tools/panel_render.test.mjs &&
   `PanelBundleError` z komunikatem.
 - Produkuje: `python3 tools/panel_bundle.py` wypisuje sklejony skrypt panelu na
   stdout, kod 0; przy błędzie `panel_bundle: <komunikat>` na stderr, kod 1.
-  Bez argumentów bierze `components/web_server/web` względem położenia
-  własnego pliku, więc działa z każdego katalogu roboczego.
+  Program nie przyjmuje argumentów: bierze `components/web_server/web`
+  względem położenia własnego pliku, więc działa z każdego katalogu roboczego.
 - Produkuje: format `app.js.list`: jedna ścieżka względem
   `components/web_server/web/` na linię, puste linie pomijane.
 - Produkuje: trasa `GET /app.js` (`Content-Type: text/javascript`,
@@ -594,11 +594,16 @@ użytkownikiem.
 - [ ] **Krok 4: Zweryfikuj i zapisz wynik**
 
 ```bash
-curl -sS -o /dev/null -D - --compressed http://tread.local/panel.css &&
-  curl -sS -o /dev/null -D - --compressed http://tread.local/app.js
+check() {
+  curl -fsS --compressed -o /dev/null -D /tmp/h.txt "http://tread.local/$1" &&
+    grep -qi '^content-encoding: gzip' /tmp/h.txt &&
+    grep -qi '^cache-control: no-cache' /tmp/h.txt
+}
+check panel.css && check app.js
 ```
 
-Oczekiwany wynik: kod 0; obie odpowiedzi `200` z `Content-Encoding: gzip` i
+Oczekiwany wynik: kod 0, bo obie odpowiedzi to 2xx (`-f` daje kod niezerowy
+przy 404 albo 500) i niosą `Content-Encoding: gzip` oraz
 `Cache-Control: no-cache`.
 
 ```bash
