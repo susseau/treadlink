@@ -1,7 +1,6 @@
 #include "control_api.h"
 #include "api_json.h"
-#include "http_json.h"
-#include "http_routes.h"
+#include "http_api.h"
 #include "event_log.h"
 #include "settings.h"
 #include "ble_ftms_client.h"
@@ -18,22 +17,22 @@ static esp_err_t send_request(const control_request_t *request);
 static esp_err_t handler_control(httpd_req_t *req)
 {
     char buf[128];
-    cJSON *json = http_json_receive(req, buf, sizeof(buf));
+    cJSON *json = http_api_receive_json(req, buf, sizeof(buf));
     if (!json) return ESP_OK;
     control_request_t request = decide_request(json);
     cJSON_Delete(json);
 
     if (request.kind == CONTROL_INVALID) {
-        return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_command\"}");
+        return http_api_send(req, "400 Bad Request", "{\"error\":\"invalid_command\"}");
     }
     if (!ftms_cmd_has_control()) {
-        return http_json_send(req, "409 Conflict",
-                              "{\"error\":\"no_control\",\"msg\":\"Treadmill control not available\"}");
+        return http_api_send(req, "409 Conflict",
+                             "{\"error\":\"no_control\",\"msg\":\"Treadmill control not available\"}");
     }
     if (send_request(&request) != ESP_OK) {
-        return http_json_send(req, "409 Conflict", "{\"error\":\"command_failed\"}");
+        return http_api_send(req, "409 Conflict", "{\"error\":\"command_failed\"}");
     }
-    return http_json_send(req, "200 OK", "{\"status\":\"ok\"}");
+    return http_api_send(req, "200 OK", "{\"status\":\"ok\"}");
 }
 
 static control_request_t decide_request(const cJSON *json)
@@ -85,7 +84,7 @@ static esp_err_t send_request(const control_request_t *request)
 static esp_err_t handler_control_status(httpd_req_t *req)
 {
     cJSON *status = api_json_control_status(ftms_cmd_has_control(), ftms_client_is_connected());
-    return http_json_send_obj(req, "200 OK", status);
+    return http_api_send_obj(req, "200 OK", status);
 }
 
 static const httpd_uri_t uri_control = {
@@ -100,5 +99,5 @@ esp_err_t control_api_register(httpd_handle_t server)
     static const httpd_uri_t *const routes[] = {
         &uri_control, &uri_control_status,
     };
-    return http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
+    return http_api_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }
