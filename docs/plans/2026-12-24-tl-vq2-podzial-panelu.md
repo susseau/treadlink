@@ -608,10 +608,11 @@ Oczekiwany wynik: kod 0; lista zawiera wpis z wersją. Wynik testu ręcznego
 trafia do raportu tasku.
 
 ```bash
-bd show tl-s4z > /tmp/tl-s4z.txt &&
+FINDINGS=docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md &&
+  bd show tl-s4z > /tmp/tl-s4z.txt &&
   grep -q 'Rekomendacja biblioteki' /tmp/tl-s4z.txt &&
-  grep -q 'Rekomendacja: Preact 10 + htm' docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md &&
-  ! grep -q 'Biblioteka pod ekran z tl-s4z: Preact' docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md
+  grep -q 'Rekomendacja: Preact 10 + htm' "$FINDINGS" &&
+  ! grep -q 'Biblioteka pod ekran z tl-s4z: Preact' "$FINDINGS"
 ```
 
 Oczekiwany wynik: kod 0; rekomendacja biblioteki stoi w tickecie tl-s4z i w
