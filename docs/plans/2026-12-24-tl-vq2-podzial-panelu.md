@@ -13,8 +13,11 @@ urządzenie serwuje go jak dziś.
 
 **Spec:** brak — plan-only z ticketu tl-vq2
 
-**Waga review:** solo — T1: nie (`git grep index.html` poza `docs/` trafia tylko
-w pliki z mapy); T1z: nie; T2: nie (brak zmiany zapisanego stanu)
+**Waga review:** trójka — T1: tak (`export const html` w
+`tools/panel_harness.mjs` zmienia treść z surowego `index.html` na stronę
+złożoną; `git grep "html.replace"` trafia w `tools/panel_layout.test.mjs:136`,
+gdzie plan zmienia tylko komentarz); T1z: nie; T2: nie (brak zmiany zapisanego
+stanu)
 
 ## Global constraints
 
@@ -74,17 +77,27 @@ w pliki z mapy); T1z: nie; T2: nie (brak zmiany zapisanego stanu)
 - `components/web_server/pwa_assets.c` — serwuje osadzone pliki panelu; zależy
   od: brak
 - `tools/panel_harness.mjs` — ładuje panel do testów w Node; zależy od:
-  `components/web_server/web/app.js.list`
+  `components/web_server/web/index.html`,
+  `components/web_server/web/panel.css`, `tools/panel_bundle.py`
+- `tools/panel_render.test.mjs` — dowodzi renderowania panelu; zależy od:
+  `tools/panel_harness.mjs`
+- `tools/panel_workout.test.mjs` — dowodzi karty treningu; → bez kodu:
+  komentarz nagłówka; zależy od: `tools/panel_harness.mjs`
+- `tools/panel_layout.test.mjs` — mierzy układ widoku treningu w Chrome; → bez
+  kodu: komentarz nagłówka; zależy od: `tools/panel_harness.mjs`
 - `tools/panel_wake_lock_test.mjs` — dowodzi bloku Wake Lock; → bez kodu:
   ścieżka czytanego pliku; zależy od:
   `components/web_server/web/js/wake-lock.js`
 - `tools/pwa_assets_test.py` — dowodzi odwołań strony do plików panelu; zależy
-  od: `components/web_server/web/index.html`
+  od: `components/web_server/web/index.html`,
+  `components/web_server/web/panel.css`
 - `tools/panel_size.test.mjs` (nowy) — pilnuje limitu linii plików panelu;
   zależy od: brak
 - `.aby/settings.json` — wymienia testy bramki `check`; zależy od: brak
 - `.github/workflows/build.yml` — uruchamia testy w CI; zależy od: brak
 - `README.md` — opisuje budowanie panelu; zależy od: brak
+- `docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md` — zapisuje ustalenia
+  planu; → bez kodu: rekomendacja biblioteki jako decyzja; zależy od: brak
 
 ---
 
@@ -159,6 +172,17 @@ python3 tools/pwa_assets_test.py
 Oczekiwany wynik: kod niezerowy, bo `index.html` nie ma znacznika arkusza, a
 `panel.css` nie istnieje.
 
+```bash
+node --test tools/panel_render.test.mjs
+```
+
+Oczekiwany wynik: kod 0. Przypadek `test page carries the styles inline`
+przechodzi już przed zmianą, bo `html` to dziś `index.html` ze stylami w
+`<style>`: to strażnik kontraktu `html`, z którego korzysta
+`tools/panel_layout.test.mjs:136`. Ma przechodzić także po przeniesieniu
+stylów; pada, gdy `index.html` dostanie znacznik arkusza, a harness nie wstawi
+treści `panel.css`.
+
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
 - `panel.css` dostaje treść bloku `<style>` z `index.html` bez zmian, bez
@@ -231,6 +255,9 @@ git add tools/panel_render.test.mjs &&
 - Zmodyfikuj: `components/web_server/pwa_assets.c`
 - Zmodyfikuj: `tools/panel_harness.mjs:1-8`
 - Zmodyfikuj: `tools/panel_wake_lock_test.mjs:6-21`
+- Zmodyfikuj: `tools/panel_render.test.mjs:1`
+- Zmodyfikuj: `tools/panel_workout.test.mjs:1`
+- Zmodyfikuj: `tools/panel_layout.test.mjs:1`
 - Zmodyfikuj: `.aby/settings.json:41`
 - Zmodyfikuj: `.github/workflows/build.yml:27`
 - Zmodyfikuj: `README.md:315-327`
@@ -248,6 +275,8 @@ git add tools/panel_render.test.mjs &&
   `PanelBundleError` z komunikatem.
 - Produkuje: `python3 tools/panel_bundle.py` wypisuje sklejony skrypt panelu na
   stdout, kod 0; przy błędzie `panel_bundle: <komunikat>` na stderr, kod 1.
+  Bez argumentów bierze `components/web_server/web` względem położenia
+  własnego pliku, więc działa z każdego katalogu roboczego.
 - Produkuje: format `app.js.list`: jedna ścieżka względem
   `components/web_server/web/` na linię, puste linie pomijane.
 - Produkuje: trasa `GET /app.js` (`Content-Type: text/javascript`,
@@ -271,7 +300,8 @@ git add tools/panel_render.test.mjs &&
 - `tdd` — testy sklejania i znacznika powstają przed przeniesieniem skryptu.
 - `tests` — testy panelu ładują ten sam sklejony skrypt, który trafia do
   firmware.
-- `documentation` — README opisuje sklejanie w tym samym commicie.
+- `documentation` — README i komentarze nagłówków testów opisują nowe źródło
+  skryptu w tym samym commicie.
 - `languages` — komentarze, nazwy i komunikaty błędów po angielsku.
 
 **Tryb wykonania (rekomendacja):** subagent-per-task — duży, izolowany wynik.
@@ -292,6 +322,8 @@ przypadki:
   wpisami; wynik: jak bez pustej linii
 - `test_listed_file_must_exist` — stan: lista `js/a.js`, brak pliku; wynik:
   `PanelBundleError` z komunikatem `js/a.js from app.js.list does not exist`
+- `test_missing_list_is_an_error` — stan: katalog bez `app.js.list`; wynik:
+  `PanelBundleError` z komunikatem `app.js.list does not exist`
 - `test_script_outside_list_is_an_error` — stan: `js/a.js` i `js/b.js`, lista
   `js/a.js`; wynik: `PanelBundleError` z komunikatem
   `js/b.js is missing from app.js.list`
@@ -312,6 +344,13 @@ python3 tools/panel_bundle_test.py
 ```
 
 Oczekiwany wynik: kod niezerowy, bo moduł `panel_bundle` nie istnieje.
+
+```bash
+python3 tools/pwa_assets_test.py
+```
+
+Oczekiwany wynik: kod niezerowy, bo `index.html` nie ma znacznika
+`<script src="app.js"></script>` i nadal zawiera `<script>`.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
@@ -342,18 +381,27 @@ bez zmiany treści funkcji; w `index.html` blok zastępuje jedna linia
 - `tools/panel_gzip.py` zapisuje wynik `bundle_scripts` do `.pio/panel/app.js`
   tylko wtedy, gdy treść różni się od zapisanej, potem gzipuje parę
   `.pio/panel/app.js` → `.pio/panel/app.js.gz` zwykłym warunkiem świeżości.
-  `PanelBundleError` przerywa budowanie komunikatem `panel_bundle: <komunikat>`.
+  `PanelBundleError` przerywa budowanie: `panel_bundle: <komunikat>` na stderr,
+  potem `env.Exit(1)`.
+- `tools/panel_bundle.py` uruchomiony jako program wyznacza katalog panelu z
+  `os.path.dirname(os.path.abspath(__file__))`, nie z katalogu roboczego.
 - `platformio.ini`, `CMakeLists.txt`: wpis `.pio/panel/app.js.gz` obok
   pozostałych plików panelu.
 - `pwa_assets.c`: zasób `s_app_js` z `content_type` `text/javascript`,
   `cache_control` `no-cache`, `content_encoding` `gzip`; trasa `/app.js` w
   tablicy `routes`. `max_uri_handlers` zostaje: 23 trasy z 24.
 - `tools/panel_harness.mjs`: skrypt to stdout komendy
-  `python3 tools/panel_bundle.py` uruchomionej przez `spawnSync`; kod niezerowy
-  rzuca błąd z treścią stderr. `html` dostaje `<script>` + skrypt + `</script>`
-  w miejscu znacznika `<script src="app.js"></script>`, zamiana przez funkcję
-  jako drugi argument `replace` (skrypt zawiera `$'`). Komentarz w linii 1
-  opisuje nowe źródło skryptu.
+  `python3 <ścieżka bezwzględna tools/panel_bundle.py>` uruchomionej przez
+  `spawnSync`; ścieżka powstaje z `import.meta.url` jak `INDEX_HTML`, więc
+  testy działają z każdego katalogu roboczego. Kod niezerowy rzuca błąd z
+  treścią stderr. `html` dostaje `<script>` + skrypt + `</script>` w miejscu
+  znacznika `<script src="app.js"></script>`, zamiana przez funkcję jako drugi
+  argument `replace` (treść skryptu może zawierać sekwencje `$` traktowane
+  specjalnie przez `replace`). Komentarz w linii 1 opisuje nowe źródło skryptu.
+- `tools/panel_render.test.mjs:1`, `tools/panel_workout.test.mjs:1`,
+  `tools/panel_layout.test.mjs:1`: komentarz nagłówka wskazuje panel
+  (`index.html` ze skryptami `js/` z `app.js.list`) zamiast skryptu w
+  `index.html`; reszta pliku bez zmian.
 - `tools/panel_wake_lock_test.mjs`: czyta `js/wake-lock.js`; komunikat asercji
   to `js/wake-lock.js has no wake-lock block`.
 - `.aby/settings.json:41` i `.github/workflows/build.yml:27`: po
@@ -392,6 +440,9 @@ git add components/web_server/CMakeLists.txt &&
 git add components/web_server/pwa_assets.c &&
 git add tools/panel_harness.mjs &&
 git add tools/panel_wake_lock_test.mjs &&
+git add tools/panel_render.test.mjs &&
+git add tools/panel_workout.test.mjs &&
+git add tools/panel_layout.test.mjs &&
 git add tools/pwa_assets_test.py &&
 git add .aby/settings.json &&
 git add .github/workflows/build.yml &&
@@ -486,12 +537,20 @@ git add README.md &&
 
 ## Task 4: Panel sprawdzony na urządzeniu
 
-**Pliki:** brak nowych/zmienionych — wynik: raport tasku
+**Pliki:**
+
+- Zmodyfikuj: `docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md:98-112`
+- Zmodyfikuj: `docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md:157-182`
 
 **Interfejsy:**
 
 - Konsumuje: firmware z trasami `/`, `/panel.css`, `/app.js`.
+- Konsumuje: notatka ticketu tl-s4z zaczynająca się od
+  `Rekomendacja biblioteki pod wdrożenie tego ekranu (z tl-vq2` — już zapisana
+  (`bd show tl-s4z`), task jej nie dopisuje, tylko sprawdza.
 - Produkuje: wpis pamięci beads z wersją Chrome tabletu bieżni.
+- Produkuje: rekomendacja biblioteki w ustaleniach planu jako decyzja, nie
+  pytanie otwarte.
 
 **Wzorce:**
 
@@ -500,8 +559,8 @@ git add README.md &&
 
 **Reguły stosowalne:**
 
-- Brak — task nie zmienia plików; reguły kodu, testów i dokumentacji go nie
-  dotyczą.
+- `documentation` — ustalenia przestają podawać rozstrzygniętą decyzję jako
+  otwartą.
 
 **Tryb wykonania (rekomendacja):** inline-batch — wymaga użytkownika przy
 bieżni.
@@ -522,6 +581,13 @@ użytkownikiem.
 - Poproś o otwarcie panelu na telefonie i tablecie naraz: oba odświeżają status.
 - Poproś o wersję Chrome z tabletu (`chrome://version` albo strona
   `tools/tablet-probe`).
+- `docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md`: sekcja
+  `### Biblioteka komponentów pod ekran z tl-s4z` dostaje punkt zaczynający
+  się dosłownie od `Rekomendacja: Preact 10 + htm` z treścią decyzji z notatek
+  tl-vq2: zwykłe skrypty w `vendor/` panelu, 5,6 KB gzip, bez kroku budowania,
+  decyzja użytkownika 2026-12-24; odrzucone: czysty JS, odłożenie decyzji;
+  `vendor/` poza limitem 500 linii; wdrożenie przy tl-s4z. Z sekcji
+  `## Otwarte decyzje` znika punkt `Biblioteka pod ekran z tl-s4z`.
 
 - [ ] **Krok 4: Zweryfikuj i zapisz wynik**
 
@@ -543,9 +609,17 @@ trafia do raportu tasku.
 
 ```bash
 bd show tl-s4z > /tmp/tl-s4z.txt &&
-  grep -q 'Preact 10' /tmp/tl-s4z.txt &&
-  grep -q 'Preact 10' docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md
+  grep -q 'Rekomendacja biblioteki' /tmp/tl-s4z.txt &&
+  grep -q 'Rekomendacja: Preact 10 + htm' docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md &&
+  ! grep -q 'Biblioteka pod ekran z tl-s4z: Preact' docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md
 ```
 
 Oczekiwany wynik: kod 0; rekomendacja biblioteki stoi w tickecie tl-s4z i w
-ustaleniach planu.
+ustaleniach planu, a ustalenia nie wymieniają jej już jako pytania otwartego.
+
+- [ ] **Krok 5: Commit**
+
+```bash
+git add docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md &&
+  git commit -m "docs: tl-vq2 rekomendacja biblioteki w ustaleniach"
+```
