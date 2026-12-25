@@ -1,17 +1,46 @@
-# PlatformIO pre-script: gzip the web panel with CMake before ESP-IDF embeds it.
-# Runs on every build; CMake configure needs the file to exist, so it is made here, not by SCons.
+# PlatformIO pre-script: bundle the panel scripts and gzip the web panel files with CMake before ESP-IDF
+# embeds them. Runs on every build; CMake configure needs the files to exist, so they are made here, not by SCons.
 import os
 import subprocess
+import sys
 
 Import("env")
 
 project_dir = env.subst("$PROJECT_DIR")
-panel_html = os.path.join(project_dir, "components", "web_server", "web", "index.html")
+sys.path.insert(0, os.path.join(project_dir, "tools"))
+from panel_bundle import PanelBundleError, bundle_scripts  # noqa: E402 (needs the path above)
+
+web_dir = os.path.join(project_dir, "components", "web_server", "web")
 gzip_script = os.path.join(project_dir, "components", "web_server", "gzip_file.cmake")
-panel_gz = os.path.join(project_dir, ".pio", "panel", "index.html.gz")
+panel_build_dir = os.path.join(project_dir, ".pio", "panel")
+app_js = os.path.join(panel_build_dir, "app.js")
 cmake = os.path.join(env.PioPlatform().get_package_dir("tool-cmake"), "bin", "cmake")
 
-newest_input = max(os.path.getmtime(panel_html), os.path.getmtime(gzip_script))
-if not os.path.isfile(panel_gz) or os.path.getmtime(panel_gz) < newest_input:
-    os.makedirs(os.path.dirname(panel_gz), exist_ok=True)
-    subprocess.check_call([cmake, "-DIN=" + panel_html, "-DOUT=" + panel_gz, "-P", gzip_script])
+panel_files = [
+    (os.path.join(web_dir, "index.html"), os.path.join(panel_build_dir, "index.html.gz")),
+    (os.path.join(web_dir, "panel.css"), os.path.join(panel_build_dir, "panel.css.gz")),
+    (app_js, os.path.join(panel_build_dir, "app.js.gz")),
+]
+
+
+def write_if_changed(path, content):
+    # An unchanged file keeps its mtime, so it is not gzipped again
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            if f.read() == content:
+                return
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+
+
+os.makedirs(panel_build_dir, exist_ok=True)
+try:
+    write_if_changed(app_js, bundle_scripts(web_dir))
+except PanelBundleError as e:
+    print(f"panel_bundle: {e}", file=sys.stderr)
+    env.Exit(1)
+
+for source, compressed in panel_files:
+    newest_input = max(os.path.getmtime(source), os.path.getmtime(gzip_script))
+    if not os.path.isfile(compressed) or os.path.getmtime(compressed) < newest_input:
+        subprocess.check_call([cmake, "-DIN=" + source, "-DOUT=" + compressed, "-P", gzip_script])

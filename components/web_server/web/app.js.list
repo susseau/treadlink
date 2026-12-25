@@ -1,0 +1,10 @@
+js/common.js
+js/telemetry.js
+js/workout.js
+js/wake-lock.js
+js/status.js
+js/scan.js
+js/settings.js
+js/control.js
+js/simulate.js
+js/boot.js

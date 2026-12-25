@@ -24,7 +24,7 @@ jobs:
         run: pio test -e native
 
       - name: Test scripts
-        run: bash tools/flash/ota_upload.test.sh && bash tools/flash/wifi.test.sh && bash cmake/project_version.test.sh && python3 tools/cmake_cache_guard_test.py && python3 tools/pwa_assets_test.py && node --test tools/panel_wake_lock_test.mjs && node --test tools/panel_render.test.mjs && node --test tools/panel_workout.test.mjs && node --test tools/panel_layout.test.mjs
+        run: bash tools/flash/ota_upload.test.sh && bash tools/flash/wifi.test.sh && bash cmake/project_version.test.sh && python3 tools/cmake_cache_guard_test.py && python3 tools/pwa_assets_test.py && python3 tools/panel_bundle_test.py && node --test tools/panel_wake_lock_test.mjs && node --test tools/panel_render.test.mjs && node --test tools/panel_workout.test.mjs && node --test tools/panel_layout.test.mjs && node --test tools/panel_size.test.mjs
 
       - name: Build firmware
         run: pio run

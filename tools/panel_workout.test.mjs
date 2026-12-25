@@ -1,4 +1,5 @@
-// Tests the workout form and the live workout view of components/web_server/web/index.html.
+// Tests the workout form and the live workout view of the panel in components/web_server/web:
+// index.html with the js/ scripts from app.js.list.
 // Run: node --test tools/panel_workout.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
