@@ -155,8 +155,8 @@
 - Wersja Chrome na tablecie bieżni: 159.0.8154.58 (32-bit, Android 10),
   odczytana z `chrome://version` 2026-12-25 przy teście ręcznym tl-vq2; zapisana
   w pamięci beads (`bd memories chrome`). Luka zamknięta.
-- Zachowanie Preact 10 na prawdziwym starym Chrome i jego wydajność na
-  Allwinner A133 niesprawdzone (tylko analiza składni plików dist).
+- Wydajność Preact 10 na Allwinner A133 (Chrome 159) niesprawdzona; zgodność
+  składni potwierdzona analizą plików dist, test na urządzeniu przy tl-s4z.
 
 ## Otwarte decyzje
 
