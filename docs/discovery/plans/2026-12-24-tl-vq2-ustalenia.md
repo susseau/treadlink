@@ -152,9 +152,9 @@
 
 ## Luki
 
-- Wersja Chrome na tablecie bieżni nieznana: `tools/tablet-probe/index.html:185`
-  wypisuje `navigator.userAgent`, ale wyniku nie zapisano w repo ani w pamięci
-  beads (`bd memories chrome`).
+- Wersja Chrome na tablecie bieżni: 159.0.8154.58 (32-bit, Android 10),
+  odczytana z `chrome://version` 2026-12-25 przy teście ręcznym tl-vq2; zapisana
+  w pamięci beads (`bd memories chrome`). Luka zamknięta.
 - Zachowanie Preact 10 na prawdziwym starym Chrome i jego wydajność na
   Allwinner A133 niesprawdzone (tylko analiza składni plików dist).
 
