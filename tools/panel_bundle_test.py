@@ -59,6 +59,12 @@ class BundleScriptsTest(unittest.TestCase):
         self._write("app.js.list", "js/a.js\n")
         self._assert_bundle_error("js/b.js is missing from app.js.list")
 
+    def test_nested_script_outside_list_is_an_error(self):
+        self._write("js/a.js", "let a;\n")
+        self._write("js/sub/c.js", "let c;\n")
+        self._write("app.js.list", "js/a.js\n")
+        self._assert_bundle_error("js/sub/c.js is missing from app.js.list")
+
     def test_panel_bundle_holds_every_script(self):
         bundle = bundle_scripts(PANEL_WEB_DIR)
         self.assertIn("function poll(", bundle)

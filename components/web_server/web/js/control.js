@@ -1,4 +1,3 @@
-// --- Treadmill Control ---
 let ctrlSpeedKmh = 0;
 let ctrlIncline = 0;
 let ctrlUserDragging = false;

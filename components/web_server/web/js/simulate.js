@@ -1,4 +1,3 @@
-// --- Simulate ---
 let simSpeedKmh = 0;
 let simIncline = 0;
 let simActive = false;
