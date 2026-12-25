@@ -96,7 +96,7 @@ stanu)
 - `.aby/settings.json` — wymienia testy bramki `check`; zależy od: brak
 - `.github/workflows/build.yml` — uruchamia testy w CI; zależy od: brak
 - `README.md` — opisuje budowanie panelu; zależy od: brak
-- `docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md` — zapisuje ustalenia
+- `docs/archive/discovery/plans/2026-12-24-tl-vq2-ustalenia.md` — zapisuje ustalenia
   planu; → bez kodu: rekomendacja biblioteki jako decyzja; zależy od: brak
 
 ---
@@ -541,8 +541,8 @@ git add README.md &&
 
 **Pliki:**
 
-- Zmodyfikuj: `docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md:98-112`
-- Zmodyfikuj: `docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md:157-182`
+- Zmodyfikuj: `docs/archive/discovery/plans/2026-12-24-tl-vq2-ustalenia.md:98-112`
+- Zmodyfikuj: `docs/archive/discovery/plans/2026-12-24-tl-vq2-ustalenia.md:157-182`
 
 **Interfejsy:**
 
@@ -583,7 +583,7 @@ użytkownikiem.
 - Poproś o otwarcie panelu na telefonie i tablecie naraz: oba odświeżają status.
 - Poproś o wersję Chrome z tabletu (`chrome://version` albo strona
   `tools/tablet-probe`).
-- `docs/discovery/plans/2026-12-24-tl-vq2-ustalenia.md`: sekcja
+- `docs/archive/discovery/plans/2026-12-24-tl-vq2-ustalenia.md`: sekcja
   `### Biblioteka komponentów pod ekran z tl-s4z` dostaje punkt zaczynający
   się dosłownie od `Rekomendacja: Preact 10 + htm` z treścią decyzji z notatek
   tl-vq2: zwykłe skrypty w `vendor/` panelu, 5,6 KB gzip, bez kroku budowania,
