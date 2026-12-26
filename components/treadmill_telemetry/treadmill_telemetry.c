@@ -107,7 +107,7 @@ void telemetry_set_config(treadmill_telemetry_t *t, const telemetry_config_t *co
 
 static telemetry_sample_t advance_telemetry(treadmill_telemetry_t *t,
                                             const ftms_treadmill_data_t *ftms,
-                                            bool belt_stopped, uint32_t now_ms)
+                                            uint32_t now_ms)
 {
     telemetry_sample_t sample = {0};
     sample.speed_kmh = convert_speed_to_kmh(&t->config, ftms->speed_001kmh);
@@ -118,7 +118,7 @@ static telemetry_sample_t advance_telemetry(treadmill_telemetry_t *t,
     sample.rsc.cadence_spm = estimate_cadence(&t->config, sample.speed_kmh);
 
     // A stopped belt still reports its last speed; integrating it would grow the distance
-    update_distance(t, ftms, belt_stopped ? 0.0f : speed_mps, now_ms);
+    update_distance(t, ftms, t->belt_stopped ? 0.0f : speed_mps, now_ms);
     sample.rsc.total_distance_dm = (uint32_t)(t->distance_m * 10.0f);
     sample.distance_m = sample.rsc.total_distance_dm / 10;
 
@@ -128,13 +128,18 @@ static telemetry_sample_t advance_telemetry(treadmill_telemetry_t *t,
     return sample;
 }
 
-// A moving packet without elapsed time says nothing about the belt, so the last verdict stays
+// A moving packet without elapsed time says nothing about the belt: its sample is not
+// belt_stopped, but the remembered verdict stays and keeps the distance from growing
 static bool track_belt_stopped(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
                                uint32_t now_ms)
 {
     if (!ftms->has_elapsed) {
-        if (ftms->speed_001kmh == 0) t->belt_stopped = false;
-        return t->belt_stopped;
+        // Zero speed is a stop the treadmill reports itself; the stall is counted anew
+        if (ftms->speed_001kmh == 0) {
+            t->belt_stopped = false;
+            t->has_belt_progress = false;
+        }
+        return false;
     }
 
     bool progressed = !t->has_belt_progress || ftms->speed_001kmh == 0 ||
@@ -153,7 +158,7 @@ telemetry_sample_t telemetry_update(treadmill_telemetry_t *t, const ftms_treadmi
                                     uint32_t now_ms)
 {
     bool belt_stopped = track_belt_stopped(t, ftms, now_ms);
-    t->last_sample = advance_telemetry(t, ftms, belt_stopped, now_ms);
+    t->last_sample = advance_telemetry(t, ftms, now_ms);
     t->last_sample.belt_stopped = belt_stopped;
     t->has_treadmill_packet = true;
     return t->last_sample;
@@ -162,7 +167,7 @@ telemetry_sample_t telemetry_update(treadmill_telemetry_t *t, const ftms_treadmi
 telemetry_sample_t telemetry_simulate(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
                                       uint32_t now_ms)
 {
-    telemetry_sample_t sample = advance_telemetry(t, ftms, false, now_ms);
+    telemetry_sample_t sample = advance_telemetry(t, ftms, now_ms);
     if (t->has_treadmill_packet) t->last_sample = sample;
     return sample;
 }

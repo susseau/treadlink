@@ -54,6 +54,13 @@ class TraceServerTest(unittest.TestCase):
     def status_of(self, sock):
         return int(sock.recv(64).split()[1])
 
+    # The server takes the unfinished requests in its own threads
+    def wait_for_free_writes(self, count):
+        deadline = time.monotonic() + 2
+        while self.server.free_writes._value != count and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(self.server.free_writes._value, count)
+
     def files(self):
         return sorted(p.name for p in self.out_dir.iterdir())
 
@@ -118,15 +125,11 @@ class TraceServerTest(unittest.TestCase):
     def test_fourth_concurrent_write_is_taken_and_fifth_refused(self):
         for _ in range(3):
             self.open_unfinished_post()
+        self.wait_for_free_writes(1)
         self.assertEqual(self.post("/log/s2", b"a\n", "2"), 204)
         self.open_unfinished_post()
-        # The server takes the unfinished requests in its own threads
-        deadline = time.monotonic() + 2
-        status = self.post("/log/s2", b"a\n", "2")
-        while status != 503 and time.monotonic() < deadline:
-            time.sleep(0.02)
-            status = self.post("/log/s2", b"a\n", "2")
-        self.assertEqual(status, 503)
+        self.wait_for_free_writes(0)
+        self.assertEqual(self.post("/log/s2", b"a\n", "2"), 503)
 
 
 if __name__ == "__main__":
