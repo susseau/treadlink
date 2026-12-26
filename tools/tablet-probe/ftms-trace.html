@@ -41,6 +41,7 @@
 </details>
 <div id="live">–</div>
 <div id="log"></div>
+<script src="ftms-parse.js"></script>
 <script>
 // Every FTMS frame with a millisecond timestamp; lines also go to trace_server.py, because the
 // treadmill console closes the browser on Stop and the in-memory log is lost
@@ -74,21 +75,14 @@ setInterval(flush, 300);
 addEventListener("pagehide", flush);
 document.addEventListener("visibilitychange", flush);
 
-function parseTreadmill(dv) {
-  let o = 0; const f = dv.getUint16(o, true); o += 2; const r = [];
-  try {
-    if (!(f & 1)) { r.push("v=" + (dv.getUint16(o, true) / 100).toFixed(2)); o += 2; }
-    if (f & 2) o += 2;
-    if (f & 4) { r.push("dyst=" + (dv.getUint16(o, true) + (dv.getUint8(o + 2) << 16))); o += 3; }
-    if (f & 8) { r.push("nach=" + dv.getInt16(o, true) / 10); o += 4; }
-    if (f & 16) o += 4;
-    if (f & 32) o += 1;
-    if (f & 64) o += 1;
-    if (f & 128) o += 5;
-    if (f & 256) { r.push("hr=" + dv.getUint8(o)); o += 1; }
-    if (f & 512) o += 1;
-    if (f & 1024) { r.push("czas=" + dv.getUint16(o, true)); o += 2; }
-  } catch (e) { r.push("ucięty"); }
+function describeTreadmill(dv) {
+  const p = parseTreadmill(dv), r = [];
+  if (p.speed !== undefined) r.push("v=" + p.speed.toFixed(2));
+  if (p.dist !== undefined) r.push("dyst=" + p.dist);
+  if (p.incl !== undefined) r.push("nach=" + p.incl);
+  if (p.hr !== undefined) r.push("hr=" + p.hr);
+  if (p.time !== undefined) r.push("czas=" + p.time);
+  if (p.truncated) r.push("ucięty");
   return r.join(" ");
 }
 
@@ -139,7 +133,7 @@ async function connect() {
     await subscribe(svc, 0x2acd, "2ACD", v => {
       lastDataMs = performance.now();
       if (silent) { silent = false; log("INFO", "2ACD wróciło"); }
-      const text = parseTreadmill(v);
+      const text = describeTreadmill(v);
       document.getElementById("live").textContent = text;
       return text;
     });

@@ -1,70 +1,13 @@
-// FTMS Control Point protocol: frames, Request Control retries, zero speed range of the self-test, Control Point bytes in the log; setUp resets the state and the fakes, nothing else to clean up.
+// FTMS Control Point protocol: frames, Request Control retries, Control Point bytes in the log; setUp resets the state and the fakes, nothing else to clean up.
 // Run: pio test -e native -f test_ftms_cp
-#include <stdio.h>
 #include <string.h>
 #include <unity.h>
 #include "ftms_cp.h"
-
-#define MAX_RECORDED 32
-#define LOG_TEXT_SIZE 96
-
-static ftms_cp_t cp;
-static ftms_cp_frame_t writes[MAX_RECORDED];
-static int write_count;
-static int failing_writes_left;
-static char log_levels[MAX_RECORDED];
-static char log_texts[MAX_RECORDED][LOG_TEXT_SIZE];
-static int log_count;
-static int close_link_count;
-static bool close_link_result;
-
-static bool fake_write(const ftms_cp_frame_t *frame, void *ctx)
-{
-    (void)ctx;
-    if (write_count < MAX_RECORDED) {
-        writes[write_count] = *frame;
-    }
-    write_count++;
-    if (failing_writes_left > 0) {
-        failing_writes_left--;
-        return false;
-    }
-    return true;
-}
-
-static void fake_log(char level, const char *text, void *ctx)
-{
-    (void)ctx;
-    if (log_count < MAX_RECORDED) {
-        log_levels[log_count] = level;
-        snprintf(log_texts[log_count], LOG_TEXT_SIZE, "%s", text);
-    }
-    log_count++;
-}
-
-static bool fake_close_link(void *ctx)
-{
-    (void)ctx;
-    close_link_count++;
-    return close_link_result;
-}
-
-static const ftms_cp_io_t fake_io = {
-    .write = fake_write,
-    .log = fake_log,
-    .close_link = fake_close_link,
-    .ctx = NULL,
-};
+#include "../support/ftms_cp_fakes.h"
 
 void setUp(void)
 {
-    memset(writes, 0, sizeof(writes));
-    write_count = 0;
-    failing_writes_left = 0;
-    log_count = 0;
-    close_link_count = 0;
-    close_link_result = true;
-    ftms_cp_init(&cp, &fake_io);
+    ftms_cp_fakes_reset();
 }
 
 void tearDown(void) {}
@@ -109,30 +52,11 @@ static void grant_control(void)
     log_count = 0;
 }
 
-static void assert_frame(const uint8_t *expected, uint8_t expected_len, ftms_cp_frame_t frame)
-{
-    TEST_ASSERT_EQUAL_UINT8(expected_len, frame.len);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, frame.bytes, expected_len);
-}
-
-static void assert_request_control(int index)
-{
-    static const uint8_t expected[] = { 0x00 };
-    assert_frame(expected, 1, writes[index]);
-}
-
 static void assert_status(ftms_cp_control_t control, uint32_t retry_in_ms, uint32_t now_ms)
 {
     ftms_cp_status_t status = ftms_cp_status(&cp, now_ms);
     TEST_ASSERT_EQUAL_INT(control, status.control);
     TEST_ASSERT_EQUAL_UINT32(retry_in_ms, status.retry_in_ms);
-}
-
-static void assert_log(int index, char level, const char *text)
-{
-    TEST_ASSERT_TRUE_MESSAGE(index >= 0 && index < log_count, "log entry missing");
-    TEST_ASSERT_EQUAL_CHAR(level, log_levels[index]);
-    TEST_ASSERT_EQUAL_STRING(text, log_texts[index]);
 }
 
 static void test_encode_speed_kmh(void)
@@ -791,163 +715,6 @@ static void test_granted_status_has_no_retry(void)
     assert_status(FTMS_CP_GRANTED, 0, 100);
 }
 
-static int count_log(const char *text)
-{
-    int count = 0;
-    for (int i = 0; i < log_count; i++) {
-        if (strcmp(log_texts[i], text) == 0) {
-            count++;
-        }
-    }
-    return count;
-}
-
-static void test_nonzero_speed_range_requests_control(void)
-{
-    ftms_cp_on_speed_range(&cp, 1600, 0);
-
-    TEST_ASSERT_EQUAL_INT(1, write_count);
-    assert_request_control(0);
-    TEST_ASSERT_EQUAL_INT(FTMS_CP_REQUESTING, ftms_cp_control(&cp));
-    TEST_ASSERT_EQUAL_INT(1, log_count);
-    assert_log(0, 'I', "Treadmill max speed 1600");
-    ftms_cp_tick(&cp, 3000);
-    TEST_ASSERT_EQUAL_INT(0, close_link_count);
-}
-
-static void test_zero_speed_range_waits_without_request(void)
-{
-    ftms_cp_on_speed_range(&cp, 0, 0);
-
-    TEST_ASSERT_EQUAL_INT(0, write_count);
-    TEST_ASSERT_EQUAL_INT(FTMS_CP_UNSUPPORTED, ftms_cp_control(&cp));
-    TEST_ASSERT_EQUAL_INT(0, close_link_count);
-    TEST_ASSERT_EQUAL_INT(1, log_count);
-    assert_log(0, 'W', "Treadmill in self-test (speed range 0), reconnecting");
-}
-
-static void test_zero_speed_range_closes_link_after_3s(void)
-{
-    ftms_cp_on_speed_range(&cp, 0, 0);
-
-    ftms_cp_tick(&cp, 2999);
-    TEST_ASSERT_EQUAL_INT(0, close_link_count);
-
-    ftms_cp_tick(&cp, 3000);
-    TEST_ASSERT_EQUAL_INT(1, close_link_count);
-
-    ftms_cp_tick(&cp, 3500);
-    TEST_ASSERT_EQUAL_INT(1, close_link_count);
-    TEST_ASSERT_EQUAL_INT(0, write_count);
-}
-
-static void test_reset_during_hold_cancels_close(void)
-{
-    ftms_cp_on_speed_range(&cp, 0, 0);
-
-    ftms_cp_reset(&cp);
-    ftms_cp_tick(&cp, 3000);
-
-    TEST_ASSERT_EQUAL_INT(0, close_link_count);
-}
-
-static void test_failed_close_requests_control(void)
-{
-    close_link_result = false;
-    ftms_cp_on_speed_range(&cp, 0, 0);
-
-    ftms_cp_tick(&cp, 3000);
-
-    TEST_ASSERT_EQUAL_INT(2, log_count);
-    assert_log(1, 'E', "Treadmill link close failed, taking control anyway");
-    TEST_ASSERT_EQUAL_INT(1, write_count);
-    assert_request_control(0);
-    TEST_ASSERT_EQUAL_INT(FTMS_CP_REQUESTING, ftms_cp_control(&cp));
-}
-
-static void test_zero_speed_range_logs_once_per_series(void)
-{
-    ftms_cp_on_speed_range(&cp, 0, 0);
-    ftms_cp_reset(&cp);
-
-    ftms_cp_on_speed_range(&cp, 0, 4000);
-
-    TEST_ASSERT_EQUAL_INT(0, write_count);
-    TEST_ASSERT_EQUAL_INT(1, log_count);
-}
-
-static void test_nonzero_range_after_zero_starts_new_series(void)
-{
-    ftms_cp_on_speed_range(&cp, 0, 0);
-    ftms_cp_reset(&cp);
-    ftms_cp_on_speed_range(&cp, 1600, 4000);
-    TEST_ASSERT_EQUAL_INT(1, write_count);
-    assert_request_control(0);
-    ftms_cp_reset(&cp);
-
-    ftms_cp_on_speed_range(&cp, 0, 8000);
-
-    TEST_ASSERT_EQUAL_INT(
-        2, count_log("Treadmill in self-test (speed range 0), reconnecting"));
-}
-
-// The treadmill reported a zero range for 120 s, so the last zero requested control
-static void give_up_on_zero_speed_range(void)
-{
-    ftms_cp_on_speed_range(&cp, 0, 0);
-    ftms_cp_reset(&cp);
-    ftms_cp_on_speed_range(&cp, 0, 119999);
-    ftms_cp_reset(&cp);
-    ftms_cp_on_speed_range(&cp, 0, 120000);
-}
-
-static void test_zero_speed_range_gives_up_after_120s(void)
-{
-    ftms_cp_on_speed_range(&cp, 0, 0);
-    ftms_cp_reset(&cp);
-    ftms_cp_on_speed_range(&cp, 0, 119999);
-    TEST_ASSERT_EQUAL_INT(0, write_count);
-    ftms_cp_reset(&cp);
-
-    ftms_cp_on_speed_range(&cp, 0, 120000);
-
-    TEST_ASSERT_EQUAL_INT(1, write_count);
-    assert_request_control(0);
-    TEST_ASSERT_EQUAL_INT(FTMS_CP_REQUESTING, ftms_cp_control(&cp));
-    TEST_ASSERT_EQUAL_INT(2, log_count);
-    assert_log(1, 'W', "Treadmill speed range still 0, taking control anyway");
-}
-
-static void test_zero_speed_range_after_giving_up_requests_control(void)
-{
-    give_up_on_zero_speed_range();
-    ftms_cp_reset(&cp);
-
-    ftms_cp_on_speed_range(&cp, 0, 125000);
-
-    TEST_ASSERT_EQUAL_INT(2, write_count);
-    assert_request_control(1);
-    TEST_ASSERT_EQUAL_INT(2, log_count);
-}
-
-static void test_zero_long_after_previous_zero_starts_new_series(void)
-{
-    ftms_cp_on_speed_range(&cp, 0, 0);
-    ftms_cp_reset(&cp);
-    ftms_cp_on_speed_range(&cp, 0, 120000);
-    TEST_ASSERT_EQUAL_INT(1, write_count);
-    assert_request_control(0);
-    ftms_cp_reset(&cp);
-
-    ftms_cp_on_speed_range(&cp, 0, 3600000);
-    ftms_cp_tick(&cp, 3603000);
-
-    TEST_ASSERT_EQUAL_INT(1, write_count);
-    TEST_ASSERT_EQUAL_INT(3, log_count);
-    assert_log(2, 'W', "Treadmill in self-test (speed range 0), reconnecting");
-    TEST_ASSERT_EQUAL_INT(1, close_link_count);
-}
-
 int main(void)
 {
     UNITY_BEGIN();
@@ -1006,15 +773,5 @@ int main(void)
     RUN_TEST(test_reset_restarts_backoff);
     RUN_TEST(test_status_retry_counts_down);
     RUN_TEST(test_granted_status_has_no_retry);
-    RUN_TEST(test_nonzero_speed_range_requests_control);
-    RUN_TEST(test_zero_speed_range_waits_without_request);
-    RUN_TEST(test_zero_speed_range_closes_link_after_3s);
-    RUN_TEST(test_reset_during_hold_cancels_close);
-    RUN_TEST(test_failed_close_requests_control);
-    RUN_TEST(test_zero_speed_range_logs_once_per_series);
-    RUN_TEST(test_nonzero_range_after_zero_starts_new_series);
-    RUN_TEST(test_zero_speed_range_gives_up_after_120s);
-    RUN_TEST(test_zero_speed_range_after_giving_up_requests_control);
-    RUN_TEST(test_zero_long_after_previous_zero_starts_new_series);
     return UNITY_END();
 }
