@@ -1,52 +1,13 @@
-#include <stdio.h>
+// FTMS Control Point protocol: frames, Request Control retries, Control Point bytes in the log; setUp resets the state and the fakes, nothing else to clean up.
+// Run: pio test -e native -f test_ftms_cp
 #include <string.h>
 #include <unity.h>
 #include "ftms_cp.h"
-
-#define MAX_RECORDED 32
-#define LOG_TEXT_SIZE 96
-
-static ftms_cp_t cp;
-static ftms_cp_frame_t writes[MAX_RECORDED];
-static int write_count;
-static int failing_writes_left;
-static char log_levels[MAX_RECORDED];
-static char log_texts[MAX_RECORDED][LOG_TEXT_SIZE];
-static int log_count;
-
-static bool fake_write(const ftms_cp_frame_t *frame, void *ctx)
-{
-    (void)ctx;
-    if (write_count < MAX_RECORDED) {
-        writes[write_count] = *frame;
-    }
-    write_count++;
-    if (failing_writes_left > 0) {
-        failing_writes_left--;
-        return false;
-    }
-    return true;
-}
-
-static void fake_log(char level, const char *text, void *ctx)
-{
-    (void)ctx;
-    if (log_count < MAX_RECORDED) {
-        log_levels[log_count] = level;
-        snprintf(log_texts[log_count], LOG_TEXT_SIZE, "%s", text);
-    }
-    log_count++;
-}
-
-static const ftms_cp_io_t fake_io = { .write = fake_write, .log = fake_log, .ctx = NULL };
+#include "../support/ftms_cp_fakes.h"
 
 void setUp(void)
 {
-    memset(writes, 0, sizeof(writes));
-    write_count = 0;
-    failing_writes_left = 0;
-    log_count = 0;
-    ftms_cp_init(&cp, &fake_io);
+    ftms_cp_fakes_reset();
 }
 
 void tearDown(void) {}
@@ -75,6 +36,13 @@ static void refuse_at(uint32_t now_ms)
     indicate_refusal(now_ms);
 }
 
+static void send_command(const uint8_t *data, uint8_t len)
+{
+    ftms_cp_frame_t frame = { .len = len };
+    memcpy(frame.bytes, data, len);
+    ftms_cp_on_command_sent(&cp, &frame);
+}
+
 // Request Control sent, its write finished, the treadmill granted; the log starts empty
 static void grant_control(void)
 {
@@ -84,30 +52,11 @@ static void grant_control(void)
     log_count = 0;
 }
 
-static void assert_frame(const uint8_t *expected, uint8_t expected_len, ftms_cp_frame_t frame)
-{
-    TEST_ASSERT_EQUAL_UINT8(expected_len, frame.len);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, frame.bytes, expected_len);
-}
-
-static void assert_request_control(int index)
-{
-    static const uint8_t expected[] = { 0x00 };
-    assert_frame(expected, 1, writes[index]);
-}
-
 static void assert_status(ftms_cp_control_t control, uint32_t retry_in_ms, uint32_t now_ms)
 {
     ftms_cp_status_t status = ftms_cp_status(&cp, now_ms);
     TEST_ASSERT_EQUAL_INT(control, status.control);
     TEST_ASSERT_EQUAL_UINT32(retry_in_ms, status.retry_in_ms);
-}
-
-static void assert_log(int index, char level, const char *text)
-{
-    TEST_ASSERT_TRUE_MESSAGE(index >= 0 && index < log_count, "log entry missing");
-    TEST_ASSERT_EQUAL_CHAR(level, log_levels[index]);
-    TEST_ASSERT_EQUAL_STRING(text, log_texts[index]);
 }
 
 static void test_encode_speed_kmh(void)
@@ -168,7 +117,7 @@ static void test_success_response_grants_control(void)
     TEST_ASSERT_EQUAL_INT(FTMS_CP_GRANTED, ftms_cp_control(&cp));
     TEST_ASSERT_EQUAL_INT(1, log_count);
     TEST_ASSERT_EQUAL_CHAR('I', log_levels[0]);
-    TEST_ASSERT_EQUAL_STRING("Treadmill control granted", log_texts[0]);
+    TEST_ASSERT_EQUAL_STRING("Treadmill control granted [80 00 01]", log_texts[0]);
 }
 
 static void test_refusal_denies_control(void)
@@ -195,18 +144,46 @@ static void test_speed_error_response_keeps_control(void)
 
 static void test_rejected_command_logs_warning(void)
 {
+    static const uint8_t command[] = { 0x08, 0x01 };
     static const uint8_t response[] = { 0x80, 0x08, 0x05 };
     grant_control();
+    send_command(command, sizeof(command));
 
     indicate(response, sizeof(response), 100);
 
     TEST_ASSERT_EQUAL_INT(FTMS_CP_GRANTED, ftms_cp_control(&cp));
     TEST_ASSERT_EQUAL_INT(1, log_count);
     TEST_ASSERT_EQUAL_CHAR('W', log_levels[0]);
-    TEST_ASSERT_EQUAL_STRING("Treadmill rejected command 0x08 (result 0x05)", log_texts[0]);
+    TEST_ASSERT_EQUAL_STRING("Treadmill rejected [08 01]: [80 08 05]", log_texts[0]);
 }
 
-static void test_speed_other_error_logs_warning(void)
+static void test_rejected_speed_logs_command_and_answer_bytes(void)
+{
+    static const uint8_t command[] = { 0x02, 0xC8, 0x00 };
+    static const uint8_t response[] = { 0x80, 0x02, 0x03 };
+    grant_control();
+    send_command(command, sizeof(command));
+
+    indicate(response, sizeof(response), 100);
+
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    assert_log(0, 'W', "Treadmill rejected [02 C8 00]: [80 02 03]");
+}
+
+static void test_rejected_incline_logs_answer_parameter(void)
+{
+    static const uint8_t command[] = { 0x03, 0x0A, 0x00 };
+    static const uint8_t response[] = { 0x80, 0x03, 0x04, 0x00, 0x00 };
+    grant_control();
+    send_command(command, sizeof(command));
+
+    indicate(response, sizeof(response), 100);
+
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    assert_log(0, 'W', "Treadmill rejected [03 0A 00]: [80 03 04 00 00]");
+}
+
+static void test_rejection_without_sent_command_logs_empty_command(void)
 {
     static const uint8_t response[] = { 0x80, 0x02, 0x03 };
     grant_control();
@@ -214,8 +191,80 @@ static void test_speed_other_error_logs_warning(void)
     indicate(response, sizeof(response), 100);
 
     TEST_ASSERT_EQUAL_INT(1, log_count);
-    TEST_ASSERT_EQUAL_CHAR('W', log_levels[0]);
-    TEST_ASSERT_EQUAL_STRING("Treadmill rejected command 0x02 (result 0x03)", log_texts[0]);
+    assert_log(0, 'W', "Treadmill rejected []: [80 02 03]");
+}
+
+static void test_reset_forgets_last_command(void)
+{
+    static const uint8_t command[] = { 0x02, 0xC8, 0x00 };
+    static const uint8_t response[] = { 0x80, 0x02, 0x03 };
+    grant_control();
+    send_command(command, sizeof(command));
+
+    ftms_cp_reset(&cp);
+    grant_control();
+    indicate(response, sizeof(response), 100);
+
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    assert_log(0, 'W', "Treadmill rejected []: [80 02 03]");
+}
+
+static void test_long_answer_is_cut_to_8_bytes(void)
+{
+    static const uint8_t command[] = { 0x02, 0xC8, 0x00 };
+    static const uint8_t response[] = { 0x80, 0x02, 0x03, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07 };
+    grant_control();
+    send_command(command, sizeof(command));
+
+    indicate(response, sizeof(response), 100);
+
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    assert_log(0, 'W', "Treadmill rejected [02 C8 00]: [80 02 03 01 02 03 04 05]");
+}
+
+static void test_speed_answer_04_stays_silent(void)
+{
+    static const uint8_t command[] = { 0x02, 0xC8, 0x00 };
+    static const uint8_t response[] = { 0x80, 0x02, 0x04, 0xA0, 0x00 };
+    grant_control();
+    send_command(command, sizeof(command));
+
+    indicate(response, sizeof(response), 100);
+
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+}
+
+static void test_grant_logs_answer_bytes(void)
+{
+    static const uint8_t response[] = { 0x80, 0x00, 0x01 };
+    ftms_cp_on_ready(&cp, 0);
+
+    indicate(response, sizeof(response), 10);
+
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    assert_log(0, 'I', "Treadmill control granted [80 00 01]");
+}
+
+static void test_refusal_logs_answer_bytes(void)
+{
+    static const uint8_t response[] = { 0x80, 0x00, 0x05 };
+    ftms_cp_on_ready(&cp, 0);
+
+    indicate(response, sizeof(response), 10);
+
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    assert_log(0, 'W', "Treadmill refused control [80 00 05], retrying");
+}
+
+static void test_long_control_answer_is_cut_to_8_bytes(void)
+{
+    static const uint8_t response[] = { 0x80, 0x00, 0x01, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07 };
+    ftms_cp_on_ready(&cp, 0);
+
+    indicate(response, sizeof(response), 10);
+
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    assert_log(0, 'I', "Treadmill control granted [80 00 01 01 02 03 04 05]");
 }
 
 static void test_short_indication_is_ignored(void)
@@ -299,7 +348,7 @@ static void test_repeated_grant_is_ignored(void)
 
     TEST_ASSERT_EQUAL_INT(FTMS_CP_GRANTED, ftms_cp_control(&cp));
     TEST_ASSERT_EQUAL_INT(1, log_count);
-    TEST_ASSERT_EQUAL_STRING("Treadmill control granted", log_texts[0]);
+    TEST_ASSERT_EQUAL_STRING("Treadmill control granted [80 00 01]", log_texts[0]);
 }
 
 // The answer may come before the write callback; the first result decides the attempt
@@ -430,7 +479,7 @@ static void test_refusal_then_failed_write_counts_once(void)
     TEST_ASSERT_TRUE(ftms_cp_on_write_done(&cp, false, 50));
     assert_status(FTMS_CP_DENIED, 1960, 50);
     TEST_ASSERT_EQUAL_INT(1, log_count);
-    assert_log(0, 'W', "Treadmill refused control (result 0x05), retrying");
+    assert_log(0, 'W', "Treadmill refused control [80 00 05], retrying");
 
     ftms_cp_tick(&cp, 2010);
     TEST_ASSERT_EQUAL_INT(2, write_count);
@@ -481,7 +530,7 @@ static void test_late_grant_after_retry_start(void)
     indicate_grant(7100);
 
     TEST_ASSERT_EQUAL_INT(FTMS_CP_GRANTED, ftms_cp_control(&cp));
-    assert_log(log_count - 1, 'I', "Treadmill control granted after 2 attempts");
+    assert_log(log_count - 1, 'I', "Treadmill control granted after 2 attempts [80 00 01]");
     ftms_cp_tick(&cp, 20000);
     TEST_ASSERT_EQUAL_INT(2, write_count);
 }
@@ -542,7 +591,7 @@ static void test_first_refusal_logs_warning_once(void)
     refuse_at(6100);
 
     TEST_ASSERT_EQUAL_INT(1, log_count);
-    assert_log(0, 'W', "Treadmill refused control (result 0x05), retrying");
+    assert_log(0, 'W', "Treadmill refused control [80 00 05], retrying");
 }
 
 static void test_refusal_code_in_log(void)
@@ -554,7 +603,7 @@ static void test_refusal_code_in_log(void)
     indicate(refusal, sizeof(refusal), 10);
 
     TEST_ASSERT_EQUAL_INT(1, log_count);
-    assert_log(0, 'W', "Treadmill refused control (result 0x03), retrying");
+    assert_log(0, 'W', "Treadmill refused control [80 00 03], retrying");
 }
 
 static void test_failed_write_logs_warning(void)
@@ -588,7 +637,7 @@ static void test_each_failure_kind_logged_once(void)
     TEST_ASSERT_EQUAL_INT(FTMS_CP_DENIED, ftms_cp_control(&cp));
     TEST_ASSERT_EQUAL_INT(3, log_count);
     assert_log(0, 'W', "Request Control write failed, retrying");
-    assert_log(1, 'W', "Treadmill refused control (result 0x05), retrying");
+    assert_log(1, 'W', "Treadmill refused control [80 00 05], retrying");
     assert_log(2, 'W', "Treadmill did not answer Request Control, retrying");
 }
 
@@ -604,7 +653,7 @@ static void test_grant_after_refusals_logs_attempts(void)
     indicate_grant(6200);
 
     TEST_ASSERT_EQUAL_INT(FTMS_CP_GRANTED, ftms_cp_control(&cp));
-    assert_log(log_count - 1, 'I', "Treadmill control granted after 3 attempts");
+    assert_log(log_count - 1, 'I', "Treadmill control granted after 3 attempts [80 00 01]");
 }
 
 static void test_not_started_write_counts_as_attempt(void)
@@ -619,7 +668,7 @@ static void test_not_started_write_counts_as_attempt(void)
     TEST_ASSERT_EQUAL_INT(FTMS_CP_GRANTED, ftms_cp_control(&cp));
     TEST_ASSERT_EQUAL_INT(2, log_count);
     assert_log(0, 'W', "Request Control write failed, retrying");
-    assert_log(1, 'I', "Treadmill control granted after 2 attempts");
+    assert_log(1, 'I', "Treadmill control granted after 2 attempts [80 00 01]");
 }
 
 static void test_reset_stops_retries(void)
@@ -680,7 +729,15 @@ int main(void)
     RUN_TEST(test_refusal_denies_control);
     RUN_TEST(test_speed_error_response_keeps_control);
     RUN_TEST(test_rejected_command_logs_warning);
-    RUN_TEST(test_speed_other_error_logs_warning);
+    RUN_TEST(test_rejected_speed_logs_command_and_answer_bytes);
+    RUN_TEST(test_rejected_incline_logs_answer_parameter);
+    RUN_TEST(test_rejection_without_sent_command_logs_empty_command);
+    RUN_TEST(test_reset_forgets_last_command);
+    RUN_TEST(test_long_answer_is_cut_to_8_bytes);
+    RUN_TEST(test_speed_answer_04_stays_silent);
+    RUN_TEST(test_grant_logs_answer_bytes);
+    RUN_TEST(test_refusal_logs_answer_bytes);
+    RUN_TEST(test_long_control_answer_is_cut_to_8_bytes);
     RUN_TEST(test_short_indication_is_ignored);
     RUN_TEST(test_request_write_done_is_consumed);
     RUN_TEST(test_command_write_done_is_passed_on);

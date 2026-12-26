@@ -40,8 +40,6 @@ typedef struct {
     cmdq_command_t tracked;
     uint8_t tracked_attempts;
     uint32_t tracked_deadline_ms;
-    bool has_previous_elapsed;
-    uint16_t previous_elapsed_s;
 } cmdq_t;
 
 void cmdq_init(cmdq_t *q, const cmdq_io_t *io);
@@ -50,7 +48,8 @@ void cmdq_init(cmdq_t *q, const cmdq_io_t *io);
 void cmdq_push(cmdq_t *q, cmdq_command_t cmd, uint32_t now_ms);
 // The write started by io.write finished (with any result)
 void cmdq_on_write_done(cmdq_t *q, uint32_t now_ms);
-void cmdq_on_telemetry(cmdq_t *q, float speed_kmh, uint16_t elapsed_s, uint32_t now_ms);
+// belt_stopped confirms a stop on its own: after Stop the treadmill keeps reporting the last speed
+void cmdq_on_telemetry(cmdq_t *q, float speed_kmh, bool belt_stopped);
 void cmdq_tick(cmdq_t *q, uint32_t now_ms);
 // Drops waiting commands, the write in progress and the retry of the last sent command;
 // for a lost connection, where the write in progress never reports write_done

@@ -172,6 +172,7 @@ static bool add_live_fields(cJSON *obj, const api_status_t *status)
         && add_rounded(obj, "incline_pct", status->incline_pct, 10.0)
         && cJSON_AddNumberToObject(obj, "hr_bpm", status->hr_bpm)
         && cJSON_AddNumberToObject(obj, "elapsed_s", status->elapsed_s)
+        && cJSON_AddBoolToObject(obj, "belt_stopped", status->belt_stopped)
         && cJSON_AddBoolToObject(obj, "speed_is_mph", status->speed_is_mph);
 }
 

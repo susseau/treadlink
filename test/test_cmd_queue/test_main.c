@@ -1,3 +1,5 @@
+// Queue of treadmill Control Point commands; setUp resets the queue and the fakes, nothing else to clean up.
+// Run: pio test -e native -f test_cmd_queue
 #include <stdio.h>
 #include <string.h>
 #include <unity.h>
@@ -79,7 +81,7 @@ static void test_speed_confirmed_by_telemetry_without_warning(void)
 {
     cmdq_push(&queue, speed_command(8.0f, CMDQ_NORMAL), 0);
     cmdq_on_write_done(&queue, 50);
-    cmdq_on_telemetry(&queue, 8.05f, 3, 3000);
+    cmdq_on_telemetry(&queue, 8.05f, false);
     cmdq_tick(&queue, 7000);
     cmdq_tick(&queue, 13000);
 
@@ -110,7 +112,7 @@ static void test_safety_retried_every_6s_until_confirmed(void)
     cmdq_on_write_done(&queue, 6050);
     cmdq_tick(&queue, 12000);
     cmdq_on_write_done(&queue, 12050);
-    cmdq_on_telemetry(&queue, 1.6f, 13, 13000);
+    cmdq_on_telemetry(&queue, 1.6f, false);
     cmdq_tick(&queue, 19000);
     cmdq_tick(&queue, 25000);
 
@@ -200,7 +202,7 @@ static void test_normal_accepted_after_safety_confirmed(void)
 {
     cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 0);
     cmdq_on_write_done(&queue, 50);
-    cmdq_on_telemetry(&queue, 1.6f, 10, 1000);
+    cmdq_on_telemetry(&queue, 1.6f, false);
     cmdq_push(&queue, speed_command(2.0f, CMDQ_NORMAL), 1100);
 
     TEST_ASSERT_EQUAL_INT(2, write_count);
@@ -241,16 +243,49 @@ static void test_normal_rejected_while_stop_unconfirmed(void)
     TEST_ASSERT_EQUAL_CHAR('W', log_levels[0]);
 }
 
-static void test_stop_confirmed_when_elapsed_stalls_at_zero_speed(void)
+// After Stop the treadmill keeps reporting the last speed, so the standing belt confirms it
+static void test_stop_confirmed_when_belt_stopped_at_last_speed(void)
 {
     cmdq_push(&queue, stop_command(), 0);
     cmdq_on_write_done(&queue, 50);
-    cmdq_on_telemetry(&queue, 2.0f, 100, 1000);
-    cmdq_on_telemetry(&queue, 0.0f, 101, 2000);
-    cmdq_on_telemetry(&queue, 0.0f, 101, 3000);
-    cmdq_tick(&queue, 7000);
+    cmdq_on_telemetry(&queue, 1.6f, true);
+    cmdq_tick(&queue, 6000);
 
     TEST_ASSERT_EQUAL_INT(1, write_count);
+    TEST_ASSERT_EQUAL_INT(CMDQ_STOP, writes[0].kind);
+}
+
+static void test_stop_not_confirmed_while_belt_moves(void)
+{
+    cmdq_push(&queue, stop_command(), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_on_telemetry(&queue, 1.6f, false);
+    cmdq_tick(&queue, 6000);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    TEST_ASSERT_EQUAL_INT(CMDQ_STOP, writes[1].kind);
+}
+
+static void test_stop_confirmed_at_zero_speed(void)
+{
+    cmdq_push(&queue, stop_command(), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_on_telemetry(&queue, 0.0f, false);
+    cmdq_tick(&queue, 6000);
+
+    TEST_ASSERT_EQUAL_INT(1, write_count);
+}
+
+static void test_normal_accepted_after_stop_confirmed_by_stopped_belt(void)
+{
+    cmdq_push(&queue, stop_command(), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_on_telemetry(&queue, 1.6f, true);
+    cmdq_push(&queue, speed_command(2.0f, CMDQ_NORMAL), 1100);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_speed_write(1, 2.0f);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
 }
 
 static void test_failed_write_start_is_retried_on_tick(void)
@@ -351,7 +386,10 @@ int main(void)
     RUN_TEST(test_incline_accepted_while_safety_unconfirmed);
     RUN_TEST(test_normal_accepted_after_reset);
     RUN_TEST(test_normal_rejected_while_stop_unconfirmed);
-    RUN_TEST(test_stop_confirmed_when_elapsed_stalls_at_zero_speed);
+    RUN_TEST(test_stop_confirmed_when_belt_stopped_at_last_speed);
+    RUN_TEST(test_stop_not_confirmed_while_belt_moves);
+    RUN_TEST(test_stop_confirmed_at_zero_speed);
+    RUN_TEST(test_normal_accepted_after_stop_confirmed_by_stopped_belt);
     RUN_TEST(test_failed_write_start_is_retried_on_tick);
     RUN_TEST(test_incline_waits_behind_speed);
     RUN_TEST(test_incline_write_keeps_safety_retry);

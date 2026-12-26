@@ -38,7 +38,7 @@ static void on_ble_treadmill_data(const ftms_treadmill_data_t *ftms)
 {
     telemetry_sample_t sample = telemetry_service_on_ftms(ftms);
     rsc_server_notify(&sample.rsc);
-    ftms_cmd_on_telemetry(sample.speed_kmh, ftms->elapsed_s);
+    ftms_cmd_on_telemetry(sample.speed_kmh, sample.belt_stopped);
     workout_service_on_telemetry(ftms, sample.speed_kmh);
 }
 

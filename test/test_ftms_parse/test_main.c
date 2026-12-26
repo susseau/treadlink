@@ -1,3 +1,5 @@
+// FTMS parsing: Treadmill Data packets, Supported Speed Range, descriptor ranges, notification routing; no state to clean up.
+// Run: pio test -e native -f test_ftms_parse
 #include <unity.h>
 #include "ftms_parse.h"
 
@@ -102,6 +104,33 @@ static void test_speed_packet_shorter_than_four_bytes_is_rejected(void)
     ftms_treadmill_data_t td;
 
     TEST_ASSERT_FALSE(ftms_parse_treadmill_data(packet, sizeof(packet), &td));
+}
+
+// Runr-S after the self-test: minimum 0, maximum 16.00 km/h, increment 0
+static void test_speed_range_max_after_self_test(void)
+{
+    const uint8_t range[] = {0x00, 0x00, 0x40, 0x06, 0x00, 0x00};
+    uint16_t max_units = 0xFFFF;
+
+    TEST_ASSERT_TRUE(ftms_parse_speed_range_max(range, sizeof(range), &max_units));
+    TEST_ASSERT_EQUAL_UINT16(1600, max_units);
+}
+
+static void test_speed_range_max_zero_in_self_test(void)
+{
+    const uint8_t range[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    uint16_t max_units = 0xFFFF;
+
+    TEST_ASSERT_TRUE(ftms_parse_speed_range_max(range, sizeof(range), &max_units));
+    TEST_ASSERT_EQUAL_UINT16(0, max_units);
+}
+
+static void test_speed_range_too_short(void)
+{
+    const uint8_t range[] = {0x00, 0x00, 0x40};
+    uint16_t max_units = 0;
+
+    TEST_ASSERT_FALSE(ftms_parse_speed_range_max(range, sizeof(range), &max_units));
 }
 
 static void assert_range(uint16_t start, uint16_t end, ftms_handle_range_t range)
@@ -234,6 +263,9 @@ int main(void)
     RUN_TEST(test_more_data_packet_shorter_than_four_bytes_is_accepted);
     RUN_TEST(test_packet_without_complete_flags_is_rejected);
     RUN_TEST(test_speed_packet_shorter_than_four_bytes_is_rejected);
+    RUN_TEST(test_speed_range_max_after_self_test);
+    RUN_TEST(test_speed_range_max_zero_in_self_test);
+    RUN_TEST(test_speed_range_too_short);
     RUN_TEST(test_dsc_range_ends_before_next_declaration);
     RUN_TEST(test_dsc_range_last_chr_ends_at_service_end);
     RUN_TEST(test_dsc_range_control_point_before_data);

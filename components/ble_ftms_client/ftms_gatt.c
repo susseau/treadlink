@@ -14,6 +14,7 @@ static const char *TAG = "ftms_client";
 static const ble_uuid16_t FTMS_SVC_UUID = BLE_UUID16_INIT(0x1826);
 static const ble_uuid16_t TREADMILL_DATA_CHR_UUID = BLE_UUID16_INIT(0x2ACD);
 static const ble_uuid16_t FTMS_CONTROL_POINT_UUID = BLE_UUID16_INIT(0x2AD9);
+static const ble_uuid16_t SPEED_RANGE_CHR_UUID = BLE_UUID16_INIT(0x2AD4);
 
 static ftms_data_cb_t s_data_cb;
 static ftms_gatt_cp_events_t s_cp_events;
@@ -21,6 +22,7 @@ static ftms_gatt_cp_events_t s_cp_events;
 static uint16_t s_conn_handle;
 static uint16_t s_treadmill_data_val_handle;
 static uint16_t s_control_point_val_handle;
+static uint16_t s_speed_range_val_handle;
 static uint16_t s_service_end_handle;
 static ftms_handle_range_t s_treadmill_data_dsc_range;
 static ftms_handle_range_t s_control_point_dsc_range;
@@ -39,6 +41,8 @@ static int ftms_on_cp_subscribe(uint16_t conn_handle, const struct ble_gatt_erro
                                 struct ble_gatt_attr *attr, void *arg);
 static int ftms_on_cp_write(uint16_t conn_handle, const struct ble_gatt_error *error,
                             struct ble_gatt_attr *attr, void *arg);
+static int ftms_on_speed_range_read(uint16_t conn_handle, const struct ble_gatt_error *error,
+                                    struct ble_gatt_attr *attr, void *arg);
 static int ftms_on_treadmill_data_dsc(uint16_t conn_handle, const struct ble_gatt_error *error,
                                       uint16_t chr_val_handle, const struct ble_gatt_dsc *dsc,
                                       void *arg);
@@ -110,16 +114,51 @@ static int ftms_on_subscribe(uint16_t conn_handle, const struct ble_gatt_error *
     return 0;
 }
 
+static void read_speed_range(uint16_t conn_handle)
+{
+    if (s_speed_range_val_handle == 0) {
+        s_cp_events.on_ready();
+        return;
+    }
+    int rc = ble_gattc_read(conn_handle, s_speed_range_val_handle,
+                            ftms_on_speed_range_read, NULL);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "Speed range read not started: %d", rc);
+        s_cp_events.on_ready();
+    }
+}
+
 static int ftms_on_cp_subscribe(uint16_t conn_handle, const struct ble_gatt_error *error,
                                 struct ble_gatt_attr *attr, void *arg)
 {
     if (error->status == 0) {
         ESP_LOGI(TAG, "Subscribed to FTMS Control Point indications");
-        s_cp_events.on_ready();
+        read_speed_range(conn_handle);
     } else {
         ESP_LOGW(TAG, "CP indication subscribe failed: %d", error->status);
         s_cp_events.on_missing();
     }
+    return 0;
+}
+
+// The Control Point works without the range, so every read failure ends in on_ready
+static int ftms_on_speed_range_read(uint16_t conn_handle, const struct ble_gatt_error *error,
+                                    struct ble_gatt_attr *attr, void *arg)
+{
+    if (error->status != 0) {
+        ESP_LOGW(TAG, "Speed range read failed: %d", error->status);
+        s_cp_events.on_ready();
+        return 0;
+    }
+    uint16_t len = OS_MBUF_PKTLEN(attr->om);
+    uint8_t range[6];
+    if (len > sizeof(range)) len = sizeof(range);
+    if (ble_hs_mbuf_to_flat(attr->om, range, len, NULL) != 0) {
+        ESP_LOGW(TAG, "Speed range read returned no data");
+        s_cp_events.on_ready();
+        return 0;
+    }
+    s_cp_events.on_speed_range(range, len);
     return 0;
 }
 
@@ -295,6 +334,8 @@ static void track_characteristic(const struct ble_gatt_chr *chr)
         s_control_point_val_handle = chr->val_handle;
         s_control_point_dsc_range = (ftms_handle_range_t){chr->val_handle, 0};
         ESP_LOGI(TAG, "Found FTMS Control Point, handle=%d", s_control_point_val_handle);
+    } else if (ble_uuid_cmp(&chr->uuid.u, &SPEED_RANGE_CHR_UUID.u) == 0) {
+        s_speed_range_val_handle = chr->val_handle;
     }
 }
 
@@ -383,6 +424,7 @@ void ftms_gatt_reset(void)
 {
     s_treadmill_data_val_handle = 0;
     s_control_point_val_handle = 0;
+    s_speed_range_val_handle = 0;
     s_service_end_handle = 0;
     s_treadmill_data_dsc_range = (ftms_handle_range_t){0, 0};
     s_control_point_dsc_range = (ftms_handle_range_t){0, 0};

@@ -93,6 +93,7 @@ Następnie: Ustawienia → „Default home app" → wybierz KISS → Home.</p>
 <button onclick="btScan()">Skanuj FTMS</button>
 <pre id="bt">-</pre>
 
+<script src="ftms-parse.js"></script>
 <script>
 const SECTIONS = {
   "Ustawienia (akcje)": [
@@ -261,22 +262,6 @@ function ftLog(msg) {
   const line = new Date().toLocaleTimeString() + " " + msg;
   el.textContent = line + "\n" + el.textContent;
   report("ftms", line);
-}
-
-function parseTreadmill(dv) {
-  let o = 0; const f = dv.getUint16(o, true); o += 2; const r = {};
-  if (!(f & 1)) { r.speed = dv.getUint16(o, true) / 100; o += 2; }
-  if (f & 2) { r.avgSpeed = dv.getUint16(o, true) / 100; o += 2; }
-  if (f & 4) { r.dist = dv.getUint16(o, true) + (dv.getUint8(o + 2) << 16); o += 3; }
-  if (f & 8) { r.incl = dv.getInt16(o, true) / 10; r.ramp = dv.getInt16(o + 2, true) / 10; o += 4; }
-  if (f & 16) { r.elevPos = dv.getUint16(o, true) / 10; o += 4; }
-  if (f & 32) { o += 1; }
-  if (f & 64) { o += 1; }
-  if (f & 128) { r.kcal = dv.getUint16(o, true); o += 5; }
-  if (f & 256) { r.hr = dv.getUint8(o); o += 1; }
-  if (f & 512) { o += 1; }
-  if (f & 1024) { r.time = dv.getUint16(o, true); o += 2; }
-  return { flags: "0x" + f.toString(16), ...r };
 }
 
 async function ftConnect() {
