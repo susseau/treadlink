@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FTMS – zapis surowych ramek</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 12px; background: #111; color: #eee; }
+  button { font-size: 18px; padding: 12px 14px; margin: 4px 4px 4px 0; }
+  input { font-size: 18px; padding: 10px; width: 60%; }
+  .step { display: flex; align-items: center; width: 100%; text-align: left; border: 2px solid #555;
+          border-radius: 8px; background: #222; color: #eee; margin: 5px 0; }
+  .step .num { width: 2em; font-weight: bold; }
+  .step .what { flex: 1; }
+  .step .when { font: 16px monospace; margin-left: 8px; white-space: nowrap; }
+  .step.next { border-color: #fc0; background: #430; }
+  .step.wait { border-color: #888; background: #333; color: #aaa; }
+  .step.done { border-color: #2a2; background: #062; }
+  #state { font-size: 18px; font-weight: bold; padding: 10px; border-radius: 8px; margin: 6px 0; }
+  #state.bad { background: #a00; }
+  #state.ok { background: #062; }
+  summary { padding: 10px 0; color: #aaa; }
+  #live { font: 20px monospace; margin: 8px 0; }
+  #log { font: 12px monospace; white-space: pre; overflow: auto; height: 45vh; background: #000; padding: 6px; }
+</style>
+</head>
+<body>
+<h3>FTMS – zapis surowych ramek</h3>
+<div id="state"></div>
+<div id="steps"></div>
+<details>
+  <summary>Ręcznie</summary>
+  <button onclick="speed(2.0)">2,0 km/h</button>
+  <button onclick="speed(3.0)">3,0 km/h</button>
+  <button onclick="incline(1)">Nachylenie 1%</button>
+  <button onclick="incline(0)">Nachylenie 0%</button>
+  <button onclick="cp([0x07], 'Start')">Start (07)</button>
+  <button onclick="cp([0x08, 0x01], 'Stop')">Stop (08 01)</button>
+  <button onclick="mark('inne')">Znacznik: inne</button>
+  <button onclick="download()">Pobierz zapis</button>
+</details>
+<div id="live">–</div>
+<div id="log"></div>
+<script>
+// Every FTMS frame with a millisecond timestamp; lines also go to trace_server.py, because the
+// treadmill console closes the browser on Stop and the in-memory log is lost
+const lines = [];
+let t0 = 0, controlPoint = null, lastDataMs = 0, silent = false, queue = Promise.resolve();
+const RESULT = { 1: "OK", 2: "nieobsługiwane", 3: "zły parametr", 4: "błąd wykonania", 5: "sterowanie niedozwolone" };
+const STATUS = { 1: "reset", 2: "stop/pauza przez użytkownika", 3: "stop kluczem bezpieczeństwa",
+  4: "start/wznowienie przez użytkownika", 5: "zmiana celu prędkości", 6: "zmiana celu nachylenia", 0xFF: "utrata sterowania" };
+const hex = dv => [...new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)].map(b => b.toString(16).padStart(2, "0")).join(" ");
+const hexBytes = bytes => bytes.map(b => b.toString(16).padStart(2, "0")).join(" ");
+
+function log(tag, text) {
+  if (!t0) t0 = performance.now();
+  const ms = Math.round(performance.now() - t0);
+  const line = String(ms).padStart(8) + " " + new Date().toLocaleTimeString("pl-PL") + " " + tag.padEnd(5) + " " + text;
+  lines.push(line);
+  pending.push(line);
+  const el = document.getElementById("log");
+  el.textContent = lines.slice(-200).join("\n");
+  el.scrollTop = el.scrollHeight;
+}
+
+const session = new Date().toISOString().replace(/[:.]/g, "-");
+const pending = [];
+function flush() {
+  if (!pending.length) return;
+  const body = pending.splice(0).join("\n") + "\n";
+  if (!navigator.sendBeacon("/log/" + session, body)) pending.unshift(body.trimEnd());
+}
+setInterval(flush, 300);
+addEventListener("pagehide", flush);
+document.addEventListener("visibilitychange", flush);
+
+function parseTreadmill(dv) {
+  let o = 0; const f = dv.getUint16(o, true); o += 2; const r = [];
+  try {
+    if (!(f & 1)) { r.push("v=" + (dv.getUint16(o, true) / 100).toFixed(2)); o += 2; }
+    if (f & 2) o += 2;
+    if (f & 4) { r.push("dyst=" + (dv.getUint16(o, true) + (dv.getUint8(o + 2) << 16))); o += 3; }
+    if (f & 8) { r.push("nach=" + dv.getInt16(o, true) / 10); o += 4; }
+    if (f & 16) o += 4;
+    if (f & 32) o += 1;
+    if (f & 64) o += 1;
+    if (f & 128) o += 5;
+    if (f & 256) { r.push("hr=" + dv.getUint8(o)); o += 1; }
+    if (f & 512) o += 1;
+    if (f & 1024) { r.push("czas=" + dv.getUint16(o, true)); o += 2; }
+  } catch (e) { r.push("ucięty"); }
+  return r.join(" ");
+}
+
+async function subscribe(svc, uuid, tag, describe) {
+  try {
+    const ch = await svc.getCharacteristic(uuid);
+    ch.addEventListener("characteristicvaluechanged", e => {
+      const v = e.target.value;
+      log(tag, "[" + hex(v) + "] " + (describe ? describe(v) : ""));
+    });
+    await ch.startNotifications();
+    log("INFO", tag + " subskrybowane");
+    return ch;
+  } catch (e) { log("INFO", tag + " brak: " + e); return null; }
+}
+
+async function readRange(svc, uuid, tag) {
+  try {
+    const v = await (await svc.getCharacteristic(uuid)).readValue();
+    log(tag, "[" + hex(v) + "]");
+    return v;
+  } catch (e) { log("INFO", tag + " brak: " + e); return null; }
+}
+
+// Before the console has booted the treadmill reports a 0-0 speed range
+let service = null, speedMax = null;
+async function readRanges() {
+  if (!service) { log("INFO", "najpierw połącz"); return; }
+  const v = await readRange(service, 0x2ad4, "2AD4");
+  if (v && v.byteLength >= 4) speedMax = v.getUint16(2, true) / 100;
+  await readRange(service, 0x2ad5, "2AD5");
+}
+
+async function connect() {
+  if (!navigator.bluetooth) { log("INFO", "brak Web Bluetooth: " + NO_BLUETOOTH); return false; }
+  try {
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [0x1826] }] });
+    dev.addEventListener("gattserverdisconnected", () => { controlPoint = null; connected = ""; log("INFO", "ROZŁĄCZONO"); });
+    const gatt = await dev.gatt.connect();
+    const svc = await gatt.getPrimaryService(0x1826);
+    log("INFO", "połączono z " + dev.name);
+    const chars = await svc.getCharacteristics();
+    log("INFO", "charakterystyki: " + chars.map(c => c.uuid.slice(4, 8) + (c.uuid.endsWith("-0000-1000-8000-00805f9b34fb") ? "" : "(" + c.uuid + ")")).join(" "));
+    await readRange(svc, 0x2acc, "2ACC");
+    service = svc;
+    await readRanges();
+    await readRange(svc, 0x2ad3, "2AD3r");
+    await subscribe(svc, 0x2acd, "2ACD", v => {
+      lastDataMs = performance.now();
+      if (silent) { silent = false; log("INFO", "2ACD wróciło"); }
+      const text = parseTreadmill(v);
+      document.getElementById("live").textContent = text;
+      return text;
+    });
+    await subscribe(svc, 0x2ada, "2ADA", v => STATUS[v.getUint8(0)] || "kod " + v.getUint8(0));
+    await subscribe(svc, 0x2ad3, "2AD3");
+    controlPoint = await subscribe(svc, 0x2ad9, "2AD9", v =>
+      v.getUint8(0) === 0x80 && v.byteLength >= 3 ? "odp. na 0x" + v.getUint8(1).toString(16) + ": " + (RESULT[v.getUint8(2)] || v.getUint8(2)) : "");
+    log("INFO", "gotowe");
+    connected = dev.name;
+    // Connected during the power-on self-test (range 0-0): take control at once, like TreadLink does
+    if (speedMax === 0) {
+      mark("połączenie w autoteście: automatyczne Request Control");
+      cp([0x00], "Request Control");
+      const watch = setInterval(async () => {
+        if (!controlPoint) { clearInterval(watch); return; }
+        await readRanges();
+        if (speedMax > 0) { clearInterval(watch); mark("zakresy ustawione"); }
+      }, 1000);
+    }
+    return true;
+  } catch (e) { log("INFO", "błąd połączenia: " + e); return false; }
+}
+
+setInterval(() => {
+  if (lastDataMs && !silent && performance.now() - lastDataMs > 2500) {
+    silent = true;
+    log("INFO", "CISZA 2ACD od 2,5 s");
+  }
+}, 500);
+
+function cp(bytes, label) {
+  if (!controlPoint) { log("INFO", "najpierw połącz"); return; }
+  queue = queue.then(async () => {
+    try {
+      log("→CP", "[" + hexBytes(bytes) + "] " + label);
+      await controlPoint.writeValueWithResponse(new Uint8Array(bytes));
+    } catch (e) { log("INFO", "błąd zapisu " + label + ": " + e); }
+  });
+}
+function speed(kmh) { const v = Math.round(kmh * 100); cp([0x02, v & 0xff, v >> 8], "prędkość " + kmh); }
+function incline(pct) { const v = pct * 10; cp([0x03, v & 0xff, v >> 8], "nachylenie " + pct); }
+function mark(text) { log("ZNAK", text); }
+function download() {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/plain" }));
+  a.download = "ftms-trace-" + new Date().toISOString().replace(/[:.]/g, "-") + ".txt";
+  a.click();
+}
+
+// Guided run: steps in order; a done step turns green and shows when it was pressed
+const CONNECT_STEPS = [
+  { what: "Połącz z bieżnią", run: connect },
+  { what: "Przejmij sterowanie (pas stoi)", run: () => cp([0x00], "Request Control") },
+];
+// Run 1: what the treadmill sends around start and stop
+const RUN_STOP = [
+  { what: "Naciśnij tu, potem START na konsoli", run: () => mark("start z konsoli") },
+  { what: "Od razu: 2,0 km/h", run: () => speed(2.0) },
+  { what: "Od razu: nachylenie 1%", run: () => incline(1) },
+  { wait: 20, what: "Po rozbiegu: 3,0 km/h", run: () => { mark("po rozbiegu"); speed(3.0); } },
+  { what: "Nachylenie 0%", run: () => incline(0) },
+  { wait: 10, what: "Naciśnij tu, potem STOP na konsoli", run: () => mark("stop z konsoli") },
+  { wait: 30, what: "Naciśnij tu, potem zamknij podsumowanie na konsoli", run: () => mark("zamknięcie podsumowania") },
+  { wait: 15, what: "Naciśnij tu, potem START na konsoli (drugi raz)", run: () => mark("drugi start") },
+  { wait: 20, what: "Stop ze strony (08 01)", run: () => { mark("stop ze strony"); cp([0x08, 0x01], "Stop"); } },
+  { wait: 30, what: "Naciśnij tu, potem zamknij podsumowanie na konsoli", run: () => mark("zamknięcie podsumowania 2") },
+  { wait: 15, what: "Koniec próby", run: () => mark("koniec") },
+];
+// Run 2 (?proba=2): when the treadmill refuses a target - standing belt, countdown, second session
+const RUN_REFUSAL = [
+  { what: "Pas stoi: 2,0 km/h", run: () => { mark("komenda przy stojącym pasie"); speed(2.0); } },
+  { wait: 3, what: "Naciśnij tu, potem START na konsoli", run: () => mark("start z konsoli") },
+  { what: "Od razu, w odliczaniu: 2,0 km/h", run: () => { mark("komenda w odliczaniu"); speed(2.0); } },
+  { wait: 3, what: "Jeszcze w odliczaniu: nachylenie 1%", run: () => incline(1) },
+  { wait: 12, what: "Pas jedzie: 3,0 km/h", run: () => { mark("komenda w biegu"); speed(3.0); } },
+  { wait: 6, what: "Naciśnij tu, potem STOP na konsoli", run: () => mark("stop z konsoli") },
+  { wait: 10, what: "Naciśnij tu, potem zamknij podsumowanie na konsoli", run: () => mark("zamknięcie podsumowania") },
+  { wait: 5, what: "Naciśnij tu, potem START na konsoli (drugi raz)", run: () => mark("drugi start") },
+  { wait: 15, what: "Pas jedzie: 2,5 km/h (bez ponownego przejęcia)", run: () => { mark("komenda w drugiej sesji"); speed(2.5); } },
+  { wait: 5, what: "Nachylenie 1%", run: () => incline(1) },
+  { wait: 5, what: "Przejmij sterowanie ponownie", run: () => cp([0x00], "Request Control") },
+  { wait: 2, what: "3,0 km/h", run: () => { mark("komenda po ponownym przejęciu"); speed(3.0); } },
+  { wait: 5, what: "Nachylenie 0%", run: () => incline(0) },
+  { wait: 5, what: "Naciśnij tu, potem STOP na konsoli. Koniec.", run: () => mark("koniec") },
+];
+// Run 3 (?proba=3): control taken right after power-on, before the console tablet has booted
+const RUN_EARLY_CONTROL = [
+  { what: "Naciśnij tu, gdy konsola się uruchomi (NIE odświeżaj strony)", run: () => { mark("konsola uruchomiona"); readRanges(); } },
+  { wait: 5, what: "Pas stoi: nachylenie 1%", run: () => { mark("komenda przy stojącym pasie"); incline(1); } },
+  { wait: 3, what: "Naciśnij tu, potem START na konsoli", run: () => mark("start z konsoli") },
+  { wait: 14, what: "Pas jedzie: 2,0 km/h", run: () => { mark("komenda w biegu"); speed(2.0); } },
+  { wait: 5, what: "Nachylenie 1%", run: () => incline(1) },
+  { wait: 5, what: "Odczytaj zakresy", run: readRanges },
+  { wait: 2, what: "Przejmij sterowanie ponownie", run: () => cp([0x00], "Request Control") },
+  { wait: 2, what: "3,0 km/h", run: () => { mark("komenda po ponownym przejęciu"); speed(3.0); } },
+  { wait: 5, what: "Nachylenie 2%", run: () => incline(2) },
+  { wait: 6, what: "Nachylenie 0%", run: () => incline(0) },
+  { wait: 5, what: "Naciśnij tu, potem STOP na konsoli. Koniec.", run: () => mark("koniec") },
+];
+const RUNS = { "2": RUN_REFUSAL, "3": RUN_EARLY_CONTROL };
+const RUN = RUNS[new URLSearchParams(location.search).get("proba")] || RUN_STOP;
+const STEPS = CONNECT_STEPS.concat(RUN);
+let lastStepAt = 0;
+let connected = "";
+const NO_BLUETOOTH = "ta przeglądarka nie daje stronie Bluetooth. W Chrome otwórz chrome://flags, "
+  + "znajdź \"Insecure origins treated as secure\", wpisz " + location.origin + ", włącz, uruchom Chrome ponownie.";
+
+function renderState() {
+  const el = document.getElementById("state");
+  const fresh = lastDataMs && performance.now() - lastDataMs < 2500;
+  el.className = connected ? "ok" : "bad";
+  el.textContent = !navigator.bluetooth ? "NIE ZADZIAŁA: " + NO_BLUETOOTH
+    : !connected ? "NIE POŁĄCZONO z bieżnią: zacznij od kroku 1"
+    : "Połączono z " + connected + (fresh ? ", pakiety płyną" : ", bieżnia nie nadaje danych")
+      + " | zakres prędkości 0–" + speedMax + (speedMax === 0 ? " (WCZEŚNIE: konsola jeszcze nie wstała)" : "");
+}
+log("INFO", "strona: " + location.search + " " + navigator.userAgent + " | bluetooth=" + !!navigator.bluetooth + " | secure=" + isSecureContext);
+
+function renderSteps() {
+  const next = STEPS.findIndex(step => !step.doneAt);
+  const box = document.getElementById("steps");
+  box.textContent = "";
+  STEPS.forEach((step, i) => {
+    const left = i === next && step.wait && lastStepAt
+      ? Math.ceil(step.wait - (Date.now() - lastStepAt) / 1000) : 0;
+    const el = document.createElement("button");
+    el.className = "step" + (step.doneAt ? " done" : i === next ? (left > 0 ? " wait" : " next") : "");
+    const when = step.doneAt ? step.doneAt
+      : left > 0 ? "czekaj " + left + " s"
+      : i === next ? "TERAZ"
+      : step.wait ? "po " + step.wait + " s" : "";
+    for (const [cls, text] of [["num", i + 1 + "."], ["what", step.what], ["when", when]]) {
+      const span = document.createElement("span");
+      span.className = cls;
+      span.textContent = text;
+      el.appendChild(span);
+    }
+    el.onclick = async () => {
+      if (i > 0 && !connected) { log("INFO", "pominięto krok " + (i + 1) + ": brak połączenia"); return; }
+      if (i === 0 && connected) return;
+      if (await step.run() === false) return;
+      step.doneAt = new Date().toLocaleTimeString("pl-PL");
+      lastStepAt = Date.now();
+      renderSteps();
+    };
+    box.appendChild(el);
+  });
+}
+renderSteps();
+renderState();
+setInterval(() => { renderSteps(); renderState(); }, 500);
+</script>
+</body>
+</html>
