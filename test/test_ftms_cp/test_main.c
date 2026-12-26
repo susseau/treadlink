@@ -270,6 +270,21 @@ static void test_rejection_without_sent_command_logs_empty_command(void)
     assert_log(0, 'W', "Treadmill rejected []: [80 02 03]");
 }
 
+static void test_reset_forgets_last_command(void)
+{
+    static const uint8_t command[] = { 0x02, 0xC8, 0x00 };
+    static const uint8_t response[] = { 0x80, 0x02, 0x03 };
+    grant_control();
+    send_command(command, sizeof(command));
+
+    ftms_cp_reset(&cp);
+    grant_control();
+    indicate(response, sizeof(response), 100);
+
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    assert_log(0, 'W', "Treadmill rejected []: [80 02 03]");
+}
+
 static void test_long_answer_is_cut_to_8_bytes(void)
 {
     static const uint8_t command[] = { 0x02, 0xC8, 0x00 };
@@ -950,6 +965,7 @@ int main(void)
     RUN_TEST(test_rejected_speed_logs_command_and_answer_bytes);
     RUN_TEST(test_rejected_incline_logs_answer_parameter);
     RUN_TEST(test_rejection_without_sent_command_logs_empty_command);
+    RUN_TEST(test_reset_forgets_last_command);
     RUN_TEST(test_long_answer_is_cut_to_8_bytes);
     RUN_TEST(test_speed_answer_04_stays_silent);
     RUN_TEST(test_grant_logs_answer_bytes);
