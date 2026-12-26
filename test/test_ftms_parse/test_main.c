@@ -31,6 +31,7 @@ static void test_speed_only_packet_has_no_optional_fields(void)
     ftms_treadmill_data_t td;
 
     TEST_ASSERT_TRUE(ftms_parse_treadmill_data(packet, sizeof(packet), &td));
+    TEST_ASSERT_TRUE(td.has_speed);
     TEST_ASSERT_EQUAL_UINT16(300, td.speed_001kmh);
     TEST_ASSERT_FALSE(td.has_incline);
     TEST_ASSERT_FALSE(td.has_distance);
@@ -62,7 +63,40 @@ static void test_field_cut_by_packet_end_is_absent(void)
     TEST_ASSERT_EQUAL_UINT32(10, td.total_distance_m);
 }
 
-static void test_packet_shorter_than_four_bytes_is_rejected(void)
+static void test_more_data_packet_has_no_speed_and_keeps_other_fields(void)
+{
+    // More Data + Total Distance + Heart Rate: 1000 m, 80 bpm
+    const uint8_t packet[] = {0x05, 0x01, 0xe8, 0x03, 0x00, 0x50};
+    ftms_treadmill_data_t td;
+
+    TEST_ASSERT_TRUE(ftms_parse_treadmill_data(packet, sizeof(packet), &td));
+    TEST_ASSERT_FALSE(td.has_speed);
+    TEST_ASSERT_EQUAL_UINT16(0, td.speed_001kmh);
+    TEST_ASSERT_TRUE(td.has_distance);
+    TEST_ASSERT_EQUAL_UINT32(1000, td.total_distance_m);
+    TEST_ASSERT_TRUE(td.has_hr);
+    TEST_ASSERT_EQUAL_UINT8(80, td.hr_bpm);
+}
+
+static void test_more_data_packet_shorter_than_four_bytes_is_accepted(void)
+{
+    const uint8_t packet[] = {0x01, 0x01, 0x50};
+    ftms_treadmill_data_t td;
+
+    TEST_ASSERT_TRUE(ftms_parse_treadmill_data(packet, sizeof(packet), &td));
+    TEST_ASSERT_FALSE(td.has_speed);
+    TEST_ASSERT_EQUAL_UINT8(80, td.hr_bpm);
+}
+
+static void test_packet_without_complete_flags_is_rejected(void)
+{
+    const uint8_t packet[] = {0x01};
+    ftms_treadmill_data_t td;
+
+    TEST_ASSERT_FALSE(ftms_parse_treadmill_data(packet, sizeof(packet), &td));
+}
+
+static void test_speed_packet_shorter_than_four_bytes_is_rejected(void)
 {
     const uint8_t packet[] = {0x00, 0x00, 0x2c};
     ftms_treadmill_data_t td;
@@ -196,7 +230,10 @@ int main(void)
     RUN_TEST(test_speed_only_packet_has_no_optional_fields);
     RUN_TEST(test_metabolic_equivalent_is_skipped_before_elapsed);
     RUN_TEST(test_field_cut_by_packet_end_is_absent);
-    RUN_TEST(test_packet_shorter_than_four_bytes_is_rejected);
+    RUN_TEST(test_more_data_packet_has_no_speed_and_keeps_other_fields);
+    RUN_TEST(test_more_data_packet_shorter_than_four_bytes_is_accepted);
+    RUN_TEST(test_packet_without_complete_flags_is_rejected);
+    RUN_TEST(test_speed_packet_shorter_than_four_bytes_is_rejected);
     RUN_TEST(test_dsc_range_ends_before_next_declaration);
     RUN_TEST(test_dsc_range_last_chr_ends_at_service_end);
     RUN_TEST(test_dsc_range_control_point_before_data);

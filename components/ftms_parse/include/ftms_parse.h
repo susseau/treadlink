@@ -10,14 +10,16 @@ typedef struct {
     uint32_t total_distance_m;
     uint8_t  hr_bpm;           // 0 = no heart rate
     uint16_t elapsed_s;
+    bool     has_speed;        // false in a packet of a split record that carries no speed
     bool     has_incline;
     bool     has_distance;
     bool     has_hr;
     bool     has_elapsed;
 } ftms_treadmill_data_t;
 
-// Returns false (and zeroes *out) when len < 4; otherwise true with every
-// field that fits in the packet.
+// Returns false (and zeroes *out) when the packet is too short for the flags
+// or for the speed they announce; otherwise true with every field that fits
+// in the packet.
 bool ftms_parse_treadmill_data(const uint8_t *data, uint16_t len,
                                ftms_treadmill_data_t *out);
 
