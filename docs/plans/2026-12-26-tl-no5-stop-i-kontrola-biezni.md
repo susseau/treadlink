@@ -7,8 +7,8 @@ sterowanie działa także po połączeniu zestawionym w autoteście bieżni (tl-
 prędkość jest dodatnia, a pole czasu bieżni nie rośnie od 3 s; `device_status`
 zeruje wtedy prędkość dla panelu, strumień RSC zostaje bez zmian. Klient FTMS po
 subskrypcji Control Point czyta zakres prędkości (2AD4); zakres 0 oznacza
-połączenie z autotestu, więc `ftms_cp` każe je zamknąć, a nasłuch łączy
-ponownie.
+połączenie z autotestu, więc `ftms_cp` po 3 s każe je zamknąć, a nasłuch
+łączy ponownie.
 
 **Stack:** C (ESP-IDF, NimBLE), testy native PlatformIO (Unity), panel w czystym
 JS z testami `node --test`.
@@ -31,7 +31,8 @@ T1z: nie; T2: nie (brak zapisanych danych i operacji nie do cofnięcia)
 - Włączona bieżnia, połączenie, start pasa z konsoli: prędkość i nachylenie z
   panelu działają bez ponownego łączenia.
 - Zachowanie po odpowiedzi 0x03 pokryte testem native.
-- Dziennik panelu pokazuje surowe bajty komend i odpowiedzi Control Point.
+- Dziennik panelu pokazuje surowe bajty Control Point: odrzuconej komendy z
+  odpowiedzią oraz odpowiedzi na Request Control (przejęcie sterowania).
 - Instrukcja próby na bieżni w sekcji 'Po wydaniu' planu.
 
 ## Odstępstwa
@@ -44,6 +45,12 @@ T1z: nie; T2: nie (brak zapisanych danych i operacji nie do cofnięcia)
   uznaje Stop po `belt_stopped`. Powód: bieżnia po Stop trzyma ostatnią
   prędkość, więc Stop byłby ponawiany bez końca i blokował prędkości.
   Constraint: brak. Taski: 3.
+- **Przerwa przed ponownym połączeniem** — ticket tl-irv: rozłączyć i połączyć
+  ponownie po kilku s → plan: łącze z zakresem 0 trzymane 3 s, potem zamknięte,
+  nasłuch łączy od razu. Powód: odstęp między połączeniami jest ten sam, a
+  reguła zostaje w czystym `ftms_cp` z testem native, bez zmian w nasłuchu;
+  trzymanie łącza w autoteście nie szkodzi (próba 5: 105 s). Constraint: brak.
+  Taski: 4.
 
 ## File Structure
 
@@ -65,7 +72,8 @@ T1z: nie; T2: nie (brak zapisanych danych i operacji nie do cofnięcia)
 - `test/test_api_json/test_main.c` — testy JSON API; zależy od:
   `components/api_json/include/api_json.h`
 - `components/web_server/web_server.c` — przepisuje stan urządzenia do
-  `/api/status`; zależy od: `components/api_json/include/api_json.h`
+  `/api/status`; zależy od: `components/api_json/include/api_json.h`,
+  `components/treadmill_telemetry/include/treadmill_telemetry.h`
 - `components/web_server/web/js/telemetry.js` — rysuje siatkę pomiarów panelu;
   zależy od: brak
 - `tools/panel_render.test.mjs` — testy renderowania panelu; zależy od:
@@ -81,9 +89,11 @@ T1z: nie; T2: nie (brak zapisanych danych i operacji nie do cofnięcia)
 - `components/ble_ftms_client/ftms_cmd.c` — spina kolejkę komend z Control
   Point; zależy od: `components/cmd_queue/include/cmd_queue.h`,
   `components/ftms_cp/include/ftms_cp.h`,
-  `components/ble_ftms_client/ftms_gatt.h`
+  `components/ble_ftms_client/ftms_gatt.h`,
+  `components/ftms_parse/include/ftms_parse.h`
 - `main/main.c` — przekazuje pakiety bieżni do modułów; zależy od:
-  `components/ble_ftms_client/include/ftms_cmd.h`
+  `components/ble_ftms_client/include/ftms_cmd.h`,
+  `components/treadmill_telemetry/include/treadmill_telemetry.h`
 - `components/ftms_parse/include/ftms_parse.h` — kontrakt parsera FTMS z
   zakresem prędkości; zależy od: brak
 - `components/ftms_parse/ftms_parse.c` — parsuje ramki FTMS; zależy od:
@@ -159,8 +169,8 @@ Plik `test/test_treadmill_telemetry/test_main.c`, przypadki (pakiety z
   potem co 100 ms z `elapsed_s` 10; wynik: `belt_stopped == false` w 2900 ms,
   `true` w 3000 ms.
 - `test_belt_stopped_keeps_rsc_values` — stan jak wyżej w 3000 ms; wynik:
-  `speed_kmh` 3,0, `rsc.speed_256ths_mps` 213, `rsc.is_running == true`,
-  `rsc.cadence_spm` równe wartości z pierwszej próbki.
+  `speed_kmh` 3,0, `rsc.speed_256ths_mps` 213, `rsc.is_running == false` (próg
+  biegu to 6 km/h), `rsc.cadence_spm` równe wartości z pierwszej próbki.
 - `test_belt_running_again_clears_stopped` — po stanie „pas stoi” pakiet w 3100
   ms z `elapsed_s` 11; wynik: `belt_stopped == false`.
 - `test_zero_speed_is_not_belt_stopped` — prędkość 0, `elapsed_s` 0, pakiety od
@@ -170,6 +180,9 @@ Plik `test/test_treadmill_telemetry/test_main.c`, przypadki (pakiety z
   10000 ms; wynik: `belt_stopped == false` w obu.
 - `test_no_elapsed_field_is_never_belt_stopped` — `has_elapsed = false`,
   prędkość 3,00, pakiety od 0 do 5000 ms; wynik: `belt_stopped == false`.
+- `test_packet_without_elapsed_does_not_count_as_progress` — `elapsed_s` 10 w 0
+  ms, pakiet z `has_elapsed = false` w 1500 ms, `elapsed_s` 10 w 3000 ms; wynik:
+  `belt_stopped == false` w 1500 ms, `true` w 3000 ms.
 - `test_simulated_sample_is_never_belt_stopped` — `telemetry_simulate` z tym
   samym pakietem w 0 i 5000 ms; wynik: `belt_stopped == false`.
 - `test_forget_sample_restarts_stall_tracking` — stan „pas stoi”,
@@ -183,12 +196,17 @@ Plik `test/test_device_status/test_main.c`:
   `belt_stopped` true; wynik: `speed_kmh` 0, `rsc.cadence_spm` 0, `distance_m`
   420, `elapsed_s` 18, `belt_stopped` true.
 - `test_visible_hides_belt_stopped_when_down` — `TREADMILL_LINK_DOWN`, próbka z
-  `belt_stopped` true; wynik: `belt_stopped` false.
+  `belt_stopped` true; wynik: `belt_stopped` false. Zachowanie daje już dzisiejszy
+  kod (zeruje całą próbkę poza `TREADMILL_LINK_CONNECTED`); test pilnuje go dla
+  nowego pola.
 
 Plik `test/test_api_json/test_main.c`:
 
 - `test_status_has_belt_stopped` — `api_status_t` z `belt_stopped` true; wynik:
   klucz `belt_stopped` jest JSON true; z false: JSON false.
+- `test_status_keeps_panel_keys` (istniejący) — oczekiwany tekst dostaje
+  `"belt_stopped":false` zaraz po `"elapsed_s":130`; to jedyna zmiana tego
+  testu.
 
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
@@ -203,7 +221,9 @@ mają pola `belt_stopped`.
 
 - `treadmill_telemetry` pamięta ostatnie `elapsed_s` i czas ostatniego postępu.
   Postęp to: pierwszy pakiet po `telemetry_init` albo `telemetry_forget_sample`,
-  pakiet z prędkością 0, pakiet z `elapsed_s` innym niż zapamiętane.
+  pakiet z prędkością 0, pakiet z `elapsed_s` innym niż zapamiętane. Pakiet z
+  `has_elapsed = false` nie zmienia zapamiętanego `elapsed_s` ani czasu
+  ostatniego postępu.
 - `belt_stopped` jest prawdą, gdy pakiet ma `has_elapsed`, prędkość w km/h jest
   większa od 0 i od ostatniego postępu minęło co najmniej
   `TELEMETRY_BELT_STALL_MS`; różnicę czasu licz bez znaku, żeby przetrwała
@@ -212,8 +232,9 @@ mają pola `belt_stopped`.
   zwraca `belt_stopped == false` i nie zmienia śledzenia.
 - `telemetry_reset_distance` i `telemetry_set_config` nie ruszają śledzenia.
 - Wartości `rsc` próbki nie zależą od `belt_stopped`.
-- `device_status_visible`: przy połączonej bieżni i `belt_stopped` zeruje w
-  kopii `sample.speed_kmh` i `sample.rsc.cadence_spm`; komentarz nagłówka w
+- `device_status_visible`: przy `TREADMILL_LINK_CONNECTED` i `belt_stopped`
+  zeruje w kopii `sample.speed_kmh` i `sample.rsc.cadence_spm`; w pozostałych
+  stanach łącza zostaje dzisiejsze zerowanie całej próbki; komentarz nagłówka w
   `components/device_status/include/device_status.h` zostaje bez zmian.
 - `web_server.c` przepisuje `device.sample.belt_stopped` do `api_status_t`.
 - `"belt_stopped"` dopisz w `add_live_fields` po `elapsed_s`.
@@ -276,7 +297,7 @@ Plik `tools/panel_render.test.mjs`, status bazowy: prędkość 0, kadencja 0,
 - `stopped belt shows pas stoi under speed` —
   `context.updateDataGrid({ ...bazowy, belt_stopped: true }, 'live')`; wynik:
   `src-speed` ma tekst `pas stoi`, `val-speed` ma `0.0`, `val-distance` ma
-  `420`.
+  liczbę 420 (harness trzyma w `textContent` wartość bez zamiany na tekst).
 - `moving belt clears pas stoi` — najpierw wywołanie jak wyżej, potem
   `updateDataGrid({ ...bazowy, speed_kmh: 3, belt_stopped: false }, 'live')`;
   wynik: `src-speed` ma pusty tekst, `val-speed` ma `3.0`.
@@ -345,7 +366,9 @@ git commit -m "tl-no5: panel pokazuje „pas stoi”"
 **Reguły stosowalne:**
 
 - `tdd` — nowy warunek potwierdzenia najpierw jako failing test.
-- `tests` — istniejące testy Stop dostają nową sygnaturę bez zmiany znaczenia.
+- `tests` — istniejące wywołania `cmdq_on_telemetry` tracą argumenty `elapsed_s`
+  i `now_ms` i dostają `belt_stopped = false`; wyjątkiem jest test zastąpiony w
+  Kroku 1.
 
 **Tryb wykonania (rekomendacja):** subagent-per-task — zmiana sygnatury z trzema
 wywołującymi.
@@ -412,15 +435,17 @@ git add components/cmd_queue components/ble_ftms_client/include/ftms_cmd.h &&
 
 - Zmodyfikuj: `components/ftms_parse/include/ftms_parse.h:21-49`
 - Zmodyfikuj: `components/ftms_parse/ftms_parse.c:1-107`
-- Zmodyfikuj: `components/ftms_cp/include/ftms_cp.h:48-81`
+- Zmodyfikuj: `components/ftms_cp/include/ftms_cp.h:40-81`
 - Zmodyfikuj: `components/ftms_cp/ftms_cp.c:102-107`
+- Zmodyfikuj: `components/ftms_cp/ftms_cp.c:194-213`
 - Zmodyfikuj: `components/ble_ftms_client/ftms_gatt.h:18-30`
 - Zmodyfikuj: `components/ble_ftms_client/ftms_gatt.c:13-28`
 - Zmodyfikuj: `components/ble_ftms_client/ftms_gatt.c:112-123`
 - Zmodyfikuj: `components/ble_ftms_client/ftms_gatt.c:286-298`
 - Zmodyfikuj: `components/ble_ftms_client/ftms_gatt.c:381-390`
+- Zmodyfikuj: `components/ble_ftms_client/ftms_cmd.c:21-25`
 - Zmodyfikuj: `components/ble_ftms_client/ftms_cmd.c:50-55`
-- Zmodyfikuj: `components/ble_ftms_client/ftms_cmd.c:110-118`
+- Zmodyfikuj: `components/ble_ftms_client/ftms_cmd.c:107-118`
 - Test: `test/test_ftms_parse/test_main.c`
 - Test: `test/test_ftms_cp/test_main.c`
 
@@ -429,13 +454,17 @@ git add components/cmd_queue components/ble_ftms_client/include/ftms_cmd.h &&
 - Konsumuje: `void ftms_cp_on_ready(ftms_cp_t *cp, uint32_t now_ms)` (wysyła
   Request Control); `esp_err_t ftms_client_terminate_link(void)` z
   `components/ble_ftms_client/ftms_client_internal.h` (po zamknięciu łącza
-  klient sam wraca do nasłuchu); zdarzenie `on_ready` w `ftms_gatt_cp_events_t`.
+  klient sam wraca do nasłuchu; `ESP_FAIL`, gdy NimBLE odmawia); zdarzenie
+  `on_ready` w `ftms_gatt_cp_events_t`; `ftms_cp_tick` wołane co 500 ms.
 - Produkuje:
   `bool ftms_parse_speed_range_max(const uint8_t *data, uint16_t len, uint16_t *max_units)`
   — false, gdy `len < 4`;
-  `bool ftms_cp_on_speed_range(ftms_cp_t *cp, uint16_t max, uint32_t now_ms)` —
-  true: Request Control wysłane jak w `ftms_cp_on_ready`, false: wywołujący
-  zamyka łącze; stałą `#define FTMS_CP_ZERO_RANGE_MAX_MS 120000u`; zdarzenie
+  `void ftms_cp_on_speed_range(ftms_cp_t *cp, uint16_t max, uint32_t now_ms)` —
+  zakres niezerowy: Request Control jak w `ftms_cp_on_ready`; zakres 0: bez
+  zapisu, `ftms_cp_tick` zamyka łącze po `FTMS_CP_ZERO_RANGE_HOLD_MS`; pole
+  `bool (*close_link)(void *ctx)` w `ftms_cp_io_t` (zaczyna zamykanie łącza,
+  false = nie zaczęło); stałe `#define FTMS_CP_ZERO_RANGE_HOLD_MS 3000u` i
+  `#define FTMS_CP_ZERO_RANGE_MAX_MS 120000u`; zdarzenie
   `void (*on_speed_range)(const uint8_t *data, size_t len)` w
   `ftms_gatt_cp_events_t`.
 
@@ -443,8 +472,9 @@ git add components/cmd_queue components/ble_ftms_client/include/ftms_cmd.h &&
 
 - `test/test_ftms_cp/test_main.c` - fałszywe `io.write` i `io.log` z tablicą
   `log_texts`, czas jako argument.
-- `components/ftms_cp/ftms_cp.c` - `warn_once` dla wpisu, który nie powtarza się
-  w serii; `elapsed()` dla różnicy czasu.
+- `components/ftms_cp/ftms_cp.c` - `elapsed()` dla różnicy czasu. `warn_once` i
+  `logged_failures` się tu nie nadają: kasuje je `ftms_cp_reset`, a seria ma go
+  przetrwać.
 - `components/ble_ftms_client/ftms_gatt.c` - `track_characteristic` zapamiętuje
   uchwyty, `ftms_gatt_reset` je czyści, wywołania `ble_gattc_*` z funkcją
   zwrotną i logiem przy błędzie.
@@ -475,24 +505,37 @@ Plik `test/test_ftms_parse/test_main.c`, przypadki:
 
 Plik `test/test_ftms_cp/test_main.c`, przypadki:
 
-- `test_nonzero_speed_range_requests_control` —
-  `ftms_cp_on_speed_range(&cp, 1600, 0)`; wynik: true, zapisana ramka `00`, stan
-  `FTMS_CP_REQUESTING`, wpis `I` `Treadmill max speed 1600`.
-- `test_zero_speed_range_closes_link` — `ftms_cp_on_speed_range(&cp, 0, 0)`;
-  wynik: false, brak zapisu, stan `FTMS_CP_UNSUPPORTED`, wpis `W`
+Fałszywe `io.close_link` liczy wywołania i zwraca ustawiony wynik (domyślnie
+true). „Zero” i „1600” to `ftms_cp_on_speed_range` z tym maksimum.
+
+- `test_nonzero_speed_range_requests_control` — 1600 w 0 ms; wynik: zapisana
+  ramka `00`, stan `FTMS_CP_REQUESTING`, wpis `I` `Treadmill max speed 1600`,
+  `close_link` niewołane także po `ftms_cp_tick` w 3000 ms.
+- `test_zero_speed_range_waits_without_request` — zero w 0 ms; wynik: brak
+  zapisu, stan `FTMS_CP_UNSUPPORTED`, `close_link` niewołane, wpis `W`
   `Treadmill in self-test (speed range 0), reconnecting`.
+- `test_zero_speed_range_closes_link_after_3s` — zero w 0 ms, `ftms_cp_tick` w
+  2999, 3000 i 3500 ms; wynik: `close_link` niewołane w 2999 ms, wołane raz w
+  3000 ms, dalej raz w 3500 ms; brak zapisu.
+- `test_reset_during_hold_cancels_close` — zero w 0 ms, `ftms_cp_reset`,
+  `ftms_cp_tick` w 3000 ms; wynik: `close_link` niewołane.
+- `test_failed_close_requests_control` — `close_link` zwraca false; zero w 0 ms,
+  `ftms_cp_tick` w 3000 ms; wynik: wpis `E`
+  `Treadmill link close failed, taking control anyway`, zapisana ramka `00`,
+  stan `FTMS_CP_REQUESTING`.
 - `test_zero_speed_range_logs_once_per_series` — zero w 0 ms, `ftms_cp_reset`,
-  zero w 2000 ms; wynik: oba false, jeden wpis w dzienniku.
+  zero w 4000 ms; wynik: brak zapisu, jeden wpis w dzienniku.
 - `test_nonzero_range_after_zero_starts_new_series` — zero w 0 ms,
-  `ftms_cp_reset`, 1600 w 2000 ms, `ftms_cp_reset`, zero w 4000 ms; wynik: true
-  w 2000 ms, dwa wpisy o autoteście łącznie.
+  `ftms_cp_reset`, 1600 w 4000 ms, `ftms_cp_reset`, zero w 8000 ms; wynik:
+  ramka `00` w 4000 ms, łącznie dwa wpisy
+  `Treadmill in self-test (speed range 0), reconnecting`.
 - `test_zero_speed_range_gives_up_after_120s` — zero w 0 ms, `ftms_cp_reset`,
-  zero w 119999 ms (false), `ftms_cp_reset`, zero w 120000 ms; wynik: true,
-  zapisana ramka `00`, wpis `W`
+  zero w 119999 ms (brak zapisu), `ftms_cp_reset`, zero w 120000 ms; wynik:
+  zapisana ramka `00`, stan `FTMS_CP_REQUESTING`, wpis `W`
   `Treadmill speed range still 0, taking control anyway`.
 - `test_zero_speed_range_after_giving_up_requests_control` — po poprzednim
-  stanie `ftms_cp_reset` i zero w 125000 ms; wynik: true, bez nowego wpisu o
-  autoteście.
+  stanie `ftms_cp_reset` i zero w 125000 ms; wynik: zapisana ramka `00`, żadnego
+  nowego wpisu w dzienniku.
 
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
@@ -510,14 +553,24 @@ Oczekiwany wynik: kod niezerowy, bo nie ma `ftms_parse_speed_range_max` ani
 - Seria zerowych zakresów zaczyna się od pierwszego zera i trwa przez
   `ftms_cp_reset`; kończy ją niezerowy zakres. Po `FTMS_CP_ZERO_RANGE_MAX_MS` od
   początku serii każde zero prosi o kontrolę, aż przyjdzie niezerowy zakres.
+- Stan serii (czas początku, czy wpis o autoteście już padł, czy wpis
+  `taking control anyway` już padł) żyje we własnych polach `ftms_cp_t`, których
+  `ftms_cp_reset` ani `forget_attempts` nie kasują; kasuje je tylko niezerowy
+  zakres. Oba wpisy padają raz na serię.
+- Zero przed upływem `FTMS_CP_ZERO_RANGE_MAX_MS`: stan zostaje
+  `FTMS_CP_UNSUPPORTED`, a `ftms_cp_tick` po `FTMS_CP_ZERO_RANGE_HOLD_MS` woła
+  raz `io.close_link`. Wynik false: wpis `E` i Request Control jak w
+  `ftms_cp_on_ready`. `ftms_cp_reset` odwołuje czekające zamknięcie.
 - `ftms_gatt.c`: zapamiętaj uchwyt 0x2AD4 przy discovery, wyczyść go w
   `ftms_gatt_reset`. Po udanej subskrypcji Control Point: bez uchwytu wołaj
   `on_ready` jak dziś; z uchwytem zacznij odczyt (`ble_gattc_read`). Wynik
   odczytu: sukces → `on_speed_range(dane, długość)`; błąd odczytu albo odmowa
   startu → ostrzeżenie w logu i `on_ready`.
 - `ftms_cmd.c`, obsługa `on_speed_range` pod `s_mutex`: dane nieparsowalne →
-  `ftms_cp_on_ready`; inaczej `ftms_cp_on_speed_range`; wynik false → po
-  zwolnieniu muteksu `ftms_client_terminate_link()`.
+  `ftms_cp_on_ready`; inaczej `ftms_cp_on_speed_range`. `io.close_link` woła
+  `ftms_client_terminate_link()` i zwraca true przy `ESP_OK`; wołanie pod
+  `s_mutex` jest bezpieczne, bo zamknięcie tylko się zaczyna, a rozłączenie
+  przychodzi osobnym zdarzeniem.
 - Strumień 2ACD i stan `STREAMING` nie zależą od odczytu zakresu.
 
 - [ ] **Krok 4: Uruchom, potwierdź pass**
@@ -538,23 +591,26 @@ git add components/ftms_parse components/ftms_cp components/ble_ftms_client &&
   git commit -m "tl-irv: zakres prędkości 0 zamyka połączenie z autotestu"
 ```
 
-## Task 5: Dziennik pokazuje bajty odrzuconej komendy
+## Task 5: Dziennik pokazuje bajty Control Point
 
 **Pliki:**
 
 - Zmodyfikuj: `components/ftms_cp/include/ftms_cp.h:48-81`
-- Zmodyfikuj: `components/ftms_cp/ftms_cp.c:161-186`
+- Zmodyfikuj: `components/ftms_cp/ftms_cp.c:132-186`
 - Zmodyfikuj: `components/ble_ftms_client/ftms_cmd.c:27-30`
 - Test: `test/test_ftms_cp/test_main.c`
 
 **Interfejsy:**
 
 - Konsumuje: `ftms_cp_frame_t` (`bytes`, `len`, najwyżej `FTMS_CP_FRAME_MAX`
-  bajtów) i `ftms_cp_on_indication` (przyjmuje indykację jako
-  `ftms_cp_indication_t`) z `components/ftms_cp/include/ftms_cp.h`.
+  bajtów) i `ftms_cp_on_indication` z `components/ftms_cp/include/ftms_cp.h`;
+  surowe bajty odpowiedzi to pola `data` i `len` w `ftms_cp_indication_t`.
 - Produkuje:
   `void ftms_cp_on_command_sent(ftms_cp_t *cp, const ftms_cp_frame_t *frame)`;
-  wpis dziennika `Treadmill rejected [<bajty komendy>]: [<bajty odpowiedzi>]`.
+  wpisy dziennika `Treadmill rejected [<bajty komendy>]: [<bajty odpowiedzi>]`,
+  `Treadmill control granted [<bajty odpowiedzi>]`,
+  `Treadmill control granted after <n> attempts [<bajty odpowiedzi>]`,
+  `Treadmill refused control [<bajty odpowiedzi>], retrying`.
 
 **Wzorce:**
 
@@ -576,7 +632,8 @@ obszarze ze wzorcem.
 
 Plik `test/test_ftms_cp/test_main.c`, przypadki:
 
-- `test_rejected_speed_logs_command_and_answer_bytes` —
+- `test_rejected_speed_logs_command_and_answer_bytes` — to istniejący
+  `test_speed_other_error_logs_warning` pod nową nazwą:
   `ftms_cp_on_command_sent` z ramką `02 C8 00`, indykacja `80 02 03`; wynik:
   wpis `W` `Treadmill rejected [02 C8 00]: [80 02 03]`.
 - `test_rejected_incline_logs_answer_parameter` — ramka `03 0A 00`, indykacja
@@ -585,8 +642,6 @@ Plik `test/test_ftms_cp/test_main.c`, przypadki:
 - `test_rejected_command_logs_warning` (istniejący, nowa asercja tekstu) — ramka
   `08 01`, indykacja `80 08 05`; wynik:
   `Treadmill rejected [08 01]: [80 08 05]`.
-- `test_speed_other_error_logs_warning` (istniejący) — dostaje wejście i asercję
-  pierwszego przypadku zamiast osobnego testu.
 - `test_rejection_without_sent_command_logs_empty_command` — bez
   `ftms_cp_on_command_sent`, indykacja `80 02 03`; wynik:
   `Treadmill rejected []: [80 02 03]`.
@@ -595,6 +650,17 @@ Plik `test/test_ftms_cp/test_main.c`, przypadki:
   `Treadmill rejected [02 C8 00]: [80 02 03 01 02 03 04 05]`.
 - `test_speed_answer_04_stays_silent` — ramka `02 C8 00`, indykacja
   `80 02 04 A0 00`; wynik: brak wpisu.
+- `test_grant_logs_answer_bytes` — `ftms_cp_on_ready`, indykacja `80 00 01`;
+  wynik: wpis `I` `Treadmill control granted [80 00 01]`.
+- `test_refusal_logs_answer_bytes` — `ftms_cp_on_ready`, indykacja `80 00 05`;
+  wynik: wpis `W` `Treadmill refused control [80 00 05], retrying`.
+- `test_long_control_answer_is_cut_to_8_bytes` — `ftms_cp_on_ready`, indykacja
+  `80 00 01 01 02 03 04 05 06 07`; wynik:
+  `Treadmill control granted [80 00 01 01 02 03 04 05]`.
+- Istniejące asercje tekstów `Treadmill control granted`,
+  `Treadmill control granted after <n> attempts` i
+  `Treadmill refused control (result 0x..), retrying` dostają nowe brzmienie z
+  bajtami odpowiedzi użytej w danym teście; reszta tych testów bez zmian.
 
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
@@ -606,14 +672,20 @@ Oczekiwany wynik: kod niezerowy, bo nie ma `ftms_cp_on_command_sent`.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
-- `ftms_cp` pamięta ostatnią ramkę komendy; `ftms_cp_reset` ją czyści. Request
-  Control nie jest komendą i jej nie nadpisuje.
-- Bajty wielkimi literami szesnastkowo, rozdzielone spacją; `LOG_TEXT_SIZE` ma
-  mieścić najdłuższy wpis (3 bajty komendy, 8 bajtów odpowiedzi).
-- Warunki, przy których wpis powstaje, zostają jak dziś: wynik inny niż 0x01, a
-  dla Set Speed także inny niż 0x04.
-- `ftms_cmd.c`: `send_frame` zgłasza ramkę przez `ftms_cp_on_command_sent` przed
-  zapisem; wywołuje go `write_command` z `s_mutex` w ręku.
+- `ftms_cp` pamięta ostatnią ramkę zgłoszoną przez `ftms_cp_on_command_sent`;
+  `ftms_cp_reset` ją czyści.
+- Bajty wielkimi literami szesnastkowo, rozdzielone spacją, najwyżej 8 bajtów
+  odpowiedzi; `LOG_TEXT_SIZE` ma mieścić najdłuższy wpis
+  (`Treadmill control granted after <n> attempts` z 8 bajtami odpowiedzi) i
+  zostać poniżej `EVENT_LOG_TEXT_MAX` (128).
+- Warunki, przy których powstaje wpis `Treadmill rejected`, zostają jak dziś:
+  wynik inny niż 0x01, a dla Set Speed także inny niż 0x04.
+- Wpisy o Request Control powstają w tych samych sytuacjach co dziś (w tym raz
+  na połączenie dla odmowy); zmienia się tylko ich brzmienie.
+- `ftms_cmd.c`: tylko `send_frame` zgłasza ramkę przez `ftms_cp_on_command_sent`
+  przed zapisem; wywołuje go `write_command` z `s_mutex` w ręku. Request Control
+  idzie przez `cp_write` z pominięciem `send_frame`, więc nie nadpisuje
+  zapamiętanej komendy.
 
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
@@ -624,13 +696,13 @@ Oczekiwany wynik: kod niezerowy, bo nie ma `ftms_cp_on_command_sent`.
 ```
 
 Oczekiwany wynik: kod 0, stary tekst wpisu zniknął, przechodzą przypadki z Kroku
-1, firmware się buduje.
+1 i pozostałe testy `test_ftms_cp`, firmware się buduje.
 
 - [ ] **Krok 5: Commit**
 
 ```bash
 git add components/ftms_cp components/ble_ftms_client/ftms_cmd.c test/test_ftms_cp
-git commit -m "tl-irv: dziennik pokazuje bajty odrzuconej komendy"
+git commit -m "tl-irv: dziennik pokazuje bajty Control Point"
 ```
 
 ## Po wydaniu
@@ -641,20 +713,28 @@ przy bieżni, z panelem TreadLink otwartym na telefonie.
 - [ ] Wgraj firmware i połącz TreadLink z bieżnią z panelu.
 - [ ] Wyłącz bieżnię wyłącznikiem, odczekaj 10 s, włącz. W dzienniku panelu ma
       być wpis `Treadmill in self-test (speed range 0), reconnecting`, potem
-      `Treadmill max speed 1600` i `Treadmill control granted`. Zanotuj, ile
-      sekund minęło od włączenia do `control granted` i czy bieżnia zachowywała
-      się inaczej niż zwykle.
-- [ ] Uruchom pas z konsoli. Po ruszeniu pasa ustaw z panelu 2,0 km/h, potem
-      nachylenie 2%. Oba mają zadziałać bez ponownego łączenia; w dzienniku nie
-      może być wpisu `Treadmill rejected`.
+      `Treadmill max speed 1600` i `Treadmill control granted [80 00 01]`.
+      Zanotuj, ile sekund minęło od włączenia do `control granted` i czy bieżnia
+      zachowywała się inaczej niż zwykle. Skopiuj z dziennika wpisy z czasem od
+      pierwszego `Treadmill connected` do `control granted`.
+- [ ] Nie rozłączając TreadLinka, uruchom pas z konsoli. W odliczaniu i w
+      rozbiegu, zanim pas dojdzie do prędkości startowej, ustaw z panelu 2,0
+      km/h. Zanotuj, czy prędkość weszła i po ilu sekundach; skopiuj wpisy
+      `Treadmill rejected [..]: [..]` i `Bieżnia nie przyjęła prędkości`, jeśli
+      są.
+- [ ] Po rozbiegu ustaw z panelu 2,5 km/h, potem nachylenie 2%. Oba mają
+      zadziałać bez ponownego łączenia; w dzienniku nie może być wpisu
+      `Treadmill rejected`.
 - [ ] Zatrzymaj pas z konsoli i nie zamykaj podsumowania na tablecie. Panel w
       ciągu ok. 6 s ma pokazać prędkość 0,0 z podpisem `pas stoi`; dystans i
-      czas zostają.
+      czas zostają. Skopiuj wpisy dziennika z czasem od stopu (`Treadmill`,
+      `rejected`, rozłączenia), także gdy nie ma żadnego.
 - [ ] Zamknij podsumowanie, uruchom pas ponownie. Podpis `pas stoi` znika, panel
       pokazuje bieżącą prędkość.
 - [ ] Zatrzymaj pas przyciskiem Stop w panelu. Panel pokazuje `pas stoi`; po
       zamknięciu podsumowania i ponownym starcie ustaw 2,0 km/h z panelu: w
-      dzienniku nie może być `Pominięto prędkość`.
+      dzienniku nie może być `Pominięto prędkość`. Skopiuj wpisy dziennika z
+      czasem od naciśnięcia Stop do ustawienia prędkości.
 - [ ] Wciśnij pauzę na konsoli w trakcie biegu i zanotuj, czy panel pokazuje
       `pas stoi`.
 - [ ] Z zegarkiem połączonym jako czujnik: zanotuj, co zegarek pokazuje po Stop
