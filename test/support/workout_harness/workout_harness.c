@@ -14,14 +14,24 @@ const workout_plan_t HARNESS_ONE_MINUTE_PLAN = {
     .steps = { { .hr_low = 117, .hr_high = 137, .duration_s = 60 } }, .step_count = 1,
 };
 
-static void fake_set_speed(float speed_kmh, bool safety, void *ctx)
+static void record_speed_command(harness_speed_command_t command)
 {
-    (void)ctx;
     if (harness.speed_command_count < HARNESS_MAX_RECORDED) {
-        harness.speed_commands[harness.speed_command_count] =
-            (harness_speed_command_t){ .speed_kmh = speed_kmh, .safety = safety };
+        harness.speed_commands[harness.speed_command_count] = command;
     }
     harness.speed_command_count++;
+}
+
+static void fake_regulate_speed(float speed_kmh, void *ctx)
+{
+    (void)ctx;
+    record_speed_command((harness_speed_command_t){ .speed_kmh = speed_kmh, .safety = false });
+}
+
+static void fake_protect_speed(float speed_kmh, void *ctx)
+{
+    (void)ctx;
+    record_speed_command((harness_speed_command_t){ .speed_kmh = speed_kmh, .safety = true });
 }
 
 static void fake_stop(void *ctx)
@@ -59,7 +69,8 @@ static void fake_lifecycle(workout_lifecycle_t event, void *ctx)
 }
 
 const workout_io_t harness_io = {
-    .set_speed = fake_set_speed, .stop = fake_stop, .log = fake_log,
+    .regulate_speed = fake_regulate_speed, .protect_speed = fake_protect_speed,
+    .stop = fake_stop, .log = fake_log,
     .trace = fake_trace, .lifecycle = fake_lifecycle, .ctx = NULL,
 };
 

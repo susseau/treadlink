@@ -75,7 +75,7 @@ static void command_jump_speed(workout_t *w, uint32_t now_ms)
     float speed_kmh = speed_jump_speed_kmh(&w->jump);
     bool at_speed = fabsf(speed_kmh - w->telemetry_kmh) < HR_REG_MIN_CHANGE_KMH;
     if (!at_speed || !w->target_confirmed) {
-        workout_command_speed(w, speed_kmh, false);
+        workout_regulate_speed(w, speed_kmh);
         w->jump_command_ms = now_ms;
         return;
     }
