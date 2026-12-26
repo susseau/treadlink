@@ -12,7 +12,6 @@
 #define BODY "{\"a\":1}"
 #define INCOMPLETE_BODY "{\"error\":\"incomplete_body\"}"
 #define TIMEOUT HTTPD_SOCK_ERR_TIMEOUT
-#define COUNT(items) (sizeof(items) / sizeof((items)[0]))
 
 // --- Routes under test ---
 

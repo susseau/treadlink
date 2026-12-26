@@ -6,6 +6,9 @@
 // HTTP server, restart and event log fakes shared by the tests of components/web_server.
 // Chunked responses and request headers are left to the tests that use them.
 
+// Length of an array, for read_count
+#define COUNT(items) (sizeof(items) / sizeof((items)[0]))
+
 typedef struct {
     const char *uri;
     httpd_method_t method;

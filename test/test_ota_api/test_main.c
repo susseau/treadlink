@@ -155,7 +155,7 @@ void test_image_in_parts_is_written_whole(void)
 {
     const int reads[] = {3000, HTTPD_SOCK_ERR_TIMEOUT, 2000};
 
-    upload_in_reads(IMAGE_SIZE, reads, 3);
+    upload_in_reads(IMAGE_SIZE, reads, COUNT(reads));
 
     http_fakes_assert_response("200 OK", "{\"status\":\"updated\",\"restart\":true}");
     TEST_ASSERT_EQUAL_size_t(IMAGE_SIZE, s_written_length);
@@ -171,7 +171,7 @@ void test_four_timeouts_abort_upload(void)
         2000,
     };
 
-    upload_in_reads(IMAGE_SIZE, reads, 6);
+    upload_in_reads(IMAGE_SIZE, reads, COUNT(reads));
 
     assert_upload_failed();
 }
@@ -180,7 +180,7 @@ void test_closed_connection_aborts_upload(void)
 {
     const int reads[] = {3000, 0};
 
-    upload_in_reads(IMAGE_SIZE, reads, 2);
+    upload_in_reads(IMAGE_SIZE, reads, COUNT(reads));
 
     assert_upload_failed();
 }

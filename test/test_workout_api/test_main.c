@@ -190,7 +190,7 @@ static void test_body_in_parts_is_joined(void)
 {
     static const int reads[] = { 50, HTTPD_SOCK_ERR_TIMEOUT, 50, 50, 50, 50, 50 };
 
-    post_start_in_reads(EXAMPLE_BODY, strlen(EXAMPLE_BODY), reads, sizeof(reads) / sizeof(reads[0]));
+    post_start_in_reads(EXAMPLE_BODY, strlen(EXAMPLE_BODY), reads, COUNT(reads));
 
     assert_armed();
 }
@@ -219,7 +219,7 @@ static void test_cut_body_starts_nothing(void)
 {
     const int reads[] = { (int)strlen(EXAMPLE_BODY), 0 };
 
-    post_start_in_reads(EXAMPLE_BODY, strlen(EXAMPLE_BODY) + 10, reads, 2);
+    post_start_in_reads(EXAMPLE_BODY, strlen(EXAMPLE_BODY) + 10, reads, COUNT(reads));
 
     assert_rejected_in_idle();
 }
@@ -231,7 +231,7 @@ static void test_repeated_timeouts_reject_body(void)
         (int)strlen(EXAMPLE_BODY),
     };
 
-    post_start_in_reads(EXAMPLE_BODY, strlen(EXAMPLE_BODY), reads, 5);
+    post_start_in_reads(EXAMPLE_BODY, strlen(EXAMPLE_BODY), reads, COUNT(reads));
 
     assert_rejected_in_idle();
 }

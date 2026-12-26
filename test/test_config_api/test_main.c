@@ -93,7 +93,7 @@ void test_settings_in_parts_are_applied(void)
 {
     const int reads[] = {5, HTTPD_SOCK_ERR_TIMEOUT, 14};
 
-    post_settings_in_parts(SSID_SETTINGS_LENGTH, reads, 3);
+    post_settings_in_parts(SSID_SETTINGS_LENGTH, reads, COUNT(reads));
 
     http_fakes_assert_response("200 OK", "{\"status\":\"saved\"}");
     TEST_ASSERT_EQUAL_INT(1, s_apply_calls);
@@ -117,7 +117,7 @@ void test_cut_settings_are_not_applied(void)
 {
     const int reads[] = {19, 0};
 
-    post_settings_in_parts(SSID_SETTINGS_LENGTH + 5, reads, 2);
+    post_settings_in_parts(SSID_SETTINGS_LENGTH + 5, reads, COUNT(reads));
 
     http_fakes_assert_response("400 Bad Request", "{\"error\":\"incomplete_body\"}");
     TEST_ASSERT_EQUAL_INT(0, s_apply_calls);
