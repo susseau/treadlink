@@ -47,6 +47,7 @@ typedef struct {
     bool has_belt_progress;
     uint16_t last_elapsed_s;
     uint32_t last_belt_progress_ms;
+    bool belt_stopped;
     bool has_treadmill_packet;
     telemetry_sample_t last_sample;
 } treadmill_telemetry_t;

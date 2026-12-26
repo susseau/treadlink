@@ -128,11 +128,14 @@ static telemetry_sample_t advance_telemetry(treadmill_telemetry_t *t,
     return sample;
 }
 
-// A packet without elapsed time says nothing about the belt, so it leaves the tracking alone
+// A moving packet without elapsed time says nothing about the belt, so the last verdict stays
 static bool track_belt_stopped(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
                                uint32_t now_ms)
 {
-    if (!ftms->has_elapsed) return false;
+    if (!ftms->has_elapsed) {
+        if (ftms->speed_001kmh == 0) t->belt_stopped = false;
+        return t->belt_stopped;
+    }
 
     bool progressed = !t->has_belt_progress || ftms->speed_001kmh == 0 ||
                       ftms->elapsed_s != t->last_elapsed_s;
@@ -140,9 +143,10 @@ static bool track_belt_stopped(treadmill_telemetry_t *t, const ftms_treadmill_da
         t->has_belt_progress = true;
         t->last_elapsed_s = ftms->elapsed_s;
         t->last_belt_progress_ms = now_ms;
-        return false;
     }
-    return now_ms - t->last_belt_progress_ms >= TELEMETRY_BELT_STALL_MS;
+    t->belt_stopped = !progressed &&
+                      now_ms - t->last_belt_progress_ms >= TELEMETRY_BELT_STALL_MS;
+    return t->belt_stopped;
 }
 
 telemetry_sample_t telemetry_update(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
@@ -172,5 +176,6 @@ void telemetry_forget_sample(treadmill_telemetry_t *t)
 {
     t->last_sample = (telemetry_sample_t){0};
     t->has_belt_progress = false;
+    t->belt_stopped = false;
     t->has_treadmill_packet = false;
 }

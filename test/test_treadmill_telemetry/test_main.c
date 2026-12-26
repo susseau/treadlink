@@ -490,6 +490,39 @@ static void test_integration_restarts_when_belt_runs_again(void)
     TEST_ASSERT_EQUAL_UINT32(34, sample.rsc.total_distance_dm);
 }
 
+// A packet without elapsed time is no proof that the belt runs again
+static void test_packet_without_elapsed_keeps_belt_stopped(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(24, stall_elapsed_until(3000).rsc.total_distance_dm);
+
+    update_at_speed(300, 3100);
+    telemetry_sample_t sample = update_at_speed(300, 4100);
+
+    TEST_ASSERT_TRUE(sample.belt_stopped);
+    TEST_ASSERT_EQUAL_UINT32(24, sample.rsc.total_distance_dm);
+}
+
+// 3.6 km/h is 1 m/s, so one second after elapsed time moves again adds 10 dm
+static void test_elapsed_progress_after_packets_without_elapsed_restarts_integration(void)
+{
+    stall_elapsed_until(3000);
+    update_at_speed(300, 3100);
+    update_with_elapsed(360, 11, 3200);
+
+    telemetry_sample_t sample = update_with_elapsed(360, 12, 4200);
+
+    TEST_ASSERT_FALSE(sample.belt_stopped);
+    TEST_ASSERT_EQUAL_UINT32(34, sample.rsc.total_distance_dm);
+}
+
+static void test_zero_speed_without_elapsed_clears_belt_stopped(void)
+{
+    stall_elapsed_until(3000);
+
+    TEST_ASSERT_FALSE(update_at_speed(0, 3100).belt_stopped);
+    TEST_ASSERT_FALSE(update_at_speed(300, 3200).belt_stopped);
+}
+
 static void test_belt_running_again_clears_stopped(void)
 {
     TEST_ASSERT_TRUE(stall_elapsed_until(3000).belt_stopped);
@@ -589,6 +622,9 @@ int main(void)
     RUN_TEST(test_belt_stopped_keeps_rsc_values);
     RUN_TEST(test_stopped_belt_adds_no_integrated_distance);
     RUN_TEST(test_integration_restarts_when_belt_runs_again);
+    RUN_TEST(test_packet_without_elapsed_keeps_belt_stopped);
+    RUN_TEST(test_elapsed_progress_after_packets_without_elapsed_restarts_integration);
+    RUN_TEST(test_zero_speed_without_elapsed_clears_belt_stopped);
     RUN_TEST(test_belt_running_again_clears_stopped);
     RUN_TEST(test_zero_speed_is_not_belt_stopped);
     RUN_TEST(test_belt_start_counts_stall_from_first_moving_packet);

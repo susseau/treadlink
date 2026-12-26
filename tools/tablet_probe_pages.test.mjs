@@ -49,31 +49,42 @@ function fakeTreadmill() {
   };
 }
 
-function loadPage(page) {
+// Browser globals the page scripts touch that need no state
+const BROWSER_STUBS = {
+  location: { search: '', origin: 'http://tablet', pathname: '/', protocol: 'http:', href: '' },
+  localStorage: { getItem: () => null, setItem() {} },
+  history: { replaceState() {} },
+  screen: {},
+  isSecureContext: true,
+  devicePixelRatio: 1,
+  fetch: async () => ({}),
+  addEventListener() {},
+  setInterval: () => 0,
+  clearInterval() {},
+  setTimeout: () => 0,
+  performance,
+  URLSearchParams,
+};
+
+// Elements are created on first use, so a test reads what the page wrote to them
+function pageContext(bluetooth) {
   const elements = new Map();
   const getElementById = (id) => {
     if (!elements.has(id)) elements.set(id, fakeElement());
     return elements.get(id);
   };
-  const treadmill = fakeTreadmill();
   const context = vm.createContext({
+    ...BROWSER_STUBS,
     document: { getElementById, createElement: fakeElement, addEventListener() {} },
-    navigator: { bluetooth: treadmill.bluetooth, userAgent: 'test', language: 'pl', sendBeacon: () => true },
-    location: { search: '', origin: 'http://tablet', pathname: '/', protocol: 'http:', href: '' },
-    localStorage: { getItem: () => null, setItem() {} },
-    history: { replaceState() {} },
-    screen: {},
-    isSecureContext: true,
-    devicePixelRatio: 1,
-    fetch: async () => ({}),
-    addEventListener() {},
-    setInterval: () => 0,
-    clearInterval() {},
-    setTimeout: () => 0,
-    performance,
-    URLSearchParams,
+    navigator: { bluetooth, userAgent: 'test', language: 'pl', sendBeacon: () => true },
   });
   context.window = context;
+  return { context, getElementById };
+}
+
+function loadPage(page) {
+  const treadmill = fakeTreadmill();
+  const { context, getElementById } = pageContext(treadmill.bluetooth);
   for (const script of scriptsOf(page)) vm.runInContext(script, context);
   return { context, getElementById, treadmill };
 }

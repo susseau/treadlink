@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Serves the probe pages and appends lines POSTed to /log/<session> to a file.
+"""Serves the probe pages and appends lines the tablet POSTs to /log/<session> to a file.
 
-Usage: trace_server.py <output-dir> [port]
+Usage: trace_server.py <output-dir> <tablet-ip> [port]
 """
 import ipaddress
 import re
@@ -21,19 +21,13 @@ BODY_TIMEOUT_S = 10
 
 
 class TraceServer(ThreadingHTTPServer):
-    def __init__(self, out_dir, port, handler):
+    def __init__(self, out_dir, tablet, port, handler):
         super().__init__(("0.0.0.0", port), handler)
         self.out_dir = out_dir
+        # The only address that may write
+        self.tablet = ipaddress.ip_address(tablet)
         self.lock = threading.Lock()
         self.free_writes = threading.BoundedSemaphore(MAX_CONCURRENT_WRITES)
-        self.writer = None
-
-    # The first client that writes is the tablet; until a restart nobody else may write
-    def is_writer(self, address):
-        with self.lock:
-            if self.writer is None:
-                self.writer = address
-            return self.writer == address
 
     # A client that hangs up before the answer is not worth a traceback
     def handle_error(self, request, client_address):
@@ -85,8 +79,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     # HTTP status that refuses the request before its body is read; None when it may write
     def refusal(self):
-        address = ipaddress.ip_address(self.client_address[0])
-        if not address.is_private or not self.server.is_writer(address):
+        if ipaddress.ip_address(self.client_address[0]) != self.server.tablet:
             return 403
         if not SESSION_PATH.fullmatch(self.path):
             return 404
@@ -110,14 +103,16 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
-def make_server(out_dir, port):
+def make_server(out_dir, tablet, port):
     out_dir.mkdir(parents=True, exist_ok=True)
-    return TraceServer(out_dir, port, partial(Handler, directory=str(PAGES)))
+    return TraceServer(out_dir, tablet, port, partial(Handler, directory=str(PAGES)))
 
 
 def main():
-    port = int(sys.argv[2]) if len(sys.argv) > 2 else 8000
-    make_server(Path(sys.argv[1]), port).serve_forever()
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    port = int(sys.argv[3]) if len(sys.argv) > 3 else 8000
+    make_server(Path(sys.argv[1]), sys.argv[2], port).serve_forever()
 
 
 if __name__ == "__main__":
