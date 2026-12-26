@@ -36,6 +36,7 @@ static bool cp_close_link(void *ctx)
 
 static bool send_frame(ftms_cp_frame_t frame)
 {
+    ftms_cp_on_command_sent(&s_cp, &frame);
     return cp_write(&frame, NULL);
 }
 

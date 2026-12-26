@@ -60,6 +60,7 @@ typedef struct {
     uint32_t retry_delay_ms;
     uint32_t next_retry_delay_ms;
     unsigned attempts;
+    ftms_cp_frame_t last_command;
     uint8_t logged_failures;
     bool link_close_pending;
     uint32_t link_held_since_ms;
@@ -86,6 +87,9 @@ void ftms_cp_on_ready(ftms_cp_t *cp, uint32_t now_ms);
 void ftms_cp_on_speed_range(ftms_cp_t *cp, uint16_t max, uint32_t now_ms);
 // The treadmill has no usable Control Point: FTMS_CP_UNSUPPORTED, no writes
 void ftms_cp_on_missing(ftms_cp_t *cp);
+// A command (not Request Control) is about to be written; its bytes go to the log entry
+// of a rejection
+void ftms_cp_on_command_sent(ftms_cp_t *cp, const ftms_cp_frame_t *frame);
 // A Control Point write finished; true when it was Request Control (handled here),
 // false when it was a command write (the caller passes it on to cmd_queue)
 bool ftms_cp_on_write_done(ftms_cp_t *cp, bool ok, uint32_t now_ms);
@@ -94,8 +98,8 @@ void ftms_cp_on_indication(ftms_cp_t *cp, ftms_cp_indication_t ind,
 // Sends the due Request Control retry and closes a link held with speed range 0;
 // call periodically
 void ftms_cp_tick(ftms_cp_t *cp, uint32_t now_ms);
-// Link lost: back to FTMS_CP_UNSUPPORTED, forgets the request in flight, the retry
-// and the pending link close
+// Link lost: back to FTMS_CP_UNSUPPORTED, forgets the request in flight, the retry,
+// the last command and the pending link close
 void ftms_cp_reset(ftms_cp_t *cp);
 ftms_cp_control_t ftms_cp_control(const ftms_cp_t *cp);
 ftms_cp_status_t ftms_cp_status(const ftms_cp_t *cp, uint32_t now_ms);

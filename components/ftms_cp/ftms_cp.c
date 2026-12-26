@@ -10,10 +10,15 @@
 #define STOP_PAUSE_PARAM_STOP 0x01
 #define RESPONSE_CODE 0x80
 #define RESPONSE_MIN_LEN 3
+#define OP_INDEX 1
+#define RESULT_INDEX 2
 #define RESULT_SUCCESS 0x01
 // Runr-S answers Set Speed with this code and still changes speed; cmd_queue confirms by telemetry
 #define RESULT_SPEED_IGNORED 0x04
-#define LOG_TEXT_SIZE 64
+#define LOG_TEXT_SIZE 96
+#define LOG_BYTES_MAX 8
+// "XX" per byte, a space between bytes, the terminating zero
+#define HEX_TEXT_SIZE (LOG_BYTES_MAX * 3)
 
 static ftms_cp_frame_t frame_with_u16(uint8_t op, uint16_t value)
 {
@@ -168,6 +173,11 @@ void ftms_cp_on_missing(ftms_cp_t *cp)
     cp->control = FTMS_CP_UNSUPPORTED;
 }
 
+void ftms_cp_on_command_sent(ftms_cp_t *cp, const ftms_cp_frame_t *frame)
+{
+    cp->last_command = *frame;
+}
+
 bool ftms_cp_on_write_done(ftms_cp_t *cp, bool ok, uint32_t now_ms)
 {
     if (!cp->request_in_flight) {
@@ -186,45 +196,66 @@ bool ftms_cp_on_write_done(ftms_cp_t *cp, bool ok, uint32_t now_ms)
     return true;
 }
 
-static void grant(ftms_cp_t *cp)
+typedef struct {
+    char text[HEX_TEXT_SIZE];
+} hex_text_t;
+
+static hex_text_t hex_text(const uint8_t *bytes, size_t len)
+{
+    hex_text_t hex = { .text = "" };
+    size_t shown = len < LOG_BYTES_MAX ? len : LOG_BYTES_MAX;
+    size_t used = 0;
+    for (size_t i = 0; i < shown; i++) {
+        used += snprintf(hex.text + used, sizeof(hex.text) - used, "%s%02X", i == 0 ? "" : " ", bytes[i]);
+    }
+    return hex;
+}
+
+static void grant(ftms_cp_t *cp, ftms_cp_indication_t answer)
 {
     cp->control = FTMS_CP_GRANTED;
-    if (cp->attempts <= 1) {
-        cp->io.log('I', "Treadmill control granted", cp->io.ctx);
-        return;
-    }
+    hex_text_t answer_hex = hex_text(answer.data, answer.len);
     char text[LOG_TEXT_SIZE];
-    snprintf(text, sizeof(text), "Treadmill control granted after %u attempts", cp->attempts);
+    if (cp->attempts <= 1) {
+        snprintf(text, sizeof(text), "Treadmill control granted [%s]", answer_hex.text);
+    } else {
+        snprintf(text, sizeof(text), "Treadmill control granted after %u attempts [%s]",
+                 cp->attempts, answer_hex.text);
+    }
     cp->io.log('I', text, cp->io.ctx);
 }
 
 // The answer has no attempt id: in REQUESTING it decides the current attempt, even when
 // it is the late answer to the previous one
-static void on_control_answer(ftms_cp_t *cp, uint8_t result, uint32_t now_ms)
+static void on_control_answer(ftms_cp_t *cp, ftms_cp_indication_t answer, uint32_t now_ms)
 {
     if (cp->control != FTMS_CP_REQUESTING) {
         return;
     }
-    if (result == RESULT_SUCCESS) {
-        grant(cp);
+    if (answer.data[RESULT_INDEX] == RESULT_SUCCESS) {
+        grant(cp, answer);
         return;
     }
     char text[LOG_TEXT_SIZE];
-    snprintf(text, sizeof(text), "Treadmill refused control (result 0x%02X), retrying", result);
+    snprintf(text, sizeof(text), "Treadmill refused control [%s], retrying",
+             hex_text(answer.data, answer.len).text);
     deny(cp, now_ms);
     warn_once(cp, FAILURE_REFUSED, text);
 }
 
-static void on_command_answer(const ftms_cp_t *cp, uint8_t op, uint8_t result)
+static void on_command_answer(const ftms_cp_t *cp, ftms_cp_indication_t answer)
 {
+    uint8_t result = answer.data[RESULT_INDEX];
     if (result == RESULT_SUCCESS) {
         return;
     }
-    if (op == OP_SET_TARGET_SPEED && result == RESULT_SPEED_IGNORED) {
+    if (answer.data[OP_INDEX] == OP_SET_TARGET_SPEED && result == RESULT_SPEED_IGNORED) {
         return;
     }
     char text[LOG_TEXT_SIZE];
-    snprintf(text, sizeof(text), "Treadmill rejected command 0x%02X (result 0x%02X)", op, result);
+    snprintf(text, sizeof(text), "Treadmill rejected [%s]: [%s]",
+             hex_text(cp->last_command.bytes, cp->last_command.len).text,
+             hex_text(answer.data, answer.len).text);
     cp->io.log('W', text, cp->io.ctx);
 }
 
@@ -233,12 +264,10 @@ void ftms_cp_on_indication(ftms_cp_t *cp, ftms_cp_indication_t ind, uint32_t now
     if (ind.len < RESPONSE_MIN_LEN || ind.data[0] != RESPONSE_CODE) {
         return;
     }
-    uint8_t op = ind.data[1];
-    uint8_t result = ind.data[2];
-    if (op == OP_REQUEST_CONTROL) {
-        on_control_answer(cp, result, now_ms);
+    if (ind.data[OP_INDEX] == OP_REQUEST_CONTROL) {
+        on_control_answer(cp, ind, now_ms);
     } else {
-        on_command_answer(cp, op, result);
+        on_command_answer(cp, ind);
     }
 }
 
@@ -277,6 +306,7 @@ void ftms_cp_reset(ftms_cp_t *cp)
 {
     cp->control = FTMS_CP_UNSUPPORTED;
     cp->link_close_pending = false;
+    cp->last_command = (ftms_cp_frame_t){ 0 };
     forget_attempts(cp);
 }
 
