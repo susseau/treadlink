@@ -33,6 +33,7 @@ function updateDataGrid(d, source) {
     renderEffort(d);
   }
   setDataSource(source === 'sim' ? 'SIM' : '');
+  if (source === 'live' && d.belt_stopped) $('src-speed').textContent = 'pas stoi';
 }
 
 function renderSpeedAndDistance(d) {
