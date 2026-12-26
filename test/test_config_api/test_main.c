@@ -79,12 +79,6 @@ static void post_padded_settings(int length)
     post_settings(body);
 }
 
-static void assert_response(const char *status, const char *body)
-{
-    TEST_ASSERT_EQUAL_STRING(status, http_fakes_status());
-    TEST_ASSERT_EQUAL_STRING(body, http_fakes_body());
-}
-
 // --- Tests ---
 
 void test_both_config_routes_are_registered(void)
@@ -101,7 +95,7 @@ void test_settings_in_parts_are_applied(void)
 
     post_settings_in_parts(SSID_SETTINGS_LENGTH, reads, 3);
 
-    assert_response("200 OK", "{\"status\":\"saved\"}");
+    http_fakes_assert_response("200 OK", "{\"status\":\"saved\"}");
     TEST_ASSERT_EQUAL_INT(1, s_apply_calls);
     TEST_ASSERT_TRUE(s_applied_update.has_wifi_ssid);
     TEST_ASSERT_EQUAL_STRING("dom", s_applied_update.wifi_ssid);
@@ -110,12 +104,12 @@ void test_settings_in_parts_are_applied(void)
 void test_settings_size_limit(void)
 {
     post_padded_settings(767);
-    assert_response("200 OK", "{\"status\":\"saved\"}");
+    http_fakes_assert_response("200 OK", "{\"status\":\"saved\"}");
     TEST_ASSERT_EQUAL_INT(1, s_apply_calls);
 
     s_apply_calls = 0;
     post_padded_settings(768);
-    assert_response("413 Content Too Large", "{\"error\":\"body_too_large\"}");
+    http_fakes_assert_response("413 Content Too Large", "{\"error\":\"body_too_large\"}");
     TEST_ASSERT_EQUAL_INT(0, s_apply_calls);
 }
 
@@ -125,7 +119,7 @@ void test_cut_settings_are_not_applied(void)
 
     post_settings_in_parts(SSID_SETTINGS_LENGTH + 5, reads, 2);
 
-    assert_response("400 Bad Request", "{\"error\":\"incomplete_body\"}");
+    http_fakes_assert_response("400 Bad Request", "{\"error\":\"incomplete_body\"}");
     TEST_ASSERT_EQUAL_INT(0, s_apply_calls);
 }
 
@@ -135,7 +129,7 @@ void test_wifi_change_restarts(void)
 
     post_settings(SSID_SETTINGS);
 
-    assert_response("200 OK", "{\"status\":\"saved\",\"restart\":true}");
+    http_fakes_assert_response("200 OK", "{\"status\":\"saved\",\"restart\":true}");
     TEST_ASSERT_EQUAL_INT(1, http_fakes_restarts());
 }
 

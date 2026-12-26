@@ -28,6 +28,7 @@ size_t http_fakes_route_count(void);
 // Response to the last request; the status is "200 OK" unless the handler sets another
 const char *http_fakes_status(void);
 const char *http_fakes_body(void);
+void http_fakes_assert_response(const char *status, const char *body);
 size_t http_fakes_read_calls(void);
 int http_fakes_restarts(void);
 const char *http_fakes_last_log(void);

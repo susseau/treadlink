@@ -67,19 +67,13 @@ static void post_padded_json(int length)
     http_fakes_post("/json", body);
 }
 
-static void assert_response(const char *status, const char *body)
-{
-    TEST_ASSERT_EQUAL_STRING(status, http_fakes_status());
-    TEST_ASSERT_EQUAL_STRING(body, http_fakes_body());
-}
-
 // --- Tests ---
 
 static void test_whole_body_is_parsed(void)
 {
     http_fakes_post("/json", BODY);
 
-    assert_response("200 OK", BODY);
+    http_fakes_assert_response("200 OK", BODY);
 }
 
 static void test_body_in_parts_with_timeout_is_joined(void)
@@ -88,7 +82,7 @@ static void test_body_in_parts_with_timeout_is_joined(void)
 
     post_json_in_reads(7, reads, COUNT(reads));
 
-    assert_response("200 OK", BODY);
+    http_fakes_assert_response("200 OK", BODY);
 }
 
 static void test_three_timeouts_in_a_row_are_survived(void)
@@ -97,7 +91,7 @@ static void test_three_timeouts_in_a_row_are_survived(void)
 
     post_json_in_reads(7, reads, COUNT(reads));
 
-    assert_response("200 OK", BODY);
+    http_fakes_assert_response("200 OK", BODY);
 }
 
 static void test_timeouts_are_counted_per_part(void)
@@ -106,7 +100,7 @@ static void test_timeouts_are_counted_per_part(void)
 
     post_json_in_reads(7, reads, COUNT(reads));
 
-    assert_response("200 OK", BODY);
+    http_fakes_assert_response("200 OK", BODY);
 }
 
 static void test_four_timeouts_in_a_row_give_incomplete_body(void)
@@ -115,7 +109,7 @@ static void test_four_timeouts_in_a_row_give_incomplete_body(void)
 
     post_json_in_reads(7, reads, COUNT(reads));
 
-    assert_response("400 Bad Request", INCOMPLETE_BODY);
+    http_fakes_assert_response("400 Bad Request", INCOMPLETE_BODY);
 }
 
 // The received part is valid JSON on its own: only the missing bytes make it wrong
@@ -125,14 +119,14 @@ static void test_closed_connection_gives_incomplete_body(void)
 
     post_json_in_reads(10, reads, COUNT(reads));
 
-    assert_response("400 Bad Request", INCOMPLETE_BODY);
+    http_fakes_assert_response("400 Bad Request", INCOMPLETE_BODY);
 }
 
 static void test_empty_body_gives_no_body(void)
 {
     http_fakes_post("/json", NULL);
 
-    assert_response("400 Bad Request", "{\"error\":\"no_body\"}");
+    http_fakes_assert_response("400 Bad Request", "{\"error\":\"no_body\"}");
     TEST_ASSERT_EQUAL_size_t(0, http_fakes_read_calls());
 }
 
@@ -140,16 +134,16 @@ static void test_broken_json_gives_invalid_json(void)
 {
     http_fakes_post("/json", "{\"a\":");
 
-    assert_response("400 Bad Request", "{\"error\":\"invalid_json\"}");
+    http_fakes_assert_response("400 Bad Request", "{\"error\":\"invalid_json\"}");
 }
 
 static void test_body_size_limit(void)
 {
     post_padded_json(15);
-    assert_response("200 OK", BODY);
+    http_fakes_assert_response("200 OK", BODY);
 
     post_padded_json(16);
-    assert_response("413 Content Too Large", "{\"error\":\"body_too_large\"}");
+    http_fakes_assert_response("413 Content Too Large", "{\"error\":\"body_too_large\"}");
     TEST_ASSERT_EQUAL_size_t(0, http_fakes_read_calls());
 }
 
@@ -164,7 +158,7 @@ static void test_failed_route_is_logged_and_returned(void)
     TEST_ASSERT_EQUAL_size_t(1, http_fakes_route_count());
     TEST_ASSERT_NOT_NULL(strstr(http_fakes_last_log(), "/a"));
     http_fakes_post("/b", NULL);
-    assert_response("200 OK", "{\"status\":\"ok\"}");
+    http_fakes_assert_response("200 OK", "{\"status\":\"ok\"}");
 }
 
 // The fake restart fails the test when the response is not sent yet
@@ -172,7 +166,7 @@ static void test_restart_answers_first(void)
 {
     http_fakes_post("/restart", NULL);
 
-    assert_response("200 OK", "{\"status\":\"restarting\"}");
+    http_fakes_assert_response("200 OK", "{\"status\":\"restarting\"}");
     TEST_ASSERT_EQUAL_INT(1, http_fakes_restarts());
 }
 

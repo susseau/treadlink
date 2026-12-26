@@ -82,8 +82,7 @@ void test_refused_connect_keeps_saved_target(void)
 
     http_fakes_post("/api/connect", CONNECT_A_REQUEST);
 
-    TEST_ASSERT_EQUAL_STRING("500 Internal Server Error", http_fakes_status());
-    TEST_ASSERT_EQUAL_STRING("{\"error\":\"connect_failed\"}", http_fakes_body());
+    http_fakes_assert_response("500 Internal Server Error", "{\"error\":\"connect_failed\"}");
     TEST_ASSERT_EQUAL_INT(0, s_save_calls);
 }
 
@@ -93,8 +92,7 @@ void test_accepted_connect_saves_target(void)
 
     http_fakes_post("/api/connect", CONNECT_A_REQUEST);
 
-    TEST_ASSERT_EQUAL_STRING("200 OK", http_fakes_status());
-    TEST_ASSERT_EQUAL_STRING("{\"status\":\"connecting\"}", http_fakes_body());
+    http_fakes_assert_response("200 OK", "{\"status\":\"connecting\"}");
     TEST_ASSERT_EQUAL_INT(1, s_save_calls);
     TEST_ASSERT_EQUAL_STRING("66:55:44:33:22:11", s_saved_addr);
     TEST_ASSERT_EQUAL_UINT8(0, s_saved_addr_type);
@@ -107,8 +105,7 @@ void test_accepted_scan_reports_scanning(void)
 
     http_fakes_post("/api/scan", NULL);
 
-    TEST_ASSERT_EQUAL_STRING("200 OK", http_fakes_status());
-    TEST_ASSERT_EQUAL_STRING("{\"status\":\"scanning\"}", http_fakes_body());
+    http_fakes_assert_response("200 OK", "{\"status\":\"scanning\"}");
     TEST_ASSERT_NULL(strstr(http_fakes_body(), "scan_failed"));
 }
 
@@ -118,8 +115,7 @@ void test_scan_with_treadmill_connected_reports_conflict(void)
 
     http_fakes_post("/api/scan", NULL);
 
-    TEST_ASSERT_EQUAL_STRING("409 Conflict", http_fakes_status());
-    TEST_ASSERT_EQUAL_STRING("{\"error\":\"treadmill_connected\"}", http_fakes_body());
+    http_fakes_assert_response("409 Conflict", "{\"error\":\"treadmill_connected\"}");
     TEST_ASSERT_NULL(strstr(http_fakes_body(), "scan_failed"));
 }
 

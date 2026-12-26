@@ -98,6 +98,12 @@ const char *http_fakes_body(void)
     return s_fake.body;
 }
 
+void http_fakes_assert_response(const char *status, const char *body)
+{
+    TEST_ASSERT_EQUAL_STRING(status, s_fake.status);
+    TEST_ASSERT_EQUAL_STRING(body, s_fake.body);
+}
+
 size_t http_fakes_read_calls(void)
 {
     return s_fake.read_calls;

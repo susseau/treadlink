@@ -136,12 +136,6 @@ static void upload(size_t content_len)
     upload_in_reads(content_len, NULL, 0);
 }
 
-static void assert_response(const char *status, const char *body)
-{
-    TEST_ASSERT_EQUAL_STRING(status, http_fakes_status());
-    TEST_ASSERT_EQUAL_STRING(body, http_fakes_body());
-}
-
 static void assert_firmware_unchanged(void)
 {
     TEST_ASSERT_NULL(s_boot_partition);
@@ -150,7 +144,7 @@ static void assert_firmware_unchanged(void)
 
 static void assert_upload_failed(void)
 {
-    assert_response("400 Bad Request", "{\"error\":\"upload_failed\"}");
+    http_fakes_assert_response("400 Bad Request", "{\"error\":\"upload_failed\"}");
     TEST_ASSERT_EQUAL_INT(1, s_abort_calls);
     assert_firmware_unchanged();
 }
@@ -163,7 +157,7 @@ void test_image_in_parts_is_written_whole(void)
 
     upload_in_reads(IMAGE_SIZE, reads, 3);
 
-    assert_response("200 OK", "{\"status\":\"updated\",\"restart\":true}");
+    http_fakes_assert_response("200 OK", "{\"status\":\"updated\",\"restart\":true}");
     TEST_ASSERT_EQUAL_size_t(IMAGE_SIZE, s_written_length);
     TEST_ASSERT_EQUAL_MEMORY(s_image, s_written, IMAGE_SIZE);
     TEST_ASSERT_EQUAL_PTR(&s_partition, s_boot_partition);
@@ -197,7 +191,7 @@ void test_failed_write_reports_flash(void)
 
     upload(IMAGE_SIZE);
 
-    assert_response("500 Internal Server Error", "{\"error\":\"flash_failed\"}");
+    http_fakes_assert_response("500 Internal Server Error", "{\"error\":\"flash_failed\"}");
     TEST_ASSERT_EQUAL_INT(1, s_abort_calls);
     assert_firmware_unchanged();
 }
@@ -208,17 +202,17 @@ void test_invalid_image_is_refused(void)
 
     upload(IMAGE_SIZE);
 
-    assert_response("400 Bad Request", "{\"error\":\"invalid_image\"}");
+    http_fakes_assert_response("400 Bad Request", "{\"error\":\"invalid_image\"}");
     assert_firmware_unchanged();
 }
 
 void test_image_size_limits(void)
 {
     upload(0);
-    assert_response("400 Bad Request", "{\"error\":\"invalid_size\"}");
+    http_fakes_assert_response("400 Bad Request", "{\"error\":\"invalid_size\"}");
 
     upload(8193);
-    assert_response("400 Bad Request", "{\"error\":\"invalid_size\"}");
+    http_fakes_assert_response("400 Bad Request", "{\"error\":\"invalid_size\"}");
 
     TEST_ASSERT_EQUAL_INT(0, s_write_calls);
 }
@@ -229,7 +223,7 @@ void test_wrong_token_is_refused(void)
 
     upload(IMAGE_SIZE);
 
-    assert_response("401 Unauthorized", "{\"error\":\"invalid_token\"}");
+    http_fakes_assert_response("401 Unauthorized", "{\"error\":\"invalid_token\"}");
     TEST_ASSERT_EQUAL_INT(0, s_write_calls);
 }
 

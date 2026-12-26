@@ -100,12 +100,6 @@ static void post_padded_start(int length)
     post_control(body);
 }
 
-static void assert_response(const char *status, const char *body)
-{
-    TEST_ASSERT_EQUAL_STRING(status, http_fakes_status());
-    TEST_ASSERT_EQUAL_STRING(body, http_fakes_body());
-}
-
 static void assert_nothing_sent(void)
 {
     TEST_ASSERT_EQUAL_INT(0, s_speed_calls + s_incline_calls + s_start_calls + s_stop_calls);
@@ -113,7 +107,7 @@ static void assert_nothing_sent(void)
 
 static void assert_rejected(void)
 {
-    assert_response("400 Bad Request", "{\"error\":\"invalid_command\"}");
+    http_fakes_assert_response("400 Bad Request", "{\"error\":\"invalid_command\"}");
     assert_nothing_sent();
 }
 
@@ -156,7 +150,7 @@ void test_unknown_action_with_control_sends_nothing(void)
 void test_speed_is_sent_within_limits(void)
 {
     post_control("{\"action\":\"set_speed\",\"speed_kmh\":14}");
-    assert_response("200 OK", "{\"status\":\"ok\"}");
+    http_fakes_assert_response("200 OK", "{\"status\":\"ok\"}");
     TEST_ASSERT_EQUAL_INT(1, s_speed_calls);
     TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 11.0f, s_sent_speed_kmh);
     TEST_ASSERT_EQUAL_INT(CMDQ_NORMAL, s_sent_priority);
@@ -165,7 +159,7 @@ void test_speed_is_sent_within_limits(void)
 void test_incline_is_sent_within_limits(void)
 {
     post_control("{\"action\":\"set_incline\",\"incline_pct\":20}");
-    assert_response("200 OK", "{\"status\":\"ok\"}");
+    http_fakes_assert_response("200 OK", "{\"status\":\"ok\"}");
     TEST_ASSERT_EQUAL_INT(1, s_incline_calls);
     TEST_ASSERT_EQUAL_INT16(150, s_sent_incline_01pct);
     TEST_ASSERT_EQUAL_INT(0, s_speed_calls + s_start_calls + s_stop_calls);
@@ -174,7 +168,7 @@ void test_incline_is_sent_within_limits(void)
 void test_start_is_sent(void)
 {
     post_control("{\"action\":\"start\"}");
-    assert_response("200 OK", "{\"status\":\"ok\"}");
+    http_fakes_assert_response("200 OK", "{\"status\":\"ok\"}");
     TEST_ASSERT_EQUAL_INT(1, s_start_calls);
     TEST_ASSERT_EQUAL_INT(0, s_speed_calls + s_incline_calls + s_stop_calls);
 }
@@ -183,7 +177,7 @@ void test_no_control_reports_conflict(void)
 {
     s_has_control = false;
     post_control("{\"action\":\"stop\"}");
-    assert_response("409 Conflict", "{\"error\":\"no_control\",\"msg\":\"Treadmill control not available\"}");
+    http_fakes_assert_response("409 Conflict", "{\"error\":\"no_control\",\"msg\":\"Treadmill control not available\"}");
     assert_nothing_sent();
 }
 
@@ -191,19 +185,19 @@ void test_failed_command_reports_conflict(void)
 {
     s_command_result = ESP_ERR_INVALID_STATE;
     post_control("{\"action\":\"stop\"}");
-    assert_response("409 Conflict", "{\"error\":\"command_failed\"}");
+    http_fakes_assert_response("409 Conflict", "{\"error\":\"command_failed\"}");
     TEST_ASSERT_EQUAL_INT(1, s_stop_calls);
 }
 
 void test_body_size_limit_of_control(void)
 {
     post_padded_start(127);
-    assert_response("200 OK", "{\"status\":\"ok\"}");
+    http_fakes_assert_response("200 OK", "{\"status\":\"ok\"}");
     TEST_ASSERT_EQUAL_INT(1, s_start_calls);
 
     s_start_calls = 0;
     post_padded_start(128);
-    assert_response("413 Content Too Large", "{\"error\":\"body_too_large\"}");
+    http_fakes_assert_response("413 Content Too Large", "{\"error\":\"body_too_large\"}");
     assert_nothing_sent();
 }
 
