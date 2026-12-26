@@ -62,9 +62,10 @@ static void ftms_on_notify(struct os_mbuf *om)
     if (rc != 0) return;
 
     ftms_treadmill_data_t td;
-    if (ftms_parse_treadmill_data(buf, len, &td) && s_data_cb) {
-        s_data_cb(&td);
-    }
+    if (!ftms_parse_treadmill_data(buf, len, &td)) return;
+    // Consumers would take the missing speed for a stopped belt
+    if (!td.has_speed) return;
+    if (s_data_cb) s_data_cb(&td);
 }
 
 // Subscribe to treadmill data notifications

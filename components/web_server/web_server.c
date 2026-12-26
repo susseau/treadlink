@@ -84,6 +84,7 @@ static ftms_treadmill_data_t simulated_ftms_from_json(const cJSON *json)
     ftms_treadmill_data_t ftms = {0};
     if (cJSON_IsNumber(speed_item)) {
         ftms.speed_001kmh = telemetry_service_to_treadmill_units((float)speed_item->valuedouble);
+        ftms.has_speed = true;
     }
     if (cJSON_IsNumber(incline_item)) {
         ftms.incline_01pct = (int16_t)(incline_item->valuedouble * 10.0);

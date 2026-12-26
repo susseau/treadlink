@@ -1,6 +1,7 @@
 #include "ftms_parse.h"
 #include <string.h>
 
+#define BIT_MORE_DATA       0
 #define BIT_TOTAL_DISTANCE  2
 #define BIT_INCLINATION     3
 #define BIT_HEART_RATE      8
@@ -27,13 +28,18 @@ bool ftms_parse_treadmill_data(const uint8_t *data, uint16_t len,
                                ftms_treadmill_data_t *out)
 {
     memset(out, 0, sizeof(*out));
-    if (len < 4) return false;
+    if (len < 2) return false;
 
     uint16_t flags = data[0] | (data[1] << 8);
-    // Instantaneous Speed is ALWAYS present (0.01 km/h)
-    out->speed_001kmh = data[2] | (data[3] << 8);
+    uint16_t offset = 2;
+    // Inverted flag: More Data = 1 means a split record, with the speed in another packet
+    if (!(flags & (1 << BIT_MORE_DATA))) {
+        if (len < 4) return false;
+        out->speed_001kmh = data[2] | (data[3] << 8);
+        out->has_speed = true;
+        offset = 4;
+    }
 
-    uint16_t offset = 4;
     for (int bit = 1; bit <= BIT_ELAPSED_TIME; bit++) {
         if (!(flags & (1 << bit))) continue;
         uint8_t size = FIELD_SIZE_BY_BIT[bit];
