@@ -1,0 +1,5 @@
+{
+  "name": "http_fakes",
+  "version": "0.0.0",
+  "build": { "srcDir": ".", "includeDir": ".", "srcFilter": ["+<*.c>"] }
+}

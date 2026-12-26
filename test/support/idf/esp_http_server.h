@@ -4,7 +4,7 @@
 #include <sys/types.h>
 #include "esp_err.h"
 
-// Native stand-in for ESP-IDF esp_http_server.h: only what workout_api.c and http_body.c use
+// Native stand-in for ESP-IDF esp_http_server.h: only what components/web_server uses in tests
 #define HTTPD_SOCK_ERR_TIMEOUT -3
 
 typedef struct {
@@ -24,8 +24,12 @@ typedef struct {
     esp_err_t (*handler)(httpd_req_t *req);
 } httpd_uri_t;
 
+esp_err_t httpd_register_uri_handler(httpd_handle_t handle, const httpd_uri_t *uri_handler);
 int httpd_req_recv(httpd_req_t *req, char *buf, size_t buf_len);
+esp_err_t httpd_req_get_hdr_value_str(httpd_req_t *req, const char *field, char *val, size_t val_size);
+esp_err_t httpd_resp_set_status(httpd_req_t *req, const char *status);
 esp_err_t httpd_resp_set_type(httpd_req_t *req, const char *type);
 esp_err_t httpd_resp_set_hdr(httpd_req_t *req, const char *field, const char *value);
+esp_err_t httpd_resp_sendstr(httpd_req_t *req, const char *str);
 esp_err_t httpd_resp_send_chunk(httpd_req_t *req, const char *buf, ssize_t buf_len);
 esp_err_t httpd_resp_sendstr_chunk(httpd_req_t *req, const char *str);

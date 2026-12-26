@@ -3,10 +3,11 @@
 #include <stdio.h>
 #include <string.h>
 #include <unity.h>
+#include "http_fakes.h"
 #include "workout_harness.h"
 
-// The ESP layer is built against the stand-in headers of this directory
-#include "../../components/web_server/http_body.c"
+// The ESP layer is built against the stand-in headers of test/support/idf and this directory
+#include "../../components/web_server/http_api.c"
 #include "../../components/web_server/workout_api.c"
 
 #define STEP(hr_low, hr_high, duration_s) \
@@ -23,20 +24,7 @@
 #define TRACE_HEADER \
     "t_s,state,hr_bpm,hr_avg_bpm,speed_kmh,target_kmh,hr_low,hr_high,dv_p_kmh,dv_i_kmh,step,phase\n"
 
-// --- HTTP fakes ---
-
-// Results of the next httpd_req_recv calls: a part size in bytes or an error.
-// Past the last one the client has closed the connection.
-static const int *s_reads;
-static size_t s_read_count;
-static size_t s_read_calls;
-static const char *s_request_text;
-static size_t s_received;
-
-static char s_response_status[64];
-static char s_response_body[256];
-static const httpd_uri_t *const *s_routes;
-static size_t s_route_count;
+// --- Chunked download fake ---
 
 // The downloaded text, joined from its chunks; an empty chunk ends the download
 static char s_download[8192];
@@ -44,51 +32,6 @@ static size_t s_download_length;
 static bool s_download_ended;
 static size_t s_sendstr_calls;
 static size_t s_failing_sendstr_call;  // 1-based, 0 = none fails
-
-int httpd_req_recv(httpd_req_t *req, char *buf, size_t buf_len)
-{
-    TEST_ASSERT_TRUE_MESSAGE(buf_len <= req->content_len - s_received, "asked for more than is missing");
-
-    int result = s_read_calls < s_read_count ? s_reads[s_read_calls] : 0;
-    s_read_calls++;
-    if (result <= 0) return result;
-
-    size_t length = (size_t)result < buf_len ? (size_t)result : buf_len;
-    memcpy(buf, s_request_text + s_received, length);
-    s_received += length;
-    return (int)length;
-}
-
-esp_err_t http_json_send(httpd_req_t *req, const char *status, const char *body)
-{
-    (void)req;
-    snprintf(s_response_status, sizeof(s_response_status), "%s", status);
-    snprintf(s_response_body, sizeof(s_response_body), "%s", body);
-    return ESP_OK;
-}
-
-esp_err_t http_routes_register(httpd_handle_t server, const httpd_uri_t *const routes[], size_t count)
-{
-    (void)server;
-    s_routes = routes;
-    s_route_count = count;
-    return ESP_OK;
-}
-
-esp_err_t httpd_resp_set_type(httpd_req_t *req, const char *type)
-{
-    (void)req;
-    (void)type;
-    return ESP_OK;
-}
-
-esp_err_t httpd_resp_set_hdr(httpd_req_t *req, const char *field, const char *value)
-{
-    (void)req;
-    (void)field;
-    (void)value;
-    return ESP_OK;
-}
 
 static void receive_chunk(const char *text, size_t length)
 {
@@ -156,8 +99,12 @@ uint16_t workout_service_write_trace_csv(uint16_t first, char *buf, size_t size)
 
 // --- Fixtures ---
 
+// Names the request in the messages of failed assertions
+static const char *s_request_text;
+
 void setUp(void)
 {
+    http_fakes_reset();
     harness_reset();
     s_has_control = true;
     workout_trace_clear(&s_trace);
@@ -172,35 +119,19 @@ void setUp(void)
 
 void tearDown(void) {}
 
-static esp_err_t call_route(const char *uri, httpd_method_t method, httpd_req_t *req)
-{
-    for (size_t i = 0; i < s_route_count; i++) {
-        if (strcmp(s_routes[i]->uri, uri) == 0 && s_routes[i]->method == method) {
-            return s_routes[i]->handler(req);
-        }
-    }
-    TEST_FAIL_MESSAGE(uri);
-    return ESP_FAIL;
-}
-
 static void post_start_in_reads(const char *text, size_t content_len, const int *reads, size_t read_count)
 {
     s_request_text = text;
-    s_received = 0;
-    s_reads = reads;
-    s_read_count = read_count;
-    s_read_calls = 0;
-    s_response_status[0] = '\0';
-    s_response_body[0] = '\0';
-
-    httpd_req_t req = { .content_len = content_len };
-    call_route("/api/workout/start", HTTP_POST, &req);
+    http_fakes_request_t request = {
+        .uri = "/api/workout/start", .method = HTTP_POST, .body = text,
+        .content_len = content_len, .reads = reads, .read_count = read_count,
+    };
+    http_fakes_call(&request);
 }
 
 static void post_start(const char *text)
 {
-    const int whole_body[] = { (int)strlen(text) };
-    post_start_in_reads(text, strlen(text), whole_body, 1);
+    post_start_in_reads(text, strlen(text), NULL, 0);
 }
 
 static void post_padded_example(size_t length)
@@ -214,8 +145,8 @@ static void post_padded_example(size_t length)
 
 static void assert_response(const char *status, const char *body, const char *request)
 {
-    TEST_ASSERT_EQUAL_STRING_MESSAGE(status, s_response_status, request);
-    TEST_ASSERT_EQUAL_STRING_MESSAGE(body, s_response_body, request);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(status, http_fakes_status(), request);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(body, http_fakes_body(), request);
 }
 
 static void assert_armed(void)
@@ -232,8 +163,8 @@ static void assert_rejected_in_idle(void)
 
 static esp_err_t get_trace(void)
 {
-    httpd_req_t req = { .content_len = 0 };
-    return call_route("/api/workout/trace", HTTP_GET, &req);
+    http_fakes_request_t request = { .uri = "/api/workout/trace", .method = HTTP_GET };
+    return http_fakes_call(&request);
 }
 
 static void record_trace_rows(uint16_t row_count)
@@ -259,7 +190,7 @@ static void test_body_in_parts_is_joined(void)
 {
     static const int reads[] = { 50, HTTPD_SOCK_ERR_TIMEOUT, 50, 50, 50, 50, 50 };
 
-    post_start_in_reads(EXAMPLE_BODY, strlen(EXAMPLE_BODY), reads, sizeof(reads) / sizeof(reads[0]));
+    post_start_in_reads(EXAMPLE_BODY, strlen(EXAMPLE_BODY), reads, COUNT(reads));
 
     assert_armed();
 }
@@ -271,8 +202,16 @@ static void test_body_of_4096_bytes_is_accepted(void)
 
     harness_reset();
     post_padded_example(4097);
+    assert_response("413 Content Too Large", "{\"error\":\"body_too_large\"}", "4097 bytes");
+    TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, harness_status().state);
+    TEST_ASSERT_EQUAL_size_t(0, http_fakes_read_calls());
+}
+
+static void test_empty_body_is_invalid_workout(void)
+{
+    post_start("");
+
     assert_rejected_in_idle();
-    TEST_ASSERT_EQUAL_size_t(0, s_read_calls);
 }
 
 // The received part is a valid workout on its own: only the missing bytes make it wrong
@@ -280,7 +219,7 @@ static void test_cut_body_starts_nothing(void)
 {
     const int reads[] = { (int)strlen(EXAMPLE_BODY), 0 };
 
-    post_start_in_reads(EXAMPLE_BODY, strlen(EXAMPLE_BODY) + 10, reads, 2);
+    post_start_in_reads(EXAMPLE_BODY, strlen(EXAMPLE_BODY) + 10, reads, COUNT(reads));
 
     assert_rejected_in_idle();
 }
@@ -292,7 +231,7 @@ static void test_repeated_timeouts_reject_body(void)
         (int)strlen(EXAMPLE_BODY),
     };
 
-    post_start_in_reads(EXAMPLE_BODY, strlen(EXAMPLE_BODY), reads, 5);
+    post_start_in_reads(EXAMPLE_BODY, strlen(EXAMPLE_BODY), reads, COUNT(reads));
 
     assert_rejected_in_idle();
 }
@@ -388,6 +327,7 @@ int main(void)
     RUN_TEST(test_valid_body_arms_workout);
     RUN_TEST(test_body_in_parts_is_joined);
     RUN_TEST(test_body_of_4096_bytes_is_accepted);
+    RUN_TEST(test_empty_body_is_invalid_workout);
     RUN_TEST(test_cut_body_starts_nothing);
     RUN_TEST(test_repeated_timeouts_reject_body);
     RUN_TEST(test_invalid_ranges_are_refused_when_idle);

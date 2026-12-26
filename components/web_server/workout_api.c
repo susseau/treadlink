@@ -1,13 +1,10 @@
 #include "workout_api.h"
 #include "api_json.h"
-#include "http_body.h"
-#include "http_json.h"
-#include "http_routes.h"
+#include "http_api.h"
 #include "workout_plan_json.h"
 #include "workout_service.h"
 #include "workout_trace.h"
 #include "esp_log.h"
-#include <stdbool.h>
 #include <stdint.h>
 
 #define START_BODY_MAX_LENGTH 4096
@@ -20,36 +17,33 @@ static char s_start_body[START_BODY_MAX_LENGTH + 1];
 static workout_plan_t s_plan;
 static char s_trace_text[TRACE_TEXT_SIZE];
 
-// false when the body is too long, does not arrive whole or is not a workout
-static bool receive_plan(httpd_req_t *req, workout_plan_t *plan)
-{
-    return http_body_receive(req, s_start_body, sizeof(s_start_body))
-        && workout_plan_json_parse(s_start_body, req->content_len, plan);
-}
-
 static esp_err_t handler_workout_start(httpd_req_t *req)
 {
-    if (!receive_plan(req, &s_plan)) {
-        return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
+    http_api_body_t body = http_api_receive_body(req, s_start_body, sizeof(s_start_body));
+    if (body == HTTP_API_BODY_TOO_LARGE) {
+        return http_api_send_body_error(req, body);
+    }
+    if (body != HTTP_API_BODY_OK || !workout_plan_json_parse(s_start_body, req->content_len, &s_plan)) {
+        return http_api_send(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
     }
 
     switch (workout_service_start(&s_plan)) {
     case WORKOUT_START_OK:
-        return http_json_send(req, "200 OK", "{\"status\":\"armed\"}");
+        return http_api_send(req, "200 OK", "{\"status\":\"armed\"}");
     case WORKOUT_START_NO_CONTROL:
-        return http_json_send(req, "400 Bad Request", "{\"error\":\"no_control\"}");
+        return http_api_send(req, "400 Bad Request", "{\"error\":\"no_control\"}");
     case WORKOUT_START_ACTIVE:
-        return http_json_send(req, "409 Conflict", "{\"error\":\"workout_active\"}");
+        return http_api_send(req, "409 Conflict", "{\"error\":\"workout_active\"}");
     case WORKOUT_START_INVALID:
         break;
     }
-    return http_json_send(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
+    return http_api_send(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
 }
 
 static esp_err_t handler_workout_stop(httpd_req_t *req)
 {
     workout_service_stop();
-    return http_json_send(req, "200 OK", "{\"status\":\"idle\"}");
+    return http_api_send(req, "200 OK", "{\"status\":\"idle\"}");
 }
 
 static esp_err_t send_trace_rows(httpd_req_t *req)
@@ -100,7 +94,7 @@ esp_err_t workout_api_register(httpd_handle_t server)
     static const httpd_uri_t *const routes[] = {
         &uri_workout_start, &uri_workout_stop, &uri_workout_trace,
     };
-    return http_routes_register(server, routes, sizeof(routes) / sizeof(routes[0]));
+    return http_api_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }
 
 cJSON *workout_api_status_json(void)
