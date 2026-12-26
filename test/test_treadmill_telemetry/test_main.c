@@ -1,3 +1,5 @@
+// Treadmill telemetry: speed, cadence, distance and belt stop; setUp resets it, nothing else to clean up.
+// Run: pio test -e native -f test_treadmill_telemetry
 #include <unity.h>
 #include "treadmill_telemetry.h"
 
@@ -44,6 +46,31 @@ static telemetry_sample_t simulate_at_speed(uint16_t speed_001kmh, uint32_t now_
 {
     ftms_treadmill_data_t ftms = ftms_at_speed(speed_001kmh);
     return telemetry_simulate(&s_telemetry, &ftms, now_ms);
+}
+
+static ftms_treadmill_data_t ftms_with_elapsed(uint16_t speed_001kmh, uint16_t elapsed_s)
+{
+    ftms_treadmill_data_t ftms = ftms_at_speed(speed_001kmh);
+    ftms.has_elapsed = true;
+    ftms.elapsed_s = elapsed_s;
+    return ftms;
+}
+
+static telemetry_sample_t update_with_elapsed(uint16_t speed_001kmh, uint16_t elapsed_s,
+                                              uint32_t now_ms)
+{
+    ftms_treadmill_data_t ftms = ftms_with_elapsed(speed_001kmh, elapsed_s);
+    return telemetry_update(&s_telemetry, &ftms, now_ms);
+}
+
+// Packets every 100 ms at 3 km/h with elapsed_s stuck at 10; returns the sample from until_ms
+static telemetry_sample_t stall_elapsed_until(uint32_t until_ms)
+{
+    telemetry_sample_t sample = {0};
+    for (uint32_t now_ms = 0; now_ms <= until_ms; now_ms += 100) {
+        sample = update_with_elapsed(300, 10, now_ms);
+    }
+    return sample;
 }
 
 static ftms_treadmill_data_t ftms_with_optional_fields(bool present)
@@ -407,6 +434,90 @@ static void test_simulation_replaces_sample_after_packet(void)
     TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 8.0f, telemetry_last_sample(&s_telemetry).speed_kmh);
 }
 
+static void test_belt_not_stopped_while_elapsed_rises(void)
+{
+    TEST_ASSERT_FALSE(update_with_elapsed(300, 10, 0).belt_stopped);
+    TEST_ASSERT_FALSE(update_with_elapsed(300, 11, 1000).belt_stopped);
+    TEST_ASSERT_FALSE(update_with_elapsed(300, 12, 2000).belt_stopped);
+    TEST_ASSERT_FALSE(update_with_elapsed(300, 13, 3000).belt_stopped);
+    TEST_ASSERT_FALSE(update_with_elapsed(300, 14, 4000).belt_stopped);
+}
+
+static void test_belt_stopped_after_elapsed_stalls_3s(void)
+{
+    TEST_ASSERT_FALSE(stall_elapsed_until(2900).belt_stopped);
+    TEST_ASSERT_TRUE(update_with_elapsed(300, 10, 3000).belt_stopped);
+}
+
+// The watch stream must not change; cadence is 3 * 1.4 + 120 = 124.2
+static void test_belt_stopped_keeps_rsc_values(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(124, stall_elapsed_until(0).rsc.cadence_spm);
+
+    telemetry_sample_t sample = stall_elapsed_until(3000);
+
+    TEST_ASSERT_TRUE(sample.belt_stopped);
+    TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, 3.0f, sample.speed_kmh);
+    TEST_ASSERT_EQUAL_UINT16(213, sample.rsc.speed_256ths_mps);
+    TEST_ASSERT_FALSE(sample.rsc.is_running);
+    TEST_ASSERT_EQUAL_UINT8(124, sample.rsc.cadence_spm);
+}
+
+static void test_belt_running_again_clears_stopped(void)
+{
+    TEST_ASSERT_TRUE(stall_elapsed_until(3000).belt_stopped);
+
+    TEST_ASSERT_FALSE(update_with_elapsed(300, 11, 3100).belt_stopped);
+}
+
+static void test_zero_speed_is_not_belt_stopped(void)
+{
+    for (uint32_t now_ms = 0; now_ms <= 5000; now_ms += 1000) {
+        TEST_ASSERT_FALSE(update_with_elapsed(0, 0, now_ms).belt_stopped);
+    }
+}
+
+static void test_belt_start_counts_stall_from_first_moving_packet(void)
+{
+    for (uint32_t now_ms = 0; now_ms <= 8000; now_ms += 1000) {
+        update_with_elapsed(0, 0, now_ms);
+    }
+
+    TEST_ASSERT_FALSE(update_with_elapsed(160, 0, 8100).belt_stopped);
+    TEST_ASSERT_FALSE(update_with_elapsed(160, 0, 10000).belt_stopped);
+}
+
+static void test_no_elapsed_field_is_never_belt_stopped(void)
+{
+    for (uint32_t now_ms = 0; now_ms <= 5000; now_ms += 1000) {
+        TEST_ASSERT_FALSE(update_at_speed(300, now_ms).belt_stopped);
+    }
+}
+
+static void test_packet_without_elapsed_does_not_count_as_progress(void)
+{
+    update_with_elapsed(300, 10, 0);
+
+    TEST_ASSERT_FALSE(update_at_speed(300, 1500).belt_stopped);
+    TEST_ASSERT_TRUE(update_with_elapsed(300, 10, 3000).belt_stopped);
+}
+
+static void test_simulated_sample_is_never_belt_stopped(void)
+{
+    ftms_treadmill_data_t ftms = ftms_with_elapsed(300, 10);
+
+    TEST_ASSERT_FALSE(telemetry_simulate(&s_telemetry, &ftms, 0).belt_stopped);
+    TEST_ASSERT_FALSE(telemetry_simulate(&s_telemetry, &ftms, 5000).belt_stopped);
+}
+
+static void test_forget_sample_restarts_stall_tracking(void)
+{
+    TEST_ASSERT_TRUE(stall_elapsed_until(3000).belt_stopped);
+    telemetry_forget_sample(&s_telemetry);
+
+    TEST_ASSERT_FALSE(update_with_elapsed(300, 10, 4000).belt_stopped);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -446,5 +557,15 @@ int main(void)
     RUN_TEST(test_simulation_hidden_after_init);
     RUN_TEST(test_simulation_adds_distance_without_treadmill);
     RUN_TEST(test_simulation_replaces_sample_after_packet);
+    RUN_TEST(test_belt_not_stopped_while_elapsed_rises);
+    RUN_TEST(test_belt_stopped_after_elapsed_stalls_3s);
+    RUN_TEST(test_belt_stopped_keeps_rsc_values);
+    RUN_TEST(test_belt_running_again_clears_stopped);
+    RUN_TEST(test_zero_speed_is_not_belt_stopped);
+    RUN_TEST(test_belt_start_counts_stall_from_first_moving_packet);
+    RUN_TEST(test_no_elapsed_field_is_never_belt_stopped);
+    RUN_TEST(test_packet_without_elapsed_does_not_count_as_progress);
+    RUN_TEST(test_simulated_sample_is_never_belt_stopped);
+    RUN_TEST(test_forget_sample_restarts_stall_tracking);
     return UNITY_END();
 }

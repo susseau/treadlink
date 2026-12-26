@@ -1,3 +1,5 @@
+// JSON of the HTTP API: response objects and the config body; each test frees its JSON, nothing else to clean up.
+// Run: pio test -e native -f test_api_json
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -105,7 +107,7 @@ static void test_status_keeps_panel_keys(void)
     TEST_ASSERT_EQUAL_STRING(
         "{\"version\":\"0.1.3\",\"treadmill_connected\":true,\"garmin_connected\":true,"
         "\"speed_kmh\":3.4,\"cadence_spm\":120,\"distance_m\":150,\"incline_pct\":2.5,"
-        "\"hr_bpm\":72,\"elapsed_s\":130,\"speed_is_mph\":false,\"treadmill_name\":\"Centr\","
+        "\"hr_bpm\":72,\"elapsed_s\":130,\"belt_stopped\":false,\"speed_is_mph\":false,\"treadmill_name\":\"Centr\","
         "\"treadmill_addr\":\"AA:BB:CC:DD:EE:FF\",\"has_control\":true,\"control\":\"granted\",\"control_retry_s\":0,"
         "\"reconnecting\":false,"
         "\"wifi_state\":\"connected\",\"wifi_ssid\":\"Home\","
@@ -115,6 +117,25 @@ static void test_status_keeps_panel_keys(void)
         "\"step_remaining_s\":null,\"next_hr_low\":null,\"next_hr_high\":null,"
         "\"next_duration_s\":null,\"trace_rows\":0}}",
         printed);
+}
+
+static void assert_belt_stopped(bool belt_stopped)
+{
+    api_status_t status = base_status();
+    status.belt_stopped = belt_stopped;
+
+    cJSON *parsed = print_and_parse(api_json_status(&status, idle_workout()));
+
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(parsed, "belt_stopped");
+    TEST_ASSERT_TRUE(cJSON_IsBool(item));
+    TEST_ASSERT_EQUAL(belt_stopped, cJSON_IsTrue(item));
+    cJSON_Delete(parsed);
+}
+
+static void test_status_has_belt_stopped(void)
+{
+    assert_belt_stopped(true);
+    assert_belt_stopped(false);
 }
 
 static void assert_control_fields(const cJSON *parsed, bool has_control, const char *control,
@@ -623,6 +644,7 @@ int main(void)
     RUN_TEST(test_control_status_reports_both_flags);
     RUN_TEST(test_control_status_all_false);
     RUN_TEST(test_status_keeps_panel_keys);
+    RUN_TEST(test_status_has_belt_stopped);
     RUN_TEST(test_status_denied_control_reports_retry);
     RUN_TEST(test_status_requesting_control);
     RUN_TEST(test_status_unsupported_control);

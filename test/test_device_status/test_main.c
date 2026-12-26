@@ -1,3 +1,5 @@
+// Device status rules: LED state and the sample shown by the panel; no shared state, nothing to clean up.
+// Run: pio test -e native -f test_device_status
 #include <unity.h>
 #include "device_status.h"
 
@@ -163,6 +165,36 @@ void test_visible_keeps_connections(void)
     TEST_ASSERT_EQUAL_UINT32(2000, visible.control.retry_in_ms);
 }
 
+void test_visible_zeroes_speed_when_belt_stopped(void)
+{
+    device_status_t status = {
+        .treadmill = TREADMILL_LINK_CONNECTED,
+        .sample = {
+            .speed_kmh = 3.0f,
+            .distance_m = 420,
+            .elapsed_s = 18,
+            .belt_stopped = true,
+            .rsc = {.cadence_spm = 150},
+        },
+    };
+
+    telemetry_sample_t sample = device_status_visible(status).sample;
+
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, sample.speed_kmh);
+    TEST_ASSERT_EQUAL_UINT8(0, sample.rsc.cadence_spm);
+    TEST_ASSERT_EQUAL_UINT32(420, sample.distance_m);
+    TEST_ASSERT_EQUAL_UINT16(18, sample.elapsed_s);
+    TEST_ASSERT_TRUE(sample.belt_stopped);
+}
+
+void test_visible_hides_belt_stopped_when_down(void)
+{
+    device_status_t status = status_with_sample(TREADMILL_LINK_DOWN);
+    status.sample.belt_stopped = true;
+
+    TEST_ASSERT_FALSE(device_status_visible(status).sample.belt_stopped);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -182,5 +214,7 @@ int main(void)
     RUN_TEST(test_visible_hides_sample_when_scanning);
     RUN_TEST(test_visible_hides_sample_when_listening);
     RUN_TEST(test_visible_keeps_connections);
+    RUN_TEST(test_visible_zeroes_speed_when_belt_stopped);
+    RUN_TEST(test_visible_hides_belt_stopped_when_down);
     return UNITY_END();
 }
