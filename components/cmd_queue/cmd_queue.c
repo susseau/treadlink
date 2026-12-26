@@ -76,23 +76,19 @@ void cmdq_on_write_done(cmdq_t *q, uint32_t now_ms)
     send_next(q, now_ms);
 }
 
-static bool is_confirmed_by_telemetry(const cmdq_t *q, float speed_kmh, uint16_t elapsed_s)
+static bool is_confirmed_by_telemetry(const cmdq_t *q, float speed_kmh, bool belt_stopped)
 {
     if (q->tracked.kind == CMDQ_SET_SPEED) {
         return fabsf(speed_kmh - q->tracked.speed_kmh) <= SPEED_TOLERANCE_KMH;
     }
-    return speed_kmh <= STOPPED_SPEED_KMH &&
-           q->has_previous_elapsed && elapsed_s == q->previous_elapsed_s;
+    return speed_kmh <= STOPPED_SPEED_KMH || belt_stopped;
 }
 
-void cmdq_on_telemetry(cmdq_t *q, float speed_kmh, uint16_t elapsed_s, uint32_t now_ms)
+void cmdq_on_telemetry(cmdq_t *q, float speed_kmh, bool belt_stopped)
 {
-    (void)now_ms;
-    if (q->tracking && is_confirmed_by_telemetry(q, speed_kmh, elapsed_s)) {
+    if (q->tracking && is_confirmed_by_telemetry(q, speed_kmh, belt_stopped)) {
         q->tracking = false;
     }
-    q->has_previous_elapsed = true;
-    q->previous_elapsed_s = elapsed_s;
 }
 
 void cmdq_tick(cmdq_t *q, uint32_t now_ms)

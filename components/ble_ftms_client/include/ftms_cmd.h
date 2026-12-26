@@ -22,7 +22,7 @@ bool ftms_cmd_has_control(void);
 // Control state for the panel; retry_in_ms counts down in FTMS_CP_DENIED
 ftms_cp_status_t ftms_cmd_control_status(void);
 // Treadmill telemetry confirms speed and stop commands
-void ftms_cmd_on_telemetry(float speed_kmh, uint16_t elapsed_s);
+void ftms_cmd_on_telemetry(float speed_kmh, bool belt_stopped);
 // Also forgets treadmill control
 void ftms_cmd_on_disconnect(void);
 // Workout end: drops every waiting command and retry
