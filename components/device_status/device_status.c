@@ -4,6 +4,9 @@ device_status_t device_status_visible(device_status_t status)
 {
     if (status.treadmill != TREADMILL_LINK_CONNECTED) {
         status.sample = (telemetry_sample_t){0};
+    } else if (status.sample.belt_stopped) {
+        status.sample.speed_kmh = 0.0f;
+        status.sample.rsc.cadence_spm = 0;
     }
     return status;
 }

@@ -23,6 +23,7 @@ typedef struct {
     float incline_pct;
     uint8_t hr_bpm;
     uint16_t elapsed_s;
+    bool belt_stopped;
     bool speed_is_mph;
     const char *treadmill_name;
     const char *treadmill_addr;

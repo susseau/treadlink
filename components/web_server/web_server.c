@@ -37,6 +37,7 @@ static esp_err_t handler_status(httpd_req_t *req)
         .incline_pct = device.sample.incline_pct,
         .hr_bpm = device.sample.hr_bpm,
         .elapsed_s = device.sample.elapsed_s,
+        .belt_stopped = device.sample.belt_stopped,
         .speed_is_mph = telemetry_service_is_mph(),
         .treadmill_name = config.treadmill_name,
         .treadmill_addr = config.treadmill_addr,

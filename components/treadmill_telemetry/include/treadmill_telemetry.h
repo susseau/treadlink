@@ -8,6 +8,9 @@
 // Turns FTMS treadmill packets into km/h, distance and the RSC footpod values.
 // No ESP-IDF dependency; the caller passes time in ms.
 
+// The treadmill keeps sending its last speed after a stop; only its elapsed time freezes
+#define TELEMETRY_BELT_STALL_MS 3000u
+
 typedef struct {
     bool speed_is_mph;      // treadmill reports speed in 0.01 mph
     float cadence_factor;   // speed-to-cadence multiplier
@@ -27,6 +30,7 @@ typedef struct {
     float incline_pct;   // 0 when the treadmill does not report it
     uint8_t hr_bpm;      // 0 = no heart rate
     uint16_t elapsed_s;  // 0 when the treadmill does not report it
+    bool belt_stopped;   // non-zero speed, but elapsed_s stalled; speed and rsc stay as reported
     rsc_data_t rsc;
 } telemetry_sample_t;
 
@@ -38,6 +42,9 @@ typedef struct {
     uint32_t last_odometer_m;
     bool has_last_update;
     uint32_t last_update_ms;
+    bool has_belt_progress;
+    uint16_t last_elapsed_s;
+    uint32_t last_belt_progress_ms;
     bool has_treadmill_packet;
     telemetry_sample_t last_sample;
 } treadmill_telemetry_t;
@@ -58,5 +65,5 @@ telemetry_sample_t telemetry_simulate(treadmill_telemetry_t *t, const ftms_tread
                                       uint32_t now_ms);
 // Zero until the first treadmill packet after telemetry_init or telemetry_forget_sample
 telemetry_sample_t telemetry_last_sample(const treadmill_telemetry_t *t);
-// Clears the last sample when the link is lost; the distance goes on
+// Clears the last sample and belt stop tracking when the link is lost; the distance goes on
 void telemetry_forget_sample(treadmill_telemetry_t *t);
