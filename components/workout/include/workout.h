@@ -35,9 +35,11 @@ typedef struct {
 
 typedef enum { WORKOUT_LIFECYCLE_STARTED, WORKOUT_LIFECYCLE_ENDED } workout_lifecycle_t;
 
-// trace and lifecycle may be NULL
+// protect_speed slows the belt for safety: the adapter repeats it until the belt confirms
+// it, and no regulate_speed cancels it before that. trace and lifecycle may be NULL
 typedef struct {
-    void (*set_speed)(float speed_kmh, bool safety, void *ctx);
+    void (*regulate_speed)(float speed_kmh, void *ctx);
+    void (*protect_speed)(float speed_kmh, void *ctx);
     void (*stop)(void *ctx);
     void (*log)(char level, const char *text, void *ctx);
     void (*trace)(const workout_trace_sample_t *sample, void *ctx);  // every 5 s of the workout

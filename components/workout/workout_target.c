@@ -3,6 +3,7 @@
 
 #define COMMAND_LAG_MS 30000
 
+static void set_commanded_target(workout_t *w, float speed_kmh);
 static void note_superseded_command(workout_t *w, float newest_kmh);
 
 // Until the treadmill confirms a new target, a different telemetry speed is its lag
@@ -13,11 +14,22 @@ void workout_set_target(workout_t *w, float speed_kmh)
     w->target_confirmed = false;
 }
 
-void workout_command_speed(workout_t *w, float speed_kmh, bool safety)
+void workout_regulate_speed(workout_t *w, float speed_kmh)
+{
+    set_commanded_target(w, speed_kmh);
+    w->io.regulate_speed(speed_kmh, w->io.ctx);
+}
+
+void workout_protect_speed(workout_t *w, float speed_kmh)
+{
+    set_commanded_target(w, speed_kmh);
+    w->io.protect_speed(speed_kmh, w->io.ctx);
+}
+
+static void set_commanded_target(workout_t *w, float speed_kmh)
 {
     note_superseded_command(w, speed_kmh);
     workout_set_target(w, speed_kmh);
-    w->io.set_speed(speed_kmh, safety, w->io.ctx);
 }
 
 static void note_superseded_command(workout_t *w, float newest_kmh)

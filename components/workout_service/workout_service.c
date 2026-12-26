@@ -25,22 +25,25 @@ static const hr_speed_store_t HR_SPEED_STORE = {
 };
 
 // A refused command (no treadmill control) must not vanish silently, above all a safety one
-static void log_refused(esp_err_t err, bool safety, const char *what)
+static void log_refused(char level, esp_err_t err, const char *what)
 {
     if (err == ESP_OK) return;
-    event_log(safety ? 'E' : 'W', "Bieżnia nie dostała komendy %s: %s",
-              what, esp_err_to_name(err));
+    event_log(level, "Bieżnia nie dostała komendy %s: %s", what, esp_err_to_name(err));
 }
 
-static void send_speed(float speed_kmh, bool safety, void *ctx)
+static void send_regulated_speed(float speed_kmh, void *ctx)
 {
-    log_refused(ftms_cmd_set_speed(speed_kmh, safety ? CMDQ_SAFETY : CMDQ_NORMAL),
-                safety, "prędkości");
+    log_refused('W', ftms_cmd_set_speed(speed_kmh, CMDQ_NORMAL), "prędkości");
+}
+
+static void send_protective_speed(float speed_kmh, void *ctx)
+{
+    log_refused('E', ftms_cmd_set_speed(speed_kmh, CMDQ_SAFETY), "prędkości");
 }
 
 static void send_stop(void *ctx)
 {
-    log_refused(ftms_cmd_stop(), true, "Stop");
+    log_refused('E', ftms_cmd_stop(), "Stop");
 }
 
 // The workout calls it from tick and telemetry, so already under s_mutex
@@ -85,7 +88,8 @@ esp_err_t workout_service_init(void)
         return ESP_ERR_NO_MEM;
     }
     const workout_io_t io = {
-        .set_speed = send_speed, .stop = send_stop, .log = event_log_text,
+        .regulate_speed = send_regulated_speed, .protect_speed = send_protective_speed,
+        .stop = send_stop, .log = event_log_text,
         .trace = record_trace_row, .lifecycle = log_free_heap, .ctx = NULL,
     };
     workout_init(&s_workout, &io, &HR_REG_DEFAULT_PARAMS);
