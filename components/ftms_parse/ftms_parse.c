@@ -75,6 +75,14 @@ static void read_field(int bit, const uint8_t *field, ftms_treadmill_data_t *out
     }
 }
 
+// Three uint16 little-endian fields: minimum, maximum, increment
+bool ftms_parse_speed_range_max(const uint8_t *data, uint16_t len, uint16_t *max_units)
+{
+    if (len < 4) return false;
+    *max_units = data[2] | (data[3] << 8);
+    return true;
+}
+
 static bool dsc_range_is_open(const ftms_handle_range_t *range)
 {
     return range->start != 0 && range->end == 0;

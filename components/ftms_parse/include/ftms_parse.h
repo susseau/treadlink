@@ -23,6 +23,10 @@ typedef struct {
 bool ftms_parse_treadmill_data(const uint8_t *data, uint16_t len,
                                ftms_treadmill_data_t *out);
 
+// Maximum of Supported Speed Range (0x2AD4) in treadmill speed units;
+// false when len < 4
+bool ftms_parse_speed_range_max(const uint8_t *data, uint16_t len, uint16_t *max_units);
+
 // Descriptor search range of one characteristic as ble_gattc_disc_all_dscs
 // arguments: descriptors lie in (start, end]. {0, 0}: not found;
 // end == 0: still open; end == start: no descriptors.

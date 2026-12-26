@@ -16,7 +16,10 @@ void ftms_gatt_reset(void);
 void ftms_gatt_on_notify_rx(const struct ble_gap_event *event);
 
 typedef struct {
-    void (*on_ready)(void);   // Control Point indications are on
+    // Control Point indications are on; Supported Speed Range is missing or unreadable
+    void (*on_ready)(void);
+    // Control Point indications are on; raw Supported Speed Range value
+    void (*on_speed_range)(const uint8_t *data, size_t len);
     void (*on_missing)(void); // no Control Point or its CCCD
     void (*on_indication)(const uint8_t *data, size_t len);
     void (*on_write_done)(bool ok);

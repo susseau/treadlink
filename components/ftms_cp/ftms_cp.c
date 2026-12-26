@@ -106,6 +106,63 @@ void ftms_cp_on_ready(ftms_cp_t *cp, uint32_t now_ms)
     send_request(cp, now_ms);
 }
 
+// Unsigned difference stays correct when the ms clock wraps
+static bool elapsed(uint32_t since_ms, uint32_t delay_ms, uint32_t now_ms)
+{
+    return now_ms - since_ms >= delay_ms;
+}
+
+// A zero long after the previous one is a new self-test, not the old series going on
+static bool zero_range_starts_series(const ftms_cp_t *cp, uint32_t now_ms)
+{
+    return !cp->zero_range_series || now_ms - cp->zero_range_last_ms > FTMS_CP_ZERO_RANGE_MAX_MS;
+}
+
+static void start_zero_range_series(ftms_cp_t *cp, uint32_t now_ms)
+{
+    cp->zero_range_series = true;
+    cp->zero_range_series_since_ms = now_ms;
+    cp->zero_range_give_up_logged = false;
+    cp->io.log('W', "Treadmill in self-test (speed range 0), reconnecting", cp->io.ctx);
+}
+
+static void give_up_on_zero_range(ftms_cp_t *cp, uint32_t now_ms)
+{
+    if (!cp->zero_range_give_up_logged) {
+        cp->zero_range_give_up_logged = true;
+        cp->io.log('W', "Treadmill speed range still 0, taking control anyway", cp->io.ctx);
+    }
+    ftms_cp_on_ready(cp, now_ms);
+}
+
+static void on_zero_speed_range(ftms_cp_t *cp, uint32_t now_ms)
+{
+    if (zero_range_starts_series(cp, now_ms)) {
+        start_zero_range_series(cp, now_ms);
+    }
+    cp->zero_range_last_ms = now_ms;
+    if (elapsed(cp->zero_range_series_since_ms, FTMS_CP_ZERO_RANGE_MAX_MS, now_ms)) {
+        give_up_on_zero_range(cp, now_ms);
+        return;
+    }
+    cp->control = FTMS_CP_UNSUPPORTED;
+    cp->link_close_pending = true;
+    cp->link_held_since_ms = now_ms;
+}
+
+void ftms_cp_on_speed_range(ftms_cp_t *cp, uint16_t max, uint32_t now_ms)
+{
+    if (max == 0) {
+        on_zero_speed_range(cp, now_ms);
+        return;
+    }
+    cp->zero_range_series = false;
+    char text[LOG_TEXT_SIZE];
+    snprintf(text, sizeof(text), "Treadmill max speed %u", max);
+    cp->io.log('I', text, cp->io.ctx);
+    ftms_cp_on_ready(cp, now_ms);
+}
+
 void ftms_cp_on_missing(ftms_cp_t *cp)
 {
     cp->control = FTMS_CP_UNSUPPORTED;
@@ -185,14 +242,24 @@ void ftms_cp_on_indication(ftms_cp_t *cp, ftms_cp_indication_t ind, uint32_t now
     }
 }
 
-// Unsigned difference stays correct when the ms clock wraps
-static bool elapsed(uint32_t since_ms, uint32_t delay_ms, uint32_t now_ms)
+static void close_held_link(ftms_cp_t *cp, uint32_t now_ms)
 {
-    return now_ms - since_ms >= delay_ms;
+    cp->link_close_pending = false;
+    if (cp->io.close_link(cp->io.ctx)) {
+        return;
+    }
+    cp->io.log('E', "Treadmill link close failed, taking control anyway", cp->io.ctx);
+    ftms_cp_on_ready(cp, now_ms);
 }
 
 void ftms_cp_tick(ftms_cp_t *cp, uint32_t now_ms)
 {
+    if (cp->link_close_pending) {
+        if (elapsed(cp->link_held_since_ms, FTMS_CP_ZERO_RANGE_HOLD_MS, now_ms)) {
+            close_held_link(cp, now_ms);
+        }
+        return;
+    }
     // The answer timeout and the retry start only after the write callback
     if (cp->request_in_flight) {
         return;
@@ -209,6 +276,7 @@ void ftms_cp_tick(ftms_cp_t *cp, uint32_t now_ms)
 void ftms_cp_reset(ftms_cp_t *cp)
 {
     cp->control = FTMS_CP_UNSUPPORTED;
+    cp->link_close_pending = false;
     forget_attempts(cp);
 }
 

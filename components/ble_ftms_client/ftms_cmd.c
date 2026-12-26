@@ -1,6 +1,8 @@
 #include "ftms_cmd.h"
+#include "ftms_client_internal.h"
 #include "ftms_cp.h"
 #include "ftms_gatt.h"
+#include "ftms_parse.h"
 #include "telemetry_service.h"
 #include "event_log.h"
 #include "freertos/FreeRTOS.h"
@@ -22,6 +24,14 @@ static bool cp_write(const ftms_cp_frame_t *frame, void *ctx)
 {
     (void)ctx;
     return ftms_gatt_cp_write(frame->bytes, frame->len);
+}
+
+// ftms_cp calls it with s_mutex held: the close only starts here and the disconnect
+// arrives as a separate event
+static bool cp_close_link(void *ctx)
+{
+    (void)ctx;
+    return ftms_client_terminate_link() == ESP_OK;
 }
 
 static bool send_frame(ftms_cp_frame_t frame)
@@ -52,6 +62,19 @@ static void on_cp_ready(void)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     ftms_cp_on_ready(&s_cp, event_log_now_ms());
+    xSemaphoreGive(s_mutex);
+}
+
+static void on_cp_speed_range(const uint8_t *data, size_t len)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint32_t now_ms = event_log_now_ms();
+    uint16_t max_units;
+    if (ftms_parse_speed_range_max(data, (uint16_t)len, &max_units)) {
+        ftms_cp_on_speed_range(&s_cp, max_units, now_ms);
+    } else {
+        ftms_cp_on_ready(&s_cp, now_ms);
+    }
     xSemaphoreGive(s_mutex);
 }
 
@@ -106,10 +129,16 @@ esp_err_t ftms_cmd_init(void)
     }
     const cmdq_io_t io = { .write = write_command, .log = event_log_text, .ctx = NULL };
     cmdq_init(&s_queue, &io);
-    const ftms_cp_io_t cp_io = { .write = cp_write, .log = event_log_text, .ctx = NULL };
+    const ftms_cp_io_t cp_io = {
+        .write = cp_write,
+        .log = event_log_text,
+        .close_link = cp_close_link,
+        .ctx = NULL,
+    };
     ftms_cp_init(&s_cp, &cp_io);
     const ftms_gatt_cp_events_t cp_events = {
         .on_ready = on_cp_ready,
+        .on_speed_range = on_cp_speed_range,
         .on_missing = on_cp_missing,
         .on_indication = on_cp_indication,
         .on_write_done = on_write_done,

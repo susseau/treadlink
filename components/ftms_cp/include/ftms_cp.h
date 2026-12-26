@@ -12,6 +12,10 @@
 #define FTMS_CP_RETRY_INITIAL_MS 2000u
 #define FTMS_CP_RETRY_MAX_MS     30000u
 #define FTMS_CP_ANSWER_TIMEOUT_MS 5000u
+// A link with speed range 0 is held this long, then closed
+#define FTMS_CP_ZERO_RANGE_HOLD_MS 3000u
+// A series of zero speed ranges this long stops closing the link
+#define FTMS_CP_ZERO_RANGE_MAX_MS 120000u
 
 typedef enum {
     FTMS_CP_UNSUPPORTED = 0, // no link yet or treadmill without Control Point
@@ -41,6 +45,8 @@ typedef struct {
     // starts one Control Point write; false = write not started
     bool (*write)(const ftms_cp_frame_t *frame, void *ctx);
     void (*log)(char level, const char *text, void *ctx);
+    // starts closing the treadmill link; false = closing not started
+    bool (*close_link)(void *ctx);
     void *ctx;
 } ftms_cp_io_t;
 
@@ -55,6 +61,13 @@ typedef struct {
     uint32_t next_retry_delay_ms;
     unsigned attempts;
     uint8_t logged_failures;
+    bool link_close_pending;
+    uint32_t link_held_since_ms;
+    // The series of zero speed ranges outlives ftms_cp_reset
+    bool zero_range_series;
+    uint32_t zero_range_series_since_ms;
+    uint32_t zero_range_last_ms;
+    bool zero_range_give_up_logged;
 } ftms_cp_t;
 
 // speed_units: 0.01 km/h or 0.01 mph, as the treadmill reports speed
@@ -66,6 +79,11 @@ ftms_cp_frame_t ftms_cp_encode_stop(void);
 void ftms_cp_init(ftms_cp_t *cp, const ftms_cp_io_t *io);
 // Control Point indications are on: sends Request Control
 void ftms_cp_on_ready(ftms_cp_t *cp, uint32_t now_ms);
+// Supported Speed Range was read. A nonzero maximum sends Request Control. Zero means the
+// treadmill connected during its self-test and would refuse every command on this link:
+// no write, ftms_cp_tick closes the link after FTMS_CP_ZERO_RANGE_HOLD_MS. Zeros that
+// last FTMS_CP_ZERO_RANGE_MAX_MS send Request Control anyway.
+void ftms_cp_on_speed_range(ftms_cp_t *cp, uint16_t max, uint32_t now_ms);
 // The treadmill has no usable Control Point: FTMS_CP_UNSUPPORTED, no writes
 void ftms_cp_on_missing(ftms_cp_t *cp);
 // A Control Point write finished; true when it was Request Control (handled here),
@@ -73,9 +91,11 @@ void ftms_cp_on_missing(ftms_cp_t *cp);
 bool ftms_cp_on_write_done(ftms_cp_t *cp, bool ok, uint32_t now_ms);
 void ftms_cp_on_indication(ftms_cp_t *cp, ftms_cp_indication_t ind,
                            uint32_t now_ms);
-// Sends the due Request Control retry; call periodically
+// Sends the due Request Control retry and closes a link held with speed range 0;
+// call periodically
 void ftms_cp_tick(ftms_cp_t *cp, uint32_t now_ms);
-// Link lost: back to FTMS_CP_UNSUPPORTED, forgets the request in flight and the retry
+// Link lost: back to FTMS_CP_UNSUPPORTED, forgets the request in flight, the retry
+// and the pending link close
 void ftms_cp_reset(ftms_cp_t *cp);
 ftms_cp_control_t ftms_cp_control(const ftms_cp_t *cp);
 ftms_cp_status_t ftms_cp_status(const ftms_cp_t *cp, uint32_t now_ms);
