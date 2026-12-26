@@ -18,8 +18,8 @@ static void notify_lifecycle(workout_t *w, workout_lifecycle_t event);
 static void end_workout(workout_t *w, workout_state_t state);
 static void remember_step_points(workout_t *w);
 static bool is_in_progress(workout_state_t state);
-static void command_min_speed(workout_t *w);
-static void command_safety_min_speed(workout_t *w);
+static void regulate_min_speed(workout_t *w);
+static void protect_min_speed(workout_t *w);
 static bool is_above_min_speed(const workout_t *w);
 static void end_when_belt_stands_long(workout_t *w, uint32_t now_ms);
 static void on_moving_belt_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
@@ -177,14 +177,14 @@ static bool is_in_progress(workout_state_t state)
 }
 
 // A console speed at or below the minimum is the user's choice and is never raised
-static void command_min_speed(workout_t *w)
+static void regulate_min_speed(workout_t *w)
 {
-    if (is_above_min_speed(w)) workout_command_speed(w, w->limits.speed_min_kmh, false);
+    if (is_above_min_speed(w)) workout_regulate_speed(w, w->limits.speed_min_kmh);
 }
 
-static void command_safety_min_speed(workout_t *w)
+static void protect_min_speed(workout_t *w)
 {
-    if (is_above_min_speed(w)) workout_command_speed(w, w->limits.speed_min_kmh, true);
+    if (is_above_min_speed(w)) workout_protect_speed(w, w->limits.speed_min_kmh);
 }
 
 static bool is_above_min_speed(const workout_t *w)
@@ -243,7 +243,7 @@ static void on_hr_above_max(workout_t *w, uint32_t now_ms)
     if (w->state == WORKOUT_HR_HIGH || w->stop_timer_running) return;
 
     workout_jump_cancel(w);
-    command_safety_min_speed(w);
+    protect_min_speed(w);
     if (w->state == WORKOUT_FINISHED) {
         start_stop_timer(w, now_ms);
     } else {
@@ -351,7 +351,7 @@ static void on_hr_lost(workout_t *w)
 
     w->state = WORKOUT_HR_LOST;
     workout_jump_cancel(w);
-    command_safety_min_speed(w);
+    protect_min_speed(w);
 }
 
 static bool is_time_up(const workout_t *w, uint32_t now_ms)
@@ -359,17 +359,16 @@ static bool is_time_up(const workout_t *w, uint32_t now_ms)
     return workout_running_ms(w, now_ms) >= workout_plan_duration_s(&w->plan) * MS_PER_S;
 }
 
-// The queue drops a normal speed while the safety command of hr_lost or hr_high
-// is unconfirmed, so the minimum speed must go as safety
+// The end of the time does not end the protection that hr_lost or hr_high turned on
 static void finish(workout_t *w)
 {
-    bool slowed_for_safety = w->state == WORKOUT_HR_LOST || w->state == WORKOUT_HR_HIGH;
+    bool is_protected = w->state == WORKOUT_HR_LOST || w->state == WORKOUT_HR_HIGH;
     step_points_end(&w->step_points);
     end_workout(w, WORKOUT_FINISHED);
-    if (slowed_for_safety) {
-        command_safety_min_speed(w);
+    if (is_protected) {
+        protect_min_speed(w);
     } else {
-        command_min_speed(w);
+        regulate_min_speed(w);
     }
 }
 
@@ -385,8 +384,7 @@ static void drive_speed(workout_t *w, uint32_t now_ms)
     if (!workout_jump_drive(w, now_ms)) regulate(w, now_ms);
 }
 
-// Above the maximum the queue drops a normal speed while the safety command of
-// workout_console.c is unconfirmed
+// Above the maximum the belt is under the protection of workout_console.c
 static void regulate(workout_t *w, uint32_t now_ms)
 {
     if (w->over_max_latched) return;
@@ -400,7 +398,7 @@ static void regulate(workout_t *w, uint32_t now_ms)
     float target_kmh;
     if (!hr_reg_step(&w->regulator, &input, &target_kmh)) return;
 
-    workout_command_speed(w, target_kmh, false);
+    workout_regulate_speed(w, target_kmh);
 }
 
 // Signed difference keeps the comparison right when the ms counter wraps

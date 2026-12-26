@@ -25,14 +25,14 @@ void workout_console_watch(workout_t *w, float speed_kmh)
     if (w->state != WORKOUT_FINISHED) follow_console_speed(w, speed_kmh);
 }
 
-// One command per excursion above the maximum: the command queue repeats it until confirmed
+// One command per excursion above the maximum is enough: protect_speed holds until confirmed
 static void clamp_console_speed(workout_t *w, float speed_kmh)
 {
     if (w->over_max_latched) return;
 
     w->over_max_latched = true;
     workout_jump_cancel(w);
-    workout_command_speed(w, w->limits.speed_max_kmh, true);
+    workout_protect_speed(w, w->limits.speed_max_kmh);
     // The regulator restarts from the clamped speed, not from its setpoint before the excursion
     hr_reg_resync(&w->regulator);
 

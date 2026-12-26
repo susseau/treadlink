@@ -366,7 +366,7 @@ static void test_time_up_in_hr_lost_finishes(void)
     TEST_ASSERT_EQUAL_UINT32(0, harness_status().remaining_s);
 }
 
-// KA-11: a normal command would replace the safety one in the queue and end its retries
+// KA-11: the end of the time does not turn the protection into regulation
 static void test_time_up_with_hr_lost_keeps_safety_command(void)
 {
     harness_start_running(&HARNESS_ONE_MINUTE_PLAN, 6.0f);

@@ -4,7 +4,7 @@
 
 #define SIM_STEP_MS 1000
 
-static void command_runner(float speed_kmh, bool safety, void *ctx);
+static void command_runner(float speed_kmh, void *ctx);
 static bool is_average_in_range(const workout_sim_t *sim);
 static void ignore_stop(void *ctx);
 static void ignore_log(char level, const char *text, void *ctx);
@@ -15,7 +15,8 @@ void workout_sim_init(workout_sim_t *sim, const workout_sim_runner_t *runner)
     memset(sim, 0, sizeof(*sim));
     runner_sim_init(&sim->runner, &runner->params, runner->speed_kmh, runner->hr_bpm);
     workout_io_t io = {
-        .set_speed = command_runner, .stop = ignore_stop, .log = ignore_log, .ctx = sim,
+        .regulate_speed = command_runner, .protect_speed = command_runner,
+        .stop = ignore_stop, .log = ignore_log, .ctx = sim,
     };
     workout_init(&sim->workout, &io, &HR_REG_DEFAULT_PARAMS);
 }
@@ -48,9 +49,8 @@ workout_status_t workout_sim_run_second(workout_sim_t *sim)
     return workout_get_status(&sim->workout, now_ms(sim));
 }
 
-static void command_runner(float speed_kmh, bool safety, void *ctx)
+static void command_runner(float speed_kmh, void *ctx)
 {
-    (void)safety;
     workout_sim_t *sim = ctx;
     run_metrics_note_command(sim->metrics, (run_metrics_command_t){
         .now_s = sim->now_s,
