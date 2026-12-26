@@ -535,6 +535,15 @@ static void test_zero_speed_without_elapsed_restarts_stall_tracking(void)
     TEST_ASSERT_TRUE(update_with_elapsed(300, 10, 11100).belt_stopped);
 }
 
+// The simulated speed is not the stalled treadmill's; 3.6 km/h for one second adds 10 dm
+static void test_simulation_adds_distance_while_belt_stopped(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(24, stall_elapsed_until(3000).rsc.total_distance_dm);
+    simulate_at_speed(360, 3100);
+
+    TEST_ASSERT_EQUAL_UINT32(34, simulate_at_speed(360, 4100).rsc.total_distance_dm);
+}
+
 static void test_belt_running_again_clears_stopped(void)
 {
     TEST_ASSERT_TRUE(stall_elapsed_until(3000).belt_stopped);
@@ -638,6 +647,7 @@ int main(void)
     RUN_TEST(test_zero_speed_without_elapsed_restarts_stall_tracking);
     RUN_TEST(test_elapsed_progress_after_packets_without_elapsed_restarts_integration);
     RUN_TEST(test_zero_speed_without_elapsed_clears_belt_stopped);
+    RUN_TEST(test_simulation_adds_distance_while_belt_stopped);
     RUN_TEST(test_belt_running_again_clears_stopped);
     RUN_TEST(test_zero_speed_is_not_belt_stopped);
     RUN_TEST(test_belt_start_counts_stall_from_first_moving_packet);
