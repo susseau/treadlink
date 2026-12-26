@@ -30,3 +30,4 @@ dependencies.lock
 tmp/
 graphify-out/
 __pycache__/
+tools/tablet-probe/apk/

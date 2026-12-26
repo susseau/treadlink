@@ -371,23 +371,15 @@ static void test_config_keeps_panel_keys(void)
 {
     const treadlink_config_t config = base_config();
 
-    cJSON *parsed = print_and_parse(api_json_config(&config, false));
+    const char *printed = print_and_delete(api_json_config(&config, false));
 
-    static const char *const keys[] = {
-        "treadmill_addr", "treadmill_name", "auto_connect", "cadence_factor",
-        "cadence_offset", "speed_is_mph", "wifi_mode", "wifi_ssid",
-        "speed_max_kmh", "speed_min_kmh", "hr_max_bpm", "ota_token_set",
-    };
-    const cJSON *child = parsed->child;
-    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-        TEST_ASSERT_NOT_NULL(child);
-        TEST_ASSERT_EQUAL_STRING(keys[i], child->string);
-        child = child->next;
-    }
-    TEST_ASSERT_NULL(child);
-    TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(parsed, "ota_token_set")));
-    TEST_ASSERT_EQUAL_INT(1, cJSON_GetObjectItemCaseSensitive(parsed, "wifi_mode")->valueint);
-    cJSON_Delete(parsed);
+    TEST_ASSERT_EQUAL_STRING(
+        "{\"treadmill_addr\":\"AA:BB:CC:DD:EE:FF\",\"treadmill_name\":\"Centr\","
+        "\"auto_connect\":true,\"cadence_factor\":1.4,\"cadence_offset\":120,"
+        "\"speed_is_mph\":false,\"wifi_mode\":1,\"wifi_ssid\":\"Dom\","
+        "\"speed_max_kmh\":11,\"speed_min_kmh\":1.6,\"hr_max_bpm\":175,"
+        "\"ota_token_set\":false}",
+        printed);
 }
 
 static void test_config_omits_wifi_password(void)
@@ -421,16 +413,27 @@ static void test_config_escapes_name_and_ssid(void)
     cJSON_Delete(parsed);
 }
 
-static void test_config_rounds_cadence_factor(void)
+static void assert_config_number(const cJSON *parsed, const char *key, double expected)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(parsed, key);
+    TEST_ASSERT_TRUE_MESSAGE(cJSON_IsNumber(item), key);
+    TEST_ASSERT_TRUE_MESSAGE(item->valuedouble == expected, key);
+}
+
+static void test_config_rounds_numbers(void)
 {
     treadlink_config_t config = base_config();
     config.cadence_factor = 1.456f;
+    config.cadence_offset = 118.26f;
+    config.speed_max_kmh = 12.34f;
+    config.speed_min_kmh = 1.66f;
 
     cJSON *parsed = print_and_parse(api_json_config(&config, false));
 
-    const cJSON *item = cJSON_GetObjectItemCaseSensitive(parsed, "cadence_factor");
-    TEST_ASSERT_NOT_NULL(item);
-    TEST_ASSERT_TRUE(item->valuedouble == 1.46);
+    assert_config_number(parsed, "cadence_factor", 1.46);
+    assert_config_number(parsed, "cadence_offset", 118.3);
+    assert_config_number(parsed, "speed_max_kmh", 12.3);
+    assert_config_number(parsed, "speed_min_kmh", 1.7);
     cJSON_Delete(parsed);
 }
 
@@ -663,7 +666,7 @@ int main(void)
     RUN_TEST(test_config_keeps_panel_keys);
     RUN_TEST(test_config_omits_wifi_password);
     RUN_TEST(test_config_escapes_name_and_ssid);
-    RUN_TEST(test_config_rounds_cadence_factor);
+    RUN_TEST(test_config_rounds_numbers);
     RUN_TEST(test_scan_results_empty);
     RUN_TEST(test_scan_results_formats_entry);
     RUN_TEST(test_scan_results_escapes_name);

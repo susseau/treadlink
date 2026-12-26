@@ -24,6 +24,7 @@
 <p>Kliknij link. <b>Zielony</b> = nie próbowano, <b>pomarańczowy</b> = kliknięto (coś się otworzyło albo nic),
 <b>czerwony</b> = Chrome nie znalazł aktywności (fallback wrócił na stronę).</p>
 <p>Wyniki i kliknięcia trafiają automatycznie do logu serwera na komputerze. Do każdego linku z ustawieniami dodano flagę czyszczącą zadanie, żeby nie wracał ostatnio otwarty ekran (np. backup).</p>
+<p id="browserNote"></p>
 <button onclick="localStorage.clear(); location.href = location.pathname">Wyczyść wyniki</button>
 
 <h2>Informacje o urządzeniu</h2>
@@ -32,10 +33,11 @@
 <div id="sections"></div>
 
 <h2>Instalacja APK</h2>
-<p>Gotowe pliki z F-Droid (serwowane z komputera). Po pobraniu otwórz plik z paska pobierania Chrome.</p>
-<a class="btn" href="apk/activitylauncher.apk" onclick="report('apk','activitylauncher')">Activity Launcher — lista wszystkich ekranów aplikacji, w tym ukrytych ustawień</a>
-<a class="btn" href="apk/kiss.apk" onclick="report('apk','kiss')">KISS Launcher — zastępczy ekran główny</a>
-<a class="btn" href="apk/fdroid.apk" onclick="report('apk','fdroid')">F-Droid — alternatywny sklep</a>
+<p><b>Otwórz tę stronę w Chrome</b> (w „Install unknown apps" Chrome = Allowed, Firefox = Not allowed).
+Po pobraniu tapnij plik na pasku pobierania Chrome i zainstaluj.
+Następnie: Ustawienia → „Default home app" → wybierz KISS → Home.</p>
+<a class="btn" href="apk/kiss.apk" onclick="report('apk','kiss')">KISS Launcher — zastępczy ekran główny (UWAGA: launchery mogą być blokowane → „App not installed")</a>
+<a class="btn" href="apk/activitylauncher.apk" onclick="report('apk','activitylauncher')">Activity Launcher — NIE launcher-HOME, powinien się zainstalować; odpala ukryte aktywności</a>
 <p>Albo wklej własny URL:</p>
 <input id="apk" placeholder="https://…/app.apk">
 <button onclick="location.href = document.getElementById('apk').value">Pobierz APK</button>
@@ -110,7 +112,7 @@ const SECTIONS = {
     ["Język", "android.settings.LOCALE_SETTINGS"],
     ["Data i czas", "android.settings.DATE_SETTINGS"],
     ["Ułatwienia dostępu", "android.settings.ACCESSIBILITY_SETTINGS"],
-  ].map(([n, a]) => [n, `intent:#Intent;action=${a};end`]),
+  ].map(([n, a]) => [n, `intent:#Intent;action=${a};launchFlags=0x14008000;end`]),
   "Ustawienia (komponenty)": [
     ["Settings", "com.android.settings/.Settings"],
     ["DevelopmentSettings (nowe)", "com.android.settings/.Settings$DevelopmentSettingsActivity"],
@@ -145,6 +147,25 @@ const SECTIONS = {
   ],
 };
 
+// Firefox dla Androida bywa wybredny na "intent:" z pustym hostem; "intent://host/#Intent;…"
+// z niepustym hostem jest pewniejsze. Te same cele co wyżej, w wariancie pod FF.
+const IS_FF = /\b(Firefox|Fennec|FxiOS)\//i.test(navigator.userAgent);
+const SECTIONS_FF = {
+  "Firefox: ustawienia (intent:// z hostem)": [
+    ["Ustawienia główne", "action=android.settings.SETTINGS"],
+    ["Opcje programisty", "action=android.settings.APPLICATION_DEVELOPMENT_SETTINGS"],
+    ["Opcje programisty (dashboard)", "component=com.android.settings/.Settings$DevelopmentSettingsDashboardActivity;launchFlags=0x10008000"],
+    ["Informacje o urządzeniu", "action=android.settings.DEVICE_INFO_SETTINGS"],
+    ["Nieznane źródła (Android 8+)", "action=android.settings.MANAGE_UNKNOWN_APP_SOURCES"],
+    ["Zabezpieczenia", "action=android.settings.SECURITY_SETTINGS"],
+    ["Wszystkie aplikacje", "action=android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS"],
+    ["Domyślny ekran główny", "action=android.settings.HOME_SETTINGS"],
+    ["Wybór ekranu głównego (HOME)", "action=android.intent.action.MAIN;category=android.intent.category.HOME"],
+    ["Pliki (DocumentsUI)", "component=com.android.documentsui/.files.FilesActivity"],
+  ].map(([n, body]) => [n, `intent://settings/#Intent;${body};end`]),
+};
+if (IS_FF) Object.assign(SECTIONS, SECTIONS_FF);
+
 function report(kind, value) {
   try { fetch("report?" + new URLSearchParams({ kind, value }), { keepalive: true, cache: "no-store" }); } catch (e) {}
 }
@@ -178,6 +199,19 @@ for (const [title, items] of Object.entries(SECTIONS)) {
       setTimeout(() => a.classList.add("tried"), 300);
     };
     grid.appendChild(a);
+  }
+}
+
+{
+  const note = document.getElementById("browserNote");
+  if (IS_FF) {
+    note.innerHTML = "<b>Firefox wykryty.</b> Brak Web Bluetooth — sekcje FTMS/FitShow nie zadziałają (do nich użyj Chrome z flagą). " +
+      "Za to launchery bywają blokowane, a Firefox się instaluje — przez niego testuj linki <code>intent://</code>. " +
+      "Dodano sekcję „Firefox: ustawienia (intent:// z hostem)”.";
+    note.style.color = "#fd6";
+  } else {
+    note.textContent = "Chrome/inna przeglądarka. Dla wariantów intent:// pod Firefoksa otwórz tę stronę w Firefoksie.";
+    note.style.opacity = ".7";
   }
 }
 
