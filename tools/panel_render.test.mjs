@@ -66,3 +66,10 @@ test('status without belt_stopped shows no label', () => {
   context.updateDataGrid(STANDING_BELT, 'live');
   assert.equal(getElementById('src-speed').textContent, '');
 });
+
+test('sim source keeps SIM under speed', () => {
+  const { context, getElementById } = loadPanel();
+  context.updateDataGrid({ ...STANDING_BELT, belt_stopped: true }, 'sim');
+  assert.equal(getElementById('src-speed').textContent, 'SIM');
+  assert.equal(getElementById('src-distance').textContent, 'SIM');
+});
