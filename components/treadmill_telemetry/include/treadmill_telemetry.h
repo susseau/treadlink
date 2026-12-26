@@ -30,7 +30,9 @@ typedef struct {
     float incline_pct;   // 0 when the treadmill does not report it
     uint8_t hr_bpm;      // 0 = no heart rate
     uint16_t elapsed_s;  // 0 when the treadmill does not report it
-    bool belt_stopped;   // non-zero speed, but elapsed_s stalled; speed and rsc stay as reported
+    // non-zero speed, but elapsed_s stalled; speed and rsc stay as reported, distance
+    // integrated from speed stops growing
+    bool belt_stopped;
     rsc_data_t rsc;
 } telemetry_sample_t;
 

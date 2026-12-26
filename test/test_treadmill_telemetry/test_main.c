@@ -463,6 +463,33 @@ static void test_belt_stopped_keeps_rsc_values(void)
     TEST_ASSERT_EQUAL_UINT8(124, sample.rsc.cadence_spm);
 }
 
+// No odometer field: 2.9 s at 3 km/h before the stall is noticed add 24 dm, the stopped belt adds nothing
+static void test_stopped_belt_adds_no_integrated_distance(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(24, stall_elapsed_until(3000).rsc.total_distance_dm);
+
+    telemetry_sample_t sample = {0};
+    for (uint32_t now_ms = 3100; now_ms <= 6000; now_ms += 100) {
+        sample = update_with_elapsed(300, 10, now_ms);
+    }
+
+    TEST_ASSERT_TRUE(sample.belt_stopped);
+    TEST_ASSERT_EQUAL_UINT32(24, sample.rsc.total_distance_dm);
+    TEST_ASSERT_EQUAL_UINT32(2, sample.distance_m);
+}
+
+// 3.6 km/h is 1 m/s, so one second after the restart adds 10 dm
+static void test_integration_restarts_when_belt_runs_again(void)
+{
+    stall_elapsed_until(6000);
+    update_with_elapsed(360, 11, 6100);
+
+    telemetry_sample_t sample = update_with_elapsed(360, 12, 7100);
+
+    TEST_ASSERT_FALSE(sample.belt_stopped);
+    TEST_ASSERT_EQUAL_UINT32(34, sample.rsc.total_distance_dm);
+}
+
 static void test_belt_running_again_clears_stopped(void)
 {
     TEST_ASSERT_TRUE(stall_elapsed_until(3000).belt_stopped);
@@ -560,6 +587,8 @@ int main(void)
     RUN_TEST(test_belt_not_stopped_while_elapsed_rises);
     RUN_TEST(test_belt_stopped_after_elapsed_stalls_3s);
     RUN_TEST(test_belt_stopped_keeps_rsc_values);
+    RUN_TEST(test_stopped_belt_adds_no_integrated_distance);
+    RUN_TEST(test_integration_restarts_when_belt_runs_again);
     RUN_TEST(test_belt_running_again_clears_stopped);
     RUN_TEST(test_zero_speed_is_not_belt_stopped);
     RUN_TEST(test_belt_start_counts_stall_from_first_moving_packet);

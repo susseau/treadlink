@@ -6,6 +6,7 @@
 // Fakes under ftms_gatt.c and ftms_cmd.c: a NimBLE GATT client talking to a fake treadmill,
 // the ble_ftms_client.c functions, FreeRTOS, the clock and the event log.
 // Tests read and set this state directly; fakes_reset clears it.
+// fakes_gatt.c: NimBLE and ble_ftms_client.c; fakes_rtos.c: FreeRTOS, clock, event log.
 
 // Attribute table of the fake treadmill: FTMS service with Treadmill Data (0x2ACD),
 // Supported Speed Range (0x2AD4) and Control Point (0x2AD9)
@@ -51,6 +52,8 @@ extern char s_log_texts[MAX_RECORDED][LOG_TEXT_SIZE];
 extern int s_log_count;
 
 void fakes_reset(void);
+// The fakes_gatt.c part of fakes_reset
+void fakes_gatt_reset(void);
 // Answers the started GATT procedures as the fake treadmill, also those started by the answers
 void host_run(void);
 // NimBLE fails every unanswered procedure with BLE_HS_ENOTCONN before it reports the disconnect

@@ -2,7 +2,7 @@
 
 #include "freertos/FreeRTOS.h"
 
-// Native stand-in for FreeRTOS tasks, fakes of fakes.c: the created task runs one pass of
+// Native stand-in for FreeRTOS tasks, fakes of fakes_rtos.c: the created task runs one pass of
 // its loop per run_tick call
 typedef struct task_stub *TaskHandle_t;
 typedef void (*TaskFunction_t)(void *arg);

@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 // Native stand-in for NimBLE host/ble_gatt.h: the client procedures ftms_gatt.c starts.
-// They are fakes of fakes.c: a started procedure waits until host_run answers it.
+// They are fakes of fakes_gatt.c: a started procedure waits until host_run answers it.
 #define BLE_GATT_DSC_CLT_CFG_UUID16 0x2902
 
 struct ble_gatt_error {

@@ -2,7 +2,7 @@
 
 #include "freertos/FreeRTOS.h"
 
-// Native stand-in for FreeRTOS software timers, fakes of fakes.c: they never fire
+// Native stand-in for FreeRTOS software timers, fakes of fakes_rtos.c: they never fire
 typedef struct timer_stub *TimerHandle_t;
 typedef void (*TimerCallbackFunction_t)(TimerHandle_t timer);
 

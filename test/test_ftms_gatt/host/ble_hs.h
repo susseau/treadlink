@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 // Native stand-in for NimBLE host/ble_hs.h: the values of the real header, the functions
-// are fakes of fakes.c
+// are fakes of fakes_gatt.c
 #define BLE_HS_ENOTCONN 7
 #define BLE_HS_EDONE 14
 #define BLE_HS_EBUSY 15
