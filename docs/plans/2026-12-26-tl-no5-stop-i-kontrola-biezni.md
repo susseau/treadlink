@@ -42,9 +42,11 @@ T1z: nie; T2: nie (brak zapisanych danych i operacji nie do cofnięcia)
   pięciu próbach sondą bieżnia nadawała 2ACD bez przerwy. Constraint: brak.
   Taski: 1.
 - **Potwierdzanie Stop** — ticket: nie obejmuje kolejki komend → plan: kolejka
-  uznaje Stop po `belt_stopped`. Powód: bieżnia po Stop trzyma ostatnią
-  prędkość, więc Stop byłby ponawiany bez końca i blokował prędkości.
-  Constraint: brak. Taski: 3.
+  uznaje Stop po `belt_stopped`, a przy prędkości 0 już po jednym pakiecie, bez
+  dzisiejszego warunku stojącego pola czasu. Powód: bieżnia po Stop trzyma
+  ostatnią prędkość, więc Stop byłby ponawiany bez końca i blokował prędkości;
+  regułę stojącego czasu niesie teraz `belt_stopped`, a prędkość 0 sama znaczy
+  stojący pas. Constraint: brak. Taski: 3.
 - **Przerwa przed ponownym połączeniem** — ticket tl-irv: rozłączyć i połączyć
   ponownie po kilku s → plan: łącze z zakresem 0 trzymane 3 s, potem zamknięte,
   nasłuch łączy od razu. Powód: odstęp między połączeniami jest ten sam, a
@@ -460,7 +462,8 @@ git add components/cmd_queue components/ble_ftms_client/include/ftms_cmd.h &&
   `bool ftms_parse_speed_range_max(const uint8_t *data, uint16_t len, uint16_t *max_units)`
   — false, gdy `len < 4`;
   `void ftms_cp_on_speed_range(ftms_cp_t *cp, uint16_t max, uint32_t now_ms)` —
-  zakres niezerowy: Request Control jak w `ftms_cp_on_ready`; zakres 0: bez
+  zakres niezerowy: wpis `I` `Treadmill max speed <max>` i Request Control jak
+  w `ftms_cp_on_ready`; zakres 0: bez
   zapisu, `ftms_cp_tick` zamyka łącze po `FTMS_CP_ZERO_RANGE_HOLD_MS`; pole
   `bool (*close_link)(void *ctx)` w `ftms_cp_io_t` (zaczyna zamykanie łącza,
   false = nie zaczęło); stałe `#define FTMS_CP_ZERO_RANGE_HOLD_MS 3000u` i
@@ -536,6 +539,11 @@ true). „Zero” i „1600” to `ftms_cp_on_speed_range` z tym maksimum.
 - `test_zero_speed_range_after_giving_up_requests_control` — po poprzednim
   stanie `ftms_cp_reset` i zero w 125000 ms; wynik: zapisana ramka `00`, żadnego
   nowego wpisu w dzienniku.
+- `test_zero_long_after_previous_zero_starts_new_series` — zero w 0 ms,
+  `ftms_cp_reset`, zero w 120000 ms (ramka `00`), `ftms_cp_reset`, zero w
+  3600000 ms, `ftms_cp_tick` w 3603000 ms; wynik: po trzecim zerze brak nowego
+  zapisu, nowy wpis `Treadmill in self-test (speed range 0), reconnecting`,
+  `close_link` wołane raz w 3603000 ms.
 
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
@@ -550,13 +558,19 @@ Oczekiwany wynik: kod niezerowy, bo nie ma `ftms_parse_speed_range_max` ani
 
 - Supported Speed Range (0x2AD4): trzy pola uint16 little-endian (minimum,
   maksimum, krok) w jednostkach prędkości bieżni; parser zwraca maksimum.
+- Każdy niezerowy zakres daje wpis `I` `Treadmill max speed <max>` (surowa
+  wartość dziesiętnie, bez jednostki), a potem Request Control jak w
+  `ftms_cp_on_ready`.
 - Seria zerowych zakresów zaczyna się od pierwszego zera i trwa przez
   `ftms_cp_reset`; kończy ją niezerowy zakres. Po `FTMS_CP_ZERO_RANGE_MAX_MS` od
   początku serii każde zero prosi o kontrolę, aż przyjdzie niezerowy zakres.
+- Zero, które przychodzi później niż `FTMS_CP_ZERO_RANGE_MAX_MS` po poprzednim
+  zerze, zaczyna nową serię (stara nie może po godzinach dać od razu Request
+  Control na połączeniu z autotestu).
 - Stan serii (czas początku, czy wpis o autoteście już padł, czy wpis
   `taking control anyway` już padł) żyje we własnych polach `ftms_cp_t`, których
   `ftms_cp_reset` ani `forget_attempts` nie kasują; kasuje je tylko niezerowy
-  zakres. Oba wpisy padają raz na serię.
+  zakres albo początek nowej serii. Oba wpisy padają raz na serię.
 - Zero przed upływem `FTMS_CP_ZERO_RANGE_MAX_MS`: stan zostaje
   `FTMS_CP_UNSUPPORTED`, a `ftms_cp_tick` po `FTMS_CP_ZERO_RANGE_HOLD_MS` woła
   raz `io.close_link`. Wynik false: wpis `E` i Request Control jak w
