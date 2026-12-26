@@ -227,7 +227,8 @@ The web interface provides:
   - `repeat` — makes a group: its `steps` run 1–64 times in a row; a group
     cannot contain another group
   - limits — up to 64 steps after the groups are expanded, each step at least
-    30 s, the whole workout 60–7200 s, the body up to 4096 bytes
+    30 s, the whole workout 60–7200 s, the body up to 4096 bytes (a longer one
+    gets 413)
 
   In the panel, paste the JSON under "Trening z kroków (JSON)" in the workout
   card. A preview shows the steps and groups, the number of steps, the total

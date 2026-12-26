@@ -180,6 +180,23 @@ test('odrzucony start nie zapisuje tekstu', async () => {
   assert.equal(saved.size, 0);
 });
 
+test('za długi tekst ma własny komunikat', async () => {
+  const saved = new Map();
+  const panel = loadPanel({
+    fetch: recordingFetch([], { error: 'body_too_large' }),
+    localStorage: { getItem: () => null, setItem: (key, value) => saved.set(key, value) },
+  });
+  pasteWorkout(panel, EXAMPLE);
+
+  await panel.context.startWorkoutFromText();
+
+  assert.equal(
+    panel.getElementById('toast').textContent,
+    'Trening jest za długi: skróć tekst do 4096 bajtów',
+  );
+  assert.equal(saved.size, 0);
+});
+
 test('tekst wraca po odświeżeniu', () => {
   const panel = loadPanel({
     localStorage: { getItem: (key) => (key === STORAGE_KEY ? EXAMPLE : null), setItem() {} },

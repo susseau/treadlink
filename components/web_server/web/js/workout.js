@@ -9,6 +9,7 @@ const WORKOUT_VIEWS = {
 
 const WORKOUT_START_ERRORS = {
   invalid_workout: 'Nieprawidłowy trening: sprawdź zakresy, czasy i limit tętna',
+  body_too_large: 'Trening jest za długi: skróć tekst do 4096 bajtów',
   no_control: 'Brak sterowania bieżnią',
   workout_active: 'Trening już trwa'
 };
