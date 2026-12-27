@@ -612,9 +612,9 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
-              "height": 352,
+              "height": 400,
               "layout": "none",
               "clip": true,
               "children": [
@@ -622,32 +622,32 @@
                   "type": "rectangle",
                   "id": "vE8ms",
                   "x": -6,
-                  "y": 182,
+                  "y": 166,
                   "name": "PrevCorridor",
-                  "width": 214,
-                  "height": 80.5,
+                  "width": 110,
+                  "height": 70,
                   "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
                   "id": "a32qy",
-                  "x": 212,
-                  "y": 112,
+                  "x": 108,
+                  "y": 102,
                   "name": "ActiveCorridor",
-                  "width": 600,
-                  "height": 70,
+                  "width": 704,
+                  "height": 64,
                   "fill": "$target"
                 },
                 {
                   "type": "text",
                   "id": "SuFAh",
-                  "x": 712,
-                  "y": 86,
+                  "x": 722,
+                  "y": 108,
                   "name": "ActiveGoalHigh",
-                  "width": 90,
+                  "width": 80,
                   "fill": "$targetInk",
                   "fontFamily": "$num",
-                  "fontSize": 26,
+                  "fontSize": 24,
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "textAlign": "right",
@@ -657,13 +657,13 @@
                 {
                   "type": "text",
                   "id": "jP0wS",
-                  "x": 712,
-                  "y": 186,
+                  "x": 722,
+                  "y": 136,
                   "name": "ActiveGoalLow",
-                  "width": 90,
+                  "width": 80,
                   "fill": "$targetInk",
                   "fontFamily": "$num",
-                  "fontSize": 26,
+                  "fontSize": 24,
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "textAlign": "right",
@@ -674,17 +674,36 @@
                   "type": "rectangle",
                   "id": "WZwyx",
                   "x": 816,
-                  "y": 182,
+                  "y": 166,
                   "name": "NextCorridor",
                   "width": 214,
-                  "height": 80.5,
+                  "height": 70,
                   "fill": "$targetSoft"
+                },
+                {
+                  "type": "script",
+                  "id": "PYyDb",
+                  "x": 108,
+                  "y": 166,
+                  "name": "PhaseTimeRuler",
+                  "context": "Podziałka czasu aktywnej fazy: kreska co 30 s, dłuższa co minutę, podpis to czas do końca fazy. W fazie dłuższej niż 15 min podpis co 5 min.",
+                  "width": 704,
+                  "height": 12,
+                  "scriptUri": "scripts/podzialka.js",
+                  "inputs": {
+                    "direction": "horizontal",
+                    "step": 44,
+                    "major": 2,
+                    "color": "$muted",
+                    "thickness": 2,
+                    "minor": 0.5
+                  }
                 },
                 {
                   "type": "text",
                   "id": "KDMoO",
                   "x": 918,
-                  "y": 156,
+                  "y": 138,
                   "name": "NextGoalHigh",
                   "width": 90,
                   "fill": "$targetInk",
@@ -700,7 +719,7 @@
                   "type": "text",
                   "id": "Anwsa",
                   "x": 918,
-                  "y": 266.5,
+                  "y": 240,
                   "name": "NextGoalLow",
                   "width": 90,
                   "fill": "$targetInk",
@@ -716,7 +735,7 @@
                   "type": "text",
                   "id": "v5fe1p",
                   "x": 816,
-                  "y": 206.25,
+                  "y": 185,
                   "name": "NextDuration",
                   "width": 208,
                   "fill": "$ink",
@@ -731,8 +750,8 @@
                 {
                   "type": "text",
                   "id": "fljzB",
-                  "x": 222,
-                  "y": 85,
+                  "x": 118,
+                  "y": 76,
                   "name": "PhaseName",
                   "fill": "$ink",
                   "fontFamily": "$txt",
@@ -748,24 +767,24 @@
                   "y": 0,
                   "name": "MeasuredTrace",
                   "width": 1024,
-                  "height": 352,
+                  "height": 400,
                   "stroke": "$live",
                   "strokeWidth": 5,
                   "strokeLinecap": "round",
                   "strokeLinejoin": "round",
-                  "geometry": "M0 182c20.8 10.5 41.6 23.8 62.4 31.5 27.7 10.3 55.5 24.5 83.2 24.5 20.8 0 41.6-7 62.4-7 1.3 0 2.7 0 4 0 16 0 32-17 48-24.5 16-7.5 32-13.5 48-21 16-7.5 32-20.9 48-24.5 16-3.6 32-4.8 48-7 18-2.5 36-4.7 54-7",
+                  "geometry": "M-6 164c12 10.7 24 26.5 36 32 10.7 4.9 21.3 10 32 10 14 0 28-3.3 42-6 15.3-3 30.7-8.5 46-14 15.3-5.5 30.7-15.5 46-20 21.3-6.2 42.7-9.9 64-14 23.3-4.5 46.7-9.3 70-12 22.7-2.6 45.3-4 68-6",
                   "viewBox": [
                     0,
                     0,
                     1024,
-                    352
+                    400
                   ]
                 },
                 {
                   "type": "ellipse",
                   "id": "mIU5l",
-                  "x": 445,
-                  "y": 134,
+                  "x": 385,
+                  "y": 121,
                   "name": "NowDot",
                   "width": 26,
                   "height": 26,
@@ -776,105 +795,9 @@
                 },
                 {
                   "type": "frame",
-                  "id": "tyR1S",
-                  "x": 100,
-                  "y": 12,
-                  "name": "OtherMetricSlot",
-                  "width": 392,
-                  "height": 48,
-                  "justifyContent": "end",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "JJ2lz",
-                      "name": "MetricSwap",
-                      "context": "Dotknięcie zamienia tętno i tempo miejscami, niezależnie od celu treningu.",
-                      "height": 48,
-                      "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "JYfUG",
-                          "name": "MetricIcon",
-                          "width": 24,
-                          "height": 24,
-                          "library": "lucide",
-                          "icon": "footprints",
-                          "fill": "$muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "hFuJ3",
-                          "name": "OtherValue",
-                          "fill": "$ink",
-                          "fontFamily": "$num",
-                          "fontSize": 38,
-                          "fontWeight": "600",
-                          "lineHeight": 1,
-                          "content": "6:23"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "Up2B8",
-                  "x": 532,
-                  "y": 12,
-                  "name": "TotalRemainingSlot",
-                  "width": 392,
-                  "height": 48,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "F3PUBp",
-                      "name": "TotalRemaining",
-                      "context": "Czas do końca treningu.",
-                      "height": 48,
-                      "gap": 10,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "kbbsh",
-                          "name": "TotalIcon",
-                          "width": 24,
-                          "height": 24,
-                          "library": "lucide",
-                          "icon": "flag",
-                          "fill": "$muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "MSuUB",
-                          "name": "TotalValue",
-                          "fill": "$ink",
-                          "fontFamily": "$num",
-                          "fontSize": 38,
-                          "fontWeight": "600",
-                          "lineHeight": 1,
-                          "content": "28:42"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
                   "id": "cJQ1b",
                   "x": 100,
-                  "y": 212,
+                  "y": 258,
                   "name": "MeasuredSlot",
                   "width": 392,
                   "height": 128,
@@ -908,7 +831,7 @@
                   "type": "frame",
                   "id": "gcBDX",
                   "x": 532,
-                  "y": 212,
+                  "y": 258,
                   "name": "CountdownSlot",
                   "width": 392,
                   "height": 128,
@@ -924,6 +847,339 @@
                       "fontWeight": "600",
                       "lineHeight": 0.8,
                       "content": "4:42"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "mo6vw",
+                  "x": 694,
+                  "y": 182,
+                  "name": "RulerLabel1",
+                  "width": 60,
+                  "fill": "$muted",
+                  "fontFamily": "$num",
+                  "fontSize": 18,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "textAlign": "center",
+                  "content": "1:00",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "BMoN4",
+                  "x": 606,
+                  "y": 182,
+                  "name": "RulerLabel2",
+                  "width": 60,
+                  "fill": "$muted",
+                  "fontFamily": "$num",
+                  "fontSize": 18,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "textAlign": "center",
+                  "content": "2:00",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "LNow0",
+                  "x": 518,
+                  "y": 182,
+                  "name": "RulerLabel3",
+                  "width": 60,
+                  "fill": "$muted",
+                  "fontFamily": "$num",
+                  "fontSize": 18,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "textAlign": "center",
+                  "content": "3:00",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "ECzrW",
+                  "x": 430,
+                  "y": 182,
+                  "name": "RulerLabel4",
+                  "width": 60,
+                  "fill": "$muted",
+                  "fontFamily": "$num",
+                  "fontSize": 18,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "textAlign": "center",
+                  "content": "4:00",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "NUnpm",
+                  "x": 342,
+                  "y": 182,
+                  "name": "RulerLabel5",
+                  "width": 60,
+                  "fill": "$muted",
+                  "fontFamily": "$num",
+                  "fontSize": 18,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "textAlign": "center",
+                  "content": "5:00",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "kP3ix",
+                  "x": 254,
+                  "y": 182,
+                  "name": "RulerLabel6",
+                  "width": 60,
+                  "fill": "$muted",
+                  "fontFamily": "$num",
+                  "fontSize": 18,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "textAlign": "center",
+                  "content": "6:00",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "PbXGv",
+                  "x": 166,
+                  "y": 182,
+                  "name": "RulerLabel7",
+                  "width": 60,
+                  "fill": "$muted",
+                  "fontFamily": "$num",
+                  "fontSize": 18,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "textAlign": "center",
+                  "content": "7:00",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "frame",
+                  "id": "DiRiE",
+                  "x": 32,
+                  "y": 12,
+                  "name": "LiveData",
+                  "context": "Jedyna linia danych bieżących. Bez czasu całego treningu: to suma czasu od startu i czasu do końca.",
+                  "width": 960,
+                  "height": 48,
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "C071BW",
+                      "name": "Elapsed",
+                      "context": "Czas treningu od ruszenia pasa.",
+                      "height": 48,
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "HW6K4",
+                          "name": "ElapsedIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "timer",
+                          "fill": "$muted"
+                        },
+                        {
+                          "type": "text",
+                          "id": "qe4lJ",
+                          "name": "ElapsedValue",
+                          "fill": "$ink",
+                          "fontFamily": "$num",
+                          "fontSize": 38,
+                          "fontWeight": "600",
+                          "lineHeight": 1,
+                          "content": "21:18"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "CfH3W",
+                      "name": "TotalRemaining",
+                      "context": "Czas do końca treningu.",
+                      "height": 48,
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "IAKcc",
+                          "name": "TotalRemainingIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "flag",
+                          "fill": "$muted"
+                        },
+                        {
+                          "type": "text",
+                          "id": "NbQio",
+                          "name": "TotalRemainingValue",
+                          "fill": "$ink",
+                          "fontFamily": "$num",
+                          "fontSize": 38,
+                          "fontWeight": "600",
+                          "lineHeight": 1,
+                          "content": "28:42"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "g1jBb",
+                      "name": "Distance",
+                      "context": "Dystans od startu treningu.",
+                      "height": 48,
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "cgwbl",
+                          "name": "DistanceIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "route",
+                          "fill": "$muted"
+                        },
+                        {
+                          "type": "text",
+                          "id": "RNx6E",
+                          "name": "DistanceValue",
+                          "fill": "$ink",
+                          "fontFamily": "$num",
+                          "fontSize": 38,
+                          "fontWeight": "600",
+                          "lineHeight": 1,
+                          "content": "2,95"
+                        },
+                        {
+                          "type": "text",
+                          "id": "x2CzOJ",
+                          "name": "DistanceUnit",
+                          "fill": "$muted",
+                          "fontFamily": "$txt",
+                          "fontSize": 22,
+                          "fontWeight": "500",
+                          "lineHeight": 1,
+                          "content": "km"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rV0uT",
+                          "name": "KilometreLaps",
+                          "context": "Znacznik kilometrów: pełna kreska za każdy ukończony kilometr, szeroka ramka wypełnia się w trakcie bieżącego. Tu 2 ukończone i 95% trzeciego.",
+                          "height": 14,
+                          "gap": 5,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "R6vo7j",
+                              "name": "LapDone1",
+                              "width": 14,
+                              "height": 14,
+                              "fill": "$ink"
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "GoYD4",
+                              "name": "LapDone2",
+                              "width": 14,
+                              "height": 14,
+                              "fill": "$ink"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rdxDi",
+                              "name": "LapCurrent",
+                              "width": 72,
+                              "height": 14,
+                              "stroke": "$ink",
+                              "strokeWidth": 2,
+                              "strokeAlignment": "inner",
+                              "layout": "none",
+                              "children": [
+                                {
+                                  "type": "rectangle",
+                                  "id": "GOvG5",
+                                  "x": 0,
+                                  "y": 0,
+                                  "name": "LapCurrentFill",
+                                  "width": 68,
+                                  "height": 14,
+                                  "fill": "$ink"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "h5TM4e",
+                      "name": "MetricSwap",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "height": 48,
+                      "stroke": "$line",
+                      "strokeWidth": 1,
+                      "fill": "$surface",
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "rbk1R",
+                          "name": "MetricIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "footprints",
+                          "fill": "$muted"
+                        },
+                        {
+                          "type": "text",
+                          "id": "AGC5f",
+                          "name": "OtherValue",
+                          "fill": "$ink",
+                          "fontFamily": "$num",
+                          "fontSize": 38,
+                          "fontWeight": "600",
+                          "lineHeight": 1,
+                          "content": "6:23"
+                        },
+                        {
+                          "type": "text",
+                          "id": "n3V7YL",
+                          "name": "OtherUnit",
+                          "fill": "$muted",
+                          "fontFamily": "$txt",
+                          "fontSize": 22,
+                          "fontWeight": "500",
+                          "lineHeight": 1,
+                          "content": "min/km"
+                        }
+                      ]
                     }
                   ]
                 }
@@ -1038,42 +1294,6 @@
                   "fontWeight": "600",
                   "lineHeight": 0.8,
                   "content": "9,4"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "W51tXf",
-              "x": 212,
-              "y": 482,
-              "name": "Totals",
-              "width": 600,
-              "height": 36,
-              "gap": 40,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "E4RfFs",
-                  "name": "ElapsedOfTotal",
-                  "fill": "$ink",
-                  "fontFamily": "$num",
-                  "fontSize": 34,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "content": "21:18 / 50:00"
-                },
-                {
-                  "type": "text",
-                  "id": "l6WlK",
-                  "name": "Distance",
-                  "fill": "$ink",
-                  "fontFamily": "$num",
-                  "fontSize": 34,
-                  "fontWeight": "600",
-                  "lineHeight": 1,
-                  "content": "2,95 km"
                 }
               ]
             },
