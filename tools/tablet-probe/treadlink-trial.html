@@ -32,7 +32,8 @@ const POLL_PAUSE_MS = 500;
 const TICK_MS = 250;
 const FLUSH_MS = 1000;
 const MAX_LINES_PER_WRITE = 500;
-// Longer than the 3 s after which trace_server.py gives up on TreadLink
+// Longer than the 3 s after which trace_server.py gives up on TreadLink. That limit leaves out the
+// resolution of the tread.local name, so this one may still run out first.
 const FETCH_TIMEOUT_MS = 5000;
 const RESULT_LABELS = { ok: "ZALICZONY", error: "OBLANY", note: "ZANOTOWANY" };
 
@@ -54,6 +55,15 @@ function addEvent(event) {
 }
 
 async function getJson(url) {
+  try {
+    return await requestJson(url);
+  } catch (e) {
+    if (e.name !== "TimeoutError") throw e;
+    throw new Error("Brak odpowiedzi w " + FETCH_TIMEOUT_MS / 1000 + " s na " + url);
+  }
+}
+
+async function requestJson(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (response.ok) return response.json();
   const answer = await response.json().catch(() => ({}));

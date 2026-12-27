@@ -529,6 +529,16 @@ test('a poll error disappears after a successful poll', () => withPage({}, async
   assert.ok(!page.textOf('state').includes('nie odpowiada'), page.textOf('state'));
 }));
 
+test('a poll without an answer in time names the operation', () => withPage({}, async (page) => {
+  page.api.status = () => { throw new DOMException('signal timed out', 'TimeoutError'); };
+  await page.poll();
+  await page.tick();
+  await page.flush();
+
+  assert.ok(page.textOf('state').includes('Brak odpowiedzi w 5 s na /api/status'), page.textOf('state'));
+  assert.match(linesWith(page.api.recorded(), 'unreachable')[0], /Brak odpowiedzi w 5 s na \/api\/status/);
+}));
+
 test('a recording request takes at most 500 lines', () => withPage({}, async (page) => {
   page.api.log = Array.from({ length: 600 }, (_, index) => logEntry(index + 1, 'Scan'));
   await page.poll();
