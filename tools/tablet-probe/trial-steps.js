@@ -178,6 +178,7 @@ function judgeObservation({ connection, tap, missingEntries, control, answer }) 
 }
 
 const START_BELT = "Uruchom pas z konsoli.";
+const BELT_STOPPED = "Pas stanął w trakcie punktu.";
 const STANDING_MS = 2000;
 const COUNTDOWN_MS = 3000;
 // The tolerance of components/cmd_queue/cmd_queue.c
@@ -201,13 +202,18 @@ function evaluateStartSpeed(events, now) {
   const reasons = findFailures(events, startedAt);
   if (reasons.length) return judge("error", { reasons, warnings });
 
-  if (startedAt === Infinity) {
-    const latest = events.findLast(event => event.kind === "status");
-    const instruction = latest && isMoving(latest) ? "Zatrzymaj pas i zamknij podsumowanie na konsoli." : START_BELT;
-    return judge("pending", { instruction, warnings });
-  }
+  if (startedAt === Infinity) return { ...askForStart(events, START_BELT), warnings };
   const commands = [{ action: "set_speed", speed_kmh: 2 }];
   return { ...judgeCommands(events, { commands, startedAt, countdownMs: 0 }, now), warnings };
+}
+
+// A start counts only from a standstill, so a moving belt has to stop first
+function askForStart(events, instruction) {
+  const latest = events.findLast(event => event.kind === "status");
+  const isBeltMoving = Boolean(latest) && isMoving(latest);
+  return judge("pending", {
+    instruction: isBeltMoving ? "Zatrzymaj pas i zamknij podsumowanie na konsoli." : instruction,
+  });
 }
 
 function evaluateSpeedAndIncline(events, now) {
@@ -235,14 +241,16 @@ function findFailures(events, startedAt, rejections = []) {
   const interruptions = interruption(events);
   if (interruptions.length) return interruptions;
 
-  const stopped = events.some(event => event.at > startedAt && event.kind === "status" && !isMoving(event));
   const lostSpeeds = events.filter(event =>
     event.kind === "log" && /^(Pominięto prędkość|Bieżnia nie przyjęła prędkości)/.test(event.text));
   return [
-    ...(stopped ? ["Pas stanął w trakcie punktu."] : []),
+    ...(standsAfter(events, startedAt) ? [BELT_STOPPED] : []),
     ...[...lostSpeeds, ...rejections].map(event => event.text),
   ];
 }
+
+const standsAfter = (events, time) =>
+  events.some(event => event.at > time && event.kind === "status" && !isMoving(event));
 
 function interruption(events) {
   return [...new Set(events.map(describeInterruption).filter(Boolean))];
@@ -316,6 +324,159 @@ function nameCommand({ action, speed_kmh, incline_pct }) {
   return "Stop";
 }
 
+const CLOSE_AND_START = "Zamknij podsumowanie i uruchom pas z konsoli.";
+// After Stop the treadmill clock runs for about 2 s more, measured in
+// docs/discovery/plans/tl-no5-proby/2026-12-26-proba-1-start-stop.txt
+const CLOCK_RUN_ON_MS = 2000;
+const STOP_LIMIT_MS = 6000;
+const NO_STOP_MS = 10000;
+const STANDSTILL_CHECK_MS = 10000;
+const RESTART_CHECK_MS = 3000;
+
+function evaluateConsoleStop(events, now) {
+  const reasons = findStopPointFailures(events);
+  if (reasons.length) return judge("error", { reasons });
+  const movingAt = firstStatusAt(events, isMoving);
+  if (movingAt === Infinity) return judge("pending", { instruction: START_BELT });
+
+  const stop = findStop(events, movingAt);
+  if (firstStatusAt(events, event => event.at > movingAt && !isMoving(event)) < (stop?.at ?? Infinity)) {
+    return judge("error", { reasons: ["Prędkość spadła do 0 bez „pas stoi”."] });
+  }
+  const tap = events.find(event =>
+    event.kind === "tap" && event.name === "console_stop" && event.at <= (stop?.at ?? Infinity));
+  return stop ? judgeConsoleStop(events, { stop, tap }, now) : judgeMissingConsoleStop(tap, now);
+}
+
+// Any rejection fails the points about the stop state
+function findStopPointFailures(events) {
+  const failures = findFailures(events, Infinity, findRejections(events));
+  if (failures.length) return failures;
+
+  const contradiction = events.find(event => isMoving(event) && event.status.belt_stopped);
+  if (!contradiction) return [];
+  return ["Panel pokazuje „pas stoi” przy prędkości " + formatTenths(contradiction.status.speed_kmh) + " km/h."];
+}
+
+const isStopState = event => event.kind === "status" && event.status.belt_stopped && !isMoving(event);
+const findStop = (events, after) => events.find(event => event.at > after && isStopState(event));
+
+function judgeMissingConsoleStop(tap, now) {
+  if (!tap) {
+    return judge("pending", {
+      instruction: "Zatrzymaj pas z konsoli i w tej samej chwili dotknij przycisku. Nie zamykaj podsumowania.",
+      tap: { name: "console_stop", label: "Stop wciśnięty" },
+    });
+  }
+  if (now - tap.at > NO_STOP_MS) return judge("error", { reasons: ["Brak „pas stoi” 10 s po dotknięciu."] });
+  return judge("pending", { instruction: "Nie zamykaj podsumowania: czekam na „pas stoi”." });
+}
+
+function judgeConsoleStop(events, { stop, tap }, now) {
+  const clockStopAt = lastClockChangeAt(events, stop) - CLOCK_RUN_ON_MS;
+  const sinceTap = tap ? stop.at - tap.at : Infinity;
+  const sinceClockStop = stop.at - clockStopAt;
+  const measures = [
+    tap ? "Od dotknięcia do „pas stoi”: " + formatSeconds(sinceTap) : "Bez dotknięcia „Stop wciśnięty”",
+    "Od zatrzymania licznika (plus 2 s) do „pas stoi”: " + formatSeconds(sinceClockStop),
+  ];
+  const excerpt = stopExcerpt(tap ? tap.at : clockStopAt);
+
+  const lateStop = findLateStop(Math.min(sinceTap, sinceClockStop));
+  if (lateStop.length) return judge("error", { reasons: lateStop, measures, excerpt });
+  return { ...judgeStandstill(events, { stop, measures }, now), excerpt };
+}
+
+function lastClockChangeAt(events, stop) {
+  const statuses = events.filter(event => event.kind === "status" && event.at < stop.at);
+  return statuses.findLast(({ status }, index) =>
+    index === 0 || status.elapsed_s !== statuses[index - 1].status.elapsed_s).at;
+}
+
+const stopExcerpt = from => ({ since: "Stop", from, to: Infinity });
+
+const findLateStop = stopMs =>
+  stopMs > STOP_LIMIT_MS ? ["„Pas stoi” po " + formatSeconds(stopMs) + ", limit 6 s."] : [];
+
+function judgeStandstill(events, { stop, measures }, now) {
+  const { samples, isComplete } = watchBelt(events, stop.at, STANDSTILL_CHECK_MS);
+  const reasons = findStandstillFailures(samples, stop.status);
+  if (reasons.length) return judge("error", { reasons, measures });
+
+  if (!isComplete) {
+    const secondsLeft = Math.max(0, Math.ceil((stop.at + STANDSTILL_CHECK_MS - now) / 1000));
+    const instruction = "Nie zamykaj podsumowania: sprawdzam postój jeszcze " + secondsLeft + " s.";
+    return judge("pending", { instruction, measures });
+  }
+  return judge("ok", { measures: [...measures, "Dystans w postoju: " + stop.status.distance_m + " m"] });
+}
+
+// Statuses after the given time, up to the first one received at least durationMs later
+function watchBelt(events, after, durationMs) {
+  const samples = events.filter(event => event.kind === "status" && event.at > after);
+  const lastIndex = samples.findIndex(event => event.at - after >= durationMs);
+  if (lastIndex < 0) return { samples, isComplete: false };
+  return { samples: samples.slice(0, lastIndex + 1), isComplete: true };
+}
+
+function findStandstillFailures(samples, { distance_m, elapsed_s }) {
+  if (!samples.every(isStopState)) return ["„Pas stoi” zniknęło przed końcem sprawdzania."];
+
+  const moved = samples.find(({ status }) => status.distance_m !== distance_m);
+  const ticked = samples.find(({ status }) => status.elapsed_s !== elapsed_s);
+  return [
+    ...(moved ? ["Dystans zmienił się w postoju: " + distance_m + " → " + moved.status.distance_m + " m."] : []),
+    ...(ticked ? ["Czas zmienił się w postoju: " + elapsed_s + " → " + ticked.status.elapsed_s + " s."] : []),
+  ];
+}
+
+function evaluateRestart(events) {
+  const failures = findStopPointFailures(events);
+  if (failures.length) return judge("error", { reasons: failures });
+  const startedAt = beltStart(events, 0);
+  if (startedAt === Infinity) return askForStart(events, CLOSE_AND_START);
+
+  const { samples, isComplete } = watchBelt(events, startedAt, RESTART_CHECK_MS);
+  if (samples.some(isStopState)) return judge("error", { reasons: ["„Pas stoi” wróciło po ruszeniu pasa."] });
+  if (!samples.every(isMoving)) return judge("error", { reasons: ["Pas stanął w ciągu 3 s od startu."] });
+  if (!isComplete) return judge("pending", { instruction: "Sprawdzam, czy pas dalej jedzie." });
+  const speed = formatTenths(samples.at(-1).status.speed_kmh);
+  return judge("ok", { measures: ["Prędkość po starcie: " + speed + " km/h"] });
+}
+
+function evaluatePageStop(events, now) {
+  const reasons = findStopPointFailures(events);
+  if (reasons.length) return judge("error", { reasons });
+  const movingAt = firstStatusAt(events, isMoving);
+  if (movingAt === Infinity) return judge("pending", { instruction: START_BELT });
+
+  const command = { action: "stop" };
+  const sent = events.find(event => event.kind === "command" && event.command.action === command.action);
+  const beforeStop = sent ? events.slice(0, events.indexOf(sent)) : events;
+  if (standsAfter(beforeStop, movingAt)) return judge("error", { reasons: [BELT_STOPPED] });
+  if (!sent) return judge("pending", { send: { command, dueAt: movingAt + COUNTDOWN_MS } });
+  return { ...judgePageStop(events, sent, now), excerpt: stopExcerpt(sent.at) };
+}
+
+function judgePageStop(events, sent, now) {
+  const stop = findStop(events, sent.at);
+  if (!stop) {
+    if (now - sent.at > NO_STOP_MS) return judge("error", { reasons: ["Brak „pas stoi” 10 s po Stop."] });
+    return judge("pending", { instruction: "Czekam na „pas stoi”." });
+  }
+  const stopMs = stop.at - sent.at;
+  const measures = ["Od Stop do „pas stoi”: " + formatSeconds(stopMs)];
+  const lateStop = findLateStop(stopMs);
+  if (lateStop.length) return judge("error", { reasons: lateStop, measures });
+
+  const startedAt = beltStart(events, stop.at);
+  if (startedAt === Infinity) return { ...askForStart(events, CLOSE_AND_START), measures };
+  if (standsAfter(events, startedAt)) return judge("error", { reasons: [BELT_STOPPED], measures });
+  const commands = [{ action: "set_speed", speed_kmh: 2 }];
+  const speed = judgeCommands(events, { commands, startedAt, countdownMs: 0 }, now);
+  return { ...speed, measures: [...measures, ...speed.measures] };
+}
+
 const formatTenths = value => value.toFixed(1).replace(".", ",");
 const formatSeconds = ms => formatTenths(ms / 1000) + " s";
 
@@ -324,6 +485,9 @@ const TRIAL_STEPS = [
   { id: "power_on", title: "Włączenie bieżni", evaluate: stoppable(evaluatePowerOn) },
   { id: "start_speed", title: "2,0 km/h w rozbiegu", evaluate: evaluateStartSpeed },
   { id: "speed_and_incline", title: "2,5 km/h i nachylenie 2%", evaluate: evaluateSpeedAndIncline },
+  { id: "console_stop", title: "Stop z konsoli", evaluate: evaluateConsoleStop },
+  { id: "restart", title: "Ponowny start", evaluate: evaluateRestart },
+  { id: "page_stop", title: "Stop ze strony", evaluate: evaluatePageStop },
 ];
 
 if (typeof module !== "undefined") module.exports = { TRIAL_STEPS };
