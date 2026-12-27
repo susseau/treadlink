@@ -326,8 +326,9 @@ function nameCommand({ action, speed_kmh, incline_pct }) {
 }
 
 const CLOSE_AND_START = "Zamknij podsumowanie i uruchom pas z konsoli.";
-// After Stop the treadmill clock runs for about 2 s more, measured in
-// docs/discovery/plans/tl-no5-proby/2026-12-26-proba-1-start-stop.txt
+// The treadmill clock runs on after Stop, by about 1 s in
+// docs/discovery/plans/tl-no5-proby/2026-12-26-proba-1-start-stop.txt. The 2 s come from the
+// plan of tl-eo6, so without a tap the time to the stop state comes out about 1 s too long.
 const CLOCK_RUN_ON_MS = 2000;
 const STOP_LIMIT_MS = 6000;
 const NO_STOP_MS = 10000;
