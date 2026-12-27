@@ -103,7 +103,7 @@ async function answerLog(api, url) {
 }
 
 async function answerRecording(api, url, body) {
-  api.posts.push({ url, lines: linesOf(body), accepted: api.recordingStatus === 204 });
+  api.posts.push({ url, body, lines: linesOf(body), accepted: api.recordingStatus === 204 });
   await api.recordingHeld;
   return new Response(null, { status: api.recordingStatus });
 }
@@ -1032,4 +1032,198 @@ test('tapping a finished point repeats it', () => withPage({}, async (page) => {
   await page.pressRow(1);
   await page.tick();
   assert.match(page.rowOfPoint(1), /TERAZ/);
+}));
+
+const appendLog = (api, text) => api.log.push(logEntry(api.log.length + 1, text));
+
+async function readStatusAndEntry(page, at, changes, text) {
+  appendLog(page.api, text);
+  await readStatus(page, at, changes);
+}
+
+async function savedReport(page) {
+  await page.press('save-report');
+  return page.textOf('report');
+}
+
+function assertContains(text, fragments) {
+  for (const fragment of fragments) assert.ok(text.includes(fragment), `no "${fragment}" in:\n${text}`);
+}
+
+test('the excerpt of point 2 keeps both ends', () => withPage({}, async (page) => {
+  page.keepOnlyPoint(2);
+  await readStatus(page, 0);
+  await readStatusAndEntry(page, 5000, { treadmill_connected: false, has_control: false }, 'Treadmill disconnected');
+  await readStatusAndEntry(page, 20000, { has_control: false }, 'Treadmill connected');
+  await readStatusAndEntry(page, 21000, { has_control: false },
+    'Treadmill in self-test (speed range 0), reconnecting');
+  await readStatusAndEntry(page, 22000, { has_control: false }, 'Treadmill max speed 1600');
+  await readStatusAndEntry(page, 23000, {}, 'Treadmill control granted [80 00 01]');
+  page.type('answer', 'nie');
+  await page.press('send-answer');
+  await readStatus(page, 24000);
+  assert.match(page.rowOfPoint(1), /ZALICZONY/);
+
+  assertContains(await savedReport(page), [
+    'Dziennik od pierwszego połączenia:',
+    '+0,0 s I Treadmill connected',
+    'Treadmill control granted [80 00 01]',
+  ]);
+}));
+
+test('an excerpt counts from the stop', () => withPage({}, async (page) => {
+  page.keepOnlyPoint(7);
+  await readStatus(page, 0, { speed_kmh: 1.6 });
+  await readStatus(page, 3000, { speed_kmh: 1.6 });
+  await readStatusAndEntry(page, 4000, { speed_kmh: 1.6 }, 'Treadmill stop');
+  await readStatus(page, 8000, { belt_stopped: true });
+  await readStatus(page, 20000);
+  await readStatus(page, 30000, { speed_kmh: 1.6 });
+  assert.deepEqual(page.api.commands, [STOP, SPEED_2_0]);
+
+  page.api.answersAt = { status: 31000, log: 31300 };
+  await readStatusAndEntry(page, 31000, { speed_kmh: 2 }, 'Treadmill max speed 1600');
+  assert.match(page.rowOfPoint(1), /ZALICZONY/);
+
+  assertContains(await savedReport(page),
+    ['Dziennik od Stop:', '+1,0 s I Treadmill stop', 'Treadmill max speed 1600']);
+}));
+
+// A treadmill whose state the test changes; its time and distance grow by 1 a second while it counts
+function fakeTreadmill({ api, clock }) {
+  const state = { ...BASE_STATUS, garmin_connected: true };
+  let counted = 0;
+  let countingSince;
+  const readCounter = () =>
+    counted + (countingSince === undefined ? 0 : Math.floor((clock.now - countingSince) / 1000));
+  api.status = () => json(200, { ...state, elapsed_s: readCounter(), distance_m: readCounter() });
+  return {
+    change: changes => Object.assign(state, changes),
+    log: text => appendLog(api, text),
+    startCounter: () => { countingSince = clock.now; },
+    stopCounter: () => {
+      counted = readCounter();
+      countingSince = undefined;
+    },
+  };
+}
+
+// Short steps, so that the page's own polls and ticks meet every change of the treadmill
+async function letPass({ clock }, seconds) {
+  for (let step = 0; step < seconds * 4; step++) {
+    await clock.advance(250);
+    // The poll outlasts the settling inside advance(), because the log answer settles too
+    await settle();
+  }
+}
+
+async function waitForCommand(page, expected) {
+  const sentBefore = page.api.commands.length;
+  for (let second = 0; second < 10 && page.api.commands.length === sentBefore; second += 0.25) {
+    await letPass(page, 0.25);
+  }
+  assert.deepEqual(page.api.commands.slice(sentBefore), [expected]);
+}
+
+async function tapWhenOffered(page, label) {
+  assert.equal(page.visibleTextOf('tap'), label);
+  await page.press('tap');
+}
+
+async function giveAnswer(page, question, text) {
+  assert.equal(page.visibleTextOf('question'), question);
+  page.type('answer', text);
+  await page.press('send-answer');
+}
+
+async function playPowerOn(page, treadmill) {
+  await letPass(page, 2);
+  treadmill.change({ treadmill_connected: false, has_control: false });
+  treadmill.log('Treadmill disconnected');
+  await letPass(page, 11);
+  await tapWhenOffered(page, 'Włączam');
+  await letPass(page, 4);
+  treadmill.change({ treadmill_connected: true });
+  treadmill.log('Treadmill connected');
+  await letPass(page, 1);
+  treadmill.log('Treadmill in self-test (speed range 0), reconnecting');
+  await letPass(page, 1);
+  treadmill.log('Treadmill max speed 1600');
+  await letPass(page, 1);
+  treadmill.change({ has_control: true });
+  treadmill.log('Treadmill control granted [80 00 01]');
+  await letPass(page, 2);
+  await giveAnswer(page, 'Czy bieżnia zachowywała się inaczej niż zwykle?', 'nie');
+}
+
+function startBelt(treadmill) {
+  treadmill.change({ speed_kmh: 1.6 });
+  treadmill.startCounter();
+}
+
+async function obeyCommand(page, treadmill, { command, changes }) {
+  await waitForCommand(page, command);
+  await letPass(page, 1);
+  treadmill.change(changes);
+}
+
+async function playCommandsAndConsoleStop(page, treadmill) {
+  await letPass(page, 10);
+  startBelt(treadmill);
+  await obeyCommand(page, treadmill, { command: SPEED_2_0, changes: { speed_kmh: 2 } });
+  await obeyCommand(page, treadmill, { command: SPEED_2_5, changes: { speed_kmh: 2.5 } });
+  await obeyCommand(page, treadmill, { command: INCLINE_2, changes: { incline_pct: 2 } });
+  await letPass(page, 2);
+  await tapWhenOffered(page, 'Stop wciśnięty');
+  await letPass(page, 2);
+  treadmill.stopCounter();
+  await letPass(page, 3);
+  treadmill.change({ speed_kmh: 0, belt_stopped: true });
+}
+
+async function playRestartAndPageStop(page, treadmill) {
+  await letPass(page, 12);
+  treadmill.change({ belt_stopped: false });
+  await letPass(page, 8);
+  startBelt(treadmill);
+  await waitForCommand(page, STOP);
+  await letPass(page, 5);
+  treadmill.change({ speed_kmh: 0, belt_stopped: true });
+  treadmill.stopCounter();
+  await letPass(page, 5);
+  treadmill.change({ belt_stopped: false });
+  await letPass(page, 8);
+  startBelt(treadmill);
+  await obeyCommand(page, treadmill, { command: SPEED_2_0, changes: { speed_kmh: 2 } });
+}
+
+async function playPauseAndWatch(page, treadmill) {
+  await letPass(page, 2);
+  await tapWhenOffered(page, 'Pauza wciśnięta');
+  await letPass(page, 5);
+  treadmill.change({ speed_kmh: 0, belt_stopped: true });
+  treadmill.stopCounter();
+  await letPass(page, 2);
+  await tapWhenOffered(page, 'Finish wybrany');
+  await letPass(page, 2);
+  await giveAnswer(page, 'Co pokazuje zegarek?', '2,0 km/h');
+  await letPass(page, 1);
+}
+
+test('a whole trial on a fake device ends with a saved report', () => withPage({}, async (page) => {
+  const treadmill = fakeTreadmill(page);
+
+  await playPowerOn(page, treadmill);
+  await playCommandsAndConsoleStop(page, treadmill);
+  await playRestartAndPageStop(page, treadmill);
+  await playPauseAndWatch(page, treadmill);
+
+  const reports = page.api.posts.filter(post => post.url.endsWith('-raport'));
+  assert.equal(reports.length, 1);
+  assertContains(reports[0].body, [
+    'Zaliczone: 7, oblane: 0, zanotowane: 2, niewykonane: 0',
+    '\n1. Firmware i połączenie: ZALICZONY\n',
+  ]);
+  // The recording may end the text with a line break
+  assert.equal(page.textOf('report').trimEnd(), reports[0].body.trimEnd());
 }));

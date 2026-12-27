@@ -757,3 +757,103 @@ test('point 7 fails on a rejection', () => {
 
   assertPointFails(7, [...PAGE_STOP_SENT, logEvent(3500, rejection)], rejection);
 });
+
+function assertPointNotes(number, events, now, measures) {
+  const judgement = judgePoint(number, events, now);
+
+  assert.equal(judgement.verdict, 'note');
+  assert.deepEqual(judgement.measures, measures);
+}
+
+const CONSOLE_PAUSE = [
+  statusEvent(0, { speed_kmh: 2 }),
+  tapEvent(10000, 'pause'),
+  statusEvent(15000, { belt_stopped: true }),
+];
+const PAUSE_TAPPED = until(CONSOLE_PAUSE, 10000);
+
+test('point 8 asks for the pause', () => {
+  const judgement = judgePoint(8, until(CONSOLE_PAUSE, 0), 200);
+
+  assert.equal(TRIAL_STEPS[7].title, 'Pauza na konsoli');
+  assert.equal(judgement.verdict, 'pending');
+  assert.equal(judgement.instruction, 'Wciśnij pauzę na konsoli i w tej samej chwili dotknij przycisku.');
+  assert.deepEqual(judgement.tap, { name: 'pause', label: 'Pauza wciśnięta' });
+});
+
+test('point 8 notes the stop state', () => {
+  assertPointNotes(8, CONSOLE_PAUSE, 15200,
+    ['Po pauzie panel pokazuje „pas stoi”', 'Od dotknięcia do „pas stoi”: 5,0 s']);
+});
+
+test('point 8 notes a missing stop state', () => {
+  assertPointNotes(8, [...PAUSE_TAPPED, statusEvent(20000, { speed_kmh: 2 })], 20100,
+    ['Po pauzie panel nie pokazuje „pas stoi” przez 10 s']);
+});
+
+test('point 8 notes zero speed', () => {
+  assertPointNotes(8, [...PAUSE_TAPPED, statusEvent(13000)], 13200,
+    ['Po pauzie prędkość spadła do 0 bez „pas stoi”']);
+});
+
+const STANDING_WITH_WATCH = statusEvent(0, { garmin_connected: true, belt_stopped: true });
+const FINISHED = [STANDING_WITH_WATCH, tapEvent(5000, 'finish')];
+
+test('point 9 needs a standing belt', () => {
+  const judgement = judgePoint(9, [statusEvent(0, { garmin_connected: true, speed_kmh: 2 })], 200);
+
+  assert.equal(TRIAL_STEPS[8].title, 'Zegarek po Stop');
+  assert.equal(judgement.verdict, 'pending');
+  assert.equal(judgement.instruction, 'Zatrzymaj pas z konsoli.');
+  assert.equal(judgement.tap, undefined);
+  assert.equal(judgement.question, undefined);
+});
+
+test('point 9 asks for Finish on a standing belt', () => {
+  for (const belt_stopped of [true, false]) {
+    const judgement = judgePoint(9, [statusEvent(0, { garmin_connected: true, belt_stopped })], 200);
+
+    assert.equal(judgement.verdict, 'pending');
+    assert.equal(judgement.instruction,
+      'Wybierz Finish na konsoli, nie zamykaj podsumowania i dotknij przycisku.');
+    assert.deepEqual(judgement.tap, { name: 'finish', label: 'Finish wybrany' });
+    assert.equal(judgement.question, undefined);
+  }
+});
+
+test('point 9 asks what the watch shows after Finish', () => {
+  const judgement = judgePoint(9, FINISHED, 5200);
+
+  assert.equal(judgement.verdict, 'pending');
+  assert.equal(judgement.question, 'Co pokazuje zegarek?');
+  assert.equal(judgement.tap, undefined);
+});
+
+test('a lost treadmill is not a standing belt', () => {
+  const judgement = judgePoint(9, [statusEvent(0, { garmin_connected: true, treadmill_connected: false })], 200);
+
+  assert.equal(judgement.verdict, 'error');
+  assert.deepEqual(judgement.reasons, ['Bieżnia się rozłączyła.']);
+  assert.equal(judgement.tap, undefined);
+});
+
+test('an empty answer in point 9 is noted', () => {
+  assertPointNotes(9, [...FINISHED, answerEvent(7000, '')], 7200, ['Zegarek: bez odpowiedzi']);
+});
+
+test('point 9 notes the answer', () => {
+  assertPointNotes(9, [...FINISHED, answerEvent(7000, '2,0 km/h do zamknięcia podsumowania')], 7200,
+    ['Zegarek: 2,0 km/h do zamknięcia podsumowania']);
+});
+
+test('point 9 can be skipped without a watch', () => {
+  const withoutWatch = statusEvent(0, { garmin_connected: false });
+
+  const judgement = judgePoint(9, [withoutWatch], 200);
+
+  assert.equal(judgement.verdict, 'pending');
+  assert.equal(judgement.instruction, 'Zegarek nie jest połączony. Połącz go jako czujnik albo pomiń punkt.');
+  assert.deepEqual(judgement.tap, { name: 'no_watch', label: 'Pomiń' });
+  assert.equal(judgement.question, undefined);
+  assertPointNotes(9, [withoutWatch, tapEvent(5000, 'no_watch')], 5200, ['Pominięto: zegarek niepołączony']);
+});
