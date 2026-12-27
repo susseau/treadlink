@@ -184,7 +184,9 @@ niej.
 
 Plik `tools/tablet-probe/treadlink_proxy_test.py`. Fałszywy TreadLink to osobny
 serwer HTTP na wolnym porcie, który zapisuje metodę, ścieżkę i treść każdego
-zapytania. Adres telefonu `127.0.0.1`, inny klient `127.0.0.2`.
+zapytania. Odpowiada tylko na zapytania zaprogramowane w teście; inne dostaje
+599 i oblewa test w `tearDown`. Adres telefonu `127.0.0.1`, inny klient
+`127.0.0.2`.
 
 - `test_status_answer_reaches_the_phone` — `GET /api/status`, TreadLink
   odpowiada 200 i `{"version":"0.1.32"}`; wynik: 200, ta sama treść,
@@ -194,8 +196,9 @@ zapytania. Adres telefonu `127.0.0.1`, inny klient `127.0.0.2`.
 - `test_control_body_is_forwarded` — `POST /api/control` z
   `{"action":"set_speed","speed_kmh":2}`; TreadLink dostaje te same bajty,
   telefon 200.
-- `test_control_conflict_keeps_its_status_and_body` — TreadLink odpowiada 409 i
-  `{"error":"no_control"}`; wynik: 409 i ta sama treść.
+- `test_control_conflict_keeps_its_status_and_body` — `POST /api/control` z
+  `{"action":"stop"}`, TreadLink odpowiada 409 i `{"error":"no_control"}`;
+  wynik: 409 i ta sama treść, a TreadLink dostał tę ścieżkę i treść.
 - `test_other_client_cannot_reach_treadlink` — `GET /api/status` i
   `POST /api/control` z `127.0.0.2`; wynik: 403, TreadLink nie dostał nic.
 - `test_other_api_paths_are_not_forwarded` — `GET /api/config`,
@@ -213,6 +216,12 @@ zapytania. Adres telefonu `127.0.0.1`, inny klient `127.0.0.2`.
   `TreadLink (127.0.0.1:<port>) nie odpowiada na GET /api/status:`.
 - `test_control_passes_while_all_trace_writes_are_taken` — 4 niedokończone
   `POST /log/s1`, potem `POST /api/control`; wynik: 200.
+- `test_command_line_takes_the_treadlink_address` — podproces
+  `trace_server.py <katalog> 127.0.0.1 <wolny port> 127.0.0.1:<port TreadLinka>`;
+  wynik: `GET /api/status` trafia do fałszywego TreadLinka; `tearDown` kończy
+  podproces.
+- `test_default_treadlink_address` — `make_server` bez zmiany atrybutu; wynik:
+  `treadlink` równe `tread.local`.
 - `test_pages_are_still_served` — `GET /ftms-trace.html` z `127.0.0.2`;
   wynik: 200.
 
@@ -324,9 +333,10 @@ Strona:
   nadpisania API nie rozróżnia, a w obu razach brakuje wpisów do oceny.
 - Wpisy z pierwszego odczytu dziennika po otwarciu strony idą tylko do zapisu,
   nie do zdarzeń punktu: powstały przed próbą.
-- Punkt dostaje tylko zdarzenia od swojego rozpoczęcia. Bieżący punkt to
-  pierwszy bez wyniku; `ok` i `note` zapisują wynik i od razu przechodzą dalej,
-  `error` zapisuje wynik i zatrzymuje się na punkcie.
+- Odpytanie należy w całości do punktu bieżącego w chwili dopisania, także to,
+  które dało jego wynik; następny punkt zaczyna się zaraz po nim, bez jego
+  zdarzeń. Bieżący punkt to pierwszy bez wyniku; `ok` i `note` zapisują wynik i
+  od razu przechodzą dalej, `error` zapisuje wynik i zatrzymuje się na punkcie.
 - Wiersz punktu pokazuje numer, tytuł i `ZALICZONY`, `OBLANY`, `ZANOTOWANY` albo
   `TERAZ`; tytuł punktu 1 to `Firmware i połączenie`.
 - `state` podaje błąd ostatniego nieudanego odpytania, a bez niego
@@ -402,9 +412,10 @@ git commit -m "tl-eo6: strona próby pokazuje wynik punktu 1 przez pośrednika"
 - Produkuje dwa zdarzenia: `{at, kind: 'tap', name}` i
   `{at, kind: 'answer', text}`.
 - Produkuje opcjonalne pole oceny `excerpt: {since, from, to}`: wycinek
-  dziennika do raportu, `since` to nazwa początku, `from` i `to` są w ms; gdy
-  koniec nie nastąpił, `to` to `Infinity`. Punkt 2 daje `since` równe
-  `pierwszego połączenia`, od pierwszego połączenia do sterowania.
+  dziennika do raportu, `since` to nazwa początku, `from` i `to` są w ms, oba
+  włącznie; `to` równe `Infinity` to koniec razem z wynikiem punktu. Punkt 2
+  daje `since` równe `pierwszego połączenia`, od pierwszego połączenia do
+  sterowania.
 - Produkuje dwa opcjonalne pola oceny: `tap: {name, label}` (strona pokazuje
   przycisk) i `question: string` (strona pokazuje pole tekstowe). Brak pola
   chowa element.
@@ -446,8 +457,19 @@ Plik `tools/tablet_probe_trial_steps.test.mjs`, punkt 2, tytuł
 - `offers the power-on tap after the countdown` — zdarzenia do 5 s, `now` 15 s;
   instrukcja `Włącz bieżnię i w tej samej chwili dotknij przycisku.`, `tap`
   równe `{name: 'power_on', label: 'Włączam'}`.
-- `a log break counts as switched off` — `unreachable` w 5 s, `log_break` w 7 s,
-  bez `Treadmill disconnected`; `now` 8 s; instrukcja
+- `a status read just before the switch-off is not a return` — status z
+  `treadmill_connected: true` w 5,0 s i z tego samego odpytania wpis
+  `Treadmill disconnected` w 5,1 s, w 5,6 s kolejny status `true`, w 6,1 s
+  `false`; `now` 8 s; wynik: `pending`, instrukcja
+  `Poczekaj z włączeniem jeszcze 8 s.`
+- `a status that returns too early fails` — `treadmill_connected: false` w 5 s,
+  `true` w 9 s, bez wpisów; wynik: `error`, powód
+  `Bieżnia połączyła się 4,0 s po wyłączeniu, potrzeba 10 s.`
+- `a log break without lost connection fails` — `log_break` w 5 s bez
+  `unreachable`, status dalej `treadmill_connected: true`; wynik: `error`, powód
+  `Dziennik stracił ciągłość: TreadLink mógł się uruchomić ponownie.`
+- `a log break after a lost connection counts as switched off` — `unreachable` w
+  5 s, `log_break` w 7 s, bez `Treadmill disconnected`; `now` 8 s; instrukcja
   `Poczekaj z włączeniem jeszcze 7 s.` i ostrzeżenie
   `Dziennik stracił ciągłość: TreadLink mógł się uruchomić ponownie.`
 - `switching on too early fails` — `Treadmill connected` w 14,9 s; wynik:
@@ -500,12 +522,15 @@ Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktu 2.
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
 - Wyłączenie to pierwsze z trzech: status z `treadmill_connected: false`, wpis
-  `Treadmill disconnected`, zdarzenie `log_break`; to ostatnie z chwilą
-  pierwszego `unreachable` tuż przed nim, jeśli było.
-- Za wczesne połączenie to wpis `Treadmill connected` albo status z
-  `treadmill_connected: true` przed upływem 10 s od wyłączenia. Dotknięcie
-  `power_on` liczy się tylko po odliczaniu, a wpisy tylko od pierwszego
-  połączenia po nim.
+  `Treadmill disconnected`, zdarzenie `log_break` tuż po `unreachable`, z chwilą
+  pierwszego z tych `unreachable`: TreadLink zasilany z bieżni gaśnie razem z
+  nią. `log_break` bez `unreachable` oblewa punkt, bo mógł zgubić wymagane
+  wpisy. Odliczanie zaokrągla resztę sekund w górę.
+- Połączenie po wyłączeniu to wpis `Treadmill connected` albo status z
+  `treadmill_connected: true` po statusie z `false`; status `true` bez
+  wcześniejszego `false` go nie dowodzi. Połączenie przed upływem 10 s od
+  wyłączenia oblewa punkt. Dotknięcie `power_on` liczy się tylko po odliczaniu,
+  a wpisy tylko od pierwszego połączenia po nim.
 - Pierwsze połączenie, autotest, zakres i sterowanie szukane są po wyłączeniu, a
   trzy ostatnie w tej kolejności. Sterowanie to wpis `Treadmill control granted`
   z opcjonalnym `after <n> attempts` i odpowiedzią `[80 00 01]`.
@@ -629,6 +654,11 @@ s; 8 s `speed_kmh: 2.5`, `incline_pct: 2`.
 - `the known incline answer does not excuse a missing incline` — ten sam wpis,
   `incline_pct` zostaje 0, `now` 17,1 s; wynik: `error`, powód
   `Nachylenie 2% nie weszło w 10 s.`, a wpis zostaje ostrzeżeniem.
+- `values reached exactly at the limit pass` — 2,5 km/h w 18,0 s, komenda
+  nachylenia w 21 s, 2% w 31,0 s; wynik: `ok`.
+- `values reached after the limit fail` — pierwszy status 2,5 km/h w 18,1 s;
+  powód `Prędkość 2,5 km/h nie weszła w 15 s.`; w drugim przebiegu pierwsze 2% w
+  17,1 s; powód `Nachylenie 2% nie weszło w 10 s.`
 - `the known incline answer before the incline command fails` — wpis
   `Treadmill rejected [03 14 00]: [80 03 04 00 00]` w 3,5 s; wynik: `error`,
   powód to ten wpis.
@@ -708,7 +738,8 @@ Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktów 3 i 4.
   pierwszy taki status po statusie z prędkością 0.
 - Prędkość weszła, gdy status po komendzie różni się od celu najwyżej o 0,15
   km/h; nachylenie, gdy o najwyżej 0,05. Limity: 15 s na prędkość, 10 s na
-  nachylenie, liczone od `at` komendy.
+  nachylenie, włącznie. Decyduje `at` pierwszego pasującego statusu minus `at`
+  komendy, nie chwila oceny; tak samo w punkcie 7.
 - `Pas stanął w trakcie punktu.` pada, gdy prędkość 0 przyjdzie po ruszeniu, w
   punkcie 3 i 4.
 - Wpisy `Pominięto prędkość` i `Bieżnia nie przyjęła prędkości` oblewają punkty
@@ -815,7 +846,7 @@ podanej chwili.
   `['Od dotknięcia do „pas stoi”: 5,0 s', 'Od zatrzymania licznika (plus 2 s) do
   „pas stoi”: 5,0 s', 'Dystans w postoju: 110 m']`.
 - `point 5 excerpt starts at the tap` — przebieg wzorcowy; `excerpt` równe
-  `{since: 'Stop', from: 10000, to: 25000}`; bez dotknięcia `from` to 10000,
+  `{since: 'Stop', from: 10000, to: Infinity}`; bez dotknięcia `from` to 10000,
   czyli ostatnia zmiana `elapsed_s` minus 2 s.
 - `point 5 accepts the shorter time` — dotknięcie w 8 s; pomiary 7,0 s i 5,0 s;
   wynik: `ok`.
@@ -848,8 +879,8 @@ podanej chwili.
 - `point 5 fails on zero speed without the stop state` — 13 s prędkość 0,
   `belt_stopped: false`; powód `Prędkość spadła do 0 bez „pas stoi”.`
 
-Punkt 6, tytuł `Ponowny start`; przebieg: 0 s `belt_stopped: true`; 10 s
-prędkość 0, `belt_stopped: false`; 20 s prędkość 1.6.
+Punkt 6, tytuł `Ponowny start`; przebieg: 0 s `belt_stopped: true` i prędkość 0;
+10 s prędkość 0, `belt_stopped: false`; 20 s prędkość 1.6.
 
 - `point 6 asks to close the summary and start` — do 0 s; instrukcja
   `Zamknij podsumowanie i uruchom pas z konsoli.`
@@ -863,12 +894,12 @@ prędkość 0, `belt_stopped: false`; 20 s prędkość 1.6.
   `pending`.
 - `point 6 fails when the belt stops again` — prędkość 0, `belt_stopped: false`
   w 22 s; powód `Pas stanął w ciągu 3 s od startu.`
-- `point 6 fails when the stop state comes back` — `belt_stopped: true` w 22 s;
-  powód `„Pas stoi” wróciło po ruszeniu pasa.`
+- `point 6 fails when the stop state comes back` — `belt_stopped: true` i
+  prędkość 0 w 22 s; jedyny powód `„Pas stoi” wróciło po ruszeniu pasa.`
 
 Punkt 7, tytuł `Stop ze strony`; przebieg: 0 s prędkość 1.6; komenda `stop` w 3
-s; 8 s `belt_stopped: true`; 20 s prędkość 0, `belt_stopped: false`; 30 s
-prędkość 1.6; komenda 2,0 w 30 s; 31 s prędkość 2.
+s; 8 s `belt_stopped: true` i prędkość 0; 20 s prędkość 0,
+`belt_stopped: false`; 30 s prędkość 1.6; komenda 2,0 w 30 s; 31 s prędkość 2.
 
 - `point 7 announces the stop` — do 0 s; `send` równe
   `{command: {action: 'stop'}, dueAt: 3000}`.
@@ -878,12 +909,12 @@ prędkość 1.6; komenda 2,0 w 30 s; 31 s prędkość 2.
   `{command: {action: 'set_speed', speed_kmh: 2}, dueAt: 30000}`.
 - `point 7 passes with both times` — przebieg wzorcowy; wynik: `ok`, `measures`
   równe `['Od Stop do „pas stoi”: 5,0 s', 'Prędkość 2,0 km/h po 1,0 s']`.
-- `point 7 excerpt runs from the stop to the speed` — przebieg wzorcowy;
-  `excerpt` równe `{since: 'Stop', from: 3000, to: 31000}`.
-- `point 7 accepts exactly 6 s` — `belt_stopped: true` w 9 s; do 9 s: `pending`
-  z instrukcją ponownego startu.
-- `point 7 fails when the stop takes too long` — `belt_stopped: true` dopiero w
-  9,5 s; powód `„Pas stoi” po 6,5 s, limit 6 s.`
+- `point 7 excerpt runs from the stop to the result` — przebieg wzorcowy;
+  `excerpt` równe `{since: 'Stop', from: 3000, to: Infinity}`.
+- `point 7 accepts exactly 6 s` — `belt_stopped: true` i prędkość 0 dopiero w 9
+  s; do 9 s: `pending` z instrukcją ponownego startu.
+- `point 7 fails when the stop takes too long` — `belt_stopped: true` i prędkość
+  0 dopiero w 9,5 s; powód `„Pas stoi” po 6,5 s, limit 6 s.`
 - `point 7 fails when the stop does not work` — prędkość dalej 1.6, `now` 13,1
   s; powód `Brak „pas stoi” 10 s po Stop.`
 - `point 7 fails on a skipped speed` — wpis
@@ -997,7 +1028,7 @@ wcześniejszych punktów.
 
 Plik `tools/tablet_probe_trial_steps.test.mjs`. Punkt 8, tytuł
 `Pauza na konsoli`; przebieg: 0 s prędkość 2, 10 s dotknięcie `pause`, 15 s
-`belt_stopped: true`.
+`belt_stopped: true` i prędkość 0.
 
 - `point 8 asks for the pause` — do 0 s; instrukcja
   `Wciśnij pauzę na konsoli i w tej samej chwili dotknij przycisku.`, `tap`
@@ -1070,17 +1101,22 @@ Zaliczone: 2, oblane: 1, zanotowane: 1, niewykonane: 1
 Plik `tools/tablet_probe_trial_page.test.mjs`:
 
 - `an excerpt counts from the stop` — punkt 7 zaliczony, `stop` wysłany 3 s po
-  rozpoczęciu, wpis `Treadmill stop` odebrany 1 s po nim; wynik: raport zawiera
-  `Dziennik od Stop:` i `+1,0 s I Treadmill stop`.
+  rozpoczęciu, wpis `Treadmill stop` odebrany 1 s po nim; status z prędkością 2
+  kończący punkt i wpis `Treadmill max speed 1600` z tego samego odpytania,
+  odebrany 300 ms po nim; wynik: raport zawiera `Dziennik od Stop:`,
+  `+1,0 s I Treadmill stop` i ten drugi wpis.
 - `a whole trial on a fake device ends with a saved report` — zegarek połączony,
   odpytanie co 500 ms, przebieg według listy pod przypadkami; wynik: `POST` na
   ścieżkę zakończoną `-raport`, w treści
   `Zaliczone: 7, oblane: 0, zanotowane: 2, niewykonane: 0`, ten sam tekst w
   `report`.
+- `a retry after progress saves the current report` — po całej próbie
+  powtórzenie punktu 1, zapis raportu dostaje 413, punkt 1 dostaje wynik; wynik:
+  następny `POST` i `report` mają `niewykonane: 0`.
 - `an unsaved report can be saved again` — `POST` raportu odpowiada 413; `state`
   zawiera `Raport nie zapisany: HTTP 413`; po
   `getElementById('save-report').onclick()` i 204 `state` zawiera
-  `Raport zapisany`; drugi zapis ma tę samą treść.
+  `Raport zapisany`; bez zmian w próbie drugi zapis ma tę samą treść.
 - `a report before the first status lists nine pending points` —
   `getElementById('save-report').onclick()` przed `poll()`; wynik: treść zawiera
   `Firmware: nieznana` i
@@ -1089,6 +1125,15 @@ Plik `tools/tablet_probe_trial_page.test.mjs`:
   powtórzenie punktu 1 i zapis raportu; wynik:
   `1. Firmware i połączenie: NIEWYKONANY`; po nowym wyniku strona sama zapisuje
   raport raz.
+
+Test całej próby używa atrapy z tego samego pliku: fałszywe `/api/status` i
+`/api/log` zwracają stan ustawiony przez test, `POST /api/control` zapisuje
+komendę i daje 200, a test przesuwa zegar strony i odpala jej `setTimeout`.
+Status bazowy: `treadmill_connected: true`, `has_control: true`,
+`belt_stopped: false`, `speed_kmh: 0`, `distance_m: 0`, `elapsed_s: 0`,
+`incline_pct: 0`, `version: '0.1.32'`. Czynności: `onclick()` na `tap`,
+`send-answer` (tekst w `answer.value`), `stop`, `next` i `save-report`; punkt
+powtarza `onclick()` jego wiersza w `steps`, gdy `confirm` zwraca `true`.
 
 Przebieg całej próby na fałszywym API. Kolumna „po” liczy się od poprzedniego
 wiersza; pole trzyma wartość do następnej zmiany. `v` to `speed_kmh`, `stop` to
@@ -1161,7 +1206,9 @@ Oczekiwany wynik: kod niezerowy, bo nie ma `trial-report.js` ani punktów 8 i 9.
   `Raport zapisany` albo `Raport nie zapisany: <HTTP kod lub tekst wyjątku>`, a
   ponowienie jest ręczne. Serwer dopisuje, więc kolejny raport ląduje pod
   poprzednim.
-- `save-report` widać przez całą próbę: zapisuje też raport niepełnej próby.
+- `save-report` widać przez całą próbę. Każdy zapis buduje raport od nowa z
+  bieżących wyników, także ponowienie po odmowie; `report` pokazuje treść
+  ostatniego zapisu, udanego albo nie.
 
 Test raportu w CI i bramce: w `.github/workflows/build.yml:27` i w `gates.check`
 (`.aby/settings.json:41`) po
