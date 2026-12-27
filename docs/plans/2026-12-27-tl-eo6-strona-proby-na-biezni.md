@@ -497,6 +497,8 @@ Plik `tools/tablet_probe_trial_steps.test.mjs`, punkt 2, tytuł
   wynik: `ok`, `measures` równe
   `['Od dotknięcia „Włączam” do sterowania: 12,0 s', 'Od pierwszego połączenia
   do sterowania: 8,0 s', 'Obserwacja: nie']`.
+- `an empty answer in point 2 is noted` — przebieg i pusta odpowiedź; wynik:
+  `ok`, ostatni pomiar `Obserwacja: bez uwag`.
 - `point 2 excerpt runs from the connection to control` — przebieg wzorcowy;
   `excerpt` równe `{since: 'pierwszego połączenia', from: 20000, to: 28000}`.
 - `without the tap reports only the observed time` — przebieg bez dotknięcia;
@@ -724,11 +726,17 @@ Plik `tools/tablet_probe_trial_page.test.mjs`:
   `TRIAL_STEPS` z `send` `{command: {action: 'stop'}, dueAt}`: `Za 2 s: Stop`, a
   po 409 `command_failed` z tą komendą.
 - `no command goes out on stale data` — ostatni status sprzed 2,1 s, `dueAt`
-  minął; wynik: brak `POST`; po świeżym statusie z jadącym pasem komenda idzie.
+  minął; wynik: brak `POST`, `state` zawiera
+  `Komenda czeka: brak świeżego odczytu`; po świeżym statusie z jadącym pasem
+  komenda idzie, a tekst znika.
 - `no command goes out without connection, control or a moving belt` — w trakcie
   odliczania punktu 4 świeży status ma kolejno `treadmill_connected: false`,
   `has_control: false`, `speed_kmh: 0`, a w czwartym przebiegu ostatnie
-  odpytanie jest nieudane; wynik: za każdym razem brak `POST`.
+  odpytanie jest nieudane; wynik: za każdym razem brak `POST`, a gdy termin
+  minął i punkt trwa, `state` zawiera dla `has_control: false`
+  `Komenda czeka: brak sterowania`, a dla nieudanego odpytania
+  `Komenda czeka: brak świeżego odczytu`. Rozłączenie i prędkość 0 oblewają
+  punkt.
 - `STOP during a command is repeated after its answer` — `POST` prędkości wisi,
   dotknięcie STOP; trzy przebiegi: prędkość kończy się 200, HTTP 502 i wyjątkiem
   `fetch`; wynik za każdym razem: `stop` idzie od razu, a po zakończeniu
@@ -744,8 +752,10 @@ Plik `tools/tablet_probe_trial_page.test.mjs`:
 - `a refused STOP is shown` — `/api/control` odpowiada 409; `state` zawiera
   `STOP nie poszedł: HTTP 409: no_control. Zatrzymaj pas z konsoli!`
 - `the STOP warning stays while the belt moves` — odrzucony STOP, potem `tick()`
-  i udany `poll()` z prędkością 2; ostrzeżenie zostaje; po statusie z prędkością
-  0 znika.
+  i udany `poll()` z prędkością 2; ostrzeżenie zostaje; zostaje też po statusie
+  z `treadmill_connected: false` i prędkością 0, a znika po
+  `treadmill_connected: true` i prędkości 0. To samo dla
+  `Komenda bez potwierdzenia`.
 - `next leaves a failed point` — po `OBLANY` `getElementById('next').onclick()`;
   wynik: `TERAZ` ma następny punkt.
 - `tapping a finished point repeats it` — `onclick` wiersza punktu 1 z `confirm`
@@ -780,10 +790,13 @@ Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktów 3 i 4.
   odpytanie się udało, a jego status ma najwyżej 2 s i pokazuje
   `treadmill_connected`, `has_control` i prędkość większą od 0. Bez tego komenda
   czeka, a `state` podaje do jej wysłania `Komenda czeka:` i pierwszy brak:
-  `brak świeżego odczytu`, `bieżnia niepołączona`, `brak sterowania` albo
-  `pas stoi`. Komenda nie jest ponawiana.
+  `brak świeżego odczytu` albo `brak sterowania`; rozłączenie i stojący pas
+  zamykają punkt, więc tekstu nie mają. Komenda nie jest ponawiana.
 - `STOP nie poszedł…` i `Komenda bez potwierdzenia…` zostają w `state` do
-  pierwszego późniejszego statusu z prędkością 0.
+  pierwszego późniejszego statusu z `treadmill_connected: true` i prędkością 0.
+  Bez połączenia z bieżnią API zawsze podaje prędkość 0, choć pas może jechać.
+- Z tego samego powodu `interruption` ma pierwszeństwo przed każdą oceną
+  prędkości, a `beltStart` pomija statusy z `treadmill_connected: false`.
 - STOP jest widoczny przez całą próbę, duży i czerwony, i idzie także wtedy, gdy
   inna komenda jest w drodze. Zdarzenie `emergency_stop` powstaje od razu po
   dotknięciu, przed odpowiedzią. Ręczny STOP nie sprawdza żadnych warunków.
@@ -981,6 +994,8 @@ Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktów 5-7.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
+- `interruption` ma pierwszeństwo przed oceną prędkości: bez połączenia z
+  bieżnią API podaje prędkość 0, choć pas może jechać.
 - `Pas stoi` to `belt_stopped: true` i prędkość 0 w tym samym statusie. Status z
   `belt_stopped: true` i prędkością większą od 0 oblewa punkty 5, 6 i 7.
 - Punkty 5 i 7 zaczynają od jadącego pasa; gdy stoi, instrukcja to
@@ -1103,6 +1118,10 @@ Punkt 9, tytuł `Zegarek po Stop`.
   `tap` równe `{name: 'finish', label: 'Finish wybrany'}`, brak `question`.
 - `point 9 asks what the watch shows after Finish` — jak wyżej i dotknięcie
   `finish` w 5 s; `question` równe `Co pokazuje zegarek?`, brak `tap`.
+- `a lost treadmill is not a standing belt` — `treadmill_connected: false` i
+  prędkość 0; wynik: `error`, powód `Bieżnia się rozłączyła.`, brak `tap`.
+- `an empty answer in point 9 is noted` — `finish` w 5 s, pusta odpowiedź w 7 s;
+  wynik: `note`, `measures` równe `['Zegarek: bez odpowiedzi']`.
 - `a moving belt cancels Finish` — po dotknięciu `finish` w 5 s status z
   prędkością 2 w 6 s; instrukcja `Zatrzymaj pas z konsoli.`, brak `question`; po
   prędkości 0 w 9 s znów `tap` `finish`.
@@ -1241,7 +1260,9 @@ Oczekiwany wynik: kod niezerowy, bo nie ma `trial-report.js` ani punktów 8 i 9.
   `pas stoi` albo prędkość 0 bez limitu czasu i nie podaje pomiaru od
   dotknięcia.
 - W punktach 8 i 9 wpisy `Treadmill rejected` są ostrzeżeniami: oba punkty tylko
-  zapisują obserwację. `interruption` działa w obu; po niej wynik to `error`.
+  zapisują obserwację. `interruption` działa w obu i ma pierwszeństwo przed
+  oceną prędkości: bez połączenia z bieżnią API podaje prędkość 0, choć pas może
+  jechać. Po niej wynik to `error`.
 - W punkcie 9 dotknięcie `finish` liczy się, gdy od niego nie było statusu z
   prędkością większą od 0, a odpowiedź, gdy przyszła po takim dotknięciu. Pusta
   odpowiedź zapisuje się jako `bez odpowiedzi`.
