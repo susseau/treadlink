@@ -264,6 +264,8 @@ Test ładuje skrypty wskazane przez `<script src>` strony, w kolejności z HTML.
 - `other text under the same id breaks the log` — drugie odpytanie (`after=6`)
   daje pod id 7 tekst `TreadLink ready`; wynik: zapytanie `after=0` i zdarzenie
   `log_break`.
+- `an empty log from the start is not a break` — dwa odpytania z pustym
+  dziennikiem; wynik: oba pytają `after=0`, brak `log_break`.
 - `skipped entries break the log` — drugie odpytanie (`after=6`) daje wpisy od
   id 60; wynik: zdarzenie `log_break`, a po nim te wpisy, każdy raz.
 - `status keeps its own time` — status odebrany w 5800 ms, dziennik w 6300 ms;
@@ -323,14 +325,17 @@ Strona:
 - Lista jest uporządkowana po `at`, a przy równych `at` po kolejności dopisania;
   zdarzenie z wcześniejszym `at` trafia na swoje miejsce. Ocena najpierw szuka w
   całej liście punktu wpisów, które oblewają, a dopiero potem daje `ok`; wynik
-  utrwala się po dopisaniu całego odpytania.
+  utrwala się tylko po dopisaniu całego odpytania albo jego błędu, a od razu
+  jedynie po STOP. `tick()` w trakcie odpytania odświeża widok i wysyła należną
+  komendę, ale nie zamyka punktu.
 - Następne odpytanie rusza 500 ms po końcu poprzedniego. `tick()` idzie po
   każdym odpytaniu i co 250 ms.
 - Dziennik: zapytanie `after=<ostatnie id - 1>`, więc odpowiedź zaczyna się od
-  ostatniego znanego wpisu; bez znanego wpisu `after=0`. Pusta odpowiedź, inny
-  tekst pod ostatnim id albo pierwszy wpis z większym id to utrata ciągłości:
-  dopisz `log_break`, zapytaj `after=0` i weź wszystkie wpisy. Restartu od
-  nadpisania API nie rozróżnia, a w obu razach brakuje wpisów do oceny.
+  ostatniego znanego wpisu; bez znanego wpisu `after=0`, a pusta odpowiedź nic
+  wtedy nie znaczy. Gdy strona zna ostatni wpis, pusta odpowiedź, inny tekst pod
+  ostatnim id albo pierwszy wpis z większym id to utrata ciągłości: dopisz
+  `log_break`, zapytaj `after=0` i weź wszystkie wpisy. Restartu od nadpisania
+  API nie rozróżnia, a w obu razach brakuje wpisów do oceny.
 - Wpisy z pierwszego odczytu dziennika po otwarciu strony idą tylko do zapisu,
   nie do zdarzeń punktu: powstały przed próbą.
 - Odpytanie należy w całości do punktu bieżącego w chwili dopisania, także to,
@@ -339,8 +344,9 @@ Strona:
   od razu przechodzą dalej, `error` zapisuje wynik i zatrzymuje się na punkcie.
 - Wiersz punktu pokazuje numer, tytuł i `ZALICZONY`, `OBLANY`, `ZANOTOWANY` albo
   `TERAZ`; tytuł punktu 1 to `Firmware i połączenie`.
-- `state` podaje błąd ostatniego nieudanego odpytania, a bez niego
-  `treadmill_connected`, prędkość, dystans i `pas stoi`.
+- `state` podaje `treadmill_connected`, prędkość, dystans i `pas stoi` z
+  ostatniego statusu, a pod nimi komunikaty, każdy w swoim wierszu, naraz. Błąd
+  odpytania znika po następnym udanym, a błąd zapisu przebiegu po 204.
 - Sesja zapisu to `tl-no5-` i czas ISO z myślnikami zamiast `:` i `.`. Każde
   zdarzenie, także z późniejszych tasków, i każdy wynik punktu to wiersz: `at` w
   pełnych ms, godzina, rodzaj, JSON.
@@ -457,6 +463,15 @@ Plik `tools/tablet_probe_trial_steps.test.mjs`, punkt 2, tytuł
 - `offers the power-on tap after the countdown` — zdarzenia do 5 s, `now` 15 s;
   instrukcja `Włącz bieżnię i w tej samej chwili dotknij przycisku.`, `tap`
   równe `{name: 'power_on', label: 'Włączam'}`.
+- `a device that goes dark with the treadmill is guided on` — same `unreachable`
+  od 5 s co 0,5 s; `now` 6,9 s: `Wyłącz bieżnię wyłącznikiem.`; `now` 8 s:
+  `Poczekaj z włączeniem jeszcze 7 s.`; `now` 15 s: `tap` `power_on`; dotknięcie
+  w 16 s, w 20 s `log_break`, potem wpisy przebiegu wzorcowego od 20 s i
+  odpowiedź; wynik: `ok`, pierwszy pomiar
+  `Od dotknięcia „Włączam” do sterowania: 12,0 s`.
+- `a short network gap is not a switch-off` — `unreachable` od 5 do 8 s, w 8,5 s
+  status z `treadmill_connected: true` bez `log_break`; wynik: `pending`,
+  instrukcja `Wyłącz bieżnię wyłącznikiem.`
 - `a status read just before the switch-off is not a return` — status z
   `treadmill_connected: true` w 5,0 s i z tego samego odpytania wpis
   `Treadmill disconnected` w 5,1 s, w 5,6 s kolejny status `true`, w 6,1 s
@@ -524,8 +539,11 @@ Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktu 2.
 - Wyłączenie to pierwsze z trzech: status z `treadmill_connected: false`, wpis
   `Treadmill disconnected`, zdarzenie `log_break` tuż po `unreachable`, z chwilą
   pierwszego z tych `unreachable`: TreadLink zasilany z bieżni gaśnie razem z
-  nią. `log_break` bez `unreachable` oblewa punkt, bo mógł zgubić wymagane
-  wpisy. Odliczanie zaokrągla resztę sekund w górę.
+  nią. Dopóki łączności brak, wyłączeniem jest już ciąg `unreachable` trwający 2
+  s, liczony od pierwszego; gdy wróci bez `log_break` i ze statusem
+  `treadmill_connected: true`, była to przerwa sieci, a odliczanie i dotknięcie
+  z niej przepadają. `log_break` bez `unreachable` oblewa punkt, bo mógł zgubić
+  wymagane wpisy. Odliczanie zaokrągla resztę sekund w górę.
 - Połączenie po wyłączeniu to wpis `Treadmill connected` albo status z
   `treadmill_connected: true` po statusie z `false`; status `true` bez
   wcześniejszego `false` go nie dowodzi. Połączenie przed upływem 10 s od
@@ -696,8 +714,15 @@ Plik `tools/tablet_probe_trial_page.test.mjs`:
 - `a due command is posted once` — punkt 3 dochodzi do `send`; kilka `tick()` w
   trakcie wysyłania; wynik: jedno `POST /api/control` z
   `{"action":"set_speed","speed_kmh":2}`.
+- `a value read in time is not lost to a slow log` — komenda 2,5 w 3 s, status
+  2,5 odebrany w 17,9 s, `tick()` w 18,1 s, dziennik w 18,3 s; wynik: punkt 4
+  nie ma `OBLANY` i zapowiada nachylenie.
 - `the countdown is shown before the command` — punkt 4, 1 s po ruszeniu;
   `instruction` zawiera `Za 2 s: 2,5 km/h`, brak `POST`.
+- `incline and stop have their own names` — punkt 4 na 2 s przed nachyleniem;
+  `instruction` zawiera `Za 2 s: nachylenie 2%`. Punkt podstawiony w
+  `TRIAL_STEPS` z `send` `{command: {action: 'stop'}, dueAt}`: `Za 2 s: Stop`, a
+  po 409 `command_failed` z tą komendą.
 - `no command goes out on stale data` — ostatni status sprzed 2,1 s, `dueAt`
   minął; wynik: brak `POST`; po świeżym statusie z jadącym pasem komenda idzie.
 - `no command goes out without connection, control or a moving belt` — w trakcie
@@ -718,6 +743,9 @@ Plik `tools/tablet_probe_trial_page.test.mjs`:
   wiersz punktu zawiera `OBLANY`.
 - `a refused STOP is shown` — `/api/control` odpowiada 409; `state` zawiera
   `STOP nie poszedł: HTTP 409: no_control. Zatrzymaj pas z konsoli!`
+- `the STOP warning stays while the belt moves` — odrzucony STOP, potem `tick()`
+  i udany `poll()` z prędkością 2; ostrzeżenie zostaje; po statusie z prędkością
+  0 znika.
 - `next leaves a failed point` — po `OBLANY` `getElementById('next').onclick()`;
   wynik: `TERAZ` ma następny punkt.
 - `tapping a finished point repeats it` — `onclick` wiersza punktu 1 z `confirm`
@@ -739,7 +767,7 @@ Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktów 3 i 4.
 - Prędkość weszła, gdy status po komendzie różni się od celu najwyżej o 0,15
   km/h; nachylenie, gdy o najwyżej 0,05. Limity: 15 s na prędkość, 10 s na
   nachylenie, włącznie. Decyduje `at` pierwszego pasującego statusu minus `at`
-  komendy, nie chwila oceny; tak samo w punkcie 7.
+  komendy, nie chwila oceny.
 - `Pas stanął w trakcie punktu.` pada, gdy prędkość 0 przyjdzie po ruszeniu, w
   punkcie 3 i 4.
 - Wpisy `Pominięto prędkość` i `Bieżnia nie przyjęła prędkości` oblewają punkty
@@ -751,7 +779,11 @@ Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktów 3 i 4.
 - Strona wysyła, gdy `now >= dueAt`, żadna komenda nie jest w drodze, ostatnie
   odpytanie się udało, a jego status ma najwyżej 2 s i pokazuje
   `treadmill_connected`, `has_control` i prędkość większą od 0. Bez tego komenda
-  czeka, a `state` podaje brakujący warunek. Komenda nie jest ponawiana.
+  czeka, a `state` podaje do jej wysłania `Komenda czeka:` i pierwszy brak:
+  `brak świeżego odczytu`, `bieżnia niepołączona`, `brak sterowania` albo
+  `pas stoi`. Komenda nie jest ponawiana.
+- `STOP nie poszedł…` i `Komenda bez potwierdzenia…` zostają w `state` do
+  pierwszego późniejszego statusu z prędkością 0.
 - STOP jest widoczny przez całą próbę, duży i czerwony, i idzie także wtedy, gdy
   inna komenda jest w drodze. Zdarzenie `emergency_stop` powstaje od razu po
   dotknięciu, przed odpowiedzią. Ręczny STOP nie sprawdza żadnych warunków.
@@ -760,6 +792,10 @@ Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktów 3 i 4.
   zakończeniu wiszącej komendy, także błędem, bo mogła dotrzeć po pierwszym.
 - Błąd komendy to `HTTP <kod>: <pole error odpowiedzi>`, a bez odpowiedzi tekst
   wyjątku.
+- Nazwy komend w zapowiedzi `Za <n> s: <nazwa>` i w powodzie
+  `Komenda <nazwa> nie poszła: <błąd>`: `2,5 km/h` (prędkość z jednym miejscem),
+  `nachylenie 2%` i `Stop`. Strona obsługuje w `send` także `{action: 'stop'}`;
+  punkt z taką komendą dochodzi w Tasku 4.
 - `next` widać tylko przy oblanym punkcie. Powtórzenie punktu kasuje jego wynik;
   po nim strona wraca do pierwszego punktu bez wyniku.
 
@@ -884,6 +920,10 @@ Punkt 6, tytuł `Ponowny start`; przebieg: 0 s `belt_stopped: true` i prędkoś�
 
 - `point 6 asks to close the summary and start` — do 0 s; instrukcja
   `Zamknij podsumowanie i uruchom pas z konsoli.`
+- `point 6 asks to stop a moving belt first` — pierwszy status ma prędkość 2 i
+  `belt_stopped: false`; `pending`, instrukcja
+  `Zatrzymaj pas i zamknij podsumowanie na konsoli.`; po prędkości 0 zwykła
+  instrukcja startu.
 - `point 6 waits 3 s after the start` — do 20 s, `now` 22 s; `pending`.
 - `point 6 passes when the belt keeps moving` — status 1.6 w 23 s; wynik: `ok`,
   `measures` równe `['Prędkość po starcie: 1,6 km/h']`.
@@ -915,8 +955,16 @@ s; 8 s `belt_stopped: true` i prędkość 0; 20 s prędkość 0,
   s; do 9 s: `pending` z instrukcją ponownego startu.
 - `point 7 fails when the stop takes too long` — `belt_stopped: true` i prędkość
   0 dopiero w 9,5 s; powód `„Pas stoi” po 6,5 s, limit 6 s.`
+- `point 7 fails when the stop is refused` — `command_failed` z komendą `stop` i
+  `error` równym `HTTP 409: no_control`; powód
+  `Komenda Stop nie poszła: HTTP 409: no_control`.
 - `point 7 fails when the stop does not work` — prędkość dalej 1.6, `now` 13,1
   s; powód `Brak „pas stoi” 10 s po Stop.`
+- `point 7 accepts 2.0 exactly at the limit` — pierwszy status 2,0 w 45,0 s;
+  wynik: `ok`.
+- `point 7 fails when 2.0 comes too late` — pierwszy status 2,0 w 45,1 s, a w
+  drugim przebiegu brak go przy `now` 45,1 s; wynik: `error`, powód
+  `Prędkość 2,0 km/h nie weszła w 15 s.`
 - `point 7 fails on a skipped speed` — wpis
   `Pominięto prędkość 2.0 km/h: czeka komenda bezpieczeństwa` w 30,5 s; powód to
   ten wpis.
@@ -944,6 +992,8 @@ Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktów 5-7.
 - Dystans i czas porównuje się z pierwszym statusem `belt_stopped` w tym
   punkcie, przez 10 s; zalicza dopiero status odebrany co najmniej 10 s po nim.
   Zniknięcie `pas stoi` sprawdza się przed dystansem i czasem.
+- Prędkość 2,0 km/h w punkcie 7 ma limit 15 s włącznie, od `at` komendy do `at`
+  pierwszego pasującego statusu.
 - Sprawdzenie postoju ma tylko punkt 5. Punkt 7 od razu po `pas stoi` w limicie
   każe zamknąć podsumowanie, a zniknięcie `pas stoi` jest tam oczekiwane.
 - W punktach 5, 6 i 7 każdy wpis `Treadmill rejected`, `Pominięto prędkość` i
@@ -1100,6 +1150,9 @@ Zaliczone: 2, oblane: 1, zanotowane: 1, niewykonane: 1
 
 Plik `tools/tablet_probe_trial_page.test.mjs`:
 
+- `the excerpt of point 2 keeps both ends` — punkt 2 zaliczony; wynik: raport ma
+  `Dziennik od pierwszego połączenia:`, `+0,0 s I Treadmill connected` i
+  `Treadmill control granted [80 00 01]`.
 - `an excerpt counts from the stop` — punkt 7 zaliczony, `stop` wysłany 3 s po
   rozpoczęciu, wpis `Treadmill stop` odebrany 1 s po nim; status z prędkością 2
   kończący punkt i wpis `Treadmill max speed 1600` z tego samego odpytania,
@@ -1195,8 +1248,9 @@ Oczekiwany wynik: kod niezerowy, bo nie ma `trial-report.js` ani punktów 8 i 9.
 - Wiersze punktu w raporcie idą w kolejności: powody, ostrzeżenia, pomiary,
   dziennik; sekcji bez treści nie ma, poza pustym dziennikiem liczonym od innej
   chwili niż rozpoczęcie punktu: ten daje `brak wpisów`. Dziennik punktu to
-  wpisy z okna `excerpt: {since, from, to}` jego oceny, a bez tego pola
-  wszystkie od rozpoczęcia do wyniku, najstarsze najpierw.
+  wpisy z okna `excerpt: {since, from, to}` jego oceny, oba końce w ms i
+  włącznie, `to` równe `Infinity` to koniec razem z odpytaniem, które dało
+  wynik; bez tego pola wszystkie od rozpoczęcia do wyniku, najstarsze najpierw.
 - `startedAt` to lokalny czas otwarcia strony, `version` pochodzi z ostatniego
   statusu, a bez statusu to `nieznana`. `results` ma zawsze dziewięć pozycji;
   punkt bez wyniku, także powtarzany, ma `pending` i puste tablice.
@@ -1204,8 +1258,8 @@ Oczekiwany wynik: kod niezerowy, bo nie ma `trial-report.js` ani punktów 8 i 9.
   także po powtórzeniu. Strona zapisuje go przez `fetch`
   `POST /log/<sesja próby>-raport`, żeby znać wynik zapisu: `state` podaje
   `Raport zapisany` albo `Raport nie zapisany: <HTTP kod lub tekst wyjątku>`, a
-  ponowienie jest ręczne. Serwer dopisuje, więc kolejny raport ląduje pod
-  poprzednim.
+  ponowienie jest ręczne. Komunikat zostaje do następnego zapisu raportu. Serwer
+  dopisuje, więc kolejny raport ląduje pod poprzednim.
 - `save-report` widać przez całą próbę. Każdy zapis buduje raport od nowa z
   bieżących wyników, także ponowienie po odmowie; `report` pokazuje treść
   ostatniego zapisu, udanego albo nie.
