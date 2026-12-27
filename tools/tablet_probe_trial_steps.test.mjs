@@ -293,3 +293,213 @@ test('fails when control does not come back', () => {
   assert.equal(judgement.verdict, 'error');
   assert.deepEqual(judgement.reasons, ['Brak sterowania 180 s po włączeniu.']);
 });
+
+const commandEvent = (at, command) => ({ at, kind: 'command', command });
+
+const STOP_BELT = 'Zatrzymaj pas i zamknij podsumowanie na konsoli.';
+const START_BELT = 'Uruchom pas z konsoli.';
+const SPEED_2_0 = { action: 'set_speed', speed_kmh: 2 };
+
+const BELT_START = [statusEvent(0), statusEvent(10000, { speed_kmh: 1.6 })];
+const SPEED_2_0_SENT = [...BELT_START, commandEvent(10000, SPEED_2_0)];
+const SPEED_2_0_REACHED = [...SPEED_2_0_SENT, statusEvent(11500, { speed_kmh: 1.9 })];
+
+test('point 3 asks to stop a moving belt first', () => {
+  const judgement = judgePoint(3, [statusEvent(0, { speed_kmh: 3 })], 200);
+
+  assert.equal(TRIAL_STEPS[2].title, '2,0 km/h w rozbiegu');
+  assert.equal(judgement.verdict, 'pending');
+  assert.equal(judgement.instruction, STOP_BELT);
+  assert.equal(judgement.send, undefined);
+});
+
+test('point 3 asks for a start on a standing belt', () => {
+  const judgement = judgePoint(3, until(BELT_START, 0), 200);
+
+  assert.equal(judgement.verdict, 'pending');
+  assert.equal(judgement.instruction, START_BELT);
+});
+
+test('a zero right after a reconnect is not a standing belt', () => {
+  // Every 0,5 s from 0,5 s to 5 s
+  const moving = Array.from({ length: 10 }, (_, index) => statusEvent(500 + index * 500, { speed_kmh: 10 }));
+
+  const judgement = judgePoint(3, [statusEvent(0), ...moving], 5200);
+
+  assert.equal(judgement.verdict, 'pending');
+  assert.equal(judgement.send, undefined);
+  assert.equal(judgement.instruction, STOP_BELT);
+});
+
+test('stopping the belt on request does not fail point 3', () => {
+  const events = [
+    statusEvent(0, { speed_kmh: 3 }),
+    statusEvent(4000),
+    statusEvent(6500),
+    statusEvent(10000, { speed_kmh: 1.6 }),
+  ];
+
+  const judgement = judgePoint(3, events, 10200);
+
+  assert.equal(judgement.verdict, 'pending');
+  assert.deepEqual(judgement.send, { command: SPEED_2_0, dueAt: 10000 });
+});
+
+test('point 3 sends 2.0 as soon as the belt moves', () => {
+  const judgement = judgePoint(3, BELT_START, 10200);
+
+  assert.equal(judgement.verdict, 'pending');
+  assert.deepEqual(judgement.send, { command: { action: 'set_speed', speed_kmh: 2 }, dueAt: 10000 });
+});
+
+test('point 3 passes when the belt reaches 2.0', () => {
+  const judgement = judgePoint(3, SPEED_2_0_REACHED, 11700);
+
+  assert.equal(judgement.verdict, 'ok');
+  assert.deepEqual(judgement.measures, ['Prędkość 2,0 km/h po 1,5 s']);
+});
+
+test('point 3 keeps a rejection as a warning', () => {
+  const rejection = 'Treadmill rejected [02 C8 00]: [80 02 03]';
+
+  const judgement = judgePoint(3, byTime([...SPEED_2_0_REACHED, logEvent(11000, rejection)]), 11700);
+
+  assert.equal(judgement.verdict, 'ok');
+  assert.deepEqual(judgement.warnings, [rejection]);
+});
+
+test('point 3 fails when the treadmill does not take the speed', () => {
+  const entry = 'Bieżnia nie przyjęła prędkości 2.0 km/h';
+
+  const judgement = judgePoint(3, [...SPEED_2_0_SENT, logEvent(22000, entry)], 22200);
+
+  assert.equal(judgement.verdict, 'error');
+  assert.deepEqual(judgement.reasons, [entry]);
+});
+
+test('point 3 fails after 15 s without the speed', () => {
+  const judgement = judgePoint(3, [...SPEED_2_0_SENT, statusEvent(25000, { speed_kmh: 1.6 })], 25100);
+
+  assert.equal(judgement.verdict, 'error');
+  assert.deepEqual(judgement.reasons, ['Prędkość 2,0 km/h nie weszła w 15 s.']);
+});
+
+const SPEED_2_5 = { action: 'set_speed', speed_kmh: 2.5 };
+const INCLINE_2 = { action: 'set_incline', incline_pct: 2 };
+const KNOWN_INCLINE_ANSWER = 'Treadmill rejected [03 14 00]: [80 03 04 00 00]';
+const SPEED_REJECTION = 'Treadmill rejected [02 FA 00]: [80 02 03]';
+
+const SPEED_AND_INCLINE = [
+  statusEvent(0, { speed_kmh: 2 }),
+  commandEvent(3000, SPEED_2_5),
+  statusEvent(4000, { speed_kmh: 2.5 }),
+  commandEvent(7000, INCLINE_2),
+  statusEvent(8000, { speed_kmh: 2.5, incline_pct: 2 }),
+];
+const RUNNING = until(SPEED_AND_INCLINE, 0);
+
+function assertPointFails(number, events, reason) {
+  const judgement = judgePoint(number, events, events.at(-1).at + 100);
+
+  assert.equal(judgement.verdict, 'error');
+  assert.deepEqual(judgement.reasons, [reason]);
+  assert.equal(judgement.send, undefined);
+}
+
+test('point 4 asks for a running belt', () => {
+  const judgement = judgePoint(4, [statusEvent(0)], 200);
+
+  assert.equal(TRIAL_STEPS[3].title, '2,5 km/h i nachylenie 2%');
+  assert.equal(judgement.verdict, 'pending');
+  assert.equal(judgement.instruction, START_BELT);
+});
+
+test('point 4 announces 2.5 three seconds ahead', () => {
+  const judgement = judgePoint(4, RUNNING, 200);
+
+  assert.equal(judgement.verdict, 'pending');
+  assert.deepEqual(judgement.send, { command: { action: 'set_speed', speed_kmh: 2.5 }, dueAt: 3000 });
+});
+
+test('point 4 announces the incline after the speed', () => {
+  const judgement = judgePoint(4, until(SPEED_AND_INCLINE, 4000), 4200);
+
+  assert.equal(judgement.verdict, 'pending');
+  assert.deepEqual(judgement.send, { command: { action: 'set_incline', incline_pct: 2 }, dueAt: 7000 });
+});
+
+test('point 4 passes with both values', () => {
+  const judgement = judgePoint(4, SPEED_AND_INCLINE, 8200);
+
+  assert.equal(judgement.verdict, 'ok');
+  assert.deepEqual(judgement.measures, ['Prędkość 2,5 km/h po 1,0 s', 'Nachylenie 2% po 1,0 s']);
+});
+
+test('point 4 warns about the known incline answer', () => {
+  const judgement = judgePoint(4, [...SPEED_AND_INCLINE, logEvent(8000, KNOWN_INCLINE_ANSWER)], 8200);
+
+  assert.equal(judgement.verdict, 'ok');
+  assert.deepEqual(judgement.warnings, [KNOWN_INCLINE_ANSWER]);
+});
+
+test('the known incline answer does not excuse a missing incline', () => {
+  const events = [
+    ...until(SPEED_AND_INCLINE, 7000),
+    logEvent(8000, KNOWN_INCLINE_ANSWER),
+    statusEvent(17000, { speed_kmh: 2.5 }),
+  ];
+
+  const judgement = judgePoint(4, events, 17100);
+
+  assert.equal(judgement.verdict, 'error');
+  assert.deepEqual(judgement.reasons, ['Nachylenie 2% nie weszło w 10 s.']);
+  assert.deepEqual(judgement.warnings, [KNOWN_INCLINE_ANSWER]);
+});
+
+test('point 4 fails on another incline rejection', () => {
+  const rejection = 'Treadmill rejected [03 14 00]: [80 03 03]';
+
+  assertPointFails(4, byTime([...SPEED_AND_INCLINE, logEvent(7500, rejection)]), rejection);
+});
+
+test('point 4 fails on a speed rejection', () => {
+  assertPointFails(4, byTime([...SPEED_AND_INCLINE, logEvent(3500, SPEED_REJECTION)]), SPEED_REJECTION);
+});
+
+test('a rejection read after the final status still fails', () => {
+  assertPointFails(4, [...SPEED_AND_INCLINE, logEvent(8300, SPEED_REJECTION)], SPEED_REJECTION);
+});
+
+test('point 4 fails on a skipped speed', () => {
+  const entry = 'Pominięto prędkość 2.5 km/h: czeka komenda bezpieczeństwa';
+
+  assertPointFails(4, [...until(SPEED_AND_INCLINE, 3000), logEvent(3500, entry)], entry);
+});
+
+test('a stopped belt ends point 4', () => {
+  assertPointFails(4, [...until(SPEED_AND_INCLINE, 4000), statusEvent(5000)], 'Pas stanął w trakcie punktu.');
+});
+
+test('emergency stop fails the point', () => {
+  for (const number of [1, 2, 4]) {
+    assertPointFails(number, [...RUNNING, { at: 1000, kind: 'emergency_stop' }], 'Przerwano przyciskiem STOP.');
+  }
+});
+
+test('lost treadmill fails the point', () => {
+  assertPointFails(4, [...RUNNING, logEvent(1000, 'Treadmill disconnected')], 'Bieżnia się rozłączyła.');
+});
+
+test('log break fails the point', () => {
+  assertPointFails(4, [...RUNNING, logBreak(1000)], LOG_BROKEN);
+});
+
+test('lost connection in the status fails the point', () => {
+  assertPointFails(4, [...RUNNING, statusEvent(1000, { treadmill_connected: false })], 'Bieżnia się rozłączyła.');
+});
+
+test('refused command fails the point', () => {
+  const refusal = { at: 3000, kind: 'command_failed', command: SPEED_2_5, error: 'HTTP 409: no_control' };
+
+  assertPointFails(4, [...RUNNING, refusal], 'Komenda 2,5 km/h nie poszła: HTTP 409: no_control');
+});

@@ -108,10 +108,16 @@ async function answerRecording(api, url, body) {
   return new Response(null, { status: api.recordingStatus });
 }
 
+function answerControl(api, body) {
+  const command = JSON.parse(body);
+  api.commands.push(command);
+  return api.control(command);
+}
+
 async function answerRequest(api, url, { method = 'GET', body } = {}) {
   if (method === 'GET' && url === '/api/status') return answerStatus(api);
   if (method === 'GET' && /^\/api\/log\?after=\d+$/.test(url)) return answerLog(api, url);
-  if (method === 'POST' && url === '/api/control') return json(200, { status: 'ok' });
+  if (method === 'POST' && url === '/api/control') return answerControl(api, body);
   if (method === 'POST' && /^\/log\/[0-9A-Za-z-]{1,40}$/.test(url)) return answerRecording(api, url, body);
   api.unexpected.push(`${method} ${url}`);
   throw new TypeError(`unexpected request: ${method} ${url}`);
@@ -122,6 +128,8 @@ async function answerRequest(api, url, { method = 'GET', body } = {}) {
 function fakeApi(clock) {
   const api = {
     status: () => json(200, BASE_STATUS),
+    control: () => json(200, { status: 'ok' }),
+    commands: [],
     log: [],
     recordingStatus: 204,
     answersAt: {},
@@ -277,22 +285,38 @@ function pageDriver(context, { elements, windowEvents, ...browser }) {
     await vm.runInContext(code, context);
     await settle();
   };
+  const replaceSteps = steps => vm.runInContext('TRIAL_STEPS', context).splice(0, Infinity, ...steps);
+  const elementOf = (id) => {
+    assert.ok(elements.has(id), `the page has no element ${id}`);
+    return elements.get(id);
+  };
+  const rowElement = (number) => {
+    const row = elementOf('steps').children[number - 1];
+    assert.ok(row, `the page has no point ${number}`);
+    return row;
+  };
+  const click = async (element) => {
+    element.onclick();
+    await settle();
+  };
   return {
     poll: () => call('poll()'),
     tick: () => call('tick()'),
     flush: () => call('flush()'),
-    replaceSteps: steps => vm.runInContext('TRIAL_STEPS', context).splice(0, Infinity, ...steps),
-    textOf: id => elements.get(id).textContent,
-    rowOfPoint: (number) => {
-      const row = elements.get('steps').children[number - 1];
-      assert.ok(row, `the page has no point ${number}`);
-      return row.textContent;
+    replaceSteps,
+    // The point becomes the first and only one of the trial
+    keepOnlyPoint: (number) => {
+      const step = vm.runInContext('TRIAL_STEPS', context)[number - 1];
+      assert.ok(step, `TRIAL_STEPS has no point ${number}`);
+      replaceSteps([step]);
     },
-    type: (id, text) => { elements.get(id).value = text; },
-    press: async (id) => {
-      elements.get(id).onclick();
-      await settle();
-    },
+    textOf: id => elementOf(id).textContent,
+    visibleTextOf: id => (elementOf(id).hidden ? '' : elementOf(id).textContent),
+    rowOfPoint: number => rowElement(number).textContent,
+    type: (id, text) => { elementOf(id).value = text; },
+    press: id => click(elementOf(id)),
+    pressRow: number => click(rowElement(number)),
+    answerConfirm: (accepted) => { context.confirm = () => accepted; },
     shownText: () => [...elements.values()].map(element => element.textContent).join('\n'),
     leave: async () => {
       windowEvents.dispatch('pagehide');
@@ -696,4 +720,316 @@ test('tap and answer reach point 2', () => withPage({}, async (page) => {
   await playPowerCycle(page, 41000);
 
   assert.match(page.rowOfPoint(2), /(?<!NIE)ZALICZONY/);
+}));
+
+const SPEED_2_0 = { action: 'set_speed', speed_kmh: 2 };
+const SPEED_2_5 = { action: 'set_speed', speed_kmh: 2.5 };
+const INCLINE_2 = { action: 'set_incline', incline_pct: 2 };
+const STOP = { action: 'stop' };
+const NO_FRESH_READING = 'Komenda czeka: brak świeżego odczytu';
+const NO_CONTROL = 'Komenda czeka: brak sterowania';
+const STOP_REFUSED = 'STOP nie poszedł: HTTP 409: no_control. Zatrzymaj pas z konsoli!';
+const UNCONFIRMED = 'Komenda bez potwierdzenia: sprawdź, czy pas stoi.';
+
+const accepted = () => json(200, { status: 'ok' });
+const refused = () => json(409, { error: 'no_control', msg: 'Brak sterowania' });
+const unreachableTreadLink = () =>
+  json(502, { error: 'treadlink_unreachable', msg: 'TreadLink (tread.local) nie odpowiada' });
+
+// The clock moves without the page's timers, so only the polls and ticks of the test happen
+async function readStatus(page, at, changes = {}) {
+  page.clock.now = at;
+  page.api.status = () => json(200, { ...BASE_STATUS, ...changes });
+  await page.poll();
+  await page.tick();
+}
+
+async function tickAt(page, at) {
+  page.clock.now = at;
+  await page.tick();
+}
+
+// Leaves the 2,5 km/h command of point 4 without an answer until the returned function gives one
+async function holdSpeedCommand(page) {
+  const answer = gate();
+  let finish;
+  page.api.control = async ({ action }) => {
+    if (action === 'stop') return accepted();
+    await answer.opened;
+    return finish();
+  };
+  page.keepOnlyPoint(4);
+  await readStatus(page, 0, { speed_kmh: 2 });
+  await readStatus(page, 3000, { speed_kmh: 2 });
+  assert.deepEqual(page.api.commands, [SPEED_2_5]);
+  return async (respond) => {
+    finish = respond;
+    answer.open();
+    await settle();
+  };
+}
+
+test('a due command is posted once', () => withPage({}, async (page) => {
+  const answer = gate();
+  page.api.control = async () => {
+    await answer.opened;
+    return accepted();
+  };
+  page.keepOnlyPoint(3);
+  await readStatus(page, 0);
+  await readStatus(page, 2500);
+  assert.deepEqual(page.api.commands, []);
+
+  await readStatus(page, 10000, { speed_kmh: 1.6 });
+  await tickAt(page, 10250);
+  await tickAt(page, 10500);
+  assert.deepEqual(page.api.commands, [SPEED_2_0]);
+
+  answer.open();
+  await settle();
+  await tickAt(page, 10750);
+  assert.deepEqual(page.api.commands, [SPEED_2_0]);
+}));
+
+test('the countdown is shown before the command', () => withPage({}, async (page) => {
+  page.keepOnlyPoint(4);
+  await readStatus(page, 0, { speed_kmh: 2 });
+  await readStatus(page, 1000, { speed_kmh: 2 });
+
+  assert.ok(page.textOf('instruction').includes('Za 2 s: 2,5 km/h'), page.textOf('instruction'));
+  assert.deepEqual(page.api.commands, []);
+}));
+
+// A point that asks for one command and never ends
+function sendingStep(command, dueAt) {
+  const evaluate = (events) => {
+    const answered = events.some(event => ['command', 'command_failed'].includes(event.kind));
+    const judgement = { instruction: '', verdict: 'pending', reasons: [], warnings: [], measures: [] };
+    return answered ? judgement : { ...judgement, send: { command, dueAt } };
+  };
+  return { id: 'sending', title: 'Punkt testowy', evaluate };
+}
+
+test('incline and stop have their own names', async () => {
+  await withPage({}, async (page) => {
+    page.keepOnlyPoint(4);
+    await readStatus(page, 0, { speed_kmh: 2 });
+    await readStatus(page, 3000, { speed_kmh: 2 });
+    await readStatus(page, 4000, { speed_kmh: 2.5 });
+    await readStatus(page, 5000, { speed_kmh: 2.5 });
+    assert.ok(page.textOf('instruction').includes('Za 2 s: nachylenie 2%'), page.textOf('instruction'));
+
+    await readStatus(page, 7000, { speed_kmh: 2.5 });
+    assert.deepEqual(page.api.commands, [SPEED_2_5, INCLINE_2]);
+  });
+
+  await withPage({}, async (page) => {
+    page.api.control = refused;
+    page.replaceSteps([sendingStep(STOP, 3000)]);
+    await readStatus(page, 1000, { speed_kmh: 2 });
+    assert.ok(page.textOf('instruction').includes('Za 2 s: Stop'), page.textOf('instruction'));
+
+    await readStatus(page, 3000, { speed_kmh: 2 });
+    await page.flush();
+    assert.deepEqual(page.api.commands, [STOP]);
+    const [failure] = linesWith(page.api.recorded(), 'command_failed');
+    assert.ok(failure, 'no command_failed event');
+    assert.ok(failure.includes('"command":{"action":"stop"}'), failure);
+    assert.ok(failure.includes('HTTP 409: no_control'), failure);
+  });
+});
+
+test('no command goes out on stale data', () => withPage({}, async (page) => {
+  page.keepOnlyPoint(4);
+  await readStatus(page, 0, { speed_kmh: 2 });
+  await readStatus(page, 900, { speed_kmh: 2 });
+  await tickAt(page, 3000);
+  assert.deepEqual(page.api.commands, []);
+  assert.ok(page.textOf('state').includes(NO_FRESH_READING), page.textOf('state'));
+
+  await readStatus(page, 3100, { speed_kmh: 2 });
+  await tickAt(page, 3350);
+  assert.deepEqual(page.api.commands, [SPEED_2_5]);
+  assert.ok(!page.textOf('state').includes('Komenda czeka'), page.textOf('state'));
+}));
+
+test('no command goes out without connection, control or a moving belt', async () => {
+  const countDown = async (page) => {
+    page.keepOnlyPoint(4);
+    await readStatus(page, 0, { speed_kmh: 2 });
+    await readStatus(page, 1500, { speed_kmh: 2 });
+  };
+
+  for (const changes of [{ speed_kmh: 2, treadmill_connected: false }, { speed_kmh: 0 }]) {
+    await withPage({}, async (page) => {
+      await countDown(page);
+      await readStatus(page, 2000, changes);
+      await tickAt(page, 3000);
+      assert.deepEqual(page.api.commands, []);
+      assert.match(page.rowOfPoint(1), /OBLANY/);
+    });
+  }
+
+  await withPage({}, async (page) => {
+    await countDown(page);
+    await readStatus(page, 2000, { speed_kmh: 2, has_control: false });
+    await tickAt(page, 3000);
+    assert.deepEqual(page.api.commands, []);
+    assert.ok(page.textOf('state').includes(NO_CONTROL), page.textOf('state'));
+  });
+
+  await withPage({}, async (page) => {
+    await countDown(page);
+    page.clock.now = 2000;
+    page.api.status = unreachableTreadLink;
+    await page.poll();
+    await tickAt(page, 3000);
+    assert.deepEqual(page.api.commands, []);
+    assert.ok(page.textOf('state').includes(NO_FRESH_READING), page.textOf('state'));
+  });
+});
+
+test('STOP during a command is repeated after its answer', async () => {
+  const endings = [
+    { respond: accepted, unconfirmed: false },
+    { respond: unreachableTreadLink, unconfirmed: true },
+    { respond: () => { throw new TypeError('fetch failed'); }, unconfirmed: true },
+  ];
+  for (const { respond, unconfirmed } of endings) {
+    await withPage({}, async (page) => {
+      const answerSpeed = await holdSpeedCommand(page);
+      await page.press('stop');
+      assert.deepEqual(page.api.commands, [SPEED_2_5, STOP]);
+
+      await answerSpeed(respond);
+      assert.deepEqual(page.api.commands, [SPEED_2_5, STOP, STOP]);
+
+      await readStatus(page, 3500, { speed_kmh: 2.5 });
+      await readStatus(page, 8000, { speed_kmh: 2.5 });
+      assert.deepEqual(page.api.commands, [SPEED_2_5, STOP, STOP]);
+      assert.equal(page.visibleTextOf('stop-warning').includes(UNCONFIRMED), unconfirmed);
+    });
+  }
+});
+
+test('STOP in point 2 holds the trial', () => withPage({}, async (page) => {
+  const startBeltAt = async (at) => {
+    await readStatus(page, at);
+    await readStatus(page, at + 2500);
+    await readStatus(page, at + 3000, { speed_kmh: 1.6 });
+  };
+  await readStatus(page, 0);
+  await readStatus(page, 500);
+  assert.match(page.rowOfPoint(2), /TERAZ/);
+
+  await page.press('stop');
+  await startBeltAt(1000);
+  await readStatus(page, 10000, { speed_kmh: 1.6 });
+  assert.match(page.rowOfPoint(2), /OBLANY/);
+  assert.deepEqual(page.api.commands, [STOP]);
+
+  await page.press('next');
+  await startBeltAt(11000);
+  assert.deepEqual(page.api.commands, [STOP, SPEED_2_0]);
+}));
+
+test('STOP after the last point still posts stop', () => withPage({}, async (page) => {
+  page.replaceSteps([capturingStep('ok'), capturingStep('ok')]);
+  await readStatus(page, 0);
+  await readStatus(page, 500);
+  assert.match(page.rowOfPoint(2), /ZALICZONY/);
+
+  await page.press('stop');
+  await readStatus(page, 1000);
+
+  assert.deepEqual(page.api.commands, [STOP]);
+  assert.match(page.rowOfPoint(1), /ZALICZONY/);
+  assert.match(page.rowOfPoint(2), /ZALICZONY/);
+}));
+
+test('STOP posts stop at once and fails the point', () => withPage({}, async (page) => {
+  page.keepOnlyPoint(4);
+  await readStatus(page, 0, { speed_kmh: 2 });
+
+  await page.press('stop');
+  assert.deepEqual(page.api.commands, [STOP]);
+
+  await readStatus(page, 500, { speed_kmh: 2 });
+  assert.match(page.rowOfPoint(1), /OBLANY/);
+}));
+
+test('a refused STOP is shown', () => withPage({}, async (page) => {
+  page.api.control = refused;
+  await page.press('stop');
+  await page.tick();
+
+  assert.ok(page.visibleTextOf('stop-warning').includes(STOP_REFUSED), page.visibleTextOf('stop-warning'));
+}));
+
+async function refuseStop(page) {
+  page.api.control = refused;
+  page.keepOnlyPoint(4);
+  await readStatus(page, 0, { speed_kmh: 2 });
+  await page.press('stop');
+}
+
+async function loseSpeedAnswer(page) {
+  const answerSpeed = await holdSpeedCommand(page);
+  await page.press('stop');
+  await answerSpeed(unreachableTreadLink);
+}
+
+test('the STOP warning stays while the belt moves', async () => {
+  const stillUnsure = [
+    { speed_kmh: 2 },
+    { treadmill_connected: false, has_control: false },
+    { has_control: false },
+    { has_control: true },
+  ];
+  const removals = [
+    page => readStatus(page, 7000, { belt_stopped: true }),
+    page => page.press('stop-warning'),
+  ];
+  for (const [cause, warning] of [[refuseStop, STOP_REFUSED], [loseSpeedAnswer, UNCONFIRMED]]) {
+    for (const remove of removals) {
+      await withPage({}, async (page) => {
+        await cause(page);
+        await tickAt(page, 4000);
+        assert.ok(page.visibleTextOf('stop-warning').includes(warning), 'the warning is missing');
+
+        for (const [index, changes] of stillUnsure.entries()) {
+          await readStatus(page, 4500 + index * 500, changes);
+          assert.ok(page.visibleTextOf('stop-warning').includes(warning), `gone after ${JSON.stringify(changes)}`);
+        }
+
+        await remove(page);
+        await page.tick();
+        assert.ok(!page.visibleTextOf('stop-warning').includes(warning), 'the warning is still shown');
+      });
+    }
+  }
+});
+
+test('next leaves a failed point', () => withPage({}, async (page) => {
+  await readStatus(page, 0, { belt_stopped: undefined, version: '0.1.23-g1926be3' });
+  assert.match(page.rowOfPoint(1), /OBLANY/);
+
+  await page.press('next');
+  await page.tick();
+
+  assert.match(page.rowOfPoint(2), /TERAZ/);
+}));
+
+test('tapping a finished point repeats it', () => withPage({}, async (page) => {
+  await readStatus(page, 0);
+  page.answerConfirm(false);
+  await page.pressRow(1);
+  await page.tick();
+  assert.match(page.rowOfPoint(1), /ZALICZONY/);
+  assert.match(page.rowOfPoint(2), /TERAZ/);
+
+  page.answerConfirm(true);
+  await page.pressRow(1);
+  await page.tick();
+  assert.match(page.rowOfPoint(1), /TERAZ/);
 }));
