@@ -1,10 +1,11 @@
 #pragma once
 
-// Native stand-in for ESP-IDF esp_err.h: only what components/web_server uses in tests
+// Native stand-in for ESP-IDF esp_err.h: only what the components under test use
 typedef int esp_err_t;
 
 #define ESP_OK 0
 #define ESP_FAIL -1
+#define ESP_ERR_NO_MEM 0x101
 #define ESP_ERR_INVALID_STATE 0x103
 #define ESP_ERR_TIMEOUT 0x107
 

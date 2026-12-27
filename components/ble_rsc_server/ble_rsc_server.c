@@ -133,7 +133,8 @@ static int rsc_gap_event(struct ble_gap_event *event, void *arg)
         if (event->connect.status == 0) {
             s_conn_handle = event->connect.conn_handle;
             s_connected = true;
-            s_notifications_enabled = false;
+            // NimBLE restores the subscription of a bonded watch before this event, so clearing
+            // s_notifications_enabled here would silence it; DISCONNECT clears it.
             event_log('I', "Garmin connected");
             if (s_conn_cb) s_conn_cb(true);
         } else {
