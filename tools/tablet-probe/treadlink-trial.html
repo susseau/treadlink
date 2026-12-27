@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TreadLink – próba na bieżni</title>
 <style>
-  body { font: 16px system-ui, sans-serif; margin: 12px; background: #111; color: #eee; }
+  body { font: 16px system-ui, sans-serif; margin: 12px 12px 180px; background: #111; color: #eee; }
   .step { display: flex; align-items: center; border: 2px solid #555; border-radius: 8px;
           background: #222; margin: 5px 0; padding: 12px 14px; font-size: 18px; }
   .step .num { width: 2em; font-weight: bold; }
@@ -22,7 +22,12 @@
   #tap { width: 100%; padding: 28px; font-size: 26px; font-weight: bold; }
   #question { font-size: 18px; }
   #answer { box-sizing: border-box; width: 100%; margin: 8px 0; padding: 12px; font-size: 18px; }
-  #send-answer { padding: 12px 24px; font-size: 18px; }
+  #send-answer, #next { padding: 12px 24px; font-size: 18px; }
+  #emergency { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px; background: #111; }
+  #stop { width: 100%; padding: 28px; font-size: 32px; font-weight: bold; border: 0; border-radius: 8px;
+          background: #d00; color: #fff; }
+  #stop-warning { margin-bottom: 12px; padding: 12px; border-radius: 8px; font-size: 20px; font-weight: bold;
+                  background: #fc0; color: #000; }
 </style>
 </head>
 <body>
@@ -33,7 +38,12 @@
 <label id="question" for="answer" hidden></label>
 <input id="answer" type="text" hidden>
 <button id="send-answer" hidden>Zapisz odpowiedź</button>
+<button id="next" hidden>Następny punkt</button>
 <div id="steps"></div>
+<div id="emergency">
+  <div id="stop-warning" hidden></div>
+  <button id="stop">STOP</button>
+</div>
 <script src="trial-steps.js"></script>
 <script>
 const POLL_PAUSE_MS = 500;
@@ -43,21 +53,34 @@ const MAX_LINES_PER_WRITE = 500;
 // Longer than the 3 s after which trace_server.py gives up on TreadLink. That limit leaves out the
 // resolution of the tread.local name, so this one may still run out first.
 const FETCH_TIMEOUT_MS = 5000;
+const FRESH_STATUS_MS = 2000;
 const RESULT_LABELS = { ok: "ZALICZONY", error: "OBLANY", note: "ZANOTOWANY" };
 
-// Judgements of the finished points by their index; the trial stops at a failed point
+// Judgements of the finished points by their index
 const results = [];
+// The point being judged or a failed one, where the trial stops; -1 after the last point
+let current = 0;
+let pointStartedAt = 0;
 // Events of the current point, ordered by time
 let events = [];
 let lastStatus = null;
+let lastStatusAt = 0;
 let pollError = "";
 // Only a complete poll may finish a point: a status without its log entries could hide a failure
 let pollCompleted = false;
 
-const currentIndex = () => TRIAL_STEPS.findIndex((_, i) => !results[i] || results[i].verdict === "error");
+function startPoint(index) {
+  current = index;
+  pointStartedAt = performance.now();
+  events = [];
+}
+
+const startNextPoint = () => startPoint(TRIAL_STEPS.findIndex((_, i) => !results[i]));
 
 function addEvent(event) {
   record(event);
+  // An answer to a request sent in the previous point
+  if (event.at < pointStartedAt) return;
   const later = events.findIndex(other => other.at > event.at);
   events.splice(later < 0 ? events.length : later, 0, event);
 }
@@ -96,6 +119,8 @@ async function poll() {
 function addReading(statusEvent, { entries, broken }) {
   const at = performance.now();
   lastStatus = statusEvent.status;
+  lastStatusAt = statusEvent.at;
+  if (lastStatus.belt_stopped && lastStatusAt > stopWarnedAt) stopWarnings.clear();
   addEvent(statusEvent);
   if (broken) addEvent({ at, kind: "log_break" });
   // Entries of the first reading are older than the trial
@@ -117,22 +142,126 @@ async function readLog() {
 }
 
 function tick() {
-  const index = currentIndex();
-  if (index >= 0 && !results[index] && pollCompleted) finishPoint(index);
+  if (pollCompleted && isPointRunning()) finishPoint();
   pollCompleted = false;
-  renderState();
-  renderCurrentPoint();
+  const judgement = judgeCurrentPoint();
+  if (isDue(judgement.send) && canSendCommand()) sendCommand(judgement.send.command);
+  renderState(judgement.send);
+  renderCurrentPoint(judgement);
   renderSteps();
+  renderStopWarning();
 }
 
-function finishPoint(index) {
-  const { id, evaluate } = TRIAL_STEPS[index];
+const isPointRunning = () => current >= 0 && !results[current];
+
+function finishPoint() {
+  const { id, evaluate } = TRIAL_STEPS[current];
   const at = performance.now();
   const judgement = evaluate(events, at);
   if (judgement.verdict === "pending") return;
-  results[index] = judgement;
-  events = [];
+  results[current] = judgement;
   record({ at, kind: "result", id, ...judgement });
+  if (judgement.verdict !== "error") startNextPoint();
+}
+
+function judgeCurrentPoint() {
+  if (current < 0) return { instruction: "Koniec próby." };
+  if (results[current]) return { instruction: results[current].reasons.join(" ") };
+  return TRIAL_STEPS[current].evaluate(events, performance.now());
+}
+
+let commandInFlight = false;
+let stopPressedInFlight = false;
+
+const isDue = send => Boolean(send) && !commandInFlight && performance.now() >= send.dueAt;
+
+const canSendCommand = () => !missingForCommand() && lastStatus.treadmill_connected && lastStatus.speed_kmh > 0;
+
+function missingForCommand() {
+  const isFresh = lastStatus && !pollError && performance.now() - lastStatusAt <= FRESH_STATUS_MS;
+  if (!isFresh) return "brak świeżego odczytu";
+  return lastStatus.has_control ? "" : "brak sterowania";
+}
+
+async function sendCommand(command) {
+  const at = performance.now();
+  commandInFlight = true;
+  try {
+    await postCommand(command);
+    addEvent({ at, kind: "command", command });
+  } catch (e) {
+    addEvent({ at, kind: "command_failed", command, error: e.message });
+    if (stopPressedInFlight && !(e instanceof CommandRefused)) {
+      warnAboutStop("Komenda bez potwierdzenia: sprawdź, czy pas stoi.");
+    }
+  }
+  commandInFlight = false;
+  // The command may have reached the treadmill after the first stop
+  if (stopPressedInFlight) sendStop();
+  stopPressedInFlight = false;
+}
+
+// TreadLink answered, so the command surely did not go to the treadmill
+class CommandRefused extends Error {}
+
+async function postCommand(command) {
+  const response = await fetch("/api/control",
+    { method: "POST", body: JSON.stringify(command), signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (response.ok) return;
+  const answer = await response.json().catch(() => ({}));
+  const message = ["HTTP " + response.status, answer.error].filter(Boolean).join(": ");
+  // 502 comes from trace_server.py, which got no answer from TreadLink
+  throw response.status === 502 ? new Error(message) : new CommandRefused(message);
+}
+
+// Without any conditions, also while another command is on its way
+document.getElementById("stop").onclick = () => {
+  sendStop();
+  stopPressedInFlight = commandInFlight;
+  addEvent({ at: performance.now(), kind: "emergency_stop" });
+  if (isPointRunning()) finishPoint();
+  tick();
+};
+
+async function sendStop() {
+  try {
+    await postCommand({ action: "stop" });
+  } catch (e) {
+    warnAboutStop("STOP nie poszedł: " + e.message + ". Zatrzymaj pas z konsoli!");
+  }
+}
+
+// Kept until the belt surely stands: speed 0 alone may come from a lost connection
+const stopWarnings = new Set();
+let stopWarnedAt = 0;
+
+function warnAboutStop(text) {
+  stopWarnings.add(text);
+  stopWarnedAt = performance.now();
+  renderStopWarning();
+}
+
+function renderStopWarning() {
+  const el = document.getElementById("stop-warning");
+  el.hidden = !stopWarnings.size;
+  el.textContent = [...stopWarnings, "Dotknij, gdy pas stoi."].join(" ");
+}
+
+document.getElementById("stop-warning").onclick = () => {
+  stopWarnings.clear();
+  renderStopWarning();
+};
+
+document.getElementById("next").onclick = () => {
+  startNextPoint();
+  tick();
+};
+
+function repeatPoint(index) {
+  if (!confirm("Powtórzyć punkt " + (index + 1) + "?")) return;
+  results[index] = undefined;
+  startPoint(index);
+  tick();
 }
 
 const session = "tl-no5-" + new Date().toISOString().replace(/[:.]/g, "-");
@@ -205,8 +334,10 @@ function describeStatus() {
   ].join(" | ");
 }
 
-function renderState() {
+function renderState(send) {
+  const missing = isDue(send) ? missingForCommand() : "";
   const messages = [
+    missing && "Komenda czeka: " + missing,
     pollError,
     recordingError,
     screenLocked ? "" : "Nie wygaszaj ekranu: uśpiona strona nie mierzy.",
@@ -216,14 +347,16 @@ function renderState() {
   el.replaceChildren(...[describeStatus(), ...messages].map(text => newElement("div", "", text)));
 }
 
-function renderCurrentPoint() {
-  const index = currentIndex();
-  const judgement = index < 0 ? { instruction: "Koniec próby." }
-    : results[index] ? { instruction: results[index].reasons.join(" ") }
-    : TRIAL_STEPS[index].evaluate(events, performance.now());
-  document.getElementById("instruction").textContent = judgement.instruction;
-  renderTap(judgement.tap);
-  renderQuestion(judgement.question);
+function renderCurrentPoint({ instruction, send, tap, question }) {
+  document.getElementById("instruction").textContent = send ? describeCountdown(send) : instruction;
+  document.getElementById("next").hidden = results[current]?.verdict !== "error";
+  renderTap(tap);
+  renderQuestion(question);
+}
+
+function describeCountdown({ command, dueAt }) {
+  const secondsLeft = Math.max(0, Math.ceil((dueAt - performance.now()) / 1000));
+  return "Za " + secondsLeft + " s: " + nameCommand(command);
 }
 
 function renderTap(tap) {
@@ -249,18 +382,25 @@ document.getElementById("send-answer").onclick = () => {
   tick();
 };
 
+let renderedSteps = "";
+
 function renderSteps() {
-  const current = currentIndex();
-  document.getElementById("steps").replaceChildren(...TRIAL_STEPS.map(({ title }, i) => {
-    const verdict = results[i]?.verdict;
-    const row = newElement("div", "step " + (verdict || (i === current ? "next" : "")), "");
-    row.append(
-      newElement("span", "num", i + 1 + "."),
-      newElement("span", "what", title),
-      newElement("span", "result", RESULT_LABELS[verdict] || (i === current ? "TERAZ" : "")),
-    );
-    return row;
-  }));
+  const steps = TRIAL_STEPS.map(({ title }, i) => ({ title, verdict: results[i]?.verdict, isCurrent: i === current }));
+  // A row replaced under a finger loses the tap
+  if (JSON.stringify(steps) === renderedSteps) return;
+  renderedSteps = JSON.stringify(steps);
+  document.getElementById("steps").replaceChildren(...steps.map(newStepRow));
+}
+
+function newStepRow({ title, verdict, isCurrent }, index) {
+  const row = newElement("div", "step " + (verdict || (isCurrent ? "next" : "")), "");
+  row.append(
+    newElement("span", "num", index + 1 + "."),
+    newElement("span", "what", title),
+    newElement("span", "result", RESULT_LABELS[verdict] || (isCurrent ? "TERAZ" : "")),
+  );
+  if (verdict) row.onclick = () => repeatPoint(index);
+  return row;
 }
 
 async function pollLoop() {

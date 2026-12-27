@@ -3,6 +3,14 @@
 const judge = (verdict, details) =>
   ({ instruction: "", verdict, reasons: [], warnings: [], measures: [], ...details });
 
+const EMERGENCY_STOP = "Przerwano przyciskiem STOP.";
+
+// STOP ends also the points that send nothing
+const stoppable = evaluate => (events, now) =>
+  events.some(event => event.kind === "emergency_stop")
+    ? judge("error", { reasons: [EMERGENCY_STOP] })
+    : evaluate(events, now);
+
 function evaluateConnection(events) {
   const latest = events.findLast(event => event.kind === "status");
   if (!latest) return judge("pending", { instruction: "Czekam na odpowiedź TreadLinka." });
@@ -37,12 +45,14 @@ function evaluatePowerOn(events, now) {
 }
 
 function powerOnWarnings(events, outages) {
-  const rejections = events.filter(event => event.kind === "log" && event.text.startsWith("Treadmill rejected"));
   return [
     ...(outages.some(outage => outage.logBreak) ? [LOG_BROKEN] : []),
-    ...rejections.map(event => event.text),
+    ...findRejections(events).map(event => event.text),
   ];
 }
+
+const findRejections = events =>
+  events.filter(event => event.kind === "log" && event.text.startsWith("Treadmill rejected"));
 
 const hasBreakOutsideOutages = (events, outages) =>
   events.some(event => event.kind === "log_break" && !outages.some(outage => outage.logBreak === event));
@@ -167,12 +177,153 @@ function judgeObservation({ connection, tap, missingEntries, control, answer }) 
   });
 }
 
+const START_BELT = "Uruchom pas z konsoli.";
+const STANDING_MS = 2000;
+const COUNTDOWN_MS = 3000;
+// The tolerance of components/cmd_queue/cmd_queue.c
+const SPEED_TOLERANCE_KMH = 0.15;
+const INCLINE_TOLERANCE_PCT = 0.05;
+// How a sent command shows in the status and how long that may take
+const EFFECTS = {
+  set_speed: {
+    label: command => "Prędkość " + nameCommand(command),
+    reachedAt: speedReached, limitMs: 15000, missed: "nie weszła w 15 s.",
+  },
+  set_incline: {
+    label: command => "Nachylenie " + command.incline_pct + "%",
+    reachedAt: inclineReached, limitMs: 10000, missed: "nie weszło w 10 s.",
+  },
+};
+
+function evaluateStartSpeed(events, now) {
+  const warnings = findRejections(events).map(event => event.text);
+  const startedAt = beltStart(events, 0);
+  const reasons = findFailures(events, startedAt);
+  if (reasons.length) return judge("error", { reasons, warnings });
+
+  if (startedAt === Infinity) {
+    const latest = events.findLast(event => event.kind === "status");
+    const instruction = latest && isMoving(latest) ? "Zatrzymaj pas i zamknij podsumowanie na konsoli." : START_BELT;
+    return judge("pending", { instruction, warnings });
+  }
+  const commands = [{ action: "set_speed", speed_kmh: 2 }];
+  return { ...judgeCommands(events, { commands, startedAt, countdownMs: 0 }, now), warnings };
+}
+
+function evaluateSpeedAndIncline(events, now) {
+  const rejections = findRejections(events);
+  const known = rejections.filter(event => isKnownInclineAnswer(event, events));
+  const warnings = known.map(event => event.text);
+  const startedAt = firstStatusAt(events, isMoving);
+  const reasons = findFailures(events, startedAt, rejections.filter(event => !known.includes(event)));
+  if (reasons.length) return judge("error", { reasons, warnings });
+
+  if (startedAt === Infinity) return judge("pending", { instruction: START_BELT, warnings });
+  const commands = [{ action: "set_speed", speed_kmh: 2.5 }, { action: "set_incline", incline_pct: 2 }];
+  return { ...judgeCommands(events, { commands, startedAt, countdownMs: COUNTDOWN_MS }, now), warnings };
+}
+
+// The treadmill answers 04 also to an incline it then sets, so the status decides
+function isKnownInclineAnswer(rejection, events) {
+  const sent = events.find(event => event.kind === "command" && event.command.action === "set_incline");
+  return Boolean(sent) && rejection.at >= sent.at
+    && /^Treadmill rejected \[03[^\]]*\]: \[80 03 04/.test(rejection.text);
+}
+
+// An interruption goes first: without a connection the API gives speed 0, though the belt may move
+function findFailures(events, startedAt, rejections = []) {
+  const interruptions = interruption(events);
+  if (interruptions.length) return interruptions;
+
+  const stopped = events.some(event => event.at > startedAt && event.kind === "status" && !isMoving(event));
+  const lostSpeeds = events.filter(event =>
+    event.kind === "log" && /^(Pominięto prędkość|Bieżnia nie przyjęła prędkości)/.test(event.text));
+  return [
+    ...(stopped ? ["Pas stanął w trakcie punktu."] : []),
+    ...[...lostSpeeds, ...rejections].map(event => event.text),
+  ];
+}
+
+function interruption(events) {
+  return [...new Set(events.map(describeInterruption).filter(Boolean))];
+}
+
+function describeInterruption(event) {
+  if (event.kind === "emergency_stop") return EMERGENCY_STOP;
+  if (event.kind === "log_break") return LOG_BROKEN;
+  if (event.kind === "command_failed") return "Komenda " + nameCommand(event.command) + " nie poszła: " + event.error;
+  if (isEntry(event, "Treadmill disconnected") || hasConnection(event, false)) return "Bieżnia się rozłączyła.";
+  return "";
+}
+
+const isMoving = event => event.kind === "status" && event.status.speed_kmh > 0;
+
+const firstStatusAt = (events, matches) =>
+  events.find(event => event.kind === "status" && matches(event))?.at ?? Infinity;
+
+// The time of the first movement after a standstill. Right after a reconnect the API gives speed 0
+// before the first measurement, so only a zero that lasts is a standstill.
+function beltStart(events, after) {
+  let standingSince = Infinity;
+  for (const event of events.filter(event => event.kind === "status" && event.at >= after)) {
+    const connected = event.status.treadmill_connected;
+    if (connected && !isMoving(event)) {
+      standingSince = Math.min(standingSince, event.at);
+    } else {
+      if (connected && event.at - standingSince >= STANDING_MS) return event.at;
+      standingSince = Infinity;
+    }
+  }
+  return Infinity;
+}
+
+// Each command goes out countdownMs after the belt start or after the effect of the previous one
+function judgeCommands(events, { commands, startedAt, countdownMs }, now) {
+  const measures = [];
+  let readyAt = startedAt;
+  for (const command of commands) {
+    const { action } = command;
+    const sent = events.find(event => event.kind === "command" && event.command.action === action);
+    if (!sent) return judge("pending", { measures, send: { command, dueAt: readyAt + countdownMs } });
+
+    const { label, reachedAt, limitMs, missed } = EFFECTS[action];
+    readyAt = reachedAt(events, sent);
+    if (Math.min(readyAt, now) - sent.at > limitMs) {
+      return judge("error", { reasons: [label(command) + " " + missed], measures });
+    }
+    if (readyAt === Infinity) {
+      return judge("pending", { instruction: "Czekam na efekt: " + nameCommand(command), measures });
+    }
+    measures.push(label(command) + " po " + formatSeconds(readyAt - sent.at));
+  }
+  return judge("ok", { measures });
+}
+
+// Takes the event of the sent command, like inclineReached
+function speedReached(events, { at, command }) {
+  return firstStatusAt(events, event =>
+    event.at > at && Math.abs(event.status.speed_kmh - command.speed_kmh) <= SPEED_TOLERANCE_KMH);
+}
+
+function inclineReached(events, { at, command }) {
+  return firstStatusAt(events, event =>
+    event.at > at && Math.abs(event.status.incline_pct - command.incline_pct) <= INCLINE_TOLERANCE_PCT);
+}
+
+function nameCommand({ action, speed_kmh, incline_pct }) {
+  if (action === "set_speed") return formatTenths(speed_kmh) + " km/h";
+  if (action === "set_incline") return "nachylenie " + incline_pct + "%";
+  return "Stop";
+}
+
 const formatTenths = value => value.toFixed(1).replace(".", ",");
 const formatSeconds = ms => formatTenths(ms / 1000) + " s";
 
 const TRIAL_STEPS = [
-  { id: "connection", title: "Firmware i połączenie", evaluate: evaluateConnection },
-  { id: "power_on", title: "Włączenie bieżni", evaluate: evaluatePowerOn },
+  { id: "connection", title: "Firmware i połączenie", evaluate: stoppable(evaluateConnection) },
+  { id: "power_on", title: "Włączenie bieżni", evaluate: stoppable(evaluatePowerOn) },
+  { id: "start_speed", title: "2,0 km/h w rozbiegu", evaluate: evaluateStartSpeed },
+  { id: "speed_and_incline", title: "2,5 km/h i nachylenie 2%", evaluate: evaluateSpeedAndIncline },
 ];
 
 if (typeof module !== "undefined") module.exports = { TRIAL_STEPS };
