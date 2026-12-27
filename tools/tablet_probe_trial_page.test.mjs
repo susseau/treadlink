@@ -283,7 +283,16 @@ function pageDriver(context, { elements, windowEvents, ...browser }) {
     flush: () => call('flush()'),
     replaceSteps: steps => vm.runInContext('TRIAL_STEPS', context).splice(0, Infinity, ...steps),
     textOf: id => elements.get(id).textContent,
-    rowOfPoint: number => elements.get('steps').children[number - 1].textContent,
+    rowOfPoint: (number) => {
+      const row = elements.get('steps').children[number - 1];
+      assert.ok(row, `the page has no point ${number}`);
+      return row.textContent;
+    },
+    type: (id, text) => { elements.get(id).value = text; },
+    press: async (id) => {
+      elements.get(id).onclick();
+      await settle();
+    },
     shownText: () => [...elements.values()].map(element => element.textContent).join('\n'),
     leave: async () => {
       windowEvents.dispatch('pagehide');
@@ -644,4 +653,47 @@ test('an event is judged at the place of its time', () => withPage({ startMs: 10
 
   assert.deepEqual(step.events.map(({ at, kind }) => [at, kind]), [[100, 'status'], [200, 'unreachable']]);
   assert.equal(step.now, 250);
+}));
+
+const POWER_CYCLE_LOG = [
+  { at: 5000, text: 'Treadmill disconnected' },
+  { at: 20000, text: 'Treadmill connected' },
+  { at: 21000, text: 'Treadmill in self-test (speed range 0), reconnecting' },
+  { at: 24000, text: 'Treadmill disconnected' },
+  { at: 26000, text: 'Treadmill connected' },
+  { at: 27000, text: 'Treadmill max speed 1600' },
+  { at: 28000, text: 'Treadmill control granted [80 00 01]' },
+];
+
+function powerCycleStatus(now) {
+  const treadmill_connected = now < 5000 || (now >= 20000 && now < 24000) || now >= 26000;
+  const has_control = now < 5000 || now >= 28000;
+  return { ...BASE_STATUS, treadmill_connected, has_control };
+}
+
+// Moves the clock in short steps, so that the page's own polls meet the power cycle as it goes on
+async function playPowerCycle({ api, clock }, end) {
+  api.status = () => json(200, powerCycleStatus(clock.now));
+  while (clock.now < end) {
+    await clock.advance(250);
+    api.log = POWER_CYCLE_LOG
+      .filter(({ at }) => at <= clock.now)
+      .map(({ text }, index) => logEntry(index + 1, text));
+    // The poll outlasts the settling inside advance(), because the log answer settles too
+    await settle();
+  }
+}
+
+test('tap and answer reach point 2', () => withPage({}, async (page) => {
+  await playPowerCycle(page, 1000);
+  assert.match(page.rowOfPoint(2), /TERAZ/);
+
+  await playPowerCycle(page, 16000);
+  await page.press('tap');
+  await playPowerCycle(page, 40000);
+  page.type('answer', 'nie');
+  await page.press('send-answer');
+  await playPowerCycle(page, 41000);
+
+  assert.match(page.rowOfPoint(2), /(?<!NIE)ZALICZONY/);
 }));
