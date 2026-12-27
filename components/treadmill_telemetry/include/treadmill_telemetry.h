@@ -36,14 +36,20 @@ typedef struct {
     rsc_data_t rsc;
 } telemetry_sample_t;
 
-// Fields are private to treadmill_telemetry.c; the type is public only for static allocation.
+// Fields of both types below are private to treadmill_telemetry.c; the types are public only
+// for static allocation.
 typedef struct {
-    telemetry_config_t config;
     float distance_m;
     bool has_odometer_reading;
     uint32_t last_odometer_m;
     bool has_last_update;
     uint32_t last_update_ms;
+} distance_counter_t;
+
+typedef struct {
+    telemetry_config_t config;
+    distance_counter_t treadmill_distance;
+    distance_counter_t simulated_distance;
     bool has_belt_progress;
     uint16_t last_elapsed_s;
     uint32_t last_belt_progress_ms;
@@ -58,12 +64,14 @@ uint16_t telemetry_kmh_to_treadmill_units(float speed_kmh, bool treadmill_uses_m
 telemetry_config_t telemetry_config_from(const treadlink_config_t *config);
 void telemetry_init(treadmill_telemetry_t *t, const telemetry_config_t *config);
 void telemetry_set_config(treadmill_telemetry_t *t, const telemetry_config_t *config);
-// Starts the distance from zero for a new treadmill session; the config stays
+// Starts both distances from zero for a new treadmill session; the config stays
 void telemetry_reset_distance(treadmill_telemetry_t *t);
 telemetry_sample_t telemetry_update(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
                                     uint32_t now_ms);
-// Same calculation and distance as telemetry_update, but the result becomes the last sample
-// only after a treadmill packet, so a new connection never starts with simulated values
+// Same calculation as telemetry_update. The sample distance is treadmill plus simulated metres;
+// the simulated ones are counted apart, so telemetry_update never reports them. The result
+// becomes the last sample only after a treadmill packet, so a new connection never starts with
+// simulated values
 telemetry_sample_t telemetry_simulate(treadmill_telemetry_t *t, const ftms_treadmill_data_t *ftms,
                                       uint32_t now_ms);
 // Zero until the first treadmill packet after telemetry_init or telemetry_forget_sample

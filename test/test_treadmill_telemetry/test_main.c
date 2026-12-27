@@ -421,9 +421,43 @@ static void test_simulation_adds_distance_without_treadmill(void)
     telemetry_sample_t hidden = telemetry_last_sample(&s_telemetry);
     TEST_ASSERT_EQUAL_FLOAT(0.0f, hidden.speed_kmh);
     TEST_ASSERT_EQUAL_UINT32(0, hidden.distance_m);
+}
 
-    update_at_speed(1080, 2000);
-    TEST_ASSERT_EQUAL_UINT32(6, telemetry_last_sample(&s_telemetry).distance_m);
+// Run, disconnect, simulation, reconnect; 10.8 km/h is 3 m/s, so each second adds 3 m
+static void test_simulated_distance_left_out_after_reconnect(void)
+{
+    update_with_odometer(100, 1080, 1000);
+    telemetry_forget_sample(&s_telemetry);
+    simulate_at_speed(1080, 2000);
+    TEST_ASSERT_EQUAL_UINT32(1030, simulate_at_speed(1080, 3000).rsc.total_distance_dm);
+
+    TEST_ASSERT_EQUAL_UINT32(1000, update_at_speed(1080, 4000).rsc.total_distance_dm);
+}
+
+// The gap from 0 to 2 s belongs to the treadmill, whatever was simulated inside it
+static void test_simulation_keeps_treadmill_integration(void)
+{
+    update_at_speed(1080, 0);
+    simulate_at_speed(0, 1000);
+
+    TEST_ASSERT_EQUAL_UINT32(60, update_at_speed(1080, 2000).rsc.total_distance_dm);
+}
+
+static void test_simulated_distance_grows_between_treadmill_packets(void)
+{
+    simulate_at_speed(1080, 0);
+    update_at_speed(0, 500);
+
+    TEST_ASSERT_EQUAL_UINT32(30, simulate_at_speed(1080, 1000).rsc.total_distance_dm);
+}
+
+static void test_reset_distance_clears_simulated_distance(void)
+{
+    simulate_at_speed(1080, 0);
+    simulate_at_speed(1080, 1000);
+    telemetry_reset_distance(&s_telemetry);
+
+    TEST_ASSERT_EQUAL_UINT32(0, simulate_at_speed(1080, 2000).rsc.total_distance_dm);
 }
 
 static void test_simulation_replaces_sample_after_packet(void)
@@ -637,6 +671,10 @@ int main(void)
     RUN_TEST(test_simulation_hidden_until_first_packet);
     RUN_TEST(test_simulation_hidden_after_init);
     RUN_TEST(test_simulation_adds_distance_without_treadmill);
+    RUN_TEST(test_simulated_distance_left_out_after_reconnect);
+    RUN_TEST(test_simulation_keeps_treadmill_integration);
+    RUN_TEST(test_simulated_distance_grows_between_treadmill_packets);
+    RUN_TEST(test_reset_distance_clears_simulated_distance);
     RUN_TEST(test_simulation_replaces_sample_after_packet);
     RUN_TEST(test_belt_not_stopped_while_elapsed_rises);
     RUN_TEST(test_belt_stopped_after_elapsed_stalls_3s);
