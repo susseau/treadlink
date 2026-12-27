@@ -31,6 +31,7 @@ const byTime = events => [...events].sort((a, b) => a.at - b.at);
 const until = (events, end) => events.filter(event => event.at <= end);
 const since = (events, start) => events.filter(event => event.at >= start);
 const withoutEntry = (events, text) => events.filter(event => event.text !== text);
+const withoutTaps = events => events.filter(event => event.kind !== 'tap');
 
 function judgePoint(number, events, now) {
   const step = TRIAL_STEPS[number - 1];
@@ -237,9 +238,7 @@ test('point 2 excerpt runs from the connection to control', () => {
 });
 
 test('without the tap reports only the observed time', () => {
-  const withoutTap = POWER_CYCLE.filter(event => event.kind !== 'tap');
-
-  const judgement = judgePoint(2, [...withoutTap, ANSWER], 40200);
+  const judgement = judgePoint(2, [...withoutTaps(POWER_CYCLE), ANSWER], 40200);
 
   assert.deepEqual(judgement.measures.slice(0, 2),
     ['Bez dotknięcia „Włączam”', 'Od pierwszego połączenia do sterowania: 8,0 s']);
@@ -502,4 +501,259 @@ test('refused command fails the point', () => {
   const refusal = { at: 3000, kind: 'command_failed', command: SPEED_2_5, error: 'HTTP 409: no_control' };
 
   assertPointFails(4, [...RUNNING, refusal], 'Komenda 2,5 km/h nie poszła: HTTP 409: no_control');
+});
+
+const RUNNING_2_5 = statusEvent(0, { speed_kmh: 2.5, elapsed_s: 60, distance_m: 100 });
+const LAST_COUNTED = { speed_kmh: 2.5, elapsed_s: 72, distance_m: 108 };
+const STANDING = { belt_stopped: true, speed_kmh: 0, elapsed_s: 72, distance_m: 110 };
+// Every 1 s from 15 s to 25 s
+const STANDSTILL = Array.from({ length: 11 }, (_, index) => statusEvent(15000 + index * 1000, STANDING));
+const CONSOLE_STOP = [
+  RUNNING_2_5,
+  tapEvent(10000, 'console_stop'),
+  statusEvent(12000, LAST_COUNTED),
+  ...STANDSTILL,
+];
+const EARLY_TAP = tapEvent(8000, 'console_stop');
+
+const changedFrom = (events, start, changes) => events.map(event =>
+  event.kind === 'status' && event.at >= start ? statusEvent(event.at, { ...event.status, ...changes }) : event);
+
+test('point 5 asks for the stop', () => {
+  const judgement = judgePoint(5, until(CONSOLE_STOP, 0), 200);
+
+  assert.equal(TRIAL_STEPS[4].title, 'Stop z konsoli');
+  assert.equal(judgement.verdict, 'pending');
+  assert.equal(judgement.instruction,
+    'Zatrzymaj pas z konsoli i w tej samej chwili dotknij przycisku. Nie zamykaj podsumowania.');
+  assert.deepEqual(judgement.tap, { name: 'console_stop', label: 'Stop wciśnięty' });
+});
+
+test('point 5 watches the standing belt for 10 s', () => {
+  const judgement = judgePoint(5, until(CONSOLE_STOP, 15000), 18000);
+
+  assert.equal(judgement.verdict, 'pending');
+  assert.equal(judgement.instruction, 'Nie zamykaj podsumowania: sprawdzam postój jeszcze 7 s.');
+});
+
+test('point 5 passes with both times', () => {
+  const judgement = judgePoint(5, CONSOLE_STOP, 25200);
+
+  assert.equal(judgement.verdict, 'ok');
+  assert.deepEqual(judgement.measures, [
+    'Od dotknięcia do „pas stoi”: 5,0 s',
+    'Od zatrzymania licznika (plus 2 s) do „pas stoi”: 5,0 s',
+    'Dystans w postoju: 110 m',
+  ]);
+});
+
+test('point 5 excerpt starts at the tap', () => {
+  const excerpt = { since: 'Stop', from: 10000, to: Infinity };
+
+  assert.deepEqual(judgePoint(5, CONSOLE_STOP, 25200).excerpt, excerpt);
+  assert.deepEqual(judgePoint(5, withoutTaps(CONSOLE_STOP), 25200).excerpt, excerpt);
+});
+
+test('point 5 accepts the shorter time', () => {
+  const judgement = judgePoint(5, byTime([...withoutTaps(CONSOLE_STOP), EARLY_TAP]), 25200);
+
+  assert.equal(judgement.verdict, 'ok');
+  assert.deepEqual(judgement.measures.slice(0, 2), [
+    'Od dotknięcia do „pas stoi”: 7,0 s',
+    'Od zatrzymania licznika (plus 2 s) do „pas stoi”: 5,0 s',
+  ]);
+});
+
+test('point 5 fails when both times exceed 6 s', () => {
+  const events = [RUNNING_2_5, EARLY_TAP, statusEvent(10000, LAST_COUNTED), ...STANDSTILL];
+
+  assertPointFails(5, events, '„Pas stoi” po 7,0 s, limit 6 s.');
+});
+
+test('point 5 works without the tap', () => {
+  const judgement = judgePoint(5, withoutTaps(CONSOLE_STOP), 25200);
+
+  assert.equal(judgement.verdict, 'ok');
+  assert.equal(judgement.measures[0], 'Bez dotknięcia „Stop wciśnięty”');
+});
+
+test('point 5 fails on a stop state with speed', () => {
+  for (const start of [15000, 20000]) {
+    assertPointFails(5, changedFrom(CONSOLE_STOP, start, { speed_kmh: 2.5 }),
+      'Panel pokazuje „pas stoi” przy prędkości 2,5 km/h.');
+  }
+});
+
+test('point 5 fails when the distance grows', () => {
+  assertPointFails(5, changedFrom(CONSOLE_STOP, 20000, { distance_m: 112 }),
+    'Dystans zmienił się w postoju: 110 → 112 m.');
+});
+
+test('point 5 fails when the time moves', () => {
+  assertPointFails(5, changedFrom(CONSOLE_STOP, 20000, { elapsed_s: 74 }),
+    'Czas zmienił się w postoju: 72 → 74 s.');
+});
+
+test('point 5 fails when the summary is closed early', () => {
+  assertPointFails(5, changedFrom(CONSOLE_STOP, 20000, { belt_stopped: false, elapsed_s: 0 }),
+    '„Pas stoi” zniknęło przed końcem sprawdzania.');
+});
+
+test('point 5 fails when the panel never shows the stop', () => {
+  const stillMoving = statusEvent(20000, { speed_kmh: 2.5, elapsed_s: 80, distance_m: 114 });
+
+  assertPointFails(5, [...until(CONSOLE_STOP, 12000), stillMoving], 'Brak „pas stoi” 10 s po dotknięciu.');
+});
+
+test('point 5 fails on zero speed without the stop state', () => {
+  const zeroSpeed = statusEvent(13000, { ...LAST_COUNTED, speed_kmh: 0 });
+
+  assertPointFails(5, [...until(CONSOLE_STOP, 12000), zeroSpeed], 'Prędkość spadła do 0 bez „pas stoi”.');
+});
+
+const CLOSE_AND_START = 'Zamknij podsumowanie i uruchom pas z konsoli.';
+
+const RESTART = [
+  statusEvent(0, { belt_stopped: true }),
+  statusEvent(10000),
+  statusEvent(20000, { speed_kmh: 1.6 }),
+];
+
+test('point 6 asks to close the summary and start', () => {
+  const judgement = judgePoint(6, until(RESTART, 0), 200);
+
+  assert.equal(TRIAL_STEPS[5].title, 'Ponowny start');
+  assert.equal(judgement.verdict, 'pending');
+  assert.equal(judgement.instruction, CLOSE_AND_START);
+});
+
+test('point 6 asks to stop a moving belt first', () => {
+  const moving = statusEvent(0, { speed_kmh: 2 });
+  const zeroAfterReconnect = [statusEvent(0), statusEvent(500, { speed_kmh: 10 })];
+
+  for (const events of [[moving], zeroAfterReconnect]) {
+    const judgement = judgePoint(6, events, 700);
+    assert.equal(judgement.verdict, 'pending');
+    assert.equal(judgement.instruction, STOP_BELT);
+  }
+  const stopped = judgePoint(6, [moving, statusEvent(4000)], 4200);
+  assert.equal(stopped.verdict, 'pending');
+  assert.equal(stopped.instruction, CLOSE_AND_START);
+});
+
+test('point 6 waits 3 s after the start', () => {
+  assert.equal(judgePoint(6, RESTART, 22000).verdict, 'pending');
+});
+
+test('point 6 passes when the belt keeps moving', () => {
+  const judgement = judgePoint(6, [...RESTART, statusEvent(23000, { speed_kmh: 1.6 })], 23200);
+
+  assert.equal(judgement.verdict, 'ok');
+  assert.deepEqual(judgement.measures, ['Prędkość po starcie: 1,6 km/h']);
+});
+
+test('point 6 fails on a moving belt with the stop state', () => {
+  assertPointFails(6, changedFrom(RESTART, 20000, { belt_stopped: true }),
+    'Panel pokazuje „pas stoi” przy prędkości 1,6 km/h.');
+});
+
+test('point 6 fails when the belt stops again', () => {
+  assertPointFails(6, [...RESTART, statusEvent(22000)], 'Pas stanął w ciągu 3 s od startu.');
+});
+
+test('point 6 fails when the stop state comes back', () => {
+  assertPointFails(6, [...RESTART, statusEvent(22000, { belt_stopped: true })],
+    '„Pas stoi” wróciło po ruszeniu pasa.');
+});
+
+const STOP = { action: 'stop' };
+
+const PAGE_STOP = [
+  statusEvent(0, { speed_kmh: 1.6 }),
+  commandEvent(3000, STOP),
+  statusEvent(8000, { belt_stopped: true }),
+  statusEvent(20000),
+  statusEvent(30000, { speed_kmh: 1.6 }),
+  commandEvent(30000, SPEED_2_0),
+  statusEvent(31000, { speed_kmh: 2 }),
+];
+const PAGE_STOP_SENT = until(PAGE_STOP, 3000);
+const PAGE_RESTARTED = until(PAGE_STOP, 30000);
+
+test('point 7 announces the stop', () => {
+  const judgement = judgePoint(7, until(PAGE_STOP, 0), 200);
+
+  assert.equal(TRIAL_STEPS[6].title, 'Stop ze strony');
+  assert.equal(judgement.verdict, 'pending');
+  assert.deepEqual(judgement.send, { command: { action: 'stop' }, dueAt: 3000 });
+});
+
+test('point 7 asks for the next start after the stop', () => {
+  const judgement = judgePoint(7, until(PAGE_STOP, 8000), 8200);
+
+  assert.equal(judgement.verdict, 'pending');
+  assert.equal(judgement.instruction, CLOSE_AND_START);
+});
+
+test('point 7 sends 2.0 after the restart', () => {
+  const beforeSpeed = PAGE_RESTARTED.filter(event => event.command !== SPEED_2_0);
+
+  const judgement = judgePoint(7, beforeSpeed, 30200);
+
+  assert.equal(judgement.verdict, 'pending');
+  assert.deepEqual(judgement.send, { command: { action: 'set_speed', speed_kmh: 2 }, dueAt: 30000 });
+});
+
+test('point 7 passes with both times', () => {
+  const judgement = judgePoint(7, PAGE_STOP, 31200);
+
+  assert.equal(judgement.verdict, 'ok');
+  assert.deepEqual(judgement.measures, ['Od Stop do „pas stoi”: 5,0 s', 'Prędkość 2,0 km/h po 1,0 s']);
+});
+
+test('point 7 excerpt runs from the stop to the result', () => {
+  assert.deepEqual(judgePoint(7, PAGE_STOP, 31200).excerpt, { since: 'Stop', from: 3000, to: Infinity });
+});
+
+test('point 7 fails when the stop takes too long', () => {
+  assertPointFails(7, [...PAGE_STOP_SENT, statusEvent(9500, { belt_stopped: true })],
+    '„Pas stoi” po 6,5 s, limit 6 s.');
+});
+
+test('point 7 fails when the belt stops before the stop', () => {
+  assertPointFails(7, [...until(PAGE_STOP, 0), statusEvent(2000)], 'Pas stanął w trakcie punktu.');
+});
+
+test('point 7 fails when the belt stops after the restart', () => {
+  assertPointFails(7, [...PAGE_RESTARTED, statusEvent(30500)], 'Pas stanął w trakcie punktu.');
+});
+
+test('point 7 fails when the stop is refused', () => {
+  const refusal = { at: 3000, kind: 'command_failed', command: STOP, error: 'HTTP 409: no_control' };
+
+  assertPointFails(7, [...until(PAGE_STOP, 0), refusal], 'Komenda Stop nie poszła: HTTP 409: no_control');
+});
+
+test('point 7 fails when the stop does not work', () => {
+  assertPointFails(7, [...PAGE_STOP_SENT, statusEvent(13000, { speed_kmh: 1.6 })],
+    'Brak „pas stoi” 10 s po Stop.');
+});
+
+test('point 7 fails when 2.0 comes too late', () => {
+  const reason = 'Prędkość 2,0 km/h nie weszła w 15 s.';
+
+  assertPointFails(7, [...PAGE_RESTARTED, statusEvent(45100, { speed_kmh: 2 })], reason);
+  assertPointFails(7, [...PAGE_RESTARTED, statusEvent(45000, { speed_kmh: 1.6 })], reason);
+});
+
+test('point 7 fails on a skipped speed', () => {
+  const entry = 'Pominięto prędkość 2.0 km/h: czeka komenda bezpieczeństwa';
+
+  assertPointFails(7, [...PAGE_RESTARTED, logEvent(30500, entry)], entry);
+});
+
+test('point 7 fails on a rejection', () => {
+  const rejection = 'Treadmill rejected [08 01]: [80 08 05]';
+
+  assertPointFails(7, [...PAGE_STOP_SENT, logEvent(3500, rejection)], rejection);
 });
