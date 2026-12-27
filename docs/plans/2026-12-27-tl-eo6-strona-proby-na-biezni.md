@@ -604,8 +604,9 @@ git commit -m "tl-eo6: punkt 2 mierzy powrót sterowania po włączeniu bieżni"
     bez przerwania: `emergency_stop`, `log_break`, `command_failed`, wpis
     `Treadmill disconnected` albo status z `treadmill_connected: false`;
   - `beltStart(events, after) -> number` — `at` pierwszego statusu z prędkością
-    większą od 0 po statusie z prędkością 0, oba nie wcześniej niż `after`;
-    `Infinity`, gdy pas jeszcze nie ruszył;
+    większą od 0 po postoju, oba nie wcześniej niż `after`; postój to statusy z
+    `treadmill_connected: true` i prędkością 0 bez przerwy, od pierwszego z nich
+    do ruszenia co najmniej 2 s; `Infinity`, gdy pas jeszcze nie ruszył;
   - `speedReached(events, command) -> number` — `at` pierwszego statusu po
     zdarzeniu `command`, który ma jej prędkość z tolerancją 0,15 km/h;
     `Infinity`, gdy jeszcze jej nie ma.
@@ -643,6 +644,9 @@ Plik `tools/tablet_probe_trial_steps.test.mjs`. Punkt 3, tytuł
   brak `send`.
 - `point 3 asks for a start on a standing belt` — do 0 s; instrukcja
   `Uruchom pas z konsoli.`
+- `a zero right after a reconnect is not a standing belt` — prędkość 0 w 0 s,
+  prędkość 10 w 0,5 s, bez zmian do 5 s; wynik: `pending`, brak `send`,
+  instrukcja `Zatrzymaj pas i zamknij podsumowanie na konsoli.`
 - `point 3 sends 2.0 as soon as the belt moves` — przebieg wzorcowy; `send`
   równe `{command: {action: 'set_speed', speed_kmh: 2}, dueAt: 10000}`.
 - `point 3 passes when the belt reaches 2.0` — `command` w 10 s, status 1.9 w
@@ -774,8 +778,8 @@ Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktów 3 i 4.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
-- Pas jedzie, gdy status ma `speed_kmh` większe od 0. Start pasa w punkcie 3 to
-  pierwszy taki status po statusie z prędkością 0.
+- Pas jedzie, gdy status ma `speed_kmh` większe od 0. Start pasa w punkcie 3
+  podaje `beltStart`; pas jadący bez niego dostaje instrukcję zatrzymania.
 - Prędkość weszła, gdy status po komendzie różni się od celu najwyżej o 0,15
   km/h; nachylenie, gdy o najwyżej 0,05. Limity: 15 s na prędkość, 10 s na
   nachylenie, włącznie. Decyduje `at` pierwszego pasującego statusu minus `at`
@@ -853,7 +857,8 @@ git commit -m "tl-eo6: punkty 3 i 4 wysyłają prędkość i nachylenie"
   - `interruption(events) -> string[]` (puste bez przerwania),
     `beltStart(events, after) -> number` i
     `speedReached(events, command) -> number` (`Infinity`, gdy jeszcze nie
-    nastąpiło).
+    nastąpiło; start wymaga wcześniej co najmniej 2 s prędkości 0 przy
+    połączonej bieżni).
 - Jednostki: `at`, `now` i `dueAt` są w ms, przypadki testów podają sekundy (30
   s to `at` 30000), a 0 s to rozpoczęcie punktu; ocena dostaje tylko zdarzenia
   od tej chwili.
@@ -940,7 +945,8 @@ Punkt 6, tytuł `Ponowny start`; przebieg: 0 s `belt_stopped: true` i prędkoś�
 - `point 6 asks to stop a moving belt first` — pierwszy status ma prędkość 2 i
   `belt_stopped: false`; `pending`, instrukcja
   `Zatrzymaj pas i zamknij podsumowanie na konsoli.`; po prędkości 0 zwykła
-  instrukcja startu.
+  instrukcja startu. Tak samo prędkość 0 w 0 s i 10 w 0,5 s: `pending` z tą
+  instrukcją, nie zaliczony start.
 - `point 6 waits 3 s after the start` — do 20 s, `now` 22 s; `pending`.
 - `point 6 passes when the belt keeps moving` — status 1.6 w 23 s; wynik: `ok`,
   `measures` równe `['Prędkość po starcie: 1,6 km/h']`.
@@ -1314,8 +1320,8 @@ python3 tools/tablet-probe/trace_server.py tmp/ftms-trace <phone-ip>
 
 Then open `http://<computer-ip>:8000/treadlink-trial.html` on the phone. Only
 that phone can reach TreadLink through the server. The recording and the report
-land in `tmp/ftms-trace/`. When `tread.local` does not resolve, pass the port
-and the TreadLink address:
+land in `tmp/ftms-trace/`. TreadLink's speed limits must allow 2.0 and 2.5 km/h.
+When `tread.local` does not resolve, pass the port and the TreadLink address:
 `trace_server.py tmp/ftms-trace <phone-ip> 8000 <treadlink-ip>`.
 ````
 
@@ -1353,7 +1359,9 @@ git commit -m "tl-eo6: punkty 8 i 9 oraz raport zamykają próbę"
 Próba wymaga prawdziwej bieżni i wgranego firmware 0.1.32 albo nowszego; kroki
 wykonuje użytkownik.
 
-- [ ] Wgraj aktualny firmware na TreadLinka i połącz zegarek jako czujnik.
+- [ ] Wgraj aktualny firmware na TreadLinka i połącz zegarek jako czujnik. W
+      ustawieniach TreadLinka minimalna prędkość ma być najwyżej 2,0 km/h, a
+      maksymalna co najmniej 2,5 km/h.
 - [ ] Uruchom serwer i otwórz stronę na telefonie według sekcji
       `Treadmill trial     page` w `README.md`.
 - [ ] Przejdź 9 punktów do raportu. Raport z `tmp/ftms-trace/` dołącz do notatek
