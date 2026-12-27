@@ -1,0 +1,449 @@
+// Tests that tools/tablet-probe/treadlink-trial.html polls TreadLink, shows the judgement and
+// records every event through trace_server.py, on a fake DOM, a fake API and a fake clock.
+// The fake API answers only the routes the page may use; any other request fails the test.
+// Run: node --test tools/tablet_probe_trial_page.test.mjs
+// Cleanup: none needed, every test loads a fresh page in memory.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import vm from 'node:vm';
+
+const PAGES = new URL('./tablet-probe/', import.meta.url);
+const SESSION_PATH = /^\/log\/tl-no5-\d[0-9A-Za-z-]{7,32}$/;
+const RECORDING_ERROR = 'Zapis przebiegu nie działa: HTTP 503';
+const KEEP_SCREEN_ON = 'Nie wygaszaj ekranu: uśpiona strona nie mierzy.';
+const BASE_STATUS = {
+  treadmill_connected: true,
+  has_control: true,
+  belt_stopped: false,
+  speed_kmh: 0,
+  distance_m: 0,
+  elapsed_s: 0,
+  incline_pct: 0,
+  garmin_connected: false,
+  version: '0.1.32',
+};
+
+const logEntry = (id, text) => ({ id, level: 'I', text });
+const linesOf = body => body.split('\n').filter(Boolean);
+const linesWith = (lines, text) => lines.filter(line => line.includes(text));
+const json = (status, body) => new Response(JSON.stringify(body), { status });
+
+// Lets the page finish everything that waits for a promise, not for a timer
+async function settle() {
+  for (let turn = 0; turn < 10; turn++) await nextTurn();
+}
+
+// The clock stands still unless a test moves it; advance() fires the page's timers on the way
+function fakeClock(startMs) {
+  const timers = new Map();
+  let lastId = 0;
+  const clock = { now: startMs };
+  const schedule = (callback, delay, repeat) => {
+    timers.set(++lastId, { callback, dueAt: clock.now + delay, repeat });
+    return lastId;
+  };
+  const cancel = id => timers.delete(id);
+  const nextTimer = () => [...timers].sort(([, a], [, b]) => a.dueAt - b.dueAt)[0];
+
+  clock.advance = async (ms) => {
+    const end = clock.now + ms;
+    for (let next = nextTimer(); next && next[1].dueAt <= end; next = nextTimer()) {
+      const [id, timer] = next;
+      clock.now = Math.max(clock.now, timer.dueAt);
+      if (timer.repeat) timer.dueAt += timer.repeat;
+      else timers.delete(id);
+      timer.callback();
+      await settle();
+    }
+    clock.now = end;
+  };
+  clock.globals = {
+    performance: { now: () => clock.now },
+    setTimeout: (callback, delay = 0) => schedule(callback, delay, 0),
+    setInterval: (callback, delay) => schedule(callback, delay, delay),
+    clearTimeout: cancel,
+    clearInterval: cancel,
+  };
+  return clock;
+}
+
+// TreadLink keeps its log like the firmware: ?after=<n> gives the entries with a higher id.
+// answersAt moves the clock to the moment an answer arrives.
+function fakeApi(clock) {
+  const api = {
+    status: () => json(200, BASE_STATUS),
+    log: [],
+    recordingStatus: 204,
+    answersAt: {},
+    logQueries: [],
+    posts: [],
+    unexpected: [],
+  };
+  const arrive = (name) => { clock.now = api.answersAt[name] ?? clock.now; };
+
+  function answerStatus() {
+    arrive('status');
+    return api.status();
+  }
+  async function answerLog(url) {
+    api.logQueries.push(url);
+    const after = Number(url.split('=')[1]);
+    const entries = api.log.filter(entry => entry.id > after);
+    // Later than the status answer, also when the page asks for both at once
+    await settle();
+    arrive('log');
+    return json(200, entries);
+  }
+  function answerRecording(url, body) {
+    api.posts.push({ url, lines: linesOf(body), accepted: api.recordingStatus === 204 });
+    return new Response(null, { status: api.recordingStatus });
+  }
+
+  api.fetch = async (url, { method = 'GET', body } = {}) => {
+    if (method === 'GET' && url === '/api/status') return answerStatus();
+    if (method === 'GET' && /^\/api\/log\?after=\d+$/.test(url)) return answerLog(url);
+    if (method === 'POST' && url === '/api/control') return json(200, { status: 'ok' });
+    if (method === 'POST' && /^\/log\/[0-9A-Za-z-]{1,40}$/.test(url)) return answerRecording(url, body);
+    api.unexpected.push(`${method} ${url}`);
+    throw new TypeError(`unexpected request: ${method} ${url}`);
+  };
+  api.recorded = () => api.posts.filter(post => post.accepted).flatMap(post => post.lines);
+  return api;
+}
+
+class FakeElement {
+  style = {};
+  dataset = {};
+  className = '';
+  hidden = false;
+  disabled = false;
+  value = '';
+  children = [];
+  #text = '';
+
+  get textContent() {
+    return this.#text + this.children.map(child => child.textContent).join('');
+  }
+
+  set textContent(text) {
+    this.#text = String(text);
+    this.children = [];
+  }
+
+  append(...nodes) {
+    this.children.push(...nodes.map(node => (typeof node === 'string' ? { textContent: node } : node)));
+  }
+
+  appendChild(node) {
+    this.append(node);
+    return node;
+  }
+
+  replaceChildren(...nodes) {
+    this.textContent = '';
+    this.append(...nodes);
+  }
+
+  setAttribute() {}
+
+  addEventListener() {}
+}
+
+function eventTarget() {
+  const listeners = [];
+  return {
+    addEventListener: (type, listener) => listeners.push({ type, listener }),
+    dispatch: type => listeners.filter(entry => entry.type === type).forEach(entry => entry.listener({ type })),
+  };
+}
+
+// Like the browser, takes the lock back when the page is hidden and refuses it until the return
+function fakeWakeLock(document) {
+  const wakeLock = { requests: 0, sentinels: [] };
+  wakeLock.request = async (type) => {
+    assert.equal(type, 'screen');
+    wakeLock.requests++;
+    if (document.visibilityState !== 'visible') throw new Error('NotAllowedError');
+    const sentinel = { ...eventTarget(), released: false, release: async () => {} };
+    wakeLock.sentinels.push(sentinel);
+    return sentinel;
+  };
+  wakeLock.releaseAll = () => {
+    for (const sentinel of wakeLock.sentinels.splice(0)) {
+      sentinel.released = true;
+      sentinel.dispatch('release');
+    }
+  };
+  return wakeLock;
+}
+
+const refusedWakeLock = () => ({
+  request: async () => { throw new Error('NotAllowedError'); },
+  releaseAll() {},
+});
+
+// The page's scripts in document order: a src attribute reads the file, otherwise the inline text
+function scriptsOf(html) {
+  return [...html.matchAll(/<script(?: src="([^"]+)")?>([\s\S]*?)<\/script>/g)]
+    .map(([, src, inline]) => (src ? fs.readFileSync(new URL(src, PAGES), 'utf8') : inline));
+}
+
+async function openPage({ startMs = 0, beaconAccepted = true, makeWakeLock = fakeWakeLock } = {}) {
+  const html = fs.readFileSync(new URL('treadlink-trial.html', PAGES), 'utf8');
+  const elements = new Map([...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => [id, new FakeElement()]));
+  const clock = fakeClock(startMs);
+  const api = fakeApi(clock);
+  const beacons = [];
+  const windowEvents = eventTarget();
+  const documentEvents = eventTarget();
+  const document = {
+    visibilityState: 'visible',
+    hidden: false,
+    getElementById: id => elements.get(id) ?? null,
+    createElement: () => new FakeElement(),
+    addEventListener: documentEvents.addEventListener,
+  };
+  const wakeLock = makeWakeLock(document);
+  const navigator = {
+    userAgent: 'test',
+    language: 'pl',
+    sendBeacon: (url, body) => {
+      beacons.push({ url, body });
+      return beaconAccepted;
+    },
+    ...(wakeLock && { wakeLock }),
+  };
+  const context = vm.createContext({
+    ...clock.globals,
+    fetch: api.fetch,
+    addEventListener: windowEvents.addEventListener,
+    document,
+    navigator,
+    location: { search: '', origin: 'http://laptop:8000', pathname: '/treadlink-trial.html', href: '' },
+    localStorage: { getItem: () => null, setItem() {} },
+    console,
+    AbortController,
+    AbortSignal,
+    Blob,
+    URL,
+    URLSearchParams,
+  });
+  context.window = context;
+  for (const script of scriptsOf(html)) vm.runInContext(script, context);
+  await settle();
+
+  const call = async (code) => {
+    await vm.runInContext(code, context);
+    await settle();
+  };
+  return {
+    api,
+    beacons,
+    clock,
+    wakeLock,
+    poll: () => call('poll()'),
+    tick: () => call('tick()'),
+    flush: () => call('flush()'),
+    textOf: id => elements.get(id).textContent,
+    rowOfPoint: number => elements.get('steps').children[number - 1].textContent,
+    shownText: () => [...elements.values()].map(element => element.textContent).join('\n'),
+    leave: async () => {
+      windowEvents.dispatch('pagehide');
+      await settle();
+    },
+    setVisibility: async (state) => {
+      document.visibilityState = state;
+      document.hidden = state === 'hidden';
+      if (document.hidden) wakeLock.releaseAll();
+      documentEvents.dispatch('visibilitychange');
+      windowEvents.dispatch('visibilitychange');
+      await settle();
+    },
+  };
+}
+
+// The page may swallow a rejected fetch, so the requests the fake API refused are checked here
+async function withPage(options, body) {
+  const page = await openPage(options);
+  await body(page);
+  assert.deepEqual(page.api.unexpected, []);
+}
+
+test('point 1 turns green on a connected treadmill', () => withPage({}, async (page) => {
+  await page.poll();
+  await page.tick();
+
+  assert.match(page.rowOfPoint(1), /(?<!NIE)ZALICZONY/);
+}));
+
+test('lost connection is shown', () => withPage({}, async (page) => {
+  page.api.status = () => json(502, { error: 'treadlink_unreachable', msg: 'TreadLink (tread.local) nie odpowiada' });
+
+  await page.poll();
+  await page.tick();
+
+  assert.ok(page.textOf('state').includes('TreadLink (tread.local) nie odpowiada'), page.textOf('state'));
+}));
+
+test('status and log entries are recorded with time', () => withPage({ startMs: 4200 }, async (page) => {
+  page.api.log = [logEntry(7, 'Treadmill connected')];
+
+  await page.poll();
+  await page.flush();
+
+  assert.equal(page.api.posts.length, 1);
+  assert.match(page.api.posts[0].url, SESSION_PATH);
+  const [statusLine] = linesWith(page.api.recorded(), 'has_control');
+  const [entryLine] = linesWith(page.api.recorded(), 'Treadmill connected');
+  assert.match(statusLine, /^4200(?![\d.])/);
+  assert.match(entryLine, /^4200(?![\d.])/);
+}));
+
+test('a log entry is taken once', () => withPage({}, async (page) => {
+  page.api.log = [logEntry(7, 'Treadmill connected')];
+
+  await page.poll();
+  await page.poll();
+  await page.flush();
+
+  assert.deepEqual(page.api.logQueries, ['/api/log?after=0', '/api/log?after=6']);
+  assert.equal(linesWith(page.api.recorded(), 'Treadmill connected').length, 1);
+}));
+
+// The third poll lets the page read the log from the start either at once or in its next poll
+test('an empty answer breaks the log', () => withPage({}, async (page) => {
+  page.api.log = [logEntry(6, 'Scan'), logEntry(7, 'Treadmill connected')];
+  await page.poll();
+
+  page.api.log = [logEntry(1, 'TreadLink starting')];
+  await page.poll();
+  await page.poll();
+  await page.flush();
+
+  assert.deepEqual(page.api.logQueries.slice(0, 3), ['/api/log?after=0', '/api/log?after=6', '/api/log?after=0']);
+  const breaksAndStarts = page.api.recorded()
+    .map(line => line.match(/log_break|TreadLink starting/)?.[0])
+    .filter(Boolean);
+  assert.deepEqual(breaksAndStarts, ['log_break', 'TreadLink starting']);
+}));
+
+test('other text under the same id breaks the log', () => withPage({}, async (page) => {
+  page.api.log = [logEntry(6, 'Scan'), logEntry(7, 'Treadmill connected')];
+  await page.poll();
+
+  page.api.log = ['Boot 1', 'Boot 2', 'Boot 3', 'Boot 4', 'Boot 5', 'Boot 6', 'TreadLink ready']
+    .map((text, index) => logEntry(index + 1, text));
+  await page.poll();
+  await page.poll();
+  await page.flush();
+
+  assert.deepEqual(page.api.logQueries.slice(0, 3), ['/api/log?after=0', '/api/log?after=6', '/api/log?after=0']);
+  assert.equal(linesWith(page.api.recorded(), 'log_break').length, 1);
+}));
+
+test('an empty log from the start is not a break', () => withPage({}, async (page) => {
+  await page.poll();
+  await page.poll();
+  await page.flush();
+
+  assert.deepEqual(page.api.logQueries, ['/api/log?after=0', '/api/log?after=0']);
+  assert.equal(linesWith(page.api.recorded(), 'has_control').length, 2);
+  assert.deepEqual(linesWith(page.api.recorded(), 'log_break'), []);
+}));
+
+test('skipped entries break the log', () => withPage({}, async (page) => {
+  page.api.log = [logEntry(6, 'Scan'), logEntry(7, 'Treadmill connected')];
+  await page.poll();
+
+  page.api.log = [logEntry(60, 'Belt started'), logEntry(61, 'Belt stopped')];
+  await page.poll();
+  await page.flush();
+
+  assert.equal(page.api.logQueries[1], '/api/log?after=6');
+  const breakAndEntries = page.api.recorded()
+    .map(line => line.match(/log_break|Belt started|Belt stopped/)?.[0])
+    .filter(Boolean);
+  assert.deepEqual(breakAndEntries, ['log_break', 'Belt started', 'Belt stopped']);
+}));
+
+test('status keeps its own time', () => withPage({ startMs: 5000 }, async (page) => {
+  page.api.log = [logEntry(7, 'Treadmill connected')];
+  page.api.answersAt = { status: 5800, log: 6300 };
+
+  await page.poll();
+  await page.flush();
+
+  assert.match(linesWith(page.api.recorded(), 'has_control')[0], /^5800(?![\d.])/);
+  assert.match(linesWith(page.api.recorded(), 'Treadmill connected')[0], /^6300(?![\d.])/);
+}));
+
+test('the recording is sent every second', () => withPage({ startMs: 500.25 }, async (page) => {
+  await page.clock.advance(3000);
+
+  assert.equal(page.api.posts.length, 3);
+  for (const post of page.api.posts) {
+    assert.match(post.url, SESSION_PATH);
+    assert.match(post.lines[0], /^\d+(?![\d.])/);
+  }
+}));
+
+test('a refused recording is kept and shown', () => withPage({}, async (page) => {
+  await page.poll();
+  page.api.recordingStatus = 503;
+  await page.flush();
+  await page.tick();
+  assert.ok(page.textOf('state').includes(RECORDING_ERROR), page.textOf('state'));
+
+  page.api.recordingStatus = 204;
+  await page.flush();
+  await page.tick();
+
+  const [refused, repeated] = page.api.posts;
+  assert.equal(refused.lines.length, 1);
+  assert.deepEqual(repeated.lines, refused.lines);
+  assert.ok(!page.textOf('state').includes('Zapis przebiegu nie działa'), page.textOf('state'));
+}));
+
+test('leaving the page sends what is not confirmed', async () => {
+  for (const beaconAccepted of [true, false]) {
+    await withPage({ beaconAccepted }, async (page) => {
+      await page.poll();
+      await page.leave();
+
+      assert.equal(page.beacons.length, 1);
+      const [beacon] = page.beacons;
+      assert.match(beacon.url, SESSION_PATH);
+      const sentLines = linesOf(await new Response(beacon.body).text());
+      assert.equal(sentLines.length, 1);
+      assert.match(sentLines[0], /has_control/);
+
+      await page.flush();
+      assert.equal(page.api.posts.length, 1);
+      assert.equal(page.api.posts[0].url, beacon.url);
+      assert.deepEqual(page.api.posts[0].lines, sentLines);
+    });
+  }
+});
+
+test('screen lock is requested again after return', () => withPage({}, async (page) => {
+  assert.equal(page.wakeLock.requests, 1);
+
+  await page.setVisibility('hidden');
+  assert.equal(page.wakeLock.requests, 1);
+
+  await page.setVisibility('visible');
+  assert.equal(page.wakeLock.requests, 2);
+  await page.tick();
+  assert.ok(!page.shownText().includes(KEEP_SCREEN_ON), page.shownText());
+}));
+
+test('missing screen lock is shown', async () => {
+  for (const makeWakeLock of [() => undefined, refusedWakeLock]) {
+    await withPage({ makeWakeLock }, async (page) => {
+      await page.tick();
+      assert.ok(page.shownText().includes(KEEP_SCREEN_ON), page.shownText());
+    });
+  }
+});
