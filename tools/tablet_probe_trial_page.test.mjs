@@ -35,6 +35,13 @@ async function settle() {
   for (let turn = 0; turn < 10; turn++) await nextTurn();
 }
 
+// Holds an answer back until the test calls open()
+function gate() {
+  let open;
+  const opened = new Promise((resolve) => { open = resolve; });
+  return { opened, open };
+}
+
 function fakeTimers(clock) {
   const timers = new Map();
   let lastId = 0;
@@ -90,12 +97,14 @@ async function answerLog(api, url) {
   const entries = api.log.filter(entry => entry.id > after);
   // Later than the status answer, also when the page asks for both at once
   await settle();
+  await api.logHeld;
   api.arrive('log');
   return json(200, entries);
 }
 
-function answerRecording(api, url, body) {
+async function answerRecording(api, url, body) {
   api.posts.push({ url, lines: linesOf(body), accepted: api.recordingStatus === 204 });
+  await api.recordingHeld;
   return new Response(null, { status: api.recordingStatus });
 }
 
@@ -108,13 +117,16 @@ async function answerRequest(api, url, { method = 'GET', body } = {}) {
   throw new TypeError(`unexpected request: ${method} ${url}`);
 }
 
-// answersAt moves the clock to the moment an answer arrives
+// answersAt moves the clock to the moment an answer arrives; logHeld and recordingHeld are promises
+// the answer waits for
 function fakeApi(clock) {
   const api = {
     status: () => json(200, BASE_STATUS),
     log: [],
     recordingStatus: 204,
     answersAt: {},
+    logHeld: undefined,
+    recordingHeld: undefined,
     logQueries: [],
     posts: [],
     unexpected: [],
@@ -269,6 +281,7 @@ function pageDriver(context, { elements, windowEvents, ...browser }) {
     poll: () => call('poll()'),
     tick: () => call('tick()'),
     flush: () => call('flush()'),
+    replaceSteps: steps => vm.runInContext('TRIAL_STEPS', context).splice(0, Infinity, ...steps),
     textOf: id => elements.get(id).textContent,
     rowOfPoint: number => elements.get('steps').children[number - 1].textContent,
     shownText: () => [...elements.values()].map(element => element.textContent).join('\n'),
@@ -473,3 +486,152 @@ test('missing screen lock is shown', async () => {
     });
   }
 });
+
+test('the last status is described', () => withPage({}, async (page) => {
+  page.api.status = () => json(200, { ...BASE_STATUS, belt_stopped: true, speed_kmh: 2.5, distance_m: 120 });
+  await page.poll();
+  await page.tick();
+  for (const text of ['Bieżnia połączona', '2,5 km/h', '120 m', 'pas stoi']) {
+    assert.ok(page.textOf('state').includes(text), page.textOf('state'));
+  }
+
+  page.api.status = () => json(200, { ...BASE_STATUS, treadmill_connected: false });
+  await page.poll();
+  await page.tick();
+  assert.ok(page.textOf('state').includes('Bieżnia niepołączona'), page.textOf('state'));
+  assert.ok(!page.textOf('state').includes('pas stoi'), page.textOf('state'));
+}));
+
+test('a failed point stays failed and shows its reason', () => withPage({}, async (page) => {
+  const reason = 'Firmware 0.1.23-g1926be3 nie podaje stanu pasa: wgraj 0.1.32 albo nowszy.';
+  page.api.status = () => json(200, { ...BASE_STATUS, belt_stopped: undefined, version: '0.1.23-g1926be3' });
+  await page.poll();
+  await page.tick();
+  assert.match(page.rowOfPoint(1), /OBLANY/);
+  assert.equal(page.textOf('instruction'), reason);
+
+  page.api.status = () => json(200, BASE_STATUS);
+  await page.poll();
+  await page.tick();
+  assert.match(page.rowOfPoint(1), /OBLANY/);
+  assert.equal(page.textOf('instruction'), reason);
+}));
+
+test('a poll error disappears after a successful poll', () => withPage({}, async (page) => {
+  page.api.status = () => json(502, { msg: 'TreadLink (tread.local) nie odpowiada' });
+  await page.poll();
+  await page.tick();
+  assert.ok(page.textOf('state').includes('nie odpowiada'), page.textOf('state'));
+
+  page.api.status = () => json(200, BASE_STATUS);
+  await page.poll();
+  await page.tick();
+  assert.ok(!page.textOf('state').includes('nie odpowiada'), page.textOf('state'));
+}));
+
+test('a recording request takes at most 500 lines', () => withPage({}, async (page) => {
+  page.api.log = Array.from({ length: 600 }, (_, index) => logEntry(index + 1, 'Scan'));
+  await page.poll();
+  await page.flush();
+  await page.flush();
+
+  // One status and 600 log entries
+  assert.deepEqual(page.api.posts.map(post => post.lines.length), [500, 101]);
+}));
+
+test('one recording request is sent at a time', () => withPage({}, async (page) => {
+  const answer = gate();
+  page.api.recordingHeld = answer.opened;
+  await page.poll();
+  const firstFlush = page.flush();
+  await page.poll();
+  const secondFlush = page.flush();
+  await settle();
+  const postsBeforeAnswer = page.api.posts.length;
+
+  answer.open();
+  await Promise.all([firstFlush, secondFlush]);
+  assert.equal(postsBeforeAnswer, 1);
+  await page.flush();
+  assert.equal(page.api.posts.length, 2);
+}));
+
+test('the next poll starts 500 ms after the end of the previous one', () => withPage({}, async (page) => {
+  let statusRequests = 0;
+  page.api.status = () => {
+    statusRequests++;
+    return json(200, BASE_STATUS);
+  };
+  const answer = gate();
+  page.api.logHeld = answer.opened;
+  await page.clock.advance(300);
+  assert.equal(statusRequests, 1);
+
+  answer.open();
+  await settle();
+  await page.clock.advance(499);
+  assert.equal(statusRequests, 1);
+
+  await page.clock.advance(1);
+  assert.equal(statusRequests, 2);
+}));
+
+// A point that never ends unless the test gives a verdict, and keeps what it was asked to judge
+function capturingStep(verdict = 'pending') {
+  const step = { id: 'captured', title: 'Punkt testowy', events: [], now: undefined };
+  step.evaluate = (events, now) => {
+    step.events = Array.from(events);
+    step.now = now;
+    return { instruction: '', verdict, reasons: [], warnings: [], measures: [] };
+  };
+  return step;
+}
+
+test('a tick during a poll does not finish a point', () => withPage({}, async (page) => {
+  page.replaceSteps([capturingStep('ok')]);
+  await page.poll();
+  const answer = gate();
+  page.api.logHeld = answer.opened;
+  const secondPoll = page.poll();
+  await page.tick();
+  assert.match(page.rowOfPoint(1), /TERAZ/);
+
+  answer.open();
+  await secondPoll;
+  await page.tick();
+  assert.match(page.rowOfPoint(1), /ZALICZONY/);
+}));
+
+test('entries older than the trial are recorded but not judged', () => withPage({}, async (page) => {
+  const step = capturingStep();
+  page.replaceSteps([step]);
+  page.api.log = [logEntry(7, 'Old entry')];
+  await page.poll();
+  page.api.log = [logEntry(7, 'Old entry'), logEntry(8, 'New entry')];
+  await page.poll();
+  await page.tick();
+  await page.flush();
+
+  assert.deepEqual(step.events.filter(event => event.kind === 'log').map(event => event.text), ['New entry']);
+  assert.equal(linesWith(page.api.recorded(), 'Old entry').length, 1);
+}));
+
+test('an event is judged at the place of its time', () => withPage({ startMs: 100 }, async (page) => {
+  const step = capturingStep();
+  page.replaceSteps([step]);
+  const answer = gate();
+  page.api.logHeld = answer.opened;
+  const slowPoll = page.poll();
+  await settle();
+
+  page.clock.now = 200;
+  page.api.status = () => json(502, { msg: 'TreadLink (tread.local) nie odpowiada' });
+  await page.poll();
+  answer.open();
+  await slowPoll;
+  page.clock.now = 250;
+  await page.tick();
+
+  assert.deepEqual(step.events.map(({ at, kind }) => [at, kind]), [[100, 'status'], [200, 'unreachable']]);
+  assert.equal(step.now, 250);
+}));
