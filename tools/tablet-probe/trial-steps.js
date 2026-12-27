@@ -3,6 +3,7 @@
 const judge = (verdict, details) =>
   ({ instruction: "", verdict, reasons: [], warnings: [], measures: [], ...details });
 
+const WAIT_FOR_STATUS = "Czekam na odpowiedź TreadLinka.";
 const EMERGENCY_STOP = "Przerwano przyciskiem STOP.";
 
 // STOP ends also the points that send nothing
@@ -13,7 +14,7 @@ const stoppable = evaluate => (events, now) =>
 
 function evaluateConnection(events) {
   const latest = events.findLast(event => event.kind === "status");
-  if (!latest) return judge("pending", { instruction: "Czekam na odpowiedź TreadLinka." });
+  if (!latest) return judge("pending", { instruction: WAIT_FOR_STATUS });
 
   const { version, belt_stopped, treadmill_connected, has_control } = latest.status;
   if (belt_stopped === undefined) {
@@ -477,6 +478,72 @@ function judgePageStop(events, sent, now) {
   return { ...speed, measures: [...measures, ...speed.measures] };
 }
 
+// Points that only note what the user and the panel saw, so a rejection does not fail them
+const observing = evaluate => (events, now) => {
+  const warnings = findRejections(events).map(event => event.text);
+  const reasons = interruption(events);
+  if (reasons.length) return judge("error", { reasons, warnings });
+  return { ...evaluate(events, now), warnings };
+};
+
+function evaluateConsolePause(events, now) {
+  const movingAt = firstStatusAt(events, isMoving);
+  if (movingAt === Infinity) return judge("pending", { instruction: START_BELT });
+
+  const tap = events.find(event => event.kind === "tap" && event.name === "pause");
+  const reaction = events.find(event =>
+    event.at > movingAt && event.kind === "status" && (event.status.belt_stopped || !isMoving(event)));
+  return reaction ? judge("note", { measures: describePauseReaction(reaction, tap) })
+    : judgeMissingPauseReaction(tap, now);
+}
+
+function judgeMissingPauseReaction(tap, now) {
+  if (!tap) {
+    return judge("pending", {
+      instruction: "Wciśnij pauzę na konsoli i w tej samej chwili dotknij przycisku.",
+      tap: { name: "pause", label: "Pauza wciśnięta" },
+    });
+  }
+  if (now - tap.at > NO_STOP_MS) {
+    return judge("note", { measures: ["Po pauzie panel nie pokazuje „pas stoi” przez 10 s"] });
+  }
+  return judge("pending", { instruction: "Czekam na „pas stoi”." });
+}
+
+function describePauseReaction(reaction, tap) {
+  if (!reaction.status.belt_stopped) return ["Po pauzie prędkość spadła do 0 bez „pas stoi”"];
+  return [
+    "Po pauzie panel pokazuje „pas stoi”",
+    ...(tap && tap.at <= reaction.at ? ["Od dotknięcia do „pas stoi”: " + formatSeconds(reaction.at - tap.at)] : []),
+  ];
+}
+
+function evaluateWatch(events) {
+  const answer = events.find(event => event.kind === "answer");
+  if (answer) return judge("note", { measures: ["Zegarek: " + (answer.text.trim() || "bez odpowiedzi")] });
+  const isTapped = name => events.some(event => event.kind === "tap" && event.name === name);
+  if (isTapped("no_watch")) return judge("note", { measures: ["Pominięto: zegarek niepołączony"] });
+
+  const latest = events.findLast(event => event.kind === "status");
+  if (!latest) return judge("pending", { instruction: WAIT_FOR_STATUS });
+  if (!latest.status.garmin_connected) {
+    return judge("pending", {
+      instruction: "Zegarek nie jest połączony. Połącz go jako czujnik albo pomiń punkt.",
+      tap: { name: "no_watch", label: "Pomiń" },
+    });
+  }
+  if (isMoving(latest)) return judge("pending", { instruction: "Zatrzymaj pas z konsoli." });
+  return isTapped("finish") ? askWhatWatchShows() : askForFinish();
+}
+
+const askWhatWatchShows = () =>
+  judge("pending", { instruction: "Odpowiedz na pytanie.", question: "Co pokazuje zegarek?" });
+
+const askForFinish = () => judge("pending", {
+  instruction: "Wybierz Finish na konsoli, nie zamykaj podsumowania i dotknij przycisku.",
+  tap: { name: "finish", label: "Finish wybrany" },
+});
+
 const formatTenths = value => value.toFixed(1).replace(".", ",");
 const formatSeconds = ms => formatTenths(ms / 1000) + " s";
 
@@ -488,6 +555,8 @@ const TRIAL_STEPS = [
   { id: "console_stop", title: "Stop z konsoli", evaluate: evaluateConsoleStop },
   { id: "restart", title: "Ponowny start", evaluate: evaluateRestart },
   { id: "page_stop", title: "Stop ze strony", evaluate: evaluatePageStop },
+  { id: "console_pause", title: "Pauza na konsoli", evaluate: observing(evaluateConsolePause) },
+  { id: "watch", title: "Zegarek po Stop", evaluate: observing(evaluateWatch) },
 ];
 
 if (typeof module !== "undefined") module.exports = { TRIAL_STEPS };

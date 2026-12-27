@@ -22,7 +22,8 @@
   #tap { width: 100%; padding: 28px; font-size: 26px; font-weight: bold; }
   #question { font-size: 18px; }
   #answer { box-sizing: border-box; width: 100%; margin: 8px 0; padding: 12px; font-size: 18px; }
-  #send-answer, #next { padding: 12px 24px; font-size: 18px; }
+  #send-answer, #next, #save-report { padding: 12px 24px; font-size: 18px; }
+  #report { font-size: 14px; white-space: pre-wrap; }
   #emergency { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px; background: #111; }
   #stop { width: 100%; padding: 28px; font-size: 32px; font-weight: bold; border: 0; border-radius: 8px;
           background: #d00; color: #fff; }
@@ -40,11 +41,14 @@
 <button id="send-answer" hidden>Zapisz odpowiedź</button>
 <button id="next" hidden>Następny punkt</button>
 <div id="steps"></div>
+<button id="save-report">Zapisz raport</button>
+<pre id="report"></pre>
 <div id="emergency">
   <div id="stop-warning" hidden></div>
   <button id="stop">STOP</button>
 </div>
 <script src="trial-steps.js"></script>
+<script src="trial-report.js"></script>
 <script>
 const POLL_PAUSE_MS = 500;
 const TICK_MS = 250;
@@ -54,9 +58,8 @@ const MAX_LINES_PER_WRITE = 500;
 // resolution of the tread.local name, so this one may still run out first.
 const FETCH_TIMEOUT_MS = 5000;
 const FRESH_STATUS_MS = 2000;
-const RESULT_LABELS = { ok: "ZALICZONY", error: "OBLANY", note: "ZANOTOWANY" };
 
-// Judgements of the finished points by their index
+// Judgements of the finished points by their index, each with its part of the TreadLink log
 const results = [];
 // The point being judged or a failed one, where the trial stops; -1 after the last point
 let current = 0;
@@ -159,9 +162,18 @@ function finishPoint() {
   const at = performance.now();
   const judgement = evaluate(events, at);
   if (judgement.verdict === "pending") return;
-  results[current] = judgement;
+  results[current] = { ...judgement, ...excerptLog(judgement.excerpt) };
   record({ at, kind: "result", id, ...judgement });
   if (judgement.verdict !== "error") startNextPoint();
+  if (TRIAL_STEPS.every((_, i) => results[i])) saveReport();
+}
+
+// Taken at the result, because a failed point still collects events
+function excerptLog({ since, from, to } = { since: SINCE_POINT_START, from: pointStartedAt, to: Infinity }) {
+  const log = events
+    .filter(({ kind, at }) => kind === "log" && at >= from && at <= to)
+    .map(({ at, level, text }) => ({ afterMs: at - from, level, text }));
+  return { logSince: since, log };
 }
 
 function judgeCurrentPoint() {
@@ -283,9 +295,7 @@ async function flush() {
   if (!batch.length) return;
   sending = true;
   try {
-    const response = await fetch("/log/" + session,
-      { method: "POST", body: bodyOf(batch), signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (response.status !== 204) throw new Error("HTTP " + response.status);
+    await appendToFile(session, bodyOf(batch));
     batch = [];
     recordingError = "";
   } catch (e) {
@@ -294,6 +304,36 @@ async function flush() {
     sending = false;
   }
 }
+
+async function appendToFile(name, body) {
+  const response = await fetch("/log/" + name,
+    { method: "POST", body, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (response.status !== 204) throw new Error("HTTP " + response.status);
+}
+
+// The Swedish format is the local time as 2026-12-27 10:11:12
+const startedAt = new Date().toLocaleString("sv-SE");
+let reportState = "";
+
+async function saveReport() {
+  const version = lastStatus?.version ?? "nieznana";
+  const report = buildTrialReport({ startedAt, version }, TRIAL_STEPS.map(resultForReport));
+  document.getElementById("report").textContent = report;
+  try {
+    await appendToFile(session + "-raport", bodyOf([report]));
+    reportState = "Raport zapisany";
+  } catch (e) {
+    reportState = "Raport nie zapisany: " + e.message;
+  }
+}
+
+function resultForReport({ id, title }, index) {
+  const pendingResult =
+    { verdict: "pending", reasons: [], warnings: [], measures: [], logSince: SINCE_POINT_START, log: [] };
+  return { id, title: index + 1 + ". " + title, ...(results[index] ?? pendingResult) };
+}
+
+document.getElementById("save-report").onclick = saveReport;
 
 // The lines stay queued: the page may come back, and a repeated line is better than a lost one
 addEventListener("pagehide", () => {
@@ -340,6 +380,7 @@ function renderState(send) {
     missing && "Komenda czeka: " + missing,
     pollError,
     recordingError,
+    reportState,
     screenLocked ? "" : "Nie wygaszaj ekranu: uśpiona strona nie mierzy.",
   ].filter(Boolean);
   const el = document.getElementById("state");
