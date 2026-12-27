@@ -19,12 +19,20 @@
   #state.bad { background: #a00; }
   #state.ok { background: #062; }
   #instruction { font-size: 24px; margin: 12px 0; }
+  #tap { width: 100%; padding: 28px; font-size: 26px; font-weight: bold; }
+  #question { font-size: 18px; }
+  #answer { box-sizing: border-box; width: 100%; margin: 8px 0; padding: 12px; font-size: 18px; }
+  #send-answer { padding: 12px 24px; font-size: 18px; }
 </style>
 </head>
 <body>
 <h3>TreadLink – próba na bieżni</h3>
 <div id="state"></div>
 <div id="instruction"></div>
+<button id="tap" hidden></button>
+<label id="question" for="answer" hidden></label>
+<input id="answer" type="text" hidden>
+<button id="send-answer" hidden>Zapisz odpowiedź</button>
 <div id="steps"></div>
 <script src="trial-steps.js"></script>
 <script>
@@ -113,7 +121,7 @@ function tick() {
   if (index >= 0 && !results[index] && pollCompleted) finishPoint(index);
   pollCompleted = false;
   renderState();
-  renderInstruction();
+  renderCurrentPoint();
   renderSteps();
 }
 
@@ -191,7 +199,7 @@ function describeStatus() {
   const { treadmill_connected, speed_kmh, distance_m, belt_stopped } = lastStatus;
   return [
     treadmill_connected ? "Bieżnia połączona" : "Bieżnia niepołączona",
-    speed_kmh.toFixed(1).replace(".", ",") + " km/h",
+    formatTenths(speed_kmh) + " km/h",
     Math.round(distance_m) + " m",
     ...(belt_stopped ? ["pas stoi"] : []),
   ].join(" | ");
@@ -208,12 +216,38 @@ function renderState() {
   el.replaceChildren(...[describeStatus(), ...messages].map(text => newElement("div", "", text)));
 }
 
-function renderInstruction() {
+function renderCurrentPoint() {
   const index = currentIndex();
-  document.getElementById("instruction").textContent = index < 0 ? "Koniec próby."
-    : results[index] ? results[index].reasons.join(" ")
-    : TRIAL_STEPS[index].evaluate(events, performance.now()).instruction;
+  const judgement = index < 0 ? { instruction: "Koniec próby." }
+    : results[index] ? { instruction: results[index].reasons.join(" ") }
+    : TRIAL_STEPS[index].evaluate(events, performance.now());
+  document.getElementById("instruction").textContent = judgement.instruction;
+  renderTap(judgement.tap);
+  renderQuestion(judgement.question);
 }
+
+function renderTap(tap) {
+  const button = document.getElementById("tap");
+  button.hidden = !tap;
+  if (!tap) return;
+  button.textContent = tap.label;
+  button.onclick = () => {
+    addEvent({ at: performance.now(), kind: "tap", name: tap.name });
+    tick();
+  };
+}
+
+function renderQuestion(question) {
+  for (const id of ["question", "answer", "send-answer"]) document.getElementById(id).hidden = !question;
+  document.getElementById("question").textContent = question || "";
+}
+
+document.getElementById("send-answer").onclick = () => {
+  const input = document.getElementById("answer");
+  addEvent({ at: performance.now(), kind: "answer", text: input.value });
+  input.value = "";
+  tick();
+};
 
 function renderSteps() {
   const current = currentIndex();
