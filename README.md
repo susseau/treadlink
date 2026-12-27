@@ -450,7 +450,7 @@ garmin-sync/             # Go service for a NAS: today's Garmin Coach run as ste
 test/                    # Native PC tests: pio test -e native
 tools/
 ├── flash/               # Build and flash over USB or Wi-Fi (OTA), with tests
-├── garmin/              # Deploys garmin-sync to a NAS, with tests
+├── garmin/              # Deploys garmin-sync to a NAS and signs in to Garmin, with tests
 ├── tablet-probe/        # Treadmill probe and trial pages with their server
 ├── panel_gzip.py        # Bundles and gzips the web UI before every pio run build
 ├── panel_bundle.py      # Joins the panel scripts listed in app.js.list

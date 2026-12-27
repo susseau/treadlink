@@ -1,6 +1,6 @@
 // Tests fetching today's Garmin workout into the steps preview, its refusal messages and the
-// saved service address in components/web_server/web/index.html. Nothing to clean up: the panel
-// runs on a fake DOM.
+// saved service address in the panel from components/web_server/web: index.html with the js/
+// scripts from app.js.list. Nothing to clean up: the panel runs on a fake DOM.
 // Run: node --test tools/panel_garmin.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
