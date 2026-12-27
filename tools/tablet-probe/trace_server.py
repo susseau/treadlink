@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Serves the probe pages and appends lines the tablet POSTs to /log/<session> to a file.
 
-Usage: trace_server.py <output-dir> <tablet-ip> [port]
+Requests under /api/ go on to TreadLink, by default tread.local.
+
+Usage: trace_server.py <output-dir> <tablet-ip> [port] [treadlink-host]
 """
 import ipaddress
+import json
 import re
 import sys
 import threading
@@ -11,7 +14,12 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from treadlink_proxy import (MAX_CONTROL_BYTES, ProxyReply, ProxyRequest, TreadLinkUnreachable,
+                             forward, is_allowed)
+
 PAGES = Path(__file__).resolve().parent
+API_PREFIX = "/api/"
+DEFAULT_TREADLINK = "tread.local"
 SESSION_PATH = re.compile(r"/log/([0-9A-Za-z-]{1,40})")
 MAX_BODY_BYTES = 1 << 20
 MAX_TOTAL_BYTES = 256 << 20
@@ -24,8 +32,9 @@ class TraceServer(ThreadingHTTPServer):
     def __init__(self, out_dir, tablet, port, handler):
         super().__init__(("0.0.0.0", port), handler)
         self.out_dir = out_dir
-        # The only address that may write
+        # The only address that may write and reach TreadLink
         self.tablet = ipaddress.ip_address(tablet)
+        self.treadlink = DEFAULT_TREADLINK
         self.lock = threading.Lock()
         self.free_writes = threading.BoundedSemaphore(MAX_CONCURRENT_WRITES)
 
@@ -52,7 +61,55 @@ class Handler(SimpleHTTPRequestHandler):
     # Socket timeout: a client that stops sending frees its thread
     timeout = BODY_TIMEOUT_S
 
+    def do_GET(self):
+        if self.path.startswith(API_PREFIX):
+            self.pass_to_treadlink()
+        else:
+            super().do_GET()
+
     def do_POST(self):
+        # Outside free_writes: Stop must not wait for a trace write
+        if self.path.startswith(API_PREFIX):
+            self.pass_to_treadlink()
+        else:
+            self.receive_trace()
+
+    def pass_to_treadlink(self):
+        status = self.api_refusal()
+        if status:
+            self.refuse(status)
+            return
+        body = self.read_body() if self.command == "POST" else b""
+        if body is None:
+            self.refuse(400)
+            return
+        try:
+            reply = forward(self.server.treadlink, ProxyRequest(self.command, self.path, body))
+        except TreadLinkUnreachable as error:
+            answer = {"error": "treadlink_unreachable", "msg": str(error)}
+            reply = ProxyReply(502, json.dumps(answer).encode())
+        self.send_json(reply)
+
+    def api_refusal(self):
+        status = self.address_refusal()
+        if status:
+            return status
+        if not is_allowed(self.command, self.path):
+            return 404
+        return self.length_refusal(MAX_CONTROL_BYTES) if self.command == "POST" else None
+
+    def send_json(self, reply):
+        self.send_response(reply.status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(reply.body)))
+        self.end_headers()
+        self.wfile.write(reply.body)
+
+    def refuse(self, status):
+        self.close_connection = True
+        self.send_error(status)
+
+    def receive_trace(self):
         if not self.server.free_writes.acquire(blocking=False):
             self.send_error(503)
             return
@@ -64,8 +121,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
         else:
-            self.close_connection = True
-            self.send_error(status)
+            self.refuse(status)
 
     def append_trace(self):
         status = self.refusal()
@@ -79,14 +135,23 @@ class Handler(SimpleHTTPRequestHandler):
 
     # HTTP status that refuses the request before its body is read; None when it may write
     def refusal(self):
-        if ipaddress.ip_address(self.client_address[0]) != self.server.tablet:
-            return 403
+        status = self.address_refusal()
+        if status:
+            return status
         if not SESSION_PATH.fullmatch(self.path):
             return 404
+        return self.length_refusal(MAX_BODY_BYTES)
+
+    def address_refusal(self):
+        if ipaddress.ip_address(self.client_address[0]) != self.server.tablet:
+            return 403
+        return None
+
+    def length_refusal(self, max_bytes):
         length = self.headers.get("Content-Length", "")
         if not length.isascii() or not length.isdigit():
             return 411
-        if int(length) > MAX_BODY_BYTES:
+        if int(length) > max_bytes:
             return 413
         return None
 
@@ -112,7 +177,10 @@ def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     port = int(sys.argv[3]) if len(sys.argv) > 3 else 8000
-    make_server(Path(sys.argv[1]), sys.argv[2], port).serve_forever()
+    server = make_server(Path(sys.argv[1]), sys.argv[2], port)
+    if len(sys.argv) > 4:
+        server.treadlink = sys.argv[4]
+    server.serve_forever()
 
 
 if __name__ == "__main__":

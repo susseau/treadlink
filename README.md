@@ -290,6 +290,22 @@ The web interface provides:
   back to an older version resets the configuration (WiFi AP mode, no saved
   treadmill).
 
+## Treadmill trial page
+
+`tools/tablet-probe/treadlink-trial.html` guides a phone user through the nine
+checks of a treadmill trial, sends the speed, incline and stop commands itself
+and saves a report on the computer. Run it on a computer in the same network:
+
+```bash
+python3 tools/tablet-probe/trace_server.py tmp/ftms-trace <phone-ip>
+```
+
+Then open `http://<computer-ip>:8000/treadlink-trial.html` on the phone. Only
+that phone can reach TreadLink through the server. The recording and the report
+land in `tmp/ftms-trace/`. TreadLink's speed limits must allow 2.0 and 2.5 km/h.
+When `tread.local` does not resolve, pass the port and the TreadLink address:
+`trace_server.py tmp/ftms-trace <phone-ip> 8000 <treadlink-ip>`.
+
 ## Architecture
 
 ```text
@@ -322,6 +338,7 @@ main/
 test/                    # Native PC tests: pio test -e native
 tools/
 ├── flash/               # Build and flash over USB or Wi-Fi (OTA), with tests
+├── tablet-probe/        # Treadmill probe and trial pages with their server
 ├── panel_gzip.py        # Bundles and gzips the web UI before every pio run build
 ├── panel_bundle.py      # Joins the panel scripts listed in app.js.list
 ├── panel_size.test.mjs  # Fails when a panel file exceeds 500 lines
