@@ -3,15 +3,12 @@
 # Usage: [NAS_HOST=<ssh host>] tools/garmin/deploy.sh
 set -euo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-readonly REPO
-readonly NAS_HOST="${NAS_HOST:-ds220}"
-readonly APP_DIR="/volume2/docker/garmin-sync"
+readonly SCRIPT_NAME=deploy
+# shellcheck source=tools/garmin/nas.sh
+source "$(dirname "${BASH_SOURCE[0]}")/nas.sh"
+
 # A command run over ssh on Synology does not have /usr/local/bin in PATH
 readonly DOCKER="/usr/local/bin/docker"
-readonly HEALTH_URL="http://127.0.0.1:8090/api/health"
-readonly SSH_OPTIONS=(-o BatchMode=yes -o ConnectTimeout=5)
-readonly HEALTH_TIMEOUT_S=3
 readonly LOG_LINES=50
 readonly WAIT_ATTEMPTS="${DEPLOY_WAIT_ATTEMPTS:-30}"
 readonly WAIT_INTERVAL_S="${DEPLOY_WAIT_INTERVAL_S:-2}"
@@ -20,7 +17,7 @@ main() {
   [[ $# -eq 0 ]] || fail "takes no arguments; set NAS_HOST to choose the NAS"
   require_wait_settings
   require_clean_tree
-  require_local_tools
+  require_local_tools podman jq
 
   local version image
   version="$(deployed_version)"
@@ -35,19 +32,6 @@ main() {
 
   start_version "$version"
   wait_for_version "$version"
-}
-
-fail() {
-  echo "deploy: $1" >&2
-  exit 1
-}
-
-nas() {
-  ssh -n "${SSH_OPTIONS[@]}" "$NAS_HOST" "$1"
-}
-
-nas_with_input() {
-  ssh "${SSH_OPTIONS[@]}" "$NAS_HOST" "$1"
 }
 
 require_wait_settings() {
@@ -65,15 +49,8 @@ require_clean_tree() {
     fail "uncommitted changes; commit them first, the version names a commit"
 }
 
-require_local_tools() {
-  local tool
-  for tool in podman jq; do
-    command -v "$tool" > /dev/null || fail "$tool not found; install it on this computer"
-  done
-}
-
 require_nas() {
-  nas true || fail "cannot connect to $NAS_HOST over ssh; set NAS_HOST or check the ssh key"
+  require_nas_connection
   nas "$DOCKER compose version" > /dev/null ||
     fail "$DOCKER compose does not work on $NAS_HOST"
   nas "test -r $APP_DIR/garmin-sync.env" ||
@@ -109,7 +86,7 @@ wait_for_version() {
   local expected="$1" health="" attempt
   for ((attempt = 0; attempt < WAIT_ATTEMPTS; attempt++)); do
     sleep "$WAIT_INTERVAL_S"
-    health="$(nas "curl -fsS --max-time $HEALTH_TIMEOUT_S $HEALTH_URL" || true)"
+    health="$(nas_health || true)"
     if [[ "$(health_field version "$health")" == "$expected" ]]; then
       report_success "$expected" "$(health_field status "$health")"
       return 0

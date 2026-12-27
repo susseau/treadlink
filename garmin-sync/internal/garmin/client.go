@@ -81,8 +81,9 @@ func (c *Client) Plan(ctx context.Context, accessToken, date string) ([]PlanEntr
 		return nil, fmt.Errorf("%s: invalid request", operation)
 	}
 	request.Header.Set("Content-Type", "application/json")
+	authorize(request, accessToken)
 	var response planResponse
-	if err := c.fetch(operation, request, accessToken, &response); err != nil {
+	if err := c.send(operation, request, &response); err != nil {
 		return nil, err
 	}
 	if response.Data == nil {
@@ -99,22 +100,21 @@ func (c *Client) Workout(ctx context.Context, accessToken, uuid string) (Workout
 	if err != nil {
 		return Workout{}, fmt.Errorf("%s: invalid request", operation)
 	}
+	authorize(request, accessToken)
 	var response workoutResponse
-	if err := c.fetch(operation, request, accessToken, &response); err != nil {
+	if err := c.send(operation, request, &response); err != nil {
 		return Workout{}, err
 	}
 	return response.workout(), nil
 }
 
-// fetch sends request with the access token and decodes a 200 answer into result.
-func (c *Client) fetch(operation string, request *http.Request, accessToken string, result any) error {
+func authorize(request *http.Request, accessToken string) {
 	request.Header.Set("Authorization", "Bearer "+accessToken)
-	return c.send(operation, request, result)
 }
 
-// send decodes a 200 answer into result. Its errors name only the operation and the status:
+// send decodes a 200 answer into target. Its errors name only the operation and the status:
 // response bodies, tokens and workout identifiers are private.
-func (c *Client) send(operation string, request *http.Request, result any) error {
+func (c *Client) send(operation string, request *http.Request, target any) error {
 	setAppHeaders(request.Header)
 	response, err := c.HTTP.Do(request)
 	if err != nil {
@@ -127,7 +127,7 @@ func (c *Client) send(operation string, request *http.Request, result any) error
 	if response.StatusCode != http.StatusOK {
 		return statusError{operation: operation, status: response.StatusCode}
 	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, maxResponseBytes)).Decode(result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response.Body, maxResponseBytes)).Decode(target); err != nil {
 		return fmt.Errorf("%s: unknown response shape: %w", operation, withoutURL(err))
 	}
 	return nil

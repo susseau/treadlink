@@ -21,6 +21,9 @@ const WORKOUT_JUMP_LABELS = {
 
 const WORKOUT_TEXT_KEY = 'treadlink-workout-json';
 
+// True while the text is about to be replaced, so the old one must not start
+let isWorkoutTextLocked = false;
+
 function renderWorkout(w, liveHr, liveSpeedKmh) {
   const active = w.state !== 'idle';
   $('workout-live').classList.toggle('show', active);
@@ -101,10 +104,15 @@ function restoreWorkoutText() {
   renderWorkoutPreview();
 }
 
+function setWorkoutTextLocked(isLocked) {
+  isWorkoutTextLocked = isLocked;
+  renderWorkoutPreview();
+}
+
 function renderWorkoutPreview() {
   const text = $('wk-steps-json').value;
   const parsed = parseWorkoutText(text);
-  $('wk-steps-start').disabled = isGarminFetching || !parsed.ok;
+  $('wk-steps-start').disabled = isWorkoutTextLocked || !parsed.ok;
   if (text.trim() === '') {
     $('wk-steps-preview').textContent = '';
     return;

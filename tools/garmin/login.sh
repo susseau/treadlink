@@ -3,18 +3,16 @@
 # Usage: [NAS_HOST=<ssh host>] tools/garmin/login.sh
 set -euo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-readonly REPO
-readonly NAS_HOST="${NAS_HOST:-ds220}"
-readonly DATA_DIR="/volume2/docker/garmin-sync/data"
+readonly SCRIPT_NAME=login
+# shellcheck source=tools/garmin/nas.sh
+source "$(dirname "${BASH_SOURCE[0]}")/nas.sh"
+
+readonly DATA_DIR="$APP_DIR/data"
 readonly TOKEN_FILE="$DATA_DIR/token.json"
-readonly HEALTH_URL="http://127.0.0.1:8090/api/health"
-readonly SSH_OPTIONS=(-o BatchMode=yes -o ConnectTimeout=5)
-readonly HEALTH_TIMEOUT_S=3
 
 main() {
   [[ $# -eq 0 ]] || fail "takes no arguments; set NAS_HOST to choose the NAS"
-  require_local_tools
+  require_local_tools go jq
   require_nas
 
   local token
@@ -26,28 +24,8 @@ main() {
   report_status
 }
 
-fail() {
-  echo "login: $1" >&2
-  exit 1
-}
-
-nas() {
-  ssh -n "${SSH_OPTIONS[@]}" "$NAS_HOST" "$1"
-}
-
-nas_with_input() {
-  ssh "${SSH_OPTIONS[@]}" "$NAS_HOST" "$1"
-}
-
-require_local_tools() {
-  local tool
-  for tool in go jq; do
-    command -v "$tool" > /dev/null || fail "$tool not found; install it on this computer"
-  done
-}
-
 require_nas() {
-  nas true || fail "cannot connect to $NAS_HOST over ssh; set NAS_HOST or check the ssh key"
+  require_nas_connection
   nas "test -d $DATA_DIR" ||
     fail "no $DATA_DIR on $NAS_HOST; run tools/garmin/deploy.sh first"
 }
@@ -62,7 +40,7 @@ store_token() {
 
 report_status() {
   local health status
-  health="$(nas "curl -fsS --max-time $HEALTH_TIMEOUT_S $HEALTH_URL")" ||
+  health="$(nas_health)" ||
     fail "token saved, but the service on $NAS_HOST does not answer"
   status="$(jq -r '.status // empty' <<< "$health")" ||
     fail "token saved, but the service on $NAS_HOST gave an unknown answer"

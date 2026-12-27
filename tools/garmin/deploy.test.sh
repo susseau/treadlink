@@ -122,7 +122,7 @@ EOF
 setup() {
   rm -rf "${WORK:?}"/*
   mkdir -p "$REPO/tools/garmin" "$REPO/garmin-sync/deploy"
-  cp "$SCRIPT" "$REPO/tools/garmin/deploy.sh"
+  cp "$SCRIPT" "$(dirname "$SCRIPT")/nas.sh" "$REPO/tools/garmin/"
   echo "0.1.23" > "$REPO/VERSION"
   echo "services: new" > "$REPO/garmin-sync/deploy/compose.yaml"
   make_local_tools

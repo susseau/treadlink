@@ -21,8 +21,6 @@ const GARMIN_URL_KEY = 'treadlink-garmin-url';
 // Longer than the 15 s after which the service itself answers garmin_error
 const GARMIN_TIMEOUT_MS = 20000;
 
-let isGarminFetching = false;
-
 async function fetchGarminWorkout() {
   const url = readGarminUrl();
   if (url === '') {
@@ -31,12 +29,12 @@ async function fetchGarminWorkout() {
   }
 
   setGarminFetching(true);
-  const result = await requestGarminWorkout(url);
+  const answer = await requestGarminWorkout(url);
   // A refusal clears the field, so an earlier workout cannot pass for today's.
   // No indentation: the device accepts at most 4096 B, and 64 indented steps are longer
-  $('wk-steps-json').value = result.ok ? JSON.stringify(result.workout) : '';
+  $('wk-steps-json').value = answer.ok ? JSON.stringify(answer.workout) : '';
   setGarminFetching(false);
-  if (!result.ok) showToast(result.message, false);
+  if (!answer.ok) showToast(answer.message, false);
 }
 
 function readGarminUrl() {
@@ -44,9 +42,8 @@ function readGarminUrl() {
 }
 
 function setGarminFetching(isFetching) {
-  isGarminFetching = isFetching;
   $('wk-garmin-fetch').disabled = isFetching;
-  renderWorkoutPreview();
+  setWorkoutTextLocked(isFetching);
 }
 
 // Resolves to {ok: true, workout} or to {ok: false, message}

@@ -90,7 +90,7 @@ EOF
 setup() {
   rm -rf "${WORK:?}"/*
   mkdir -p "$REPO/tools/garmin" "$REPO/garmin-sync"
-  cp "$SCRIPT" "$REPO/tools/garmin/login.sh"
+  cp "$SCRIPT" "$(dirname "$SCRIPT")/nas.sh" "$REPO/tools/garmin/"
   make_local_tools
   make_nas
   : > "$CALLS"
