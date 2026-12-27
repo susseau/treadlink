@@ -28,3 +28,22 @@ function toggleSim() {
   $('sim-body').classList.toggle('open');
   $('sim-toggle').classList.toggle('open');
 }
+
+function saveInBrowser(key, text) {
+  try {
+    localStorage.setItem(key, text);
+  } catch(e) {
+    // Blocked or full storage only costs the text after a reload; the panel works on without it
+    console.warn('Not saved in the browser: ' + key, e);
+  }
+}
+
+function readFromBrowser(key) {
+  try {
+    return localStorage.getItem(key) || '';
+  } catch(e) {
+    // Blocked storage must not stop the rest of the panel from loading
+    console.warn('Not restored from the browser: ' + key, e);
+    return '';
+  }
+}

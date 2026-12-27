@@ -1,6 +1,7 @@
 js/common.js
 js/telemetry.js
 js/workout.js
+js/garmin.js
 js/wake-lock.js
 js/status.js
 js/scan.js

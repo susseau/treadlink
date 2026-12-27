@@ -188,6 +188,89 @@ Safari "Add to Home Screen". It then opens full screen with its own icon.
 Over plain HTTP (`tread.local`) browsers only add a bookmark shortcut.
 Over HTTPS the panel also keeps the screen on while the treadmill is connected.
 
+## Garmin Coach workouts
+
+`garmin-sync` is a small Go service for a home NAS. When the panel asks, it
+reads today's Garmin Coach run from Garmin Connect and returns it as TreadLink
+steps. It listens only on `127.0.0.1` of the NAS, so other devices at home
+reach it only through a reverse proxy. TreadLink works without it.
+
+### Deploying to a NAS
+
+You need:
+
+- on the computer: `podman` and `jq`
+- on the NAS: Docker with Compose v2 as `/usr/local/bin/docker`, and ssh login
+  with a key for a user in the `docker` group
+- that user's UID and GID in `garmin-sync/deploy/compose.yaml`: the file has
+  `1026:100`; if `id` on the NAS shows other numbers, change `user` and commit
+
+The service lives in `/volume2/docker/garmin-sync/` on the NAS. Before the
+first deployment, put its configuration there, based on the example:
+
+```bash
+ssh ds220 mkdir -p /volume2/docker/garmin-sync
+ssh ds220 'cat > /volume2/docker/garmin-sync/garmin-sync.env' \
+  < garmin-sync/deploy/garmin-sync.env.example
+```
+
+Then edit `garmin-sync.env` on the NAS: `PANEL_ORIGINS` lists every address you
+open the panel at, exactly as in the browser's address bar. Other pages cannot
+read the workout.
+
+Commit your changes and deploy:
+
+```bash
+tools/garmin/deploy.sh
+```
+
+The script connects to `ds220`; set `NAS_HOST` for another ssh host. It builds
+the image, sends it to the NAS, starts it and succeeds once the service reports
+the new version. It never touches the saved Garmin token in `data/`. The
+service starts again by itself after the NAS restarts.
+
+To change the panel addresses, edit `garmin-sync.env` on the NAS and run
+`tools/garmin/deploy.sh` again.
+
+### Proxy
+
+In DSM open Control Panel > Login Portal > Advanced > Reverse Proxy and add:
+
+| Source | Destination |
+| --- | --- |
+| `https://garmin.example.com` | `http://127.0.0.1:8090` |
+
+The name needs a DNS record pointing to the NAS and a certificate, as in
+[HTTPS through a reverse proxy](#https-through-a-reverse-proxy); assign the
+certificate in Control Panel > Security > Certificate > Settings.
+
+A panel opened over HTTPS needs the service over HTTPS too: browsers block
+plain HTTP requests from such a page. Do not expose the proxy to the internet:
+the service has no login.
+
+### Signing in
+
+The first time, go in this order: deploy the service, add the proxy, sign in,
+and enter the service address, such as `https://garmin.example.com`, in the
+panel settings under "Adres usługi Garmin".
+
+Sign in on a computer with a web browser, Go, `jq` and ssh access to the NAS:
+
+```bash
+tools/garmin/login.sh
+```
+
+The script opens the Garmin sign-in page in the browser and waits up to 10
+minutes. Enter the password and the MFA code only on that page: the script and
+the NAS never see them. The NAS receives only a token, saved in `data/`, and
+the service uses it without a restart. The script succeeds once the service
+reports `ok`. Like the deployment, it connects to `ds220` unless you set
+`NAS_HOST`.
+
+The service renews the token every day. Sign in again when the panel shows
+"Zaloguj się ponownie do Garmina na komputerze", for example after the NAS was
+off for 30 days. A failed sign-in keeps the old token.
+
 ## Web UI
 
 The web interface provides:
@@ -235,6 +318,34 @@ The web interface provides:
   time and the kind of jump; then press "Rozpocznij z kroków". The panel
   remembers the last text that started a workout and fills it in after a
   reload.
+
+  "Pobierz z Garmina" in the same place fetches today's Garmin Coach run from
+  the `garmin-sync` service and shows it in the preview without starting it.
+  Enter the address of the service in the settings under "Adres usługi
+  Garmin"; it is saved at once, in this browser only and separately for each
+  address of the panel. A failed fetch clears the steps field, so an earlier
+  workout cannot be mistaken for today's:
+
+  | Message | What to do |
+  | --- | --- |
+  | Wpisz adres usługi Garmin w ustawieniach | Enter the address |
+  | Dziś dzień odpoczynku | Nothing: the plan has only rest today |
+  | Brak biegu w planie na dziś | Check today's plan in Garmin Connect |
+  | Zaloguj się ponownie do Garmina na komputerze | [Sign in](#signing-in) from the computer |
+  | Garmin nie odpowiada, spróbuj później | Try again later |
+  | Trening ma krok bez zakresu tętna | Run it from the watch |
+  | Trening ma krok bez czasu trwania | Run it from the watch |
+  | Krok albo trening jest za krótki | Run it from the watch |
+  | Trening jest dłuższy niż 2 godziny | Run it from the watch |
+  | Trening ma ponad 64 kroki | Run it from the watch |
+  | Garmin nie podał kroków treningu | Run it from the watch |
+  | Nieznany układ kroków treningu | Run it from the watch |
+  | Brak połączenia z usługą Garmin | Check the address and the service |
+
+  "Run it from the watch" means that TreadLink cannot run this workout: a
+  step has no heart-rate range or no set time, the workout breaks the limits
+  above, or its steps are missing or in an unknown layout. A missing address
+  leaves the steps field as it was.
 
   During a workout with more than one step the view shows the current step
   and its repetition ("Krok 4/7 · powt. 2/3"), a large countdown of the step,
@@ -335,9 +446,11 @@ components/
 main/
 ├── main.c               # Orchestration + callbacks
 └── image_confirmation.c # Keeps or rolls back a new OTA image
+garmin-sync/             # Go service for a NAS: today's Garmin Coach run as steps
 test/                    # Native PC tests: pio test -e native
 tools/
 ├── flash/               # Build and flash over USB or Wi-Fi (OTA), with tests
+├── garmin/              # Deploys garmin-sync to a NAS and signs in to Garmin, with tests
 ├── tablet-probe/        # Treadmill probe and trial pages with their server
 ├── panel_gzip.py        # Bundles and gzips the web UI before every pio run build
 ├── panel_bundle.py      # Joins the panel scripts listed in app.js.list

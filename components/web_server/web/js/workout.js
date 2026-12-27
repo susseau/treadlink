@@ -21,6 +21,9 @@ const WORKOUT_JUMP_LABELS = {
 
 const WORKOUT_TEXT_KEY = 'treadlink-workout-json';
 
+// True while the text is about to be replaced, so the old one must not start
+let isWorkoutTextLocked = false;
+
 function renderWorkout(w, liveHr, liveSpeedKmh) {
   const active = w.state !== 'idle';
   $('workout-live').classList.toggle('show', active);
@@ -73,7 +76,7 @@ async function startWorkout() {
 async function startWorkoutFromText() {
   const text = $('wk-steps-json').value;
   const started = await sendWorkout(text);
-  if (started) saveWorkoutText(text);
+  if (started) saveInBrowser(WORKOUT_TEXT_KEY, text);
 }
 
 // Resolves to true when the device accepted the workout
@@ -96,34 +99,20 @@ async function sendWorkout(body) {
   }
 }
 
-function saveWorkoutText(text) {
-  try {
-    localStorage.setItem(WORKOUT_TEXT_KEY, text);
-  } catch(e) {
-    // Blocked or full storage only costs the text after a reload; the workout has started
-    console.warn('Workout text not saved', e);
-  }
-}
-
 function restoreWorkoutText() {
-  $('wk-steps-json').value = readSavedWorkoutText();
+  $('wk-steps-json').value = readFromBrowser(WORKOUT_TEXT_KEY);
   renderWorkoutPreview();
 }
 
-function readSavedWorkoutText() {
-  try {
-    return localStorage.getItem(WORKOUT_TEXT_KEY) || '';
-  } catch(e) {
-    // Blocked storage must not stop the rest of the panel from loading
-    console.warn('Workout text not restored', e);
-    return '';
-  }
+function setWorkoutTextLocked(isLocked) {
+  isWorkoutTextLocked = isLocked;
+  renderWorkoutPreview();
 }
 
 function renderWorkoutPreview() {
   const text = $('wk-steps-json').value;
   const parsed = parseWorkoutText(text);
-  $('wk-steps-start').disabled = !parsed.ok;
+  $('wk-steps-start').disabled = isWorkoutTextLocked || !parsed.ok;
   if (text.trim() === '') {
     $('wk-steps-preview').textContent = '';
     return;
@@ -173,11 +162,18 @@ function hasStepShape(step) {
 
 function describeWorkout(plan) {
   return [
+    ...describeWorkoutHeading(plan),
     describeWorkoutItems(plan.steps),
     'Kroki: ' + sumWorkoutSteps(plan.steps, () => 1),
     'Czas: ' + formatElapsed(sumWorkoutSteps(plan.steps, step => step.duration_s)),
     'Skok: ' + WORKOUT_JUMP_LABELS[plan.jump || 'boost']
   ].join('\n');
+}
+
+// The name and the date that are present, as one row; an empty list when there is neither
+function describeWorkoutHeading(plan) {
+  const labels = [plan.name, plan.date].filter(label => typeof label === 'string' && label !== '');
+  return labels.length > 0 ? [labels.join(' · ')] : [];
 }
 
 function describeWorkoutItems(items) {
