@@ -1,0 +1,997 @@
+# Strona próby na bieżni - plan implementacji (tl-eo6)
+
+**Cel:** strona na telefonie prowadzi przez 9 punktów próby po wydaniu tl-no5,
+sama ocenia wynik i zapisuje raport na laptopie.
+
+**Architektura:** `trace_server.py` podaje stronę i przekazuje jej zapytania do
+API TreadLinka. Strona co ok. 0,5 s czyta status i dziennik, dopisuje je do listy
+zdarzeń z czasem, a czysta funkcja punktu liczy z tej listy instrukcję, komendę
+do wysłania i werdykt. Raport powstaje z gotowych wyników.
+
+**Stack:** Python 3.11 (biblioteka standardowa), JavaScript w przeglądarce bez
+bibliotek, testy `unittest` i `node --test`.
+
+**Spec:** brak — plan-only z ticketu tl-eo6
+
+**Waga review:** solo — T1: nie (`make_server` bez zmian, `trace_server.py`
+dostaje tylko opcjonalny argument); T1z: nie; T2: nie (nowe pliki zapisu, bez
+zmiany istniejących danych)
+
+## Global constraints
+
+- strona w tools/tablet-probe/ (wzorem ftms-trace.html), która prowadzi przez 9
+  punktów próby na bieżni z sekcji Po wydaniu planu tl-no5 i sama ocenia wynik
+- strona serwowana przez trace_server.py z laptopa, otwierana na telefonie
+- rozmawia z API TreadLinka (/api/status, /api/log, /api/control) przez trasę
+  pośredniczącą w trace_server.py, bo firmware nie wystawia CORS i ma zostać bez
+  zmian
+- odpytuje status i dziennik co ok. 0,5 s i zapisuje je z czasem do pliku
+- wykrywa sama wyłączenie/włączenie bieżni, start pasa, belt_stopped
+- wysyła komendy (2,0 km/h w rozbiegu, 2,5 km/h, nachylenie 2%, Stop)
+- mierzy czasy (włączenie→control granted, komenda→prędkość, Stop→pas stoi ≤ 6
+  s)
+- werdykt na punkt (wymagane wpisy dziennika, brak Treadmill rejected i
+  Pominięto prędkość, stały dystans podczas postoju)
+- raport końcowy z wycinkami dziennika
+- Ręcznie zostaje: czynności na konsoli i dwie obserwacje (nietypowe zachowanie
+  bieżni, wskazanie zegarka po Stop) wpisywane na stronie
+- Kryteria: testy node strony na fałszywym API i test trasy pośredniczącej;
+  próba tl-no5 da się przejść z telefonu od początku do raportu
+
+## Odstępstwa
+
+- **Odrzucone nachylenie z kodem 0x04** — ticket: brak wpisu `Treadmill
+  rejected` → plan: wpis z komendą `03` i odpowiedzią `80 03 04` jest
+  ostrzeżeniem, gdy status pokaże 2% w 10 s; każdy inny wpis oblewa punkt.
+  Powód: bieżnia odpowiada tak także na udane nachylenie, a firmware ma zostać
+  bez zmian; uzgodnione z sesją tl-no5. Constraint: brak. Taski: 3.
+- **Odrzucenia w punktach 2, 3, 8 i 9** — ticket: brak wpisu `Treadmill
+  rejected` → plan: w tych punktach wpis jest ostrzeżeniem. Powód: plan tl-no5
+  każe je tam najwyżej zanotować, a rozstrzyga odzyskane sterowanie, osiągnięta
+  prędkość albo obserwacja. Constraint: brak. Taski: 2, 3, 5.
+- **Chwila komendy 2,0 km/h** — plan tl-no5: w odliczaniu i w rozbiegu → plan:
+  od razu po ruszeniu pasa. Powód: komendy wysłane w odliczaniu giną, a ticket
+  mówi o rozbiegu. Constraint: brak. Taski: 3.
+- **Dotknięcia telefonu** — ticket: ręcznie tylko czynności na konsoli i dwie
+  obserwacje → plan: dotknięcie przycisku przy włączeniu, Stop i pauzie, a obok
+  niego pomiar z pierwszego śladu w API. Powód: decyzja użytkownika; API nie
+  podaje chwili naciśnięcia. Constraint: brak. Taski: 2, 4, 5.
+
+## File Structure
+
+- `tools/tablet-probe/treadlink_proxy.py` (nowy) — przekazuje dozwolone
+  zapytanie do API TreadLinka; zależy od: brak
+- `tools/tablet-probe/trace_server.py` — obsługuje zapytania HTTP telefonu;
+  zależy od: `tools/tablet-probe/treadlink_proxy.py`
+- `tools/tablet-probe/treadlink_proxy_test.py` (nowy) — testuje trasę
+  pośredniczącą przez HTTP; zależy od: `tools/tablet-probe/trace_server.py`
+- `tools/tablet-probe/trial-steps.js` (nowy) — ocenia punkty próby na podstawie
+  zapisanych zdarzeń; zależy od: brak
+- `tools/tablet_probe_trial_steps.test.mjs` (nowy) — testuje ocenę punktów
+  próby; zależy od: `tools/tablet-probe/trial-steps.js`
+- `tools/tablet-probe/trial-report.js` (nowy) — układa tekst raportu z wyników;
+  zależy od: brak
+- `tools/tablet_probe_trial_report.test.mjs` (nowy) — testuje tekst raportu;
+  zależy od: `tools/tablet-probe/trial-report.js`
+- `tools/tablet-probe/treadlink-trial.html` (nowy) — prowadzi użytkownika przez
+  próbę; zależy od: `tools/tablet-probe/trial-steps.js`,
+  `tools/tablet-probe/trial-report.js`, `tools/tablet-probe/trace_server.py`
+- `tools/tablet_probe_trial_page.test.mjs` (nowy) — testuje stronę na fałszywym
+  API; zależy od: `tools/tablet-probe/treadlink-trial.html`
+- `.github/workflows/build.yml` — uruchamia testy w CI; zależy od:
+  `tools/tablet-probe/treadlink_proxy_test.py`,
+  `tools/tablet_probe_trial_steps.test.mjs`,
+  `tools/tablet_probe_trial_page.test.mjs`,
+  `tools/tablet_probe_trial_report.test.mjs`
+- `.aby/settings.json` — ustawia lokalną bramkę testów; zależy od:
+  `tools/tablet-probe/treadlink_proxy_test.py`,
+  `tools/tablet_probe_trial_steps.test.mjs`,
+  `tools/tablet_probe_trial_page.test.mjs`,
+  `tools/tablet_probe_trial_report.test.mjs`
+- `README.md` — opisuje uruchomienie próby; zależy od:
+  `tools/tablet-probe/trace_server.py`,
+  `tools/tablet-probe/treadlink-trial.html`
+
+---
+
+## Task 1: Strona pokazuje wynik punktu 1 przez pośrednika
+
+**Pliki:**
+
+- Utwórz: `tools/tablet-probe/treadlink_proxy.py`
+- Utwórz: `tools/tablet-probe/trial-steps.js`
+- Utwórz: `tools/tablet-probe/treadlink-trial.html`
+- Zmodyfikuj: `tools/tablet-probe/trace_server.py:1-119`
+- Zmodyfikuj: `.github/workflows/build.yml:27`
+- Zmodyfikuj: `.aby/settings.json:41`
+- Test: `tools/tablet-probe/treadlink_proxy_test.py`
+- Test: `tools/tablet_probe_trial_steps.test.mjs`
+- Test: `tools/tablet_probe_trial_page.test.mjs`
+
+**Interfejsy:**
+
+- Konsumuje: `make_server(out_dir, tablet, port)`, `Handler.refusal()`,
+  `Handler.read_body()` z `tools/tablet-probe/trace_server.py`; `POST
+  /log/<sesja>` dopisuje treść do `ftms-trace-<sesja>.txt`.
+- Produkuje w `treadlink_proxy.py`:
+  - `ProxyRequest = namedtuple("ProxyRequest", "method path body")` i `ProxyReply
+    = namedtuple("ProxyReply", "status body")`, oba `body` to `bytes`;
+  - `is_allowed(method, path) -> bool`;
+  - `forward(treadlink, request) -> ProxyReply`; `treadlink` to `host` albo
+    `host:port`; brak odpowiedzi to wyjątek `TreadLinkUnreachable` z tekstem
+    `TreadLink (<treadlink>) nie odpowiada na <METHOD> <path>: <przyczyna>`.
+- Produkuje w `trace_server.py`: atrybut serwera `treadlink`, który
+  `make_server` ustawia na `"tread.local"`, a test i `main` mogą zmienić, oraz
+  wywołanie `trace_server.py <output-dir> <tablet-ip> [port] [treadlink-host]`.
+- Produkuje w `trial-steps.js`: tablicę `TRIAL_STEPS` obiektów `{id, title,
+  evaluate(events, now)}`, dostępną jako globalna w stronie i przez
+  `module.exports` w testach.
+- Zdarzenia (`at` i `now` w ms z `performance.now()`):
+  - `{at, kind: 'status', status}` — ciało `/api/status`;
+  - `{at, kind: 'log', id, level, text}` — wpis dziennika;
+  - `{at, kind: 'restart'}` — TreadLink uruchomił się ponownie;
+  - `{at, kind: 'unreachable', error}` — nieudane odpytanie.
+- Ocena zwracana przez `evaluate`: `{instruction, verdict, reasons, warnings,
+  measures}`; `verdict` to `'pending' | 'ok' | 'error' | 'note'`, trzy ostatnie
+  pola to tablice tekstów (puste, gdy nic nie ma).
+- Strona: globalne funkcje `poll()` (jedno odpytanie, zwraca Promise) i `tick()`
+  (ocena i odświeżenie widoku) oraz elementy o id `state`, `instruction`,
+  `steps`.
+
+**Wzorce:**
+
+- `tools/tablet-probe/ftms-trace.html` - układ strony, styl kroków, nazwa sesji,
+  kolejka `pending` i `flush()` przez `navigator.sendBeacon`.
+- `tools/tablet-probe/ftms-parse.js` - skrypt wspólny dla strony i `require`.
+- `tools/tablet-probe/trace_server_test.py` - test serwera przez prawdziwe HTTP
+  na wolnym porcie.
+- `tools/tablet_probe_pages.test.mjs` - ładowanie skryptów strony do `vm` z
+  atrapą DOM.
+
+**Reguły stosowalne:**
+
+- `modul-odczyt-decyzja-render` — `trial-steps.js` nie woła `fetch`, zegara ani
+  DOM; odczyt i widok są w stronie.
+- `jedna-odpowiedzialnosc` — wywołanie TreadLinka jest w `treadlink_proxy.py`,
+  serwer tylko je podłącza.
+- `bledy-zewnetrzne-api` — brak odpowiedzi TreadLinka daje własny błąd z nazwą
+  operacji, nie wyjątek `http.client`.
+- `pokayoke-walidacja-wejscia` — trasa i długość treści są sprawdzone przed
+  wysłaniem do TreadLinka.
+- `test-straznik-obie-strony` — test trasy sprawdza przepuszczone i odrzucone
+  zapytania.
+- `test-bash-stub-scisly` — fałszywe API odpowiada tylko na oczekiwane ścieżki.
+- `test-naglowek` — nagłówek każdego pliku testu podaje zakres, komendę i
+  sprzątanie.
+
+**Tryb wykonania (rekomendacja):** subagent-per-task — osobny, zamknięty wynik z
+trzema plikami testów.
+
+**Wykonawca (rekomendacja):** claude / standard — kod według przypadków, wzorce
+są w repo.
+
+- [ ] **Krok 1: Napisz failing testy**
+
+Plik `tools/tablet-probe/treadlink_proxy_test.py`. Fałszywy TreadLink to osobny
+serwer HTTP na wolnym porcie, który zapisuje metodę, ścieżkę i treść każdego
+zapytania. Adres telefonu `127.0.0.1`, inny klient `127.0.0.2`.
+
+- `test_status_answer_reaches_the_phone` — `GET /api/status`, TreadLink
+  odpowiada 200 i `{"version":"0.1.32"}`; wynik: 200, ta sama treść,
+  `Content-Type: application/json`.
+- `test_log_query_is_forwarded` — `GET /api/log?after=12`; TreadLink dostaje
+  dokładnie `/api/log?after=12`.
+- `test_control_body_is_forwarded` — `POST /api/control` z
+  `{"action":"set_speed","speed_kmh":2}`; TreadLink dostaje te same bajty,
+  telefon 200.
+- `test_control_conflict_keeps_its_status_and_body` — TreadLink odpowiada 409 i
+  `{"error":"no_control"}`; wynik: 409 i ta sama treść.
+- `test_other_client_cannot_reach_treadlink` — `GET /api/status` i `POST
+  /api/control` z `127.0.0.2`; wynik: 403, TreadLink nie dostał nic.
+- `test_other_api_paths_are_not_forwarded` — `GET /api/config`, `GET
+  /api/log?after=x`, `POST /api/ota`, `GET /api/control`; wynik: 404, TreadLink
+  nie dostał nic.
+- `test_control_body_of_127_bytes_passes_and_128_is_refused` — wynik: 200, potem
+  413; TreadLink dostał tylko pierwszą.
+- `test_control_without_length_is_refused` — wynik: 411.
+- `test_silent_treadlink_gives_502_with_a_reason` — port, na którym nic nie
+  słucha; wynik: 502 i JSON z `error` równym `treadlink_unreachable` oraz `msg`
+  zaczynającym się od `TreadLink (127.0.0.1:<port>) nie odpowiada na GET
+  /api/status:`.
+- `test_control_passes_while_all_trace_writes_are_taken` — 4 niedokończone `POST
+  /log/s1`, potem `POST /api/control`; wynik: 200.
+- `test_pages_are_still_served` — `GET /ftms-trace.html` z `127.0.0.2`; wynik:
+  200.
+
+Plik `tools/tablet_probe_trial_steps.test.mjs`, punkt 1. Status bazowy testów:
+`treadmill_connected: true`, `has_control: true`, `belt_stopped: false`,
+`speed_kmh: 0`, `distance_m: 0`, `elapsed_s: 0`, `incline_pct: 0`,
+`garmin_connected: false`, `version: '0.1.32'`.
+
+- `point 1 waits for the treadmill` — status z `treadmill_connected: false`;
+  wynik: `pending`, instrukcja `Połącz TreadLink z bieżnią z panelu.`
+- `point 1 waits for control` — status z `has_control: false`; wynik: `pending`,
+  instrukcja `Bieżnia połączona, czekam na sterowanie.`
+- `point 1 passes with control and belt state` — status bazowy; wynik: `ok`,
+  `measures` równe `['Firmware 0.1.32']`.
+- `point 1 fails on firmware without belt state` — status bez `belt_stopped`,
+  `version: '0.1.23-g1926be3'`; wynik: `error`, powód `Firmware 0.1.23-g1926be3
+  nie podaje stanu pasa: wgraj 0.1.32 albo nowszy.`
+- `point 1 without any status is pending` — pusta lista zdarzeń; wynik:
+  `pending`, instrukcja `Czekam na odpowiedź TreadLinka.`
+
+Plik `tools/tablet_probe_trial_page.test.mjs`. Fałszywe API odpowiada tylko na
+`/api/status`, `/api/log?after=<n>` i `/api/control`; zegar strony
+(`performance.now`) ustawia test; `sendBeacon` zapisuje ścieżkę i treść.
+
+- `point 1 turns green on a connected treadmill` — status bazowy, pusty
+  dziennik, `await poll()`; wynik: wiersz punktu 1 zawiera `ZALICZONY`.
+- `lost connection is shown` — `/api/status` odpowiada 502 z `msg` równym
+  `TreadLink (tread.local) nie odpowiada`; wynik: `state` zawiera ten tekst.
+- `status and log entries are recorded with time` — dziennik z wpisem `{id: 7,
+  level: 'I', text: 'Treadmill connected'}`; wynik: po `poll()` i `flush()`
+  ścieżka pasuje do `/log/tl-no5-<data>`, a treść ma wiersz ze statusem i wiersz
+  z `Treadmill connected`.
+- `a log entry is taken once` — dwa odpytania, ten sam wpis o id 7; wynik: w
+  zapisie jeden wiersz z tym tekstem, a drugie zapytanie to `/api/log?after=6`.
+- `restarted device starts the log over` — pierwsze odpytanie daje wpisy o id 6
+  i 7, a drugie (`after=6`) pustą listę, potem `after=0` daje `{id: 1, level:
+  'I', text: 'TreadLink starting'}`; wynik: w zapisie zdarzenie `restart` i po
+  nim `TreadLink starting`.
+- `other text under the same id means a restart` — drugie odpytanie (`after=6`)
+  daje pod id 7 tekst `TreadLink ready`; wynik: zapytanie `after=0` i zdarzenie
+  `restart`.
+- `overflowed log is not a restart` — drugie odpytanie (`after=6`) daje wpisy od
+  id 60; wynik: brak zdarzenia `restart`, wpisy są w zapisie.
+
+- [ ] **Krok 2: Uruchom, potwierdź fail**
+
+```bash
+python3 tools/tablet-probe/treadlink_proxy_test.py
+```
+
+Oczekiwany wynik: kod niezerowy, bo serwer nie zna tras `/api/`.
+
+```bash
+node --test tools/tablet_probe_trial_steps.test.mjs &&
+  node --test tools/tablet_probe_trial_page.test.mjs
+```
+
+Oczekiwany wynik: kod niezerowy, bo nie ma `trial-steps.js` ani
+`treadlink-trial.html`.
+
+- [ ] **Krok 3: Zaimplementuj minimalnie**
+
+Pośrednik i serwer:
+
+- Dozwolone są dokładnie: `GET /api/status`, `GET /api/log`, `GET
+  /api/log?after=<1-10 cyfr>`, `POST /api/control`.
+- `forward` otwiera nowe połączenie na zapytanie, limit czasu 3 s, i nie
+  ponawia: powtórzona komenda mogłaby cofnąć późniejszą.
+- `GET` spod `/api/` obsługuje pośrednik, pozostałe ścieżki jak dotąd pliki
+  stron. Kolejność odmów: 403 (adres), 404 (trasa), 411, 413.
+- `POST /api/control` nie zajmuje miejsca zapisu `free_writes`: Stop nie może
+  dostać 503. Limit 127 bajtów to bufor `handler_control` w firmware.
+- Docstring `trace_server.py` podaje czwarty argument.
+
+Strona:
+
+- Skrypt `trial-steps.js` w `<script src>`, reszta w skrypcie strony.
+- Odpytanie czyta najpierw status, potem dziennik, a do listy dopisuje najpierw
+  wpisy dziennika, potem status: status ze skutkiem komendy nigdy nie wyprzedza
+  jej wpisów. Zdarzenia jednego odpytania mają wspólny `at` z chwili odebrania
+  dziennika.
+- Następne odpytanie rusza 500 ms po końcu poprzedniego. `tick()` idzie po
+  każdym odpytaniu i co 250 ms.
+- Dziennik: zapytanie `after=<ostatnie id - 1>`, więc odpowiedź zaczyna się od
+  ostatniego znanego wpisu; bez znanego wpisu `after=0`. Pusta odpowiedź albo
+  inny tekst pod ostatnim id to restart: dopisz `restart`, zapytaj `after=0` i
+  weź wszystkie wpisy. Pierwszy wpis z id większym niż ostatnie znane to
+  przepełniony bufor, nie restart.
+- Wpisy z pierwszego odczytu dziennika po otwarciu strony idą tylko do zapisu,
+  nie do zdarzeń punktu: powstały przed próbą.
+- Punkt dostaje tylko zdarzenia od swojego rozpoczęcia. Bieżący punkt to
+  pierwszy bez wyniku; `ok` i `note` zapisują wynik i od razu przechodzą dalej,
+  `error` zapisuje wynik i zatrzymuje się na punkcie.
+- Wiersz punktu pokazuje numer, tytuł i `ZALICZONY`, `OBLANY`, `ZANOTOWANY` albo
+  `TERAZ`; tytuł punktu 1 to `Firmware i połączenie`.
+- `state` podaje błąd ostatniego nieudanego odpytania, a bez niego
+  `treadmill_connected`, prędkość, dystans i `pas stoi`.
+- Sesja zapisu to `tl-no5-` i czas ISO z myślnikami zamiast `:` i `.`. Każde
+  zdarzenie to wiersz: ms od otwarcia strony, godzina, rodzaj, JSON zdarzenia.
+- Blokada wygaszania: `navigator.wakeLock.request('screen')` przy starcie i po
+  powrocie na stronę; gdy jej brak albo odmówi, strona pokazuje `Nie wygaszaj
+  ekranu: uśpiona strona nie mierzy.`
+
+Testy w CI i bramce to komendy łączone przez `&&` w jednej linii. W
+`.github/workflows/build.yml:27` po `python3
+tools/tablet-probe/trace_server_test.py` wstaw kolejno:
+
+- `python3 tools/tablet-probe/treadlink_proxy_test.py`
+- `node --test tools/tablet_probe_trial_steps.test.mjs`
+- `node --test tools/tablet_probe_trial_page.test.mjs`
+
+W `gates.check` (`.aby/settings.json:41`) po `python3
+tools/panel_bundle_test.py` wstaw kolejno:
+
+- `python3 tools/tablet-probe/trace_server_test.py`
+- `python3 tools/tablet-probe/treadlink_proxy_test.py`
+- `node --test tools/tablet_probe_pages.test.mjs`
+- `node --test tools/tablet_probe_parse.test.mjs`
+- `node --test tools/tablet_probe_trial_steps.test.mjs`
+- `node --test tools/tablet_probe_trial_page.test.mjs`
+
+- [ ] **Krok 4: Uruchom, potwierdź pass**
+
+```bash
+python3 tools/tablet-probe/treadlink_proxy_test.py &&
+  python3 tools/tablet-probe/trace_server_test.py &&
+  node --test tools/tablet_probe_trial_steps.test.mjs &&
+  node --test tools/tablet_probe_trial_page.test.mjs &&
+  node --test tools/tablet_probe_pages.test.mjs &&
+  python3 -m json.tool .aby/settings.json /dev/null
+```
+
+Oczekiwany wynik: kod 0, przechodzą przypadki z Kroku 1 i dotychczasowe testy
+sondy.
+
+- [ ] **Krok 5: Commit**
+
+```bash
+git add tools/tablet-probe .github/workflows/build.yml .aby/settings.json
+git add tools/tablet_probe_trial_steps.test.mjs
+git add tools/tablet_probe_trial_page.test.mjs
+git commit -m "tl-eo6: strona próby pokazuje wynik punktu 1 przez pośrednika"
+```
+
+## Task 2: Punkt 2 mierzy powrót sterowania po włączeniu bieżni
+
+**Pliki:**
+
+- Zmodyfikuj: `tools/tablet-probe/trial-steps.js`
+- Zmodyfikuj: `tools/tablet-probe/treadlink-trial.html`
+- Test: `tools/tablet_probe_trial_steps.test.mjs`
+- Test: `tools/tablet_probe_trial_page.test.mjs`
+
+**Interfejsy:**
+
+- Konsumuje: `TRIAL_STEPS`, zdarzenia `status`, `log`, `restart` i ocenę
+  `{instruction, verdict, reasons, warnings, measures}` z `trial-steps.js`;
+  `poll()` i `tick()` strony.
+- Produkuje dwa zdarzenia: `{at, kind: 'tap', name}` i `{at, kind: 'answer',
+  text}`.
+- Produkuje dwa opcjonalne pola oceny: `tap: {name, label}` (strona pokazuje
+  przycisk) i `question: string` (strona pokazuje pole tekstowe). Brak pola
+  chowa element.
+- Strona: elementy o id `tap`, `question`, `answer`, `send-answer`.
+
+**Wzorce:**
+
+- `tools/tablet-probe/trial-steps.js` - punkt 1: ocena liczona od nowa z całej
+  listy zdarzeń, bez własnego stanu.
+- `components/ftms_cp/ftms_cp.c` - dokładne teksty wpisów dziennika.
+
+**Reguły stosowalne:**
+
+- `nazwy-wg-obserwacji` — czas z dziennika nazywa się „od pierwszego połączenia”,
+  nie „od włączenia”.
+- `tdd-oczekiwane-literalem` — teksty wpisów i czasy w testach są literałami.
+- `funkcja-krotka` — fazy punktu to osobne nazwane funkcje.
+
+**Tryb wykonania (rekomendacja):** subagent-per-task — osobny punkt próby z
+własnymi testami.
+
+**Wykonawca (rekomendacja):** claude / standard — kod według przypadków i wzorca
+punktu 1.
+
+- [ ] **Krok 1: Napisz failing testy**
+
+Plik `tools/tablet_probe_trial_steps.test.mjs`, punkt 2, tytuł `Włączenie
+bieżni`. Przebieg wzorcowy (sekundy): 0 status bazowy; 5 wpis `Treadmill
+disconnected` i status z `treadmill_connected: false`; 16 dotknięcie `power_on`;
+20 `Treadmill connected`; 21 `Treadmill in self-test (speed range 0),
+reconnecting`; 24 `Treadmill disconnected`; 26 `Treadmill connected`; 27
+`Treadmill max speed 1600`; 28 `Treadmill control granted [80 00 01]`.
+
+- `asks to switch the treadmill off` — do 0 s; instrukcja `Wyłącz bieżnię
+  wyłącznikiem.`
+- `counts down 10 s after the treadmill went off` — zdarzenia do 5 s, `now` 8 s;
+  instrukcja `Poczekaj z włączeniem jeszcze 7 s.`, brak pola `tap`.
+- `offers the power-on tap after the countdown` — zdarzenia do 5 s, `now` 15 s;
+  instrukcja `Włącz bieżnię i w tej samej chwili dotknij przycisku.`, `tap`
+  równe `{name: 'power_on', label: 'Włączam'}`.
+- `a restarted TreadLink counts as switched off` — zdarzenie `restart` w 5 s bez
+  `Treadmill disconnected`; `now` 8 s; ta sama instrukcja `Poczekaj…` i
+  ostrzeżenie `TreadLink uruchomił się ponownie.`
+- `asks about the behaviour once control is back` — przebieg wzorcowy; wynik:
+  `pending`, `question` równe `Czy bieżnia zachowywała się inaczej niż zwykle?`
+- `passes with both times and the answer` — przebieg i odpowiedź `nie` w 40 s;
+  wynik: `ok`, `measures` równe `['Od dotknięcia „Włączam” do sterowania: 12,0
+  s', 'Od pierwszego połączenia do sterowania: 8,0 s', 'Obserwacja: nie']`.
+- `without the tap reports only the observed time` — przebieg bez dotknięcia;
+  `measures` zaczynają się od `Bez dotknięcia „Włączam”` i `Od pierwszego
+  połączenia do sterowania: 8,0 s`.
+- `control granted after several attempts counts` — ostatni wpis `Treadmill
+  control granted after 2 attempts [80 00 01]`; wynik po odpowiedzi: `ok`.
+- `point 2 keeps a rejection as a warning` — przebieg z wpisem `Treadmill
+  rejected [00]: [80 00 05]` w 27,5 s i odpowiedź; wynik: `ok`, ostrzeżenie to
+  ten wpis.
+- `fails without the self-test entry` — przebieg bez wpisu z 21 s; wynik po
+  odpowiedzi: `error`, powód `Brak wpisu: Treadmill in self-test (speed range
+  0), reconnecting`.
+- `fails without the speed range entry` — bez wpisu z 27 s; powód `Brak wpisu:
+  Treadmill max speed 1600`.
+- `entries in the wrong order fail` — `Treadmill max speed 1600` tylko w 20,5 s,
+  przed autotestem; powód jak wyżej.
+- `fails when control does not come back` — zdarzenia do 21 s, `now` 197 s;
+  wynik: `error`, powód `Brak sterowania 180 s po włączeniu.`
+
+Plik `tools/tablet_probe_trial_page.test.mjs`:
+
+- `tap and answer reach point 2` — fałszywe API odtwarza przebieg wzorcowy,
+  `getElementById('tap').onclick()` w 16 s, tekst `nie` i
+  `getElementById('send-answer').onclick()`; wynik: wiersz punktu 2 zawiera
+  `ZALICZONY`.
+
+- [ ] **Krok 2: Uruchom, potwierdź fail**
+
+```bash
+node --test tools/tablet_probe_trial_steps.test.mjs &&
+  node --test tools/tablet_probe_trial_page.test.mjs
+```
+
+Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktu 2.
+
+- [ ] **Krok 3: Zaimplementuj minimalnie**
+
+- Wyłączenie to pierwsze z trzech: status z `treadmill_connected: false`, wpis
+  `Treadmill disconnected`, zdarzenie `restart`.
+- Pierwsze połączenie, autotest, zakres i sterowanie szukane są po wyłączeniu, a
+  trzy ostatnie w tej kolejności. Sterowanie to wpis `Treadmill control granted`
+  z opcjonalnym `after <n> attempts` i odpowiedzią `[80 00 01]`.
+- Limit 180 s liczy się od dotknięcia, a bez niego od końca odliczania 10 s.
+- Pytanie pada po ustaleniu wyniku maszynowego, także przy brakującym wpisie;
+  przy przekroczonym limicie werdykt jest od razu. Pusta odpowiedź zapisuje się
+  jako `bez uwag`.
+- Czasy: sekundy z jednym miejscem po przecinku i przecinkiem dziesiętnym.
+- Strona czyści pole odpowiedzi po wysłaniu.
+
+- [ ] **Krok 4: Uruchom, potwierdź pass**
+
+```bash
+node --test tools/tablet_probe_trial_steps.test.mjs &&
+  node --test tools/tablet_probe_trial_page.test.mjs
+```
+
+Oczekiwany wynik: kod 0, przechodzą przypadki obu punktów.
+
+- [ ] **Krok 5: Commit**
+
+```bash
+git add tools/tablet-probe
+git add tools/tablet_probe_trial_steps.test.mjs
+git add tools/tablet_probe_trial_page.test.mjs
+git commit -m "tl-eo6: punkt 2 mierzy powrót sterowania po włączeniu bieżni"
+```
+
+## Task 3: Punkty 3 i 4 wysyłają prędkość i nachylenie
+
+**Pliki:**
+
+- Zmodyfikuj: `tools/tablet-probe/trial-steps.js`
+- Zmodyfikuj: `tools/tablet-probe/treadlink-trial.html`
+- Test: `tools/tablet_probe_trial_steps.test.mjs`
+- Test: `tools/tablet_probe_trial_page.test.mjs`
+
+**Interfejsy:**
+
+- Konsumuje: `TRIAL_STEPS`, zdarzenia `status`, `log`, `restart` i ocenę z
+  `trial-steps.js`; `poll()` i `tick()` strony; `POST /api/control` pośrednika.
+- Produkuje trzy zdarzenia: `{at, kind: 'command', command}` (`at` to początek
+  wysyłania, zdarzenie powstaje po odpowiedzi 200), `{at, kind:
+  'command_failed', command, error}` i `{at, kind: 'emergency_stop'}`.
+- Produkuje opcjonalne pole oceny `send: {command, dueAt}`; `command` to treść
+  `POST /api/control`, `dueAt` liczy się tylko ze zdarzeń, więc jest stałe
+  między ocenami.
+- Produkuje wspólną ocenę przerwania dla punktów 3-9: `emergency_stop`,
+  `restart`, wpis `Treadmill disconnected` albo `command_failed` daje `error`.
+- Strona: elementy o id `stop` i `next`.
+
+**Wzorce:**
+
+- `tools/tablet-probe/trial-steps.js` - punkty 1 i 2: ocena z listy zdarzeń.
+- `components/cmd_queue/cmd_queue.c` - tolerancja 0,15 km/h i teksty wpisów.
+
+**Reguły stosowalne:**
+
+- `test-straznik-obie-strony` — wyjątek dla `80 03 04` ma test wpisu, który
+  przechodzi, i wpisów, które oblewają.
+- `dry-drugie-wystapienie` — czekanie na prędkość i ocena przerwania to wspólne
+  funkcje obu punktów.
+- `bledy-fail-fast` — nieudana komenda oblewa punkt z treścią błędu, bez
+  ponawiania.
+
+**Tryb wykonania (rekomendacja):** subagent-per-task — wysyłanie komend do
+bieżni zasługuje na osobne review.
+
+**Wykonawca (rekomendacja):** claude / standard — kod według przypadków i wzorca
+wcześniejszych punktów.
+
+- [ ] **Krok 1: Napisz failing testy**
+
+Plik `tools/tablet_probe_trial_steps.test.mjs`. Punkt 3, tytuł `2,0 km/h w
+rozbiegu`; przebieg wzorcowy: 0 s status bazowy (pas stoi), 10 s `speed_kmh:
+1.6`.
+
+- `point 3 asks to stop a moving belt first` — pierwszy status ma `speed_kmh:
+  3`; instrukcja `Zatrzymaj pas i zamknij podsumowanie na konsoli.`, brak
+  `send`.
+- `point 3 asks for a start on a standing belt` — do 0 s; instrukcja `Uruchom
+  pas z konsoli.`
+- `point 3 sends 2.0 as soon as the belt moves` — przebieg wzorcowy; `send` równe
+  `{command: {action: 'set_speed', speed_kmh: 2}, dueAt: 10000}`.
+- `point 3 passes when the belt reaches 2.0` — `command` w 10 s, status 1.9 w
+  11,5 s; wynik: `ok`, `measures` równe `['Prędkość 2,0 km/h po 1,5 s']`.
+- `point 3 keeps a rejection as a warning` — jak wyżej z wpisem `Treadmill
+  rejected [02 C8 00]: [80 02 03]` w 11 s; wynik: `ok`, ostrzeżenie to ten
+  wpis.
+- `point 3 fails when the treadmill does not take the speed` — wpis `Bieżnia nie
+  przyjęła prędkości 2.0 km/h` w 22 s; wynik: `error`, powód to ten wpis.
+- `point 3 fails after 15 s without the speed` — `now` 25,1 s, prędkość dalej
+  1.6; powód `Prędkość 2,0 km/h nie weszła w 15 s.`
+
+Punkt 4, tytuł `2,5 km/h i nachylenie 2%`; przebieg wzorcowy: 0 s `speed_kmh:
+2`; komenda 2,5 w 3 s; 4 s `speed_kmh: 2.5`; komenda nachylenia w 7 s; 8 s
+`speed_kmh: 2.5`, `incline_pct: 2`.
+
+- `point 4 asks for a running belt` — pierwszy status ma prędkość 0; instrukcja
+  `Uruchom pas z konsoli.`
+- `point 4 announces 2.5 three seconds ahead` — do 0 s; `send` równe `{command:
+  {action: 'set_speed', speed_kmh: 2.5}, dueAt: 3000}`.
+- `point 4 announces the incline after the speed` — do 4 s; `send` równe
+  `{command: {action: 'set_incline', incline_pct: 2}, dueAt: 7000}`.
+- `point 4 passes with both values` — przebieg wzorcowy; wynik: `ok`, `measures`
+  równe `['Prędkość 2,5 km/h po 1,0 s', 'Nachylenie 2% po 1,0 s']`.
+- `point 4 warns about the known incline answer` — wpis `Treadmill rejected [03
+  14 00]: [80 03 04 00 00]` w 8 s; wynik: `ok`, ostrzeżenie to ten wpis.
+- `the known incline answer does not excuse a missing incline` — ten sam wpis,
+  `incline_pct` zostaje 0, `now` 17,1 s; wynik: `error`, powód `Nachylenie 2%
+  nie weszło w 10 s.`
+- `point 4 fails on another incline rejection` — `Treadmill rejected [03 14 00]:
+  [80 03 03]`; wynik: `error`, powód to ten wpis.
+- `point 4 fails on a speed rejection` — `Treadmill rejected [02 FA 00]: [80 02
+  03]`; wynik: `error`, powód to ten wpis.
+- `point 4 fails on a skipped speed` — wpis `Pominięto prędkość 2.5 km/h: czeka
+  komenda bezpieczeństwa` w 3,5 s; wynik: `error`, powód to ten wpis.
+- `a stopped belt ends point 4` — status z prędkością 0 w 5 s; powód `Pas stanął
+  w trakcie punktu.`
+
+Przerwania, sprawdzone na punkcie 4 po 0 s:
+
+- `emergency stop fails the point` — powód `Przerwano przyciskiem STOP.`, brak
+  `send`.
+- `lost treadmill fails the point` — wpis `Treadmill disconnected`; powód
+  `Bieżnia się rozłączyła.`
+- `restart fails the point` — powód `TreadLink uruchomił się ponownie.`
+- `refused command fails the point` — `command_failed` z `error` równym `HTTP
+  409: no_control`; powód `Komenda 2,5 km/h nie poszła: HTTP 409: no_control`.
+
+Plik `tools/tablet_probe_trial_page.test.mjs`:
+
+- `a due command is posted once` — punkt 3 dochodzi do `send`; kilka `tick()` w
+  trakcie wysyłania; wynik: jedno `POST /api/control` z
+  `{"action":"set_speed","speed_kmh":2}`.
+- `the countdown is shown before the command` — punkt 4, 1 s po ruszeniu;
+  `instruction` zawiera `Za 2 s: 2,5 km/h`, brak `POST`.
+- `no command goes out on stale data` — ostatni status sprzed 2,1 s, `dueAt`
+  minął; wynik: brak `POST`; po świeżym statusie z jadącym pasem komenda idzie.
+- `STOP posts stop at once and fails the point` —
+  `getElementById('stop').onclick()`; wynik: `POST` z `{"action":"stop"}`,
+  wiersz punktu zawiera `OBLANY`.
+- `a refused STOP is shown` — `/api/control` odpowiada 409; `state` zawiera
+  `STOP nie poszedł: HTTP 409: no_control. Zatrzymaj pas z konsoli!`
+- `next leaves a failed point` — po `OBLANY` `getElementById('next').onclick()`;
+  wynik: `TERAZ` ma następny punkt.
+- `tapping a finished point repeats it` — `onclick` wiersza punktu 1 z `confirm`
+  zwracającym `true`; wynik: wiersz punktu 1 ma `TERAZ`; przy `false` bez zmian.
+
+- [ ] **Krok 2: Uruchom, potwierdź fail**
+
+```bash
+node --test tools/tablet_probe_trial_steps.test.mjs &&
+  node --test tools/tablet_probe_trial_page.test.mjs
+```
+
+Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktów 3 i 4.
+
+- [ ] **Krok 3: Zaimplementuj minimalnie**
+
+- Pas jedzie, gdy status ma `speed_kmh` większe od 0. Start pasa w punkcie 3 to
+  pierwszy taki status po statusie z prędkością 0.
+- Prędkość weszła, gdy status po komendzie różni się od celu najwyżej o 0,15
+  km/h; nachylenie, gdy o najwyżej 0,05. Limity: 15 s na prędkość, 10 s na
+  nachylenie, liczone od `at` komendy.
+- `Pas stanął w trakcie punktu.` pada, gdy prędkość 0 przyjdzie po ruszeniu, w
+  punkcie 3 i 4.
+- Wpisy `Pominięto prędkość` i `Bieżnia nie przyjęła prędkości` oblewają punkty
+  3 i 4 swoim tekstem.
+- Wyjątek obejmuje wyłącznie wpis z komendą zaczynającą się od `03` i
+  odpowiedzią zaczynającą się od `80 03 04`.
+- Zdarzenia przerwania sprzed rozpoczęcia punktu się nie liczą.
+- Strona wysyła, gdy `now >= dueAt`, ostatni status ma najwyżej 2 s i żadna
+  komenda nie jest w drodze. Komenda nie jest ponawiana.
+- STOP jest widoczny przez całą próbę, duży i czerwony, i idzie także wtedy, gdy
+  inna komenda jest w drodze. Zdarzenie `emergency_stop` powstaje od razu po
+  dotknięciu, przed odpowiedzią.
+- Błąd komendy to `HTTP <kod>: <pole error odpowiedzi>`, a bez odpowiedzi tekst
+  wyjątku.
+- `next` widać tylko przy oblanym punkcie. Powtórzenie punktu kasuje jego wynik;
+  po nim strona wraca do pierwszego punktu bez wyniku.
+
+- [ ] **Krok 4: Uruchom, potwierdź pass**
+
+```bash
+node --test tools/tablet_probe_trial_steps.test.mjs &&
+  node --test tools/tablet_probe_trial_page.test.mjs
+```
+
+Oczekiwany wynik: kod 0, przechodzą przypadki punktów 1-4.
+
+- [ ] **Krok 5: Commit**
+
+```bash
+git add tools/tablet-probe
+git add tools/tablet_probe_trial_steps.test.mjs
+git add tools/tablet_probe_trial_page.test.mjs
+git commit -m "tl-eo6: punkty 3 i 4 wysyłają prędkość i nachylenie"
+```
+
+## Task 4: Punkty 5-7 oceniają postój, ponowny start i Stop ze strony
+
+**Pliki:**
+
+- Zmodyfikuj: `tools/tablet-probe/trial-steps.js`
+- Test: `tools/tablet_probe_trial_steps.test.mjs`
+
+**Interfejsy:**
+
+- Konsumuje z `trial-steps.js`: `TRIAL_STEPS`, zdarzenia `status`, `log`, `tap`,
+  `command`, pola oceny `tap` i `send`, wspólną ocenę przerwania, czekanie na
+  prędkość i wykrywanie ruszenia pasa z punktów 3 i 4.
+- Produkuje: punkty o `id` 5, 6 i 7 w `TRIAL_STEPS`.
+
+**Wzorce:**
+
+- `tools/tablet-probe/trial-steps.js` - punkt 2 (dotknięcie i ślad), punkty 3 i
+  4 (komenda i czekanie na skutek).
+- `docs/discovery/plans/tl-no5-proby/2026-12-26-proba-1-start-stop.txt` -
+  prawdziwy przebieg Stop: licznik czasu idzie jeszcze ok. 2 s.
+
+**Reguły stosowalne:**
+
+- `dry-drugie-wystapienie` — punkty 5 i 7 dzielą wykrycie postoju, punkty 3, 6 i
+  7 wykrycie startu, punkty 3, 4 i 7 czekanie na prędkość.
+- `komentarz-dlaczego` — stała 2 s dostaje komentarz ze źródłem pomiaru.
+- `tdd-oczekiwane-literalem` — czasy w testach są policzone ręcznie.
+
+**Tryb wykonania (rekomendacja):** subagent-per-task — trzy punkty na wspólnym
+wykrywaniu postoju, bez zmian strony.
+
+**Wykonawca (rekomendacja):** claude / standard — kod według przypadków i wzorca
+wcześniejszych punktów.
+
+- [ ] **Krok 1: Napisz failing testy**
+
+Plik `tools/tablet_probe_trial_steps.test.mjs`. Punkt 5, tytuł `Stop z konsoli`;
+przebieg wzorcowy: 0 s prędkość 2.5, `elapsed_s` 60, `distance_m` 100; 10 s
+dotknięcie `console_stop`; 12 s `elapsed_s` 72, `distance_m` 108; 15 s
+`belt_stopped: true`, prędkość 0, `elapsed_s` 72, `distance_m` 110; 25 s bez
+zmian względem 15 s.
+
+- `point 5 asks for the stop` — do 0 s; instrukcja `Zatrzymaj pas z konsoli i w
+  tej samej chwili dotknij przycisku. Nie zamykaj podsumowania.`, `tap` równe
+  `{name: 'console_stop', label: 'Stop wciśnięty'}`.
+- `point 5 watches the standing belt for 10 s` — do 15 s, `now` 18 s; `pending`,
+  instrukcja `Nie zamykaj podsumowania: sprawdzam postój jeszcze 7 s.`
+- `point 5 passes with both times` — przebieg wzorcowy; wynik: `ok`, `measures`
+  równe `['Od dotknięcia do „pas stoi”: 5,0 s', 'Od zatrzymania licznika (plus 2
+  s) do „pas stoi”: 5,0 s', 'Dystans w postoju: 110 m']`.
+- `point 5 accepts the shorter time` — dotknięcie w 8 s; pomiary 7,0 s i 5,0 s;
+  wynik: `ok`.
+- `point 5 fails when both times exceed 6 s` — dotknięcie w 8 s, ostatnia zmiana
+  `elapsed_s` w 10 s; wynik: `error`, powód `„Pas stoi” po 7,0 s, limit 6 s.`
+- `point 5 works without the tap` — wynik: `ok`, pierwszy pomiar to `Bez
+  dotknięcia „Stop wciśnięty”`.
+- `a tap after the belt stopped is ignored` — dotknięcie dopiero w 16 s; wynik
+  jak bez dotknięcia.
+- `point 5 fails when the distance grows` — w 20 s `distance_m` 112; powód
+  `Dystans zmienił się w postoju: 110 → 112 m.`
+- `point 5 fails when the time moves` — w 20 s `elapsed_s` 74; powód `Czas
+  zmienił się w postoju: 72 → 74 s.`
+- `point 5 fails when the summary is closed early` — w 20 s `belt_stopped:
+  false`, prędkość 0, `elapsed_s` 0; powód `„Pas stoi” zniknęło przed końcem
+  sprawdzania.`
+- `point 5 fails when the panel never shows the stop` — dotknięcie w 10 s,
+  prędkość dalej 2.5, `now` 20,1 s; powód `Brak „pas stoi” 10 s po dotknięciu.`
+- `point 5 fails on zero speed without the stop state` — 13 s prędkość 0,
+  `belt_stopped: false`; powód `Prędkość spadła do 0 bez „pas stoi”.`
+
+Punkt 6, tytuł `Ponowny start`; przebieg: 0 s `belt_stopped: true`; 10 s
+prędkość 0, `belt_stopped: false`; 20 s prędkość 1.6.
+
+- `point 6 asks to close the summary and start` — do 0 s; instrukcja `Zamknij
+  podsumowanie i uruchom pas z konsoli.`
+- `point 6 waits 3 s after the start` — do 20 s, `now` 22 s; `pending`.
+- `point 6 passes when the belt keeps moving` — status 1.6 w 23 s; wynik: `ok`,
+  `measures` równe `['Prędkość po starcie: 1,6 km/h']`.
+- `point 6 fails when the stop state comes back` — `belt_stopped: true` w 22 s;
+  powód `„Pas stoi” wróciło po ruszeniu pasa.`
+
+Punkt 7, tytuł `Stop ze strony`; przebieg: 0 s prędkość 1.6; komenda `stop` w 3
+s; 8 s `belt_stopped: true`; 20 s prędkość 0, `belt_stopped: false`; 30 s
+prędkość 1.6; komenda 2,0 w 30 s; 31 s prędkość 2.
+
+- `point 7 announces the stop` — do 0 s; `send` równe `{command: {action:
+  'stop'}, dueAt: 3000}`.
+- `point 7 asks for the next start after the stop` — do 8 s; instrukcja `Zamknij
+  podsumowanie i uruchom pas z konsoli.`
+- `point 7 sends 2.0 after the restart` — do 30 s; `send` równe `{command:
+  {action: 'set_speed', speed_kmh: 2}, dueAt: 30000}`.
+- `point 7 passes with both times` — przebieg wzorcowy; wynik: `ok`, `measures`
+  równe `['Od Stop do „pas stoi”: 5,0 s', 'Prędkość 2,0 km/h po 1,0 s']`.
+- `point 7 fails when the stop takes too long` — `belt_stopped: true` dopiero w
+  9,5 s; powód `„Pas stoi” po 6,5 s, limit 6 s.`
+- `point 7 fails when the stop does not work` — prędkość dalej 1.6, `now` 13,1 s;
+  powód `Brak „pas stoi” 10 s po Stop.`
+- `point 7 fails on a skipped speed` — wpis `Pominięto prędkość 2.0 km/h: czeka
+  komenda bezpieczeństwa` w 30,5 s; powód to ten wpis.
+- `point 7 fails on a rejection` — wpis `Treadmill rejected [08 01]: [80 08 05]`
+  w 3,5 s; powód to ten wpis.
+
+- [ ] **Krok 2: Uruchom, potwierdź fail**
+
+```bash
+node --test tools/tablet_probe_trial_steps.test.mjs
+```
+
+Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktów 5-7.
+
+- [ ] **Krok 3: Zaimplementuj minimalnie**
+
+- Punkty 5 i 7 zaczynają od jadącego pasa; gdy stoi, instrukcja to `Uruchom pas
+  z konsoli.`
+- Pomiar ze śladu w punkcie 5: `belt_stopped` minus ostatnia zmiana `elapsed_s`
+  przed nim, plus 2 s, bo licznik bieżni idzie po Stop jeszcze ok. 2 s.
+- Limit 6 s dotyczy krótszego pomiaru, a powód podaje ten krótszy. Przekroczony
+  limit oblewa punkt od razu, bez sprawdzania postoju.
+- Dystans i czas porównuje się z pierwszym statusem `belt_stopped` w tym
+  punkcie, przez 10 s. Zniknięcie `pas stoi` sprawdza się przed dystansem i
+  czasem.
+- W punktach 5, 6 i 7 każdy wpis `Treadmill rejected`, `Pominięto prędkość` i
+  `Bieżnia nie przyjęła prędkości` oblewa punkt swoim tekstem.
+- W punkcie 7 prędkość 0 po Stop jest oczekiwana, więc nie działa tam powód `Pas
+  stanął w trakcie punktu.` przed drugim startem.
+
+- [ ] **Krok 4: Uruchom, potwierdź pass**
+
+```bash
+node --test tools/tablet_probe_trial_steps.test.mjs &&
+  node --test tools/tablet_probe_trial_page.test.mjs
+```
+
+Oczekiwany wynik: kod 0, przechodzą przypadki punktów 1-7.
+
+- [ ] **Krok 5: Commit**
+
+```bash
+git add tools/tablet-probe tools/tablet_probe_trial_steps.test.mjs
+git commit -m "tl-eo6: punkty 5-7 oceniają postój, ponowny start i Stop ze strony"
+```
+
+## Task 5: Punkty 8 i 9 oraz raport zamykają próbę
+
+**Pliki:**
+
+- Utwórz: `tools/tablet-probe/trial-report.js`
+- Zmodyfikuj: `tools/tablet-probe/trial-steps.js`
+- Zmodyfikuj: `tools/tablet-probe/treadlink-trial.html`
+- Zmodyfikuj: `.github/workflows/build.yml:27`
+- Zmodyfikuj: `.aby/settings.json:41`
+- Zmodyfikuj: `README.md:276-331`
+- Test: `tools/tablet_probe_trial_report.test.mjs`
+- Test: `tools/tablet_probe_trial_steps.test.mjs`
+- Test: `tools/tablet_probe_trial_page.test.mjs`
+
+**Interfejsy:**
+
+- Konsumuje: `TRIAL_STEPS`, pola oceny `tap` i `question`, zdarzenia `tap`,
+  `answer`, `log` z `trial-steps.js`; wyniki punktów trzymane przez stronę;
+  `POST /log/<sesja>` (204 to zapisane).
+- Produkuje w `trial-report.js`: `buildTrialReport(trial, results) -> string`;
+  `trial` to `{startedAt: string, version: string}`, a `results` to tablica
+  `{id, title, verdict, reasons, warnings, measures, log}` po jednym wpisie na
+  punkt; `verdict` ma dodatkowo wartość `'pending'` dla punktu niewykonanego, a
+  `log` to `[{afterMs, level, text}]` z czasem od rozpoczęcia punktu.
+- Strona: elementy o id `report` i `save-report`.
+
+**Wzorce:**
+
+- `tools/tablet-probe/trial-steps.js` - punkt 5: wykrycie postoju i dotknięcie;
+  punkt 2: pytanie.
+- `tools/tablet-probe/ftms-parse.js` - skrypt wspólny dla strony i `require`.
+
+**Reguły stosowalne:**
+
+- `modul-odczyt-decyzja-render` — `buildTrialReport` dostaje gotowe wyniki,
+  niczego nie ocenia i nie czyta zegara.
+- `dok-ten-sam-commit`, `dok-w-planie` — `README.md` opisuje uruchomienie w tym
+  samym commicie.
+- `test-kazdy-rodzaj` — test raportu ma punkt z każdym werdyktem.
+
+**Tryb wykonania (rekomendacja):** subagent-per-task — domyka próbę i
+dokumentację.
+
+**Wykonawca (rekomendacja):** claude / standard — kod według przypadków i wzorca
+wcześniejszych punktów.
+
+- [ ] **Krok 1: Napisz failing testy**
+
+Plik `tools/tablet_probe_trial_steps.test.mjs`. Punkt 8, tytuł `Pauza na
+konsoli`; przebieg: 0 s prędkość 2, 10 s dotknięcie `pause`, 15 s `belt_stopped:
+true`.
+
+- `point 8 asks for the pause` — do 0 s; instrukcja `Wciśnij pauzę na konsoli i
+  w tej samej chwili dotknij przycisku.`, `tap` równe `{name: 'pause', label:
+  'Pauza wciśnięta'}`.
+- `point 8 notes the stop state` — przebieg wzorcowy; wynik: `note`, `measures`
+  równe `['Po pauzie panel pokazuje „pas stoi”', 'Od dotknięcia do „pas stoi”:
+  5,0 s']`.
+- `point 8 notes a missing stop state` — prędkość dalej 2, `now` 20,1 s; wynik:
+  `note`, `measures` równe `['Po pauzie panel nie pokazuje „pas stoi” przez 10
+  s']`.
+- `point 8 notes zero speed` — 13 s prędkość 0, `belt_stopped: false`; wynik:
+  `note`, `measures` równe `['Po pauzie prędkość spadła do 0 bez „pas stoi”']`.
+
+Punkt 9, tytuł `Zegarek po Stop`.
+
+- `point 9 asks what the watch shows` — status z `garmin_connected: true`;
+  instrukcja `Wybierz Finish na konsoli i nie zamykaj podsumowania.`, `question`
+  równe `Co pokazuje zegarek?`, brak `tap`.
+- `point 9 notes the answer` — odpowiedź `2,0 km/h do zamknięcia podsumowania`;
+  wynik: `note`, `measures` równe `['Zegarek: 2,0 km/h do zamknięcia
+  podsumowania']`.
+- `point 9 can be skipped without a watch` — `garmin_connected: false`;
+  instrukcja `Zegarek nie jest połączony. Połącz go jako czujnik albo pomiń
+  punkt.`, `tap` równe `{name: 'no_watch', label: 'Pomiń'}`, brak `question`;
+  po dotknięciu wynik: `note`, `measures` równe `['Pominięto: zegarek
+  niepołączony']`.
+
+Plik `tools/tablet_probe_trial_report.test.mjs`:
+
+- `report lists verdicts, measures and log excerpts` — `trial` `{startedAt:
+  '2026-12-27 10:11:12', version: '0.1.32'}`; cztery wyniki o werdyktach `ok`,
+  `error`, `note`, `pending` o treści jak niżej; wynik to dokładnie:
+
+```text
+Próba na bieżni (tl-no5), 2026-12-27 10:11:12
+Firmware: 0.1.32
+Zaliczone: 1, oblane: 1, zanotowane: 1, niewykonane: 1
+
+1. Firmware i połączenie: ZALICZONY
+   Pomiar: Firmware 0.1.32
+
+4. 2,5 km/h i nachylenie 2%: OBLANY
+   Powód: Nachylenie 2% nie weszło w 10 s.
+   Ostrzeżenie: Treadmill rejected [03 14 00]: [80 03 04 00 00]
+   Pomiar: Prędkość 2,5 km/h po 1,0 s
+   Dziennik:
+     +8,0 s W Treadmill rejected [03 14 00]: [80 03 04 00 00]
+
+8. Pauza na konsoli: ZANOTOWANY
+   Pomiar: Po pauzie panel pokazuje „pas stoi”
+
+9. Zegarek po Stop: NIEWYKONANY
+```
+
+Plik `tools/tablet_probe_trial_page.test.mjs`:
+
+- `a whole trial on a fake device ends with a saved report` — fałszywe API
+  reaguje na `POST /api/control` i na czynności testu (wyłącznik, start, Stop,
+  pauza, zamknięcie podsumowania, zegarek połączony), a test przesuwa zegar;
+  wynik: `POST` na ścieżkę zakończoną `-raport`, w treści `Zaliczone: 7, oblane:
+  0, zanotowane: 2, niewykonane: 0`, ten sam tekst w `report`.
+- `an unsaved report can be saved again` — `POST` raportu odpowiada 413; `state`
+  zawiera `Raport nie zapisany: HTTP 413`; po
+  `getElementById('save-report').onclick()` i 204 `state` zawiera `Raport
+  zapisany`.
+
+- [ ] **Krok 2: Uruchom, potwierdź fail**
+
+```bash
+node --test tools/tablet_probe_trial_steps.test.mjs &&
+  node --test tools/tablet_probe_trial_report.test.mjs &&
+  node --test tools/tablet_probe_trial_page.test.mjs
+```
+
+Oczekiwany wynik: kod niezerowy, bo nie ma `trial-report.js` ani punktów 8 i 9.
+
+- [ ] **Krok 3: Zaimplementuj minimalnie**
+
+- Punkt 8 zaczyna od jadącego pasa, jak punkt 5. Bez dotknięcia czeka na `pas
+  stoi` albo prędkość 0 bez limitu czasu i nie podaje pomiaru od dotknięcia.
+- W punktach 8 i 9 wpisy `Treadmill rejected` są ostrzeżeniami: oba punkty tylko
+  zapisują obserwację. Wspólna ocena przerwania z punktów 3-7 działa dalej.
+- Pusta odpowiedź w punkcie 9 zapisuje się jako `bez odpowiedzi`.
+- Wiersze punktu w raporcie idą w kolejności: powody, ostrzeżenia, pomiary,
+  dziennik; sekcji bez treści nie ma. Dziennik punktu to wszystkie wpisy od jego
+  rozpoczęcia do wyniku, najstarsze najpierw.
+- Raport powstaje, gdy każdy punkt ma wynik, a także po każdym powtórzeniu.
+  Strona zapisuje go przez `fetch` `POST /log/<sesja próby>-raport`, żeby znać
+  wynik zapisu. Serwer dopisuje, więc kolejny raport ląduje pod poprzednim.
+- `save-report` widać przez całą próbę: zapisuje też raport niepełnej próby.
+
+Test raportu w CI i bramce: w `.github/workflows/build.yml:27` i w `gates.check`
+(`.aby/settings.json:41`) po `node --test
+tools/tablet_probe_trial_page.test.mjs` wstaw, łącząc przez `&&`, `node --test
+tools/tablet_probe_trial_report.test.mjs`.
+
+W `README.md` przed `## Architecture` wstaw
+
+````markdown
+## Treadmill trial page
+
+`tools/tablet-probe/treadlink-trial.html` guides a phone user through the nine
+checks of a treadmill trial, sends the speed, incline and stop commands itself
+and saves a report on the computer. Run it on a computer in the same network:
+
+```bash
+python3 tools/tablet-probe/trace_server.py tmp/ftms-trace <phone-ip>
+```
+
+Then open `http://<computer-ip>:8000/treadlink-trial.html` on the phone. Only
+that phone can reach TreadLink through the server. The recording and the report
+land in `tmp/ftms-trace/`. When `tread.local` does not resolve, pass the port and
+the TreadLink address: `trace_server.py tmp/ftms-trace <phone-ip> 8000
+<treadlink-ip>`.
+````
+
+a w drzewie `tools/` po wierszu `flash/` wiersz
+
+```text
+├── tablet-probe/        # Treadmill probe and trial pages with their server
+```
+
+- [ ] **Krok 4: Uruchom, potwierdź pass**
+
+```bash
+node --test tools/tablet_probe_trial_steps.test.mjs &&
+  node --test tools/tablet_probe_trial_report.test.mjs &&
+  node --test tools/tablet_probe_trial_page.test.mjs &&
+  python3 tools/tablet-probe/treadlink_proxy_test.py &&
+  python3 -m json.tool .aby/settings.json /dev/null &&
+  bunx markdownlint-cli2 README.md
+```
+
+Oczekiwany wynik: kod 0, przechodzi cała próba na fałszywym urządzeniu.
+
+- [ ] **Krok 5: Commit**
+
+```bash
+git add tools/tablet-probe .github/workflows/build.yml .aby/settings.json
+git add README.md tools/tablet_probe_trial_steps.test.mjs
+git add tools/tablet_probe_trial_report.test.mjs
+git add tools/tablet_probe_trial_page.test.mjs
+git commit -m "tl-eo6: punkty 8 i 9 oraz raport zamykają próbę"
+```
+
+## Po wydaniu
+
+Próba wymaga prawdziwej bieżni i wgranego firmware 0.1.32 albo nowszego; kroki
+wykonuje użytkownik.
+
+- [ ] Wgraj aktualny firmware na TreadLinka i połącz zegarek jako czujnik.
+- [ ] Uruchom serwer i otwórz stronę na telefonie według sekcji `Treadmill trial
+      page` w `README.md`.
+- [ ] Przejdź 9 punktów do raportu. Raport z `tmp/ftms-trace/` dołącz do notatek
+      tl-no5; zanotuj w tl-eo6 miejsca, w których strona źle oceniła albo źle
+      poprowadziła.
