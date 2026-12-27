@@ -35,25 +35,34 @@ async function settle() {
   for (let turn = 0; turn < 10; turn++) await nextTurn();
 }
 
-// The clock stands still unless a test moves it; advance() fires the page's timers on the way
-function fakeClock(startMs) {
+function fakeTimers(clock) {
   const timers = new Map();
   let lastId = 0;
-  const clock = { now: startMs };
-  const schedule = (callback, delay, repeat) => {
-    timers.set(++lastId, { callback, dueAt: clock.now + delay, repeat });
-    return lastId;
+  return {
+    schedule(callback, delay, repeat) {
+      timers.set(++lastId, { callback, dueAt: clock.now + delay, repeat });
+      return lastId;
+    },
+    cancel: id => timers.delete(id),
+    takeDue(end) {
+      const [next] = [...timers].sort(([, a], [, b]) => a.dueAt - b.dueAt);
+      if (!next || next[1].dueAt > end) return undefined;
+      const [id, { callback, dueAt, repeat }] = next;
+      if (repeat) timers.set(id, { callback, dueAt: dueAt + repeat, repeat });
+      else timers.delete(id);
+      return { callback, dueAt };
+    },
   };
-  const cancel = id => timers.delete(id);
-  const nextTimer = () => [...timers].sort(([, a], [, b]) => a.dueAt - b.dueAt)[0];
+}
 
+// The clock stands still unless a test moves it; advance() fires the page's timers on the way
+function fakeClock(startMs) {
+  const clock = { now: startMs };
+  const { schedule, cancel, takeDue } = fakeTimers(clock);
   clock.advance = async (ms) => {
     const end = clock.now + ms;
-    for (let next = nextTimer(); next && next[1].dueAt <= end; next = nextTimer()) {
-      const [id, timer] = next;
+    for (let timer = takeDue(end); timer; timer = takeDue(end)) {
       clock.now = Math.max(clock.now, timer.dueAt);
-      if (timer.repeat) timer.dueAt += timer.repeat;
-      else timers.delete(id);
       timer.callback();
       await settle();
     }
@@ -69,8 +78,37 @@ function fakeClock(startMs) {
   return clock;
 }
 
-// TreadLink keeps its log like the firmware: ?after=<n> gives the entries with a higher id.
-// answersAt moves the clock to the moment an answer arrives.
+function answerStatus(api) {
+  api.arrive('status');
+  return api.status();
+}
+
+// TreadLink keeps its log like the firmware: ?after=<n> gives the entries with a higher id
+async function answerLog(api, url) {
+  api.logQueries.push(url);
+  const after = Number(url.split('=')[1]);
+  const entries = api.log.filter(entry => entry.id > after);
+  // Later than the status answer, also when the page asks for both at once
+  await settle();
+  api.arrive('log');
+  return json(200, entries);
+}
+
+function answerRecording(api, url, body) {
+  api.posts.push({ url, lines: linesOf(body), accepted: api.recordingStatus === 204 });
+  return new Response(null, { status: api.recordingStatus });
+}
+
+async function answerRequest(api, url, { method = 'GET', body } = {}) {
+  if (method === 'GET' && url === '/api/status') return answerStatus(api);
+  if (method === 'GET' && /^\/api\/log\?after=\d+$/.test(url)) return answerLog(api, url);
+  if (method === 'POST' && url === '/api/control') return json(200, { status: 'ok' });
+  if (method === 'POST' && /^\/log\/[0-9A-Za-z-]{1,40}$/.test(url)) return answerRecording(api, url, body);
+  api.unexpected.push(`${method} ${url}`);
+  throw new TypeError(`unexpected request: ${method} ${url}`);
+}
+
+// answersAt moves the clock to the moment an answer arrives
 function fakeApi(clock) {
   const api = {
     status: () => json(200, BASE_STATUS),
@@ -81,34 +119,8 @@ function fakeApi(clock) {
     posts: [],
     unexpected: [],
   };
-  const arrive = (name) => { clock.now = api.answersAt[name] ?? clock.now; };
-
-  function answerStatus() {
-    arrive('status');
-    return api.status();
-  }
-  async function answerLog(url) {
-    api.logQueries.push(url);
-    const after = Number(url.split('=')[1]);
-    const entries = api.log.filter(entry => entry.id > after);
-    // Later than the status answer, also when the page asks for both at once
-    await settle();
-    arrive('log');
-    return json(200, entries);
-  }
-  function answerRecording(url, body) {
-    api.posts.push({ url, lines: linesOf(body), accepted: api.recordingStatus === 204 });
-    return new Response(null, { status: api.recordingStatus });
-  }
-
-  api.fetch = async (url, { method = 'GET', body } = {}) => {
-    if (method === 'GET' && url === '/api/status') return answerStatus();
-    if (method === 'GET' && /^\/api\/log\?after=\d+$/.test(url)) return answerLog(url);
-    if (method === 'POST' && url === '/api/control') return json(200, { status: 'ok' });
-    if (method === 'POST' && /^\/log\/[0-9A-Za-z-]{1,40}$/.test(url)) return answerRecording(url, body);
-    api.unexpected.push(`${method} ${url}`);
-    throw new TypeError(`unexpected request: ${method} ${url}`);
-  };
+  api.arrive = (name) => { clock.now = api.answersAt[name] ?? clock.now; };
+  api.fetch = (url, options) => answerRequest(api, url, options);
   api.recorded = () => api.posts.filter(post => post.accepted).flatMap(post => post.lines);
   return api;
 }
@@ -190,22 +202,21 @@ function scriptsOf(html) {
     .map(([, src, inline]) => (src ? fs.readFileSync(new URL(src, PAGES), 'utf8') : inline));
 }
 
-async function openPage({ startMs = 0, beaconAccepted = true, makeWakeLock = fakeWakeLock } = {}) {
-  const html = fs.readFileSync(new URL('treadlink-trial.html', PAGES), 'utf8');
-  const elements = new Map([...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => [id, new FakeElement()]));
-  const clock = fakeClock(startMs);
-  const api = fakeApi(clock);
-  const beacons = [];
-  const windowEvents = eventTarget();
-  const documentEvents = eventTarget();
-  const document = {
+function fakeDocument(elements) {
+  return {
+    ...eventTarget(),
     visibilityState: 'visible',
     hidden: false,
     getElementById: id => elements.get(id) ?? null,
     createElement: () => new FakeElement(),
-    addEventListener: documentEvents.addEventListener,
   };
+}
+
+function fakeBrowser(html, { beaconAccepted, makeWakeLock }) {
+  const elements = new Map([...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => [id, new FakeElement()]));
+  const document = fakeDocument(elements);
   const wakeLock = makeWakeLock(document);
+  const beacons = [];
   const navigator = {
     userAgent: 'test',
     language: 'pl',
@@ -215,12 +226,16 @@ async function openPage({ startMs = 0, beaconAccepted = true, makeWakeLock = fak
     },
     ...(wakeLock && { wakeLock }),
   };
+  return { elements, document, wakeLock, beacons, navigator, windowEvents: eventTarget() };
+}
+
+function runScripts(html, { browser, clock, api }) {
   const context = vm.createContext({
     ...clock.globals,
     fetch: api.fetch,
-    addEventListener: windowEvents.addEventListener,
-    document,
-    navigator,
+    addEventListener: browser.windowEvents.addEventListener,
+    document: browser.document,
+    navigator: browser.navigator,
     location: { search: '', origin: 'http://laptop:8000', pathname: '/treadlink-trial.html', href: '' },
     localStorage: { getItem: () => null, setItem() {} },
     console,
@@ -232,17 +247,25 @@ async function openPage({ startMs = 0, beaconAccepted = true, makeWakeLock = fak
   });
   context.window = context;
   for (const script of scriptsOf(html)) vm.runInContext(script, context);
-  await settle();
+  return context;
+}
 
+async function setVisibility({ document, wakeLock, windowEvents }, state) {
+  document.visibilityState = state;
+  document.hidden = state === 'hidden';
+  if (document.hidden) wakeLock.releaseAll();
+  document.dispatch('visibilitychange');
+  windowEvents.dispatch('visibilitychange');
+  await settle();
+}
+
+// What a test does to the page and reads from it
+function pageDriver(context, { elements, windowEvents, ...browser }) {
   const call = async (code) => {
     await vm.runInContext(code, context);
     await settle();
   };
   return {
-    api,
-    beacons,
-    clock,
-    wakeLock,
     poll: () => call('poll()'),
     tick: () => call('tick()'),
     flush: () => call('flush()'),
@@ -253,15 +276,18 @@ async function openPage({ startMs = 0, beaconAccepted = true, makeWakeLock = fak
       windowEvents.dispatch('pagehide');
       await settle();
     },
-    setVisibility: async (state) => {
-      document.visibilityState = state;
-      document.hidden = state === 'hidden';
-      if (document.hidden) wakeLock.releaseAll();
-      documentEvents.dispatch('visibilitychange');
-      windowEvents.dispatch('visibilitychange');
-      await settle();
-    },
+    setVisibility: state => setVisibility({ windowEvents, ...browser }, state),
   };
+}
+
+async function openPage({ startMs = 0, beaconAccepted = true, makeWakeLock = fakeWakeLock } = {}) {
+  const html = fs.readFileSync(new URL('treadlink-trial.html', PAGES), 'utf8');
+  const clock = fakeClock(startMs);
+  const api = fakeApi(clock);
+  const browser = fakeBrowser(html, { beaconAccepted, makeWakeLock });
+  const context = runScripts(html, { browser, clock, api });
+  await settle();
+  return { api, clock, beacons: browser.beacons, wakeLock: browser.wakeLock, ...pageDriver(context, browser) };
 }
 
 // The page may swallow a rejected fetch, so the requests the fake API refused are checked here
