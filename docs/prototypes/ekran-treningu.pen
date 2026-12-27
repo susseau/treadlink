@@ -347,7 +347,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -387,8 +386,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -414,8 +412,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -441,8 +438,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -468,8 +464,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -479,8 +474,7 @@
               "name": "PhaseProgress",
               "width": 61.139199999999995,
               "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -490,8 +484,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -517,8 +510,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -544,8 +536,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -571,8 +562,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -598,8 +588,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -637,8 +626,7 @@
                   "name": "PrevCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -648,8 +636,7 @@
                   "name": "ActiveCorridor",
                   "width": 600,
                   "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
+                  "fill": "$target"
                 },
                 {
                   "type": "text",
@@ -691,8 +678,7 @@
                   "name": "NextCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -808,7 +794,6 @@
                       "stroke": "$line",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -1104,7 +1089,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -1142,7 +1126,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -1153,8 +1136,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -1354,7 +1336,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -1394,8 +1375,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -1421,8 +1401,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -1448,8 +1427,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -1475,8 +1453,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -1486,8 +1463,7 @@
               "name": "PhaseProgress",
               "width": 61.139199999999995,
               "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -1497,8 +1473,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -1524,8 +1499,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -1551,8 +1525,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -1578,8 +1551,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -1605,8 +1577,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -1644,8 +1615,7 @@
                   "name": "PrevCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -1655,8 +1625,7 @@
                   "name": "ActiveCorridor",
                   "width": 600,
                   "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
+                  "fill": "$target"
                 },
                 {
                   "type": "text",
@@ -1698,8 +1667,7 @@
                   "name": "NextCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -1815,7 +1783,6 @@
                       "stroke": "$line",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -2121,7 +2088,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -2159,7 +2125,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -2170,8 +2135,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -2371,7 +2335,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -2411,8 +2374,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -2438,8 +2400,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -2465,8 +2426,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -2492,8 +2452,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -2503,8 +2462,7 @@
               "name": "PhaseProgress",
               "width": 61.139199999999995,
               "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -2514,8 +2472,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -2541,8 +2498,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -2568,8 +2524,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -2595,8 +2550,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -2622,8 +2576,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -2661,8 +2614,7 @@
                   "name": "PrevCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -2672,8 +2624,7 @@
                   "name": "ActiveCorridor",
                   "width": 600,
                   "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
+                  "fill": "$target"
                 },
                 {
                   "type": "text",
@@ -2715,8 +2666,7 @@
                   "name": "NextCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -2832,7 +2782,6 @@
                       "stroke": "$line",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -2927,7 +2876,6 @@
                       "context": "Pomiar zawsze pomarańczowy. W celu sama liczba; do 5 uderzeń poza celem dochodzi strzałka w stronę celu; dalej liczba i strzałka na pełnym tle. Po zmianie fazy najwyżej sama strzałka, aż tętno wejdzie w cel albo miną 2 min.",
                       "height": 134,
                       "fill": "$live",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -3147,7 +3095,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -3185,7 +3132,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -3196,8 +3142,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -3397,7 +3342,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -3437,8 +3381,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -3464,8 +3407,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -3491,8 +3433,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -3518,8 +3459,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -3545,8 +3485,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -3556,8 +3495,7 @@
               "name": "PhaseProgress",
               "width": 22.368000000000002,
               "height": 14,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -3567,8 +3505,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -3594,8 +3531,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -3621,8 +3557,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -3648,8 +3583,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -3687,8 +3621,7 @@
                   "name": "PrevCorridor",
                   "width": 214,
                   "height": 35,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -3698,8 +3631,7 @@
                   "name": "ActiveCorridor",
                   "width": 600,
                   "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
+                  "fill": "$target"
                 },
                 {
                   "type": "text",
@@ -3741,8 +3673,7 @@
                   "name": "NextCorridor",
                   "width": 214,
                   "height": 35,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -3858,7 +3789,6 @@
                       "stroke": "$line",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -4154,7 +4084,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -4192,7 +4121,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -4203,8 +4131,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -4378,7 +4305,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -4418,8 +4344,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -4445,8 +4370,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -4472,8 +4396,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -4499,8 +4422,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -4510,8 +4432,7 @@
               "name": "PhaseProgress",
               "width": 61.139199999999995,
               "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -4521,8 +4442,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -4548,8 +4468,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -4575,8 +4494,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -4602,8 +4520,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -4629,8 +4546,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -4668,8 +4584,7 @@
                   "name": "PrevCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -4679,8 +4594,7 @@
                   "name": "ActiveCorridor",
                   "width": 600,
                   "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
+                  "fill": "$target"
                 },
                 {
                   "type": "text",
@@ -4722,8 +4636,7 @@
                   "name": "NextCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -4839,7 +4752,6 @@
                       "stroke": "$line",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -5156,7 +5068,6 @@
               "width": 294,
               "height": 96,
               "fill": "$targetInk",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -5194,7 +5105,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -5205,8 +5115,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -5406,7 +5315,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -5446,8 +5354,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -5473,8 +5380,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -5500,8 +5406,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -5527,8 +5432,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -5538,8 +5442,7 @@
               "name": "PhaseProgress",
               "width": 61.139199999999995,
               "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -5549,8 +5452,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -5576,8 +5478,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -5603,8 +5504,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -5630,8 +5530,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -5657,8 +5556,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -5696,8 +5594,7 @@
                   "name": "PrevCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -5707,8 +5604,7 @@
                   "name": "ActiveCorridor",
                   "width": 600,
                   "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
+                  "fill": "$target"
                 },
                 {
                   "type": "text",
@@ -5750,8 +5646,7 @@
                   "name": "NextCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -5867,7 +5762,6 @@
                       "stroke": "$line",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -6163,7 +6057,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -6201,7 +6094,6 @@
               "width": 294,
               "height": 96,
               "fill": "$live",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -6212,8 +6104,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -6443,7 +6334,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -6483,8 +6373,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -6510,8 +6399,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -6537,8 +6425,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -6564,8 +6451,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -6575,8 +6461,7 @@
               "name": "PhaseProgress",
               "width": 61.139199999999995,
               "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -6586,8 +6471,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -6613,8 +6497,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -6640,8 +6523,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -6667,8 +6549,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -6694,8 +6575,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -6733,8 +6613,7 @@
                   "name": "PrevCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -6744,8 +6623,7 @@
                   "name": "ActiveCorridor",
                   "width": 600,
                   "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
+                  "fill": "$target"
                 },
                 {
                   "type": "text",
@@ -6787,8 +6665,7 @@
                   "name": "NextCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -6904,7 +6781,6 @@
                       "stroke": "$line",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -7200,7 +7076,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -7238,7 +7113,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -7249,8 +7123,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -7450,7 +7323,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -7490,8 +7362,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -7517,8 +7388,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -7544,8 +7414,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -7571,8 +7440,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -7582,8 +7450,7 @@
               "name": "PhaseProgress",
               "width": 61.139199999999995,
               "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -7593,8 +7460,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -7620,8 +7486,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -7647,8 +7512,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -7674,8 +7538,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -7701,8 +7564,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -7740,8 +7602,7 @@
                   "name": "PrevCorridor",
                   "width": 214,
                   "height": 48,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -7751,8 +7612,7 @@
                   "name": "ActiveCorridor",
                   "width": 600,
                   "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
+                  "fill": "$target"
                 },
                 {
                   "type": "text",
@@ -7794,8 +7654,7 @@
                   "name": "NextCorridor",
                   "width": 214,
                   "height": 48,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -7911,7 +7770,6 @@
                       "stroke": "$line",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -8207,7 +8065,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -8245,7 +8102,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -8256,8 +8112,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -8457,7 +8312,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -8497,8 +8351,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -8524,8 +8377,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -8551,8 +8403,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -8578,8 +8429,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -8589,8 +8439,7 @@
               "name": "PhaseProgress",
               "width": 61.139199999999995,
               "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -8600,8 +8449,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -8627,8 +8475,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -8654,8 +8501,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -8681,8 +8527,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -8708,8 +8553,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -8747,8 +8591,7 @@
                   "name": "PrevCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -8758,8 +8601,7 @@
                   "name": "ActiveCorridor",
                   "width": 600,
                   "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
+                  "fill": "$target"
                 },
                 {
                   "type": "text",
@@ -8801,8 +8643,7 @@
                   "name": "NextCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -8918,7 +8759,6 @@
                       "stroke": "$line",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -9214,7 +9054,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -9252,7 +9091,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -9263,8 +9101,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -9464,7 +9301,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -9504,8 +9340,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -9531,8 +9366,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -9558,8 +9392,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -9585,8 +9418,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -9596,8 +9428,7 @@
               "name": "PhaseProgress",
               "width": 61.139199999999995,
               "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -9607,8 +9438,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -9634,8 +9464,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -9661,8 +9490,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -9688,8 +9516,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -9715,8 +9542,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -9754,8 +9580,7 @@
                   "name": "PrevCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -9765,8 +9590,7 @@
                   "name": "ActiveCorridor",
                   "width": 600,
                   "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
+                  "fill": "$target"
                 },
                 {
                   "type": "text",
@@ -9808,8 +9632,7 @@
                   "name": "NextCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -9925,7 +9748,6 @@
                       "stroke": "$line",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -10020,7 +9842,6 @@
                       "context": "Pomiar zawsze pomarańczowy. W celu sama liczba; do 5 uderzeń poza celem dochodzi strzałka w stronę celu; dalej liczba i strzałka na pełnym tle. Po zmianie fazy najwyżej sama strzałka, aż tętno wejdzie w cel albo miną 2 min.",
                       "height": 134,
                       "fill": "$live",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -10240,7 +10061,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -10278,7 +10098,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -10289,8 +10108,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -10464,7 +10282,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -10504,8 +10321,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -10531,8 +10347,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -10558,8 +10373,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -10585,8 +10399,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -10596,8 +10409,7 @@
               "name": "PhaseProgress",
               "width": 61.139199999999995,
               "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -10607,8 +10419,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -10634,8 +10445,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -10661,8 +10471,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -10688,8 +10497,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -10715,8 +10523,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -10766,7 +10573,6 @@
                       "stroke": "$line",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -11062,7 +10868,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -11100,7 +10905,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -11111,8 +10915,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -11146,8 +10949,7 @@
                   "name": "PhaseGoal1",
                   "width": 130.48000000000002,
                   "height": 46,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -11157,8 +10959,7 @@
                   "name": "PhaseGoal2",
                   "width": 149.12,
                   "height": 20,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -11168,8 +10969,7 @@
                   "name": "PhaseGoal3",
                   "width": 55.92,
                   "height": 46,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -11179,8 +10979,7 @@
                   "name": "PhaseGoal4",
                   "width": 149.12,
                   "height": 20,
-                  "fill": "$target",
-                  "cornerRadius": 3
+                  "fill": "$target"
                 },
                 {
                   "type": "rectangle",
@@ -11190,8 +10989,7 @@
                   "name": "PhaseGoal5",
                   "width": 55.92,
                   "height": 46,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -11201,8 +10999,7 @@
                   "name": "PhaseGoal6",
                   "width": 149.12,
                   "height": 20,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -11228,8 +11025,7 @@
                   "name": "PhaseGoal7",
                   "width": 55.92,
                   "height": 46,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -11239,8 +11035,7 @@
                   "name": "PhaseGoal8",
                   "width": 186.4,
                   "height": 46,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -11295,8 +11090,6 @@
                   "height": 148,
                   "stroke": "$ink",
                   "strokeWidth": 4,
-                  "strokeLinecap": "round",
-                  "strokeLinejoin": "round",
                   "geometry": "M32 128.8h37.3v-7.4h55.9v-2.1h37.3v-25.2h41.3v2.1h37.2v3.1h46.6v2.2h28v24.1h32v-2.1h27.9v-28.3h32v1h18.6v2.1h14.6v0",
                   "viewBox": [
                     0,
@@ -11561,7 +11354,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -11589,7 +11381,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -11671,8 +11462,7 @@
               "name": "Phase1",
               "width": 130.48,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -11730,8 +11520,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 150,
-              "fill": "$targetInk",
-              "cornerRadius": 6
+              "fill": "$targetInk"
             },
             {
               "type": "text",
@@ -11789,8 +11578,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -11816,8 +11604,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 150,
-              "fill": "$targetInk",
-              "cornerRadius": 6
+              "fill": "$targetInk"
             },
             {
               "type": "text",
@@ -11875,8 +11662,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -11902,8 +11688,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 150,
-              "fill": "$targetInk",
-              "cornerRadius": 6
+              "fill": "$targetInk"
             },
             {
               "type": "text",
@@ -11961,8 +11746,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -11988,8 +11772,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -12049,7 +11832,6 @@
               "width": 600,
               "height": 96,
               "fill": "$targetInk",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -12375,7 +12157,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -12403,7 +12184,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -12485,8 +12265,7 @@
               "name": "Phase1",
               "width": 130.48,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -12544,8 +12323,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 150,
-              "fill": "$targetInk",
-              "cornerRadius": 6
+              "fill": "$targetInk"
             },
             {
               "type": "text",
@@ -12603,8 +12381,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -12630,8 +12407,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 150,
-              "fill": "$targetInk",
-              "cornerRadius": 6
+              "fill": "$targetInk"
             },
             {
               "type": "text",
@@ -12689,8 +12465,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -12716,8 +12491,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 150,
-              "fill": "$targetInk",
-              "cornerRadius": 6
+              "fill": "$targetInk"
             },
             {
               "type": "text",
@@ -12775,8 +12549,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -12802,8 +12575,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -12897,7 +12669,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -13253,7 +13024,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -13281,7 +13051,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -13363,8 +13132,7 @@
               "name": "Phase1",
               "width": 130.48,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -13422,8 +13190,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 150,
-              "fill": "$targetInk",
-              "cornerRadius": 6
+              "fill": "$targetInk"
             },
             {
               "type": "text",
@@ -13481,8 +13248,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -13508,8 +13274,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 150,
-              "fill": "$targetInk",
-              "cornerRadius": 6
+              "fill": "$targetInk"
             },
             {
               "type": "text",
@@ -13567,8 +13332,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -13594,8 +13358,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 150,
-              "fill": "$targetInk",
-              "cornerRadius": 6
+              "fill": "$targetInk"
             },
             {
               "type": "text",
@@ -13653,8 +13416,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -13680,8 +13442,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 76,
-              "fill": "$target",
-              "cornerRadius": 6
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -13741,7 +13502,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -13780,7 +13540,6 @@
               "height": 96,
               "stroke": "$line",
               "strokeWidth": 2,
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -14106,7 +13865,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -14134,7 +13892,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -14208,7 +13965,6 @@
               "width": 600,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -14305,7 +14061,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -14484,7 +14239,6 @@
                           "stroke": "$muted",
                           "strokeWidth": 1,
                           "fill": "$surface",
-                          "cornerRadius": 6,
                           "justifyContent": "center",
                           "alignItems": "center",
                           "children": [
@@ -14524,7 +14278,6 @@
                           "stroke": "$muted",
                           "strokeWidth": 1,
                           "fill": "$surface",
-                          "cornerRadius": 6,
                           "justifyContent": "center",
                           "alignItems": "center",
                           "children": [
@@ -14586,7 +14339,6 @@
                           "stroke": "$muted",
                           "strokeWidth": 1,
                           "fill": "$surface",
-                          "cornerRadius": 6,
                           "justifyContent": "center",
                           "alignItems": "center",
                           "children": [
@@ -14626,7 +14378,6 @@
                           "stroke": "$muted",
                           "strokeWidth": 1,
                           "fill": "$surface",
-                          "cornerRadius": 6,
                           "justifyContent": "center",
                           "alignItems": "center",
                           "children": [
@@ -14688,7 +14439,6 @@
                           "stroke": "$muted",
                           "strokeWidth": 1,
                           "fill": "$surface",
-                          "cornerRadius": 6,
                           "justifyContent": "center",
                           "alignItems": "center",
                           "children": [
@@ -14728,7 +14478,6 @@
                           "stroke": "$muted",
                           "strokeWidth": 1,
                           "fill": "$surface",
-                          "cornerRadius": 6,
                           "justifyContent": "center",
                           "alignItems": "center",
                           "children": [
@@ -14760,7 +14509,6 @@
               "width": 474,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -14846,7 +14594,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -15036,7 +14783,6 @@
                           "stroke": "$ink",
                           "strokeWidth": 2,
                           "fill": "$surface",
-                          "cornerRadius": 6,
                           "justifyContent": "center",
                           "alignItems": "center",
                           "children": [
@@ -15089,7 +14835,6 @@
                       "width": 84,
                       "height": 48,
                       "fill": "$targetInk",
-                      "cornerRadius": 6,
                       "padding": 5,
                       "justifyContent": "end",
                       "alignItems": "center",
@@ -15100,8 +14845,7 @@
                           "name": "SwitchThumb",
                           "width": 38,
                           "height": 38,
-                          "fill": "$surface",
-                          "cornerRadius": 4
+                          "fill": "$surface"
                         }
                       ]
                     }
@@ -15178,7 +14922,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -15349,7 +15092,6 @@
                       "stroke": "$muted",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "gap": 4,
                       "padding": 4,
                       "children": [
@@ -15361,7 +15103,6 @@
                           "width": "fill_container",
                           "height": "fill_container",
                           "fill": "$targetInk",
-                          "cornerRadius": 4,
                           "justifyContent": "center",
                           "alignItems": "center",
                           "children": [
@@ -15385,7 +15126,6 @@
                           "context": "Urządzenie tworzy własną sieć; nazwa i hasło domowej sieci są wtedy ukryte.",
                           "width": "fill_container",
                           "height": "fill_container",
-                          "cornerRadius": 4,
                           "justifyContent": "center",
                           "alignItems": "center",
                           "children": [
@@ -15440,7 +15180,6 @@
                       "stroke": "$muted",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "padding": [
                         0,
                         16
@@ -15496,7 +15235,6 @@
                       "stroke": "$muted",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "padding": [
                         0,
                         16
@@ -15545,7 +15283,6 @@
               "width": 474,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -15631,7 +15368,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -15802,7 +15538,6 @@
                       "stroke": "$muted",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "padding": [
                         0,
                         16
@@ -15858,7 +15593,6 @@
                       "stroke": "$muted",
                       "strokeWidth": 1,
                       "fill": "$surface",
-                      "cornerRadius": 6,
                       "padding": [
                         0,
                         16
@@ -15912,7 +15646,6 @@
                       "width": 84,
                       "height": 48,
                       "fill": "$muted",
-                      "cornerRadius": 6,
                       "padding": 5,
                       "alignItems": "center",
                       "children": [
@@ -15922,8 +15655,7 @@
                           "name": "SwitchThumb",
                           "width": 38,
                           "height": 38,
-                          "fill": "$surface",
-                          "cornerRadius": 4
+                          "fill": "$surface"
                         }
                       ]
                     }
@@ -15941,7 +15673,6 @@
               "width": 474,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -16195,7 +15926,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -16223,7 +15953,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -16297,7 +16026,6 @@
               "width": 600,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -16510,7 +16238,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -16538,7 +16265,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -16612,7 +16338,6 @@
               "width": 600,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -16825,7 +16550,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -16853,7 +16577,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -17354,8 +17077,7 @@
                   "name": "PhaseGoal1",
                   "width": 130.48000000000002,
                   "height": 52.89999999999999,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -17365,8 +17087,7 @@
                   "name": "PhaseGoal2",
                   "width": 149.12,
                   "height": 23,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -17376,8 +17097,7 @@
                   "name": "PhaseGoal3",
                   "width": 55.92,
                   "height": 52.89999999999999,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -17387,8 +17107,7 @@
                   "name": "PhaseGoal4",
                   "width": 149.12,
                   "height": 23,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -17398,8 +17117,7 @@
                   "name": "PhaseGoal5",
                   "width": 55.92,
                   "height": 52.89999999999999,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -17409,8 +17127,7 @@
                   "name": "PhaseGoal6",
                   "width": 149.12,
                   "height": 23,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -17420,8 +17137,7 @@
                   "name": "PhaseGoal7",
                   "width": 55.92,
                   "height": 52.89999999999999,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -17431,8 +17147,7 @@
                   "name": "PhaseGoal8",
                   "width": 186.4,
                   "height": 52.89999999999999,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "path",
@@ -17461,8 +17176,6 @@
                   "height": 164,
                   "stroke": "$ink",
                   "strokeWidth": 4,
-                  "strokeLinecap": "round",
-                  "strokeLinejoin": "round",
                   "geometry": "M32 144.3h37.3v-8.1h55.9v-2.3h37.3v-27.6h41.3v2.3h37.2v3.4h46.6v2.3h28v26.5h32v-2.3h27.9v-31h32v1.1h18.6v2.3h65.3v2.3h37.2v28.7h32v-2.2h28v-31.1h41.2v3.4h56v3.5h55.9v27.6h59.9v-2.3h59.9v3.5h74.6v3.4h55.9v0",
                   "viewBox": [
                     0,
@@ -17539,7 +17252,6 @@
               "width": 600,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -17752,7 +17464,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -17780,7 +17491,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -18169,8 +17879,7 @@
                   "name": "PhaseGoal1",
                   "width": 130.48000000000002,
                   "height": 52.89999999999999,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -18180,8 +17889,7 @@
                   "name": "PhaseGoal2",
                   "width": 149.12,
                   "height": 23,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -18191,8 +17899,7 @@
                   "name": "PhaseGoal3",
                   "width": 55.92,
                   "height": 52.89999999999999,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -18202,8 +17909,7 @@
                   "name": "PhaseGoal4",
                   "width": 149.12,
                   "height": 23,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -18213,8 +17919,7 @@
                   "name": "PhaseGoal5",
                   "width": 55.92,
                   "height": 52.89999999999999,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -18224,8 +17929,7 @@
                   "name": "PhaseGoal6",
                   "width": 149.12,
                   "height": 23,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -18235,8 +17939,7 @@
                   "name": "PhaseGoal7",
                   "width": 55.92,
                   "height": 52.89999999999999,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -18246,8 +17949,7 @@
                   "name": "PhaseGoal8",
                   "width": 186.4,
                   "height": 52.89999999999999,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "path",
@@ -18276,8 +17978,6 @@
                   "height": 164,
                   "stroke": "$ink",
                   "strokeWidth": 4,
-                  "strokeLinecap": "round",
-                  "strokeLinejoin": "round",
                   "geometry": "M32 144.3h37.3v-8.1h55.9v-2.3h37.3v-27.6h41.3v2.3h37.2v3.4h46.6v2.3h28v26.5h32v-2.3h27.9v-31h32v1.1h18.6v2.3h14.6v0",
                   "viewBox": [
                     0,
@@ -18354,7 +18054,6 @@
               "width": 600,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -18567,7 +18266,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -18607,8 +18305,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -18634,8 +18331,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -18661,8 +18357,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -18688,8 +18383,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -18699,8 +18393,7 @@
               "name": "PhaseProgress",
               "width": 61.139199999999995,
               "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -18710,8 +18403,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -18737,8 +18429,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -18764,8 +18455,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -18791,8 +18481,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -18818,8 +18507,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -18857,8 +18545,7 @@
                   "name": "PrevCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -18868,8 +18555,7 @@
                   "name": "ActiveCorridor",
                   "width": 600,
                   "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
+                  "fill": "$target"
                 },
                 {
                   "type": "text",
@@ -18911,8 +18597,7 @@
                   "name": "NextCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -19227,7 +18912,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -19265,7 +18949,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -19276,8 +18959,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -19302,7 +18984,6 @@
               "width": 600,
               "height": 56,
               "fill": "$warn",
-              "cornerRadius": 6,
               "gap": 12,
               "justifyContent": "center",
               "alignItems": "center",
@@ -19515,7 +19196,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -19555,8 +19235,7 @@
               "name": "Phase1",
               "width": 130.48000000000002,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -19582,8 +19261,7 @@
               "name": "Phase2",
               "width": 149.12,
               "height": 30,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -19609,8 +19287,7 @@
               "name": "Phase3",
               "width": 55.92,
               "height": 14,
-              "fill": "$muted",
-              "cornerRadius": 3
+              "fill": "$muted"
             },
             {
               "type": "text",
@@ -19636,8 +19313,7 @@
               "name": "Phase4",
               "width": 149.12,
               "height": 30,
-              "fill": "$targetInk",
-              "cornerRadius": 3
+              "fill": "$targetInk"
             },
             {
               "type": "rectangle",
@@ -19647,8 +19323,7 @@
               "name": "PhaseProgress",
               "width": 61.139199999999995,
               "height": 30,
-              "fill": "$live",
-              "cornerRadius": 3
+              "fill": "$live"
             },
             {
               "type": "rectangle",
@@ -19658,8 +19333,7 @@
               "name": "PlanNow",
               "width": 4,
               "height": 40,
-              "fill": "$ink",
-              "cornerRadius": 2
+              "fill": "$ink"
             },
             {
               "type": "text",
@@ -19685,8 +19359,7 @@
               "name": "Phase5",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -19712,8 +19385,7 @@
               "name": "Phase6",
               "width": 149.12,
               "height": 30,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -19739,8 +19411,7 @@
               "name": "Phase7",
               "width": 55.92,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -19766,8 +19437,7 @@
               "name": "Phase8",
               "width": 186.4,
               "height": 14,
-              "fill": "$target",
-              "cornerRadius": 3
+              "fill": "$target"
             },
             {
               "type": "text",
@@ -19805,8 +19475,7 @@
                   "name": "PrevCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -19816,8 +19485,7 @@
                   "name": "ActiveCorridor",
                   "width": 600,
                   "height": 70,
-                  "fill": "$target",
-                  "cornerRadius": 6
+                  "fill": "$target"
                 },
                 {
                   "type": "text",
@@ -19859,8 +19527,7 @@
                   "name": "NextCorridor",
                   "width": 214,
                   "height": 80.5,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 6
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "text",
@@ -19974,7 +19641,6 @@
                       "context": "Pomiar zawsze pomarańczowy. W celu sama liczba; do 5 uderzeń poza celem dochodzi strzałka w stronę celu; dalej liczba i strzałka na pełnym tle. Po zmianie fazy najwyżej sama strzałka, aż tętno wejdzie w cel albo miną 2 min.",
                       "height": 134,
                       "fill": "$live",
-                      "cornerRadius": 6,
                       "gap": 10,
                       "padding": [
                         0,
@@ -20194,7 +19860,6 @@
               "stroke": "$ink",
               "strokeWidth": 2,
               "fill": "$surface",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -20232,7 +19897,6 @@
               "width": 294,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -20243,8 +19907,7 @@
                   "name": "StopSquare",
                   "width": 26,
                   "height": 26,
-                  "fill": "$bg",
-                  "cornerRadius": 2
+                  "fill": "$bg"
                 },
                 {
                   "type": "text",
@@ -20269,7 +19932,6 @@
               "width": 600,
               "height": 56,
               "fill": "$live",
-              "cornerRadius": 6,
               "gap": 12,
               "justifyContent": "center",
               "alignItems": "center",
@@ -20482,7 +20144,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -20510,7 +20171,6 @@
               "stroke": "$line",
               "strokeWidth": 1,
               "fill": "$surface",
-              "cornerRadius": 6,
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -20899,8 +20559,7 @@
                   "name": "PhaseGoal1",
                   "width": 130.48000000000002,
                   "height": 28.21333333333333,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -20910,8 +20569,7 @@
                   "name": "PhaseGoal2",
                   "width": 149.12,
                   "height": 12.266666666666673,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -20921,8 +20579,7 @@
                   "name": "PhaseGoal3",
                   "width": 55.92,
                   "height": 28.21333333333333,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -20932,8 +20589,7 @@
                   "name": "PhaseGoal4",
                   "width": 149.12,
                   "height": 12.266666666666673,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -20943,8 +20599,7 @@
                   "name": "PhaseGoal5",
                   "width": 55.92,
                   "height": 28.21333333333333,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -20954,8 +20609,7 @@
                   "name": "PhaseGoal6",
                   "width": 149.12,
                   "height": 12.266666666666673,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -20965,8 +20619,7 @@
                   "name": "PhaseGoal7",
                   "width": 55.92,
                   "height": 28.21333333333333,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "rectangle",
@@ -20976,8 +20629,7 @@
                   "name": "PhaseGoal8",
                   "width": 186.4,
                   "height": 28.21333333333333,
-                  "fill": "$targetSoft",
-                  "cornerRadius": 3
+                  "fill": "$targetSoft"
                 },
                 {
                   "type": "path",
@@ -21006,8 +20658,6 @@
                   "height": 164,
                   "stroke": "$ink",
                   "strokeWidth": 4,
-                  "strokeLinecap": "round",
-                  "strokeLinejoin": "round",
                   "geometry": "M32 121.9h37.3v-3.6h55.9v-1h37.3v-12.3h41.3v1h37.2v1.6h46.6v1h28v11.8h32v-1.1h27.9v-13.8h39.4v41.4h25.8v0",
                   "viewBox": [
                     0,
@@ -21084,7 +20734,6 @@
               "width": 600,
               "height": 96,
               "fill": "$ink",
-              "cornerRadius": 6,
               "gap": 14,
               "justifyContent": "center",
               "alignItems": "center",
@@ -21109,6 +20758,1112 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Gotowe"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "Z1xqv",
+          "x": 3392,
+          "y": 1600,
+          "name": "W celu — poziom",
+          "context": "Ekran treningu na tablecie bieżni, stan: W celu.",
+          "theme": {
+            "mode": "light"
+          },
+          "width": 1024,
+          "height": 640,
+          "fill": "$bg",
+          "layout": "none",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "DF97P",
+              "x": 32,
+              "y": 20,
+              "name": "WorkoutName",
+              "fill": "$ink",
+              "fontFamily": "$txt",
+              "fontSize": 26,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "content": "Interwały 3 × 8 min"
+            },
+            {
+              "type": "frame",
+              "id": "oaBsU",
+              "x": 496,
+              "y": 8,
+              "name": "Connections",
+              "context": "Połączone: sama ikona. Problem: przekreślona ikona i nazwa. Łączenie: ikona i nazwa bez przekreślenia. Wi-Fi jest przekreślone także wtedy, gdy tablet nie dostaje danych z urządzenia.",
+              "width": 332,
+              "height": 48,
+              "gap": 22,
+              "justifyContent": "end",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Dr9Cl",
+                  "name": "WifiStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "CThUX",
+                      "name": "WifiGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "TvC5h",
+                          "x": 1,
+                          "y": 1,
+                          "name": "WifiIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "wifi",
+                          "fill": "$muted"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ulFvj",
+                  "name": "TreadmillStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "oNxuT",
+                      "name": "TreadmillGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "L6ETHJ",
+                          "x": 1,
+                          "y": 3,
+                          "name": "TreadmillIcon",
+                          "width": 26,
+                          "height": 22,
+                          "stroke": "$muted",
+                          "strokeWidth": 2,
+                          "strokeLinecap": "round",
+                          "strokeLinejoin": "round",
+                          "geometry": "M2 20l22 0m-22-5l17 0 3-13-8 0",
+                          "viewBox": [
+                            0,
+                            0,
+                            26,
+                            22
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "nJ38n",
+                  "name": "WatchStatus",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "WDgxj",
+                      "name": "WatchGlyph",
+                      "width": 28,
+                      "height": 28,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "agIRM",
+                          "x": 1,
+                          "y": 1,
+                          "name": "WatchIcon",
+                          "width": 26,
+                          "height": 26,
+                          "library": "lucide",
+                          "icon": "watch",
+                          "fill": "$muted"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "TFDe9",
+              "x": 852,
+              "y": 8,
+              "name": "ThemeToggle",
+              "context": "Przełącza motyw; start w jasnym, wybór zapamiętuje przeglądarka.",
+              "width": 48,
+              "height": 48,
+              "stroke": "$line",
+              "strokeWidth": 1,
+              "fill": "$surface",
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "r8v4n",
+                  "name": "ThemeToggleIcon",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "moon",
+                  "fill": "$ink"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "wyPoQ",
+              "x": 912,
+              "y": 20,
+              "name": "Clock",
+              "width": 80,
+              "fill": "$muted",
+              "fontFamily": "$num",
+              "fontSize": 26,
+              "fontWeight": "600",
+              "lineHeight": 1,
+              "textAlign": "right",
+              "content": "18:42",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "rectangle",
+              "id": "kKfr1",
+              "x": 32,
+              "y": 82,
+              "name": "Phase1",
+              "width": 130.48000000000002,
+              "height": 14,
+              "fill": "$muted"
+            },
+            {
+              "type": "text",
+              "id": "Pb8Wz",
+              "x": 32,
+              "y": 102,
+              "name": "PhaseMinutes1",
+              "width": 130.48000000000002,
+              "fill": "$muted",
+              "fontFamily": "$num",
+              "fontSize": 20,
+              "fontWeight": "500",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "7",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "rectangle",
+              "id": "k00o05",
+              "x": 166.48000000000002,
+              "y": 66,
+              "name": "Phase2",
+              "width": 149.12,
+              "height": 30,
+              "fill": "$muted"
+            },
+            {
+              "type": "text",
+              "id": "AWtTA",
+              "x": 166.48000000000002,
+              "y": 102,
+              "name": "PhaseMinutes2",
+              "width": 149.12,
+              "fill": "$muted",
+              "fontFamily": "$num",
+              "fontSize": 20,
+              "fontWeight": "500",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "8",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "rectangle",
+              "id": "aiqvm",
+              "x": 319.6,
+              "y": 82,
+              "name": "Phase3",
+              "width": 55.92,
+              "height": 14,
+              "fill": "$muted"
+            },
+            {
+              "type": "text",
+              "id": "wNalo",
+              "x": 319.6,
+              "y": 102,
+              "name": "PhaseMinutes3",
+              "width": 55.92,
+              "fill": "$muted",
+              "fontFamily": "$num",
+              "fontSize": 20,
+              "fontWeight": "500",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "3",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "rectangle",
+              "id": "vw9vR",
+              "x": 379.52000000000004,
+              "y": 66,
+              "name": "Phase4",
+              "width": 149.12,
+              "height": 30,
+              "fill": "$targetInk"
+            },
+            {
+              "type": "rectangle",
+              "id": "DYKai",
+              "x": 379.52000000000004,
+              "y": 66,
+              "name": "PhaseProgress",
+              "width": 61.139199999999995,
+              "height": 30,
+              "fill": "$live"
+            },
+            {
+              "type": "rectangle",
+              "id": "matnU",
+              "x": 438.65920000000006,
+              "y": 60,
+              "name": "PlanNow",
+              "width": 4,
+              "height": 40,
+              "fill": "$ink"
+            },
+            {
+              "type": "text",
+              "id": "xO7cq",
+              "x": 379.52000000000004,
+              "y": 102,
+              "name": "PhaseMinutes4",
+              "width": 149.12,
+              "fill": "$ink",
+              "fontFamily": "$num",
+              "fontSize": 20,
+              "fontWeight": "700",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "8",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "rectangle",
+              "id": "mFLKC",
+              "x": 532.6400000000001,
+              "y": 82,
+              "name": "Phase5",
+              "width": 55.92,
+              "height": 14,
+              "fill": [
+                "$targetSoft",
+                {
+                  "type": "shader",
+                  "enabled": true,
+                  "url": "shaders/poziom.glsl",
+                  "uniforms": {
+                    "u_level": 0,
+                    "u_top": 0,
+                    "u_bottom": 14,
+                    "u_fill": "$targetInk",
+                    "u_hatch": "$targetInk",
+                    "u_spacing": 6,
+                    "u_line": 1.5
+                  }
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "eHPjg",
+              "x": 532.6400000000001,
+              "y": 102,
+              "name": "PhaseMinutes5",
+              "width": 55.92,
+              "fill": "$muted",
+              "fontFamily": "$num",
+              "fontSize": 20,
+              "fontWeight": "500",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "3",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "rectangle",
+              "id": "MQqqd",
+              "x": 592.5600000000001,
+              "y": 66,
+              "name": "Phase6",
+              "width": 149.12,
+              "height": 30,
+              "fill": [
+                "$targetSoft",
+                {
+                  "type": "shader",
+                  "enabled": true,
+                  "url": "shaders/poziom.glsl",
+                  "uniforms": {
+                    "u_level": 0,
+                    "u_top": 0,
+                    "u_bottom": 30,
+                    "u_fill": "$targetInk",
+                    "u_hatch": "$targetInk",
+                    "u_spacing": 6,
+                    "u_line": 1.5
+                  }
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "y7Eb6",
+              "x": 592.5600000000001,
+              "y": 102,
+              "name": "PhaseMinutes6",
+              "width": 149.12,
+              "fill": "$muted",
+              "fontFamily": "$num",
+              "fontSize": 20,
+              "fontWeight": "500",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "8",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "rectangle",
+              "id": "ncFu3",
+              "x": 745.6800000000001,
+              "y": 82,
+              "name": "Phase7",
+              "width": 55.92,
+              "height": 14,
+              "fill": [
+                "$targetSoft",
+                {
+                  "type": "shader",
+                  "enabled": true,
+                  "url": "shaders/poziom.glsl",
+                  "uniforms": {
+                    "u_level": 0,
+                    "u_top": 0,
+                    "u_bottom": 14,
+                    "u_fill": "$targetInk",
+                    "u_hatch": "$targetInk",
+                    "u_spacing": 6,
+                    "u_line": 1.5
+                  }
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "d9ety",
+              "x": 745.6800000000001,
+              "y": 102,
+              "name": "PhaseMinutes7",
+              "width": 55.92,
+              "fill": "$muted",
+              "fontFamily": "$num",
+              "fontSize": 20,
+              "fontWeight": "500",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "3",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "rectangle",
+              "id": "JPWfZ",
+              "x": 805.6,
+              "y": 82,
+              "name": "Phase8",
+              "width": 186.4,
+              "height": 14,
+              "fill": [
+                "$targetSoft",
+                {
+                  "type": "shader",
+                  "enabled": true,
+                  "url": "shaders/poziom.glsl",
+                  "uniforms": {
+                    "u_level": 0,
+                    "u_top": 0,
+                    "u_bottom": 14,
+                    "u_fill": "$targetInk",
+                    "u_hatch": "$targetInk",
+                    "u_spacing": 6,
+                    "u_line": 1.5
+                  }
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "VEroM",
+              "x": 805.6,
+              "y": 102,
+              "name": "PhaseMinutes8",
+              "width": 186.4,
+              "fill": "$muted",
+              "fontFamily": "$num",
+              "fontSize": 20,
+              "fontWeight": "500",
+              "lineHeight": 1,
+              "textAlign": "center",
+              "content": "10",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "frame",
+              "id": "teQ79",
+              "x": 0,
+              "y": 428,
+              "name": "Incline",
+              "width": 212,
+              "height": 212,
+              "layout": "vertical",
+              "gap": 8,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "EtfUS",
+                  "name": "InclineLabel",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "Y1R3e",
+                      "name": "InclineIcon",
+                      "width": 24,
+                      "height": 24,
+                      "library": "lucide",
+                      "icon": "trending-up",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "ihfEG",
+                      "name": "InclineUnit",
+                      "fill": "$muted",
+                      "fontFamily": "$txt",
+                      "fontSize": 22,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "%"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "mrFye",
+                  "name": "InclineValue",
+                  "fill": "$ink",
+                  "fontFamily": "$num",
+                  "fontSize": 104,
+                  "fontWeight": "600",
+                  "lineHeight": 0.8,
+                  "content": "1,0"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "kyFVS",
+              "x": 812,
+              "y": 428,
+              "name": "Speed",
+              "width": 212,
+              "height": 212,
+              "layout": "vertical",
+              "gap": 8,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "eC72A",
+                  "name": "SpeedLabel",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "QuY77",
+                      "name": "SpeedIcon",
+                      "width": 24,
+                      "height": 24,
+                      "library": "lucide",
+                      "icon": "gauge",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "hE6Cg",
+                      "name": "SpeedUnit",
+                      "fill": "$muted",
+                      "fontFamily": "$txt",
+                      "fontSize": 22,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "km/h"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "HJkDE",
+                  "name": "SpeedValue",
+                  "fill": "$ink",
+                  "fontFamily": "$num",
+                  "fontSize": 104,
+                  "fontWeight": "600",
+                  "lineHeight": 0.8,
+                  "content": "9,4"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "VMHlr",
+              "x": 212,
+              "y": 468,
+              "name": "Totals",
+              "width": 600,
+              "height": 48,
+              "gap": 30,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qhfoM",
+                  "name": "MetricSwap",
+                  "context": "Dotknięcie zamienia tętno i tempo miejscami, niezależnie od celu treningu.",
+                  "height": 48,
+                  "stroke": "$line",
+                  "strokeWidth": 1,
+                  "fill": "$surface",
+                  "gap": 10,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "Til5l",
+                      "name": "MetricIcon",
+                      "width": 24,
+                      "height": 24,
+                      "library": "lucide",
+                      "icon": "footprints",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "UQ83K",
+                      "name": "OtherValue",
+                      "fill": "$ink",
+                      "fontFamily": "$num",
+                      "fontSize": 34,
+                      "fontWeight": "600",
+                      "lineHeight": 1,
+                      "content": "6:23"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "q7z6wU",
+                  "name": "ElapsedOfTotal",
+                  "fill": "$ink",
+                  "fontFamily": "$num",
+                  "fontSize": 34,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "content": "21:18 / 50:00"
+                },
+                {
+                  "type": "text",
+                  "id": "Jd2tw",
+                  "name": "Distance",
+                  "fill": "$ink",
+                  "fontFamily": "$num",
+                  "fontSize": 34,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "content": "2,95 km"
+                },
+                {
+                  "type": "frame",
+                  "id": "NYaYh",
+                  "name": "TotalRemaining",
+                  "context": "Czas do końca treningu.",
+                  "height": 48,
+                  "gap": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "R8aLDH",
+                      "name": "TotalIcon",
+                      "width": 24,
+                      "height": 24,
+                      "library": "lucide",
+                      "icon": "flag",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "JpktE",
+                      "name": "TotalValue",
+                      "fill": "$ink",
+                      "fontFamily": "$num",
+                      "fontSize": 34,
+                      "fontWeight": "600",
+                      "lineHeight": 1,
+                      "content": "28:42"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "BF2Af",
+              "x": 212,
+              "y": 528,
+              "name": "SlowDown",
+              "context": "Jedno dotknięcie: prędkość minimalna z ustawień (domyślnie 1,6 km/h), regulacja tętnem i czas treningu wstrzymane do dotknięcia Wróć do planu. Pas się kręci, dystans rośnie.",
+              "width": 294,
+              "height": 96,
+              "stroke": "$ink",
+              "strokeWidth": 2,
+              "fill": "$surface",
+              "gap": 14,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "d9WOhQ",
+                  "name": "SlowDownIcon",
+                  "width": 32,
+                  "height": 32,
+                  "library": "lucide",
+                  "icon": "chevrons-down",
+                  "fill": "$ink"
+                },
+                {
+                  "type": "text",
+                  "id": "LwrBg",
+                  "name": "SlowDownLabel",
+                  "fill": "$ink",
+                  "fontFamily": "$txt",
+                  "fontSize": 30,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "content": "Zwolnij"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "S95hQ",
+              "x": 518,
+              "y": 528,
+              "name": "FinishWorkout",
+              "context": "Pierwsze dotknięcie pyta, drugie w ciągu 3 s kończy trening i zwalnia pas do prędkości minimalnej. Pasa nie zatrzymuje: robi to Zatrzymaj pas w podsumowaniu.",
+              "width": 294,
+              "height": 96,
+              "fill": "$ink",
+              "gap": 14,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "X6zWv",
+                  "name": "StopSquare",
+                  "width": 26,
+                  "height": 26,
+                  "fill": "$bg"
+                },
+                {
+                  "type": "text",
+                  "id": "rPxYe",
+                  "name": "FinishWorkoutLabel",
+                  "fill": "$bg",
+                  "fontFamily": "$txt",
+                  "fontSize": 30,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "content": "Zakończ"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "jZ61L",
+              "x": 0,
+              "y": 126,
+              "name": "GoalLevel",
+              "width": 1024,
+              "height": 330,
+              "layout": "none",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "J0hTU",
+                  "x": 0,
+                  "y": 50,
+                  "name": "TargetBand",
+                  "width": 946,
+                  "height": 182,
+                  "fill": "$targetSoft"
+                },
+                {
+                  "type": "rectangle",
+                  "id": "elqCt",
+                  "x": 946,
+                  "y": 232,
+                  "name": "NextBand",
+                  "width": 78,
+                  "height": 98,
+                  "fill": "$targetSoft"
+                },
+                {
+                  "type": "rectangle",
+                  "id": "O24Xxd",
+                  "x": 0,
+                  "y": 49,
+                  "name": "UpperLimitLine",
+                  "width": 946,
+                  "height": 2,
+                  "fill": "$targetInk"
+                },
+                {
+                  "type": "rectangle",
+                  "id": "fZVwG",
+                  "x": 0,
+                  "y": 231,
+                  "name": "LowerLimitLine",
+                  "width": 1024,
+                  "height": 2,
+                  "fill": "$targetInk"
+                },
+                {
+                  "type": "rectangle",
+                  "id": "k0rKNB",
+                  "x": 945,
+                  "y": 49,
+                  "name": "PhaseEndStep",
+                  "width": 2,
+                  "height": 281,
+                  "fill": "$targetInk"
+                },
+                {
+                  "type": "script",
+                  "id": "b055k8",
+                  "x": 0,
+                  "y": 233,
+                  "name": "TimeRuler",
+                  "width": 946,
+                  "height": 14,
+                  "scriptUri": "scripts/podzialka.js",
+                  "inputs": {
+                    "direction": "horizontal",
+                    "step": 28.226950354609926,
+                    "major": 6,
+                    "color": "$muted",
+                    "thickness": 2,
+                    "minor": 0.5
+                  }
+                },
+                {
+                  "type": "script",
+                  "id": "hxH8K",
+                  "x": 152,
+                  "y": 50,
+                  "name": "HeartRateRuler",
+                  "width": 16,
+                  "height": 182,
+                  "scriptUri": "scripts/podzialka.js",
+                  "inputs": {
+                    "direction": "vertical",
+                    "step": 18.2,
+                    "major": 5,
+                    "color": "$targetInk",
+                    "thickness": 2,
+                    "minor": 0.5
+                  }
+                },
+                {
+                  "type": "path",
+                  "id": "nCORD",
+                  "x": -10,
+                  "y": 50,
+                  "name": "MeasuredTrace",
+                  "width": 160,
+                  "height": 182,
+                  "stroke": "$live",
+                  "strokeWidth": 5,
+                  "strokeLinejoin": "round",
+                  "geometry": "M0 143.8c5-1.2 20-3.4 30-7.3 10-3.9 20-13 30-16.4 10-3.3 20-0.6 30-3.6 10-3.1 20.8-10.9 30-14.6 9.2-3.6 18.3-5.4 25-7.3 6.7-1.8 12.5-3 15-3.6",
+                  "viewBox": [
+                    0,
+                    0,
+                    160,
+                    182
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "Y8Yat",
+                  "x": 148.5,
+                  "y": 36,
+                  "name": "NowLine",
+                  "width": 3,
+                  "height": 210,
+                  "fill": "$ink"
+                },
+                {
+                  "type": "text",
+                  "id": "bO00i",
+                  "x": 12,
+                  "y": 56,
+                  "name": "UpperLimitLabel",
+                  "fill": "$targetInk",
+                  "fontFamily": "$num",
+                  "fontSize": 22,
+                  "fontWeight": "600",
+                  "content": "148"
+                },
+                {
+                  "type": "text",
+                  "id": "aracK",
+                  "x": 12,
+                  "y": 202,
+                  "name": "LowerLimitLabel",
+                  "fill": "$targetInk",
+                  "fontFamily": "$num",
+                  "fontSize": 22,
+                  "fontWeight": "600",
+                  "content": "138"
+                },
+                {
+                  "type": "text",
+                  "id": "ifzsV",
+                  "x": 32,
+                  "y": 14,
+                  "name": "PhaseName",
+                  "fill": "$ink",
+                  "fontFamily": "$txt",
+                  "fontSize": 22,
+                  "fontWeight": "600",
+                  "content": "Bieg 2/3"
+                },
+                {
+                  "type": "text",
+                  "id": "a4WNOU",
+                  "x": 746.6382978723404,
+                  "y": 251,
+                  "name": "RulerLabel1",
+                  "width": 60,
+                  "fill": "$muted",
+                  "fontFamily": "$num",
+                  "fontSize": 18,
+                  "fontWeight": "500",
+                  "textAlign": "center",
+                  "content": "1:00",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "U5djP",
+                  "x": 577.2765957446809,
+                  "y": 251,
+                  "name": "RulerLabel2",
+                  "width": 60,
+                  "fill": "$muted",
+                  "fontFamily": "$num",
+                  "fontSize": 18,
+                  "fontWeight": "500",
+                  "textAlign": "center",
+                  "content": "2:00",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "Oqtfi",
+                  "x": 407.91489361702133,
+                  "y": 251,
+                  "name": "RulerLabel3",
+                  "width": 60,
+                  "fill": "$muted",
+                  "fontFamily": "$num",
+                  "fontSize": 18,
+                  "fontWeight": "500",
+                  "textAlign": "center",
+                  "content": "3:00",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "n6JByL",
+                  "x": 238.55319148936178,
+                  "y": 251,
+                  "name": "RulerLabel4",
+                  "width": 60,
+                  "fill": "$muted",
+                  "fontFamily": "$num",
+                  "fontSize": 18,
+                  "fontWeight": "500",
+                  "textAlign": "center",
+                  "content": "4:00",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "teFw4",
+                  "x": 69.19148936170222,
+                  "y": 251,
+                  "name": "RulerLabel5",
+                  "width": 60,
+                  "fill": "$muted",
+                  "fontFamily": "$num",
+                  "fontSize": 18,
+                  "fontWeight": "500",
+                  "textAlign": "center",
+                  "content": "5:00",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "text",
+                  "id": "J6nOHN",
+                  "x": 958,
+                  "y": 202,
+                  "name": "NextUpperLimitLabel",
+                  "fill": "$targetInk",
+                  "fontFamily": "$num",
+                  "fontSize": 22,
+                  "fontWeight": "600",
+                  "content": "138"
+                },
+                {
+                  "type": "text",
+                  "id": "OBgba",
+                  "x": 958,
+                  "y": 240,
+                  "name": "NextDuration",
+                  "fill": "$ink",
+                  "fontFamily": "$num",
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "content": "3:00"
+                },
+                {
+                  "type": "frame",
+                  "id": "bNjbG",
+                  "x": 956,
+                  "y": 298,
+                  "name": "NextLowerLimit",
+                  "gap": 2,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "z9BjkF",
+                      "name": "NextLowerArrow",
+                      "width": 20,
+                      "height": 20,
+                      "library": "lucide",
+                      "icon": "arrow-down",
+                      "fill": "$targetInk"
+                    },
+                    {
+                      "type": "text",
+                      "id": "B06TQ",
+                      "name": "NextLowerLimitLabel",
+                      "fill": "$targetInk",
+                      "fontFamily": "$num",
+                      "fontSize": 22,
+                      "fontWeight": "600",
+                      "content": "115"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "uMU0F",
+                  "x": 176,
+                  "y": -28,
+                  "name": "HeartRateValue",
+                  "fill": {
+                    "type": "shader",
+                    "enabled": true,
+                    "url": "shaders/poziom.glsl",
+                    "uniforms": {
+                      "u_level": 0.5,
+                      "u_top": 78,
+                      "u_bottom": 260,
+                      "u_fill": "$live",
+                      "u_hatch": "$live",
+                      "u_spacing": 8,
+                      "u_line": 2,
+                      "u_outline": 3.5
+                    }
+                  },
+                  "fontFamily": "$num",
+                  "fontSize": 260,
+                  "fontWeight": "600",
+                  "content": "143"
+                },
+                {
+                  "type": "text",
+                  "id": "wMLav",
+                  "x": 518,
+                  "y": -28,
+                  "name": "PhaseCountdown",
+                  "fill": "$ink",
+                  "fontFamily": "$num",
+                  "fontSize": 260,
+                  "fontWeight": "600",
+                  "content": "4:42"
                 }
               ]
             }
