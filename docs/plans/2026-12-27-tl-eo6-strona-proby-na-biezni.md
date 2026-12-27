@@ -610,7 +610,7 @@ git commit -m "tl-eo6: punkt 2 mierzy powrót sterowania po włączeniu bieżni"
     zdarzeniu `command`, który ma jej prędkość z tolerancją 0,15 km/h;
     `Infinity`, gdy jeszcze jej nie ma.
 - `emergency_stop` oblewa także punkty 1 i 2.
-- Strona: elementy o id `stop` i `next`.
+- Strona: elementy o id `stop`, `stop-warning` i `next`.
 
 **Wzorce:**
 
@@ -741,7 +741,7 @@ Plik `tools/tablet_probe_trial_page.test.mjs`:
   dotknięcie STOP; trzy przebiegi: prędkość kończy się 200, HTTP 502 i wyjątkiem
   `fetch`; wynik za każdym razem: `stop` idzie od razu, a po zakończeniu
   prędkości drugi `stop`; żadna inna komenda nie idzie. Przy 502 i wyjątku
-  `state` zawiera `Komenda bez potwierdzenia: sprawdź, czy pas stoi.`
+  `stop-warning` zawiera `Komenda bez potwierdzenia: sprawdź, czy pas stoi.`
 - `STOP in point 2 holds the trial` — wynik: punkt 2 `OBLANY`, brak
   automatycznych komend mimo jadącego pasa, dopóki test nie dotknie `next`.
 - `STOP after the last point still posts stop` — wszystkie punkty mają wynik;
@@ -749,12 +749,14 @@ Plik `tools/tablet_probe_trial_page.test.mjs`:
 - `STOP posts stop at once and fails the point` —
   `getElementById('stop').onclick()`; wynik: `POST` z `{"action":"stop"}`,
   wiersz punktu zawiera `OBLANY`.
-- `a refused STOP is shown` — `/api/control` odpowiada 409; `state` zawiera
-  `STOP nie poszedł: HTTP 409: no_control. Zatrzymaj pas z konsoli!`
+- `a refused STOP is shown` — `/api/control` odpowiada 409; `stop-warning`
+  zawiera `STOP nie poszedł: HTTP 409: no_control. Zatrzymaj pas z konsoli!`
 - `the STOP warning stays while the belt moves` — odrzucony STOP, potem `tick()`
-  i udany `poll()` z prędkością 2; ostrzeżenie zostaje; zostaje też po statusie
-  z `treadmill_connected: false` i prędkością 0, a znika po
-  `treadmill_connected: true` i prędkości 0. To samo dla
+  i udany `poll()` z prędkością 2; ostrzeżenie zostaje. Zostaje też po statusach
+  z prędkością 0 i `belt_stopped: false`: najpierw z
+  `treadmill_connected: false`, potem z `true` i `has_control: false`, potem z
+  `true` i `has_control: true`. Znika po `belt_stopped: true`, a w drugim
+  przebiegu po `onclick()` na `stop-warning`. To samo dla
   `Komenda bez potwierdzenia`.
 - `next leaves a failed point` — po `OBLANY` `getElementById('next').onclick()`;
   wynik: `TERAZ` ma następny punkt.
@@ -792,9 +794,11 @@ Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktów 3 i 4.
   czeka, a `state` podaje do jej wysłania `Komenda czeka:` i pierwszy brak:
   `brak świeżego odczytu` albo `brak sterowania`; rozłączenie i stojący pas
   zamykają punkt, więc tekstu nie mają. Komenda nie jest ponawiana.
-- `STOP nie poszedł…` i `Komenda bez potwierdzenia…` zostają w `state` do
-  pierwszego późniejszego statusu z `treadmill_connected: true` i prędkością 0.
-  Bez połączenia z bieżnią API zawsze podaje prędkość 0, choć pas może jechać.
+- `STOP nie poszedł…` i `Komenda bez potwierdzenia…` zostają do pierwszego
+  późniejszego statusu z `belt_stopped: true` albo do dotknięcia: stoją w
+  osobnym elemencie o id `stop-warning`, z dopiskiem `Dotknij, gdy pas stoi.`
+  Sama prędkość 0 ich nie zdejmuje: bez połączenia i tuż po nim, przed pierwszym
+  pomiarem, API podaje 0, choć pas może jechać.
 - Z tego samego powodu `interruption` ma pierwszeństwo przed każdą oceną
   prędkości, a `beltStart` pomija statusy z `treadmill_connected: false`.
 - STOP jest widoczny przez całą próbę, duży i czerwony, i idzie także wtedy, gdy
@@ -968,6 +972,10 @@ s; 8 s `belt_stopped: true` i prędkość 0; 20 s prędkość 0,
   s; do 9 s: `pending` z instrukcją ponownego startu.
 - `point 7 fails when the stop takes too long` — `belt_stopped: true` i prędkość
   0 dopiero w 9,5 s; powód `„Pas stoi” po 6,5 s, limit 6 s.`
+- `point 7 fails when the belt stops before the stop` — prędkość 0 w 2 s, przed
+  komendą; wynik: `error`, powód `Pas stanął w trakcie punktu.`, brak `send`.
+- `point 7 fails when the belt stops after the restart` — prędkość 0 w 30,5 s;
+  wynik: `error`, powód `Pas stanął w trakcie punktu.`
 - `point 7 fails when the stop is refused` — `command_failed` z komendą `stop` i
   `error` równym `HTTP 409: no_control`; powód
   `Komenda Stop nie poszła: HTTP 409: no_control`.
@@ -1013,8 +1021,9 @@ Oczekiwany wynik: kod niezerowy, bo `TRIAL_STEPS` nie ma punktów 5-7.
   każe zamknąć podsumowanie, a zniknięcie `pas stoi` jest tam oczekiwane.
 - W punktach 5, 6 i 7 każdy wpis `Treadmill rejected`, `Pominięto prędkość` i
   `Bieżnia nie przyjęła prędkości` oblewa punkt swoim tekstem.
-- W punkcie 7 prędkość 0 po Stop jest oczekiwana, więc nie działa tam powód
-  `Pas stanął w trakcie punktu.` przed drugim startem.
+- W punkcie 7 prędkość 0 jest oczekiwana tylko między komendą `stop` a drugim
+  startem. Po ruszeniu, a przed `stop`, i po drugim starcie oblewa punkt powodem
+  `Pas stanął w trakcie punktu.`
 
 - [ ] **Krok 4: Uruchom, potwierdź pass**
 
