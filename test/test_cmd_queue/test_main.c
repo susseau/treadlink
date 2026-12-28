@@ -64,6 +64,11 @@ static cmdq_command_t stop_command(void)
     return (cmdq_command_t){ .kind = CMDQ_STOP, .priority = CMDQ_SAFETY };
 }
 
+static cmdq_command_t start_command(void)
+{
+    return (cmdq_command_t){ .kind = CMDQ_START, .priority = CMDQ_NORMAL };
+}
+
 static cmdq_command_t incline_command(int16_t incline_01pct)
 {
     return (cmdq_command_t){ .kind = CMDQ_SET_INCLINE, .priority = CMDQ_NORMAL,
@@ -810,6 +815,79 @@ static void test_safety_cancels_incline_retry(void)
     assert_speed_write(1, 1.6f);
 }
 
+static void test_incline_target_is_remembered_after_reset(void)
+{
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 0);
+    cmdq_reset(&queue);
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 1000);
+    tick_and_finish_write(1600);
+
+    assert_incline_writes((const int16_t[]){ 10, 0, 10 }, 3);
+}
+
+static void test_incline_target_is_remembered_after_cancel_pending(void)
+{
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 0);
+    cmdq_cancel_pending(&queue);
+    push_and_finish_write(incline_command(10), 1000);
+    tick_and_finish_write(1600);
+
+    assert_incline_writes((const int16_t[]){ 10, 0, 10 }, 3);
+}
+
+// The incline from before the lost connection may be stale, so it must not be written as current
+static void test_repeated_incline_goes_directly_without_incline_since_reset(void)
+{
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 0);
+    cmdq_reset(&queue);
+    report_moving_belt(3.0f);
+    push_and_finish_write(incline_command(10), 1000);
+
+    assert_incline_writes((const int16_t[]){ 10, 10 }, 2);
+}
+
+static void test_incline_retry_does_not_replace_waiting_start(void)
+{
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 0);
+    failing_writes_left = 1;
+    // A write that did not start never reports write_done
+    cmdq_push(&queue, start_command(), 100);
+    tick_and_finish_write(6000);
+    cmdq_tick(&queue, 7000);
+
+    TEST_ASSERT_EQUAL_INT(3, write_count);
+    assert_incline_write(0, 10);
+    TEST_ASSERT_EQUAL_INT(CMDQ_START, writes[1].kind);
+    TEST_ASSERT_EQUAL_INT(CMDQ_START, writes[2].kind);
+}
+
+// Unlike a normal speed, an incline does not override the safety command it follows
+static void test_incline_is_retried_while_safety_waits(void)
+{
+    report_incline(0);
+    push_and_finish_write(speed_command(1.6f, CMDQ_SAFETY), 0);
+    push_and_finish_write(incline_command(10), 100);
+    cmdq_tick(&queue, 6100);
+    cmdq_on_write_done(&queue, 6150);
+    cmdq_on_write_done(&queue, 6200);
+    tick_and_finish_write(6700);
+    tick_and_finish_write(6800);
+
+    TEST_ASSERT_EQUAL_INT(6, write_count);
+    assert_speed_write(0, 1.6f);
+    assert_incline_write(1, 10);
+    assert_speed_write(2, 3.0f);
+    assert_incline_write(3, 0);
+    assert_speed_write(4, 1.6f);
+    assert_incline_write(5, 10);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -865,5 +943,10 @@ int main(void)
     RUN_TEST(test_normal_speed_does_not_wait_for_held_incline);
     RUN_TEST(test_safety_speed_cancels_held_incline);
     RUN_TEST(test_safety_cancels_incline_retry);
+    RUN_TEST(test_incline_target_is_remembered_after_reset);
+    RUN_TEST(test_incline_target_is_remembered_after_cancel_pending);
+    RUN_TEST(test_repeated_incline_goes_directly_without_incline_since_reset);
+    RUN_TEST(test_incline_retry_does_not_replace_waiting_start);
+    RUN_TEST(test_incline_is_retried_while_safety_waits);
     return UNITY_END();
 }
