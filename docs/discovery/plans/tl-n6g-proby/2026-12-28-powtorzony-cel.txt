@@ -1,0 +1,31 @@
+# Część 1: komendy przy stojącym pasie, potem w biegu
+   0.0 czekam: bieżnia połączona, sterowanie przyznane, pas stoi
+  11.0 jest: bieżnia połączona, sterowanie przyznane, pas stoi
+  14.3 -> {'action': 'set_incline', 'incline_pct': 1} {"status":"ok"}
+  15.4 -> {'action': 'set_speed', 'speed_kmh': 2.0} {"status":"ok"}
+  15.4 MOŻNA STARTOWAĆ PAS (za 15 s)
+  30.4 czekam: pas ruszył
+ 102.2 jest: pas ruszył
+ 108.4 -> {'action': 'set_incline', 'incline_pct': 1} {"status":"ok"}
+ 116.7 WYNIK 1. powtórzone nachylenie 1%: NIE WESZŁO w 8 s (incline_pct=0, v=1.6)
+ 117.2 -> {'action': 'set_incline', 'incline_pct': 0} {"status":"ok"}
+ 119.4 -> {'action': 'set_incline', 'incline_pct': 1} {"status":"ok"}
+ 121.2 WYNIK 2. nachylenie 0%, potem 1%: WESZŁO po 1.8 s
+PRZERWANE: komenda {'action': 'set_incline', 'incline_pct': 0} odrzucona: <urlopen error [Errno -2] Name or service not known>
+
+# Część 2: dokończenie po błędzie nazwy tread.local
+   0.2 -> {'action': 'set_incline', 'incline_pct': 0} {"status":"ok"}
+   3.3 -> {'action': 'set_speed', 'speed_kmh': 2.0} {"status":"ok"}
+  17.3 WYNIK 3. powtórzona prędkość 2,0 (z ponowieniem TreadLinka): NIE WESZŁO w 14 s (speed_kmh=1.6, v=1.6)
+  17.5 -> {'action': 'set_speed', 'speed_kmh': 1.6} {"status":"ok"}
+  19.8 -> {'action': 'set_speed', 'speed_kmh': 2.0} {"status":"ok"}
+  22.2 WYNIK 4. prędkość 1,6, potem 2,0: WESZŁO po 2.4 s
+  22.3 -> {'action': 'set_speed', 'speed_kmh': 1.6} {"status":"ok"}
+  22.3 KONIEC: zatrzymaj pas z konsoli
+
+# Część 3: 2,5 km/h ustawione na konsoli, ostatnia wartość z TreadLinka 1,6
+   0.2 start: v=1.6
+   0.2 czekam: 2,5 km/h z konsoli
+  20.7 jest: 2,5 km/h z konsoli
+  23.9 -> {'action': 'set_speed', 'speed_kmh': 1.6} {"status":"ok"}
+  37.9 WYNIK 5. prędkość 1,6 po zmianie na konsoli: NIE WESZŁO w 14 s (speed_kmh=2.5, v=2.5)
