@@ -371,6 +371,230 @@ static void test_cancel_pending_keeps_write_in_progress(void)
     assert_speed_write(1, 7.0f);
 }
 
+static void report_moving_belt(float speed_kmh)
+{
+    cmdq_on_telemetry(&queue, speed_kmh, false);
+}
+
+// The two helpers below are only for steps expected to start a write
+static void push_and_finish_write(cmdq_command_t cmd, uint32_t now_ms)
+{
+    cmdq_push(&queue, cmd, now_ms);
+    cmdq_on_write_done(&queue, now_ms + 50);
+}
+
+static void tick_and_finish_write(uint32_t now_ms)
+{
+    cmdq_tick(&queue, now_ms);
+    cmdq_on_write_done(&queue, now_ms + 50);
+}
+
+static void assert_speed_writes(const float *expected_kmh, int expected_count)
+{
+    TEST_ASSERT_EQUAL_INT(expected_count, write_count);
+    for (int i = 0; i < expected_count; i++) {
+        assert_speed_write(i, expected_kmh[i]);
+    }
+}
+
+// The console raised the speed after the confirmed 1.6, so the treadmill would skip a second 1.6
+static void repeat_safety_after_console_change(void)
+{
+    report_moving_belt(2.5f);
+    push_and_finish_write(speed_command(1.6f, CMDQ_SAFETY), 0);
+    report_moving_belt(1.6f);
+    report_moving_belt(2.5f);
+    push_and_finish_write(speed_command(1.6f, CMDQ_SAFETY), 10000);
+}
+
+// The treadmill skips a target equal to the last one, so the retry writes the current speed first
+static void test_skipped_speed_is_retried_through_current(void)
+{
+    report_moving_belt(1.6f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
+    tick_and_finish_write(6000);
+    cmdq_tick(&queue, 6500);
+    assert_speed_writes((const float[]){ 2.0f, 1.6f }, 2);
+
+    tick_and_finish_write(7000);
+    assert_speed_writes((const float[]){ 2.0f, 1.6f, 2.0f }, 3);
+
+    report_moving_belt(2.0f);
+    cmdq_tick(&queue, 14000);
+    TEST_ASSERT_EQUAL_INT(3, write_count);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+}
+
+static void test_repeated_safety_goes_through_current(void)
+{
+    repeat_safety_after_console_change();
+    tick_and_finish_write(10600);
+
+    assert_speed_writes((const float[]){ 1.6f, 2.5f, 1.6f }, 3);
+}
+
+static void test_new_speed_goes_directly(void)
+{
+    report_moving_belt(1.6f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
+    report_moving_belt(2.0f);
+    push_and_finish_write(speed_command(3.0f, CMDQ_NORMAL), 1000);
+
+    assert_speed_writes((const float[]){ 2.0f, 3.0f }, 2);
+}
+
+static void test_repeated_speed_goes_directly_when_belt_stands(void)
+{
+    cmdq_on_telemetry(&queue, 1.6f, true);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
+    tick_and_finish_write(6000);
+
+    assert_speed_writes((const float[]){ 2.0f, 2.0f }, 2);
+}
+
+static void test_speed_sent_to_standing_belt_goes_through_current(void)
+{
+    report_moving_belt(0.0f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
+    report_moving_belt(1.6f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 1000);
+    tick_and_finish_write(1600);
+
+    assert_speed_writes((const float[]){ 2.0f, 1.6f, 2.0f }, 3);
+}
+
+// A belt already heading for the target took the command; writing the current speed would halt it
+static void test_retry_waits_while_speed_approaches(void)
+{
+    report_moving_belt(8.0f);
+    push_and_finish_write(speed_command(1.6f, CMDQ_SAFETY), 0);
+    report_moving_belt(5.0f);
+    cmdq_tick(&queue, 6000);
+    TEST_ASSERT_EQUAL_INT(1, write_count);
+
+    tick_and_finish_write(12000);
+    tick_and_finish_write(12600);
+
+    assert_speed_writes((const float[]){ 1.6f, 5.0f, 1.6f }, 3);
+}
+
+static void test_repeated_speed_goes_directly_while_approaching(void)
+{
+    report_moving_belt(8.0f);
+    push_and_finish_write(speed_command(1.6f, CMDQ_NORMAL), 0);
+    report_moving_belt(5.0f);
+    push_and_finish_write(speed_command(1.6f, CMDQ_NORMAL), 1000);
+
+    assert_speed_writes((const float[]){ 1.6f, 1.6f }, 2);
+}
+
+static void test_repeated_speed_one_step_away_goes_through_current(void)
+{
+    report_moving_belt(1.9f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
+    report_moving_belt(2.0f);
+    report_moving_belt(1.9f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 1000);
+    tick_and_finish_write(1600);
+
+    assert_speed_writes((const float[]){ 2.0f, 1.9f, 2.0f }, 3);
+}
+
+static void test_repeated_speed_goes_directly_within_rounding(void)
+{
+    report_moving_belt(1.6f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
+    report_moving_belt(2.01f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 1000);
+
+    assert_speed_writes((const float[]){ 2.0f, 2.0f }, 2);
+}
+
+static void test_stop_is_retried_while_speed_approaches(void)
+{
+    report_moving_belt(8.0f);
+    push_and_finish_write(speed_command(1.6f, CMDQ_SAFETY), 0);
+    push_and_finish_write(stop_command(), 1000);
+    report_moving_belt(5.0f);
+    tick_and_finish_write(7000);
+
+    TEST_ASSERT_EQUAL_INT(3, write_count);
+    assert_speed_write(0, 1.6f);
+    TEST_ASSERT_EQUAL_INT(CMDQ_STOP, writes[1].kind);
+    TEST_ASSERT_EQUAL_INT(CMDQ_STOP, writes[2].kind);
+}
+
+static void test_stop_does_not_wait_for_held_speed(void)
+{
+    repeat_safety_after_console_change();
+    push_and_finish_write(stop_command(), 10100);
+    cmdq_tick(&queue, 10600);
+
+    TEST_ASSERT_EQUAL_INT(3, write_count);
+    assert_speed_write(0, 1.6f);
+    assert_speed_write(1, 2.5f);
+    TEST_ASSERT_EQUAL_INT(CMDQ_STOP, writes[2].kind);
+}
+
+static void test_normal_does_not_replace_held_safety(void)
+{
+    repeat_safety_after_console_change();
+    cmdq_push(&queue, speed_command(3.0f, CMDQ_NORMAL), 10100);
+    tick_and_finish_write(10600);
+
+    assert_speed_writes((const float[]){ 1.6f, 2.5f, 1.6f }, 3);
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    TEST_ASSERT_EQUAL_CHAR('W', log_levels[0]);
+}
+
+// The treadmill keeps its last target across a lost connection
+static void test_target_is_remembered_after_reset(void)
+{
+    report_moving_belt(1.6f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
+    cmdq_reset(&queue);
+    report_moving_belt(1.6f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 1000);
+    tick_and_finish_write(1600);
+
+    assert_speed_writes((const float[]){ 2.0f, 1.6f, 2.0f }, 3);
+}
+
+static void test_target_is_remembered_after_cancel_pending(void)
+{
+    report_moving_belt(1.6f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
+    cmdq_cancel_pending(&queue);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 1000);
+    tick_and_finish_write(1600);
+
+    assert_speed_writes((const float[]){ 2.0f, 1.6f, 2.0f }, 3);
+}
+
+// The speed from before the lost connection may be stale, so it must not be written as current
+static void test_repeated_speed_goes_directly_without_telemetry(void)
+{
+    report_moving_belt(1.6f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
+    cmdq_reset(&queue);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 1000);
+
+    assert_speed_writes((const float[]){ 2.0f, 2.0f }, 2);
+}
+
+static void test_failed_current_write_is_repeated(void)
+{
+    report_moving_belt(1.6f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
+    failing_writes_left = 1;
+    // A write that did not start never reports write_done
+    cmdq_push(&queue, speed_command(2.0f, CMDQ_NORMAL), 1000);
+    tick_and_finish_write(1500);
+    tick_and_finish_write(2100);
+
+    assert_speed_writes((const float[]){ 2.0f, 1.6f, 1.6f, 2.0f }, 4);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -396,5 +620,21 @@ int main(void)
     RUN_TEST(test_normal_retry_is_dropped_while_safety_waits);
     RUN_TEST(test_reset_drops_pending_and_tracking);
     RUN_TEST(test_cancel_pending_keeps_write_in_progress);
+    RUN_TEST(test_skipped_speed_is_retried_through_current);
+    RUN_TEST(test_repeated_safety_goes_through_current);
+    RUN_TEST(test_new_speed_goes_directly);
+    RUN_TEST(test_repeated_speed_goes_directly_when_belt_stands);
+    RUN_TEST(test_speed_sent_to_standing_belt_goes_through_current);
+    RUN_TEST(test_retry_waits_while_speed_approaches);
+    RUN_TEST(test_repeated_speed_goes_directly_while_approaching);
+    RUN_TEST(test_repeated_speed_one_step_away_goes_through_current);
+    RUN_TEST(test_repeated_speed_goes_directly_within_rounding);
+    RUN_TEST(test_stop_is_retried_while_speed_approaches);
+    RUN_TEST(test_stop_does_not_wait_for_held_speed);
+    RUN_TEST(test_normal_does_not_replace_held_safety);
+    RUN_TEST(test_target_is_remembered_after_reset);
+    RUN_TEST(test_target_is_remembered_after_cancel_pending);
+    RUN_TEST(test_repeated_speed_goes_directly_without_telemetry);
+    RUN_TEST(test_failed_current_write_is_repeated);
     return UNITY_END();
 }
