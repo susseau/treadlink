@@ -612,7 +612,7 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Cały ten obszar (wykres i duże liczby) jest przełącznikiem: dotknięcie zamienia tempo i tętno miejscami, czyli dużą liczbę z drugą miarą w linii danych oraz grubą linię z cienką szarą. Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
               "height": 400,
               "layout": "none",
@@ -759,6 +759,36 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Bieg 2/3"
+                },
+                {
+                  "type": "path",
+                  "id": "lSMDg",
+                  "x": 0,
+                  "y": 0,
+                  "name": "OtherMetricTrace",
+                  "context": "Druga miara w tej samej osi czasu: przy celu tętna tempo, przy celu tempa tętno. Bez skali, pokazuje tylko kształt; wyżej znaczy szybciej albo wyższe tętno. Wartość podaje linia danych.",
+                  "width": 1024,
+                  "height": 400,
+                  "stroke": "$muted",
+                  "strokeWidth": 2,
+                  "geometry": "M-6 150h114v-26h102v-8h90v4h98",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    400
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "p7asi",
+                  "x": 108,
+                  "y": 152,
+                  "name": "PhaseAverageLine",
+                  "context": "Średnia głównej miary od początku aktywnej fazy, w skali celu. Przesuwa się wraz z pomiarem.",
+                  "width": 608,
+                  "height": 2,
+                  "fill": "$live"
                 },
                 {
                   "type": "path",
@@ -1134,17 +1164,12 @@
                     {
                       "type": "frame",
                       "id": "h5TM4e",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -1182,6 +1207,22 @@
                       ]
                     }
                   ]
+                },
+                {
+                  "type": "text",
+                  "id": "MtiXc",
+                  "x": 632,
+                  "y": 126,
+                  "name": "PhaseAverageLabel",
+                  "width": 80,
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 24,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "right",
+                  "content": "ø 140",
+                  "textGrowth": "fixed-width"
                 }
               ]
             },
@@ -1821,7 +1862,7 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Cały ten obszar (wykres i duże liczby) jest przełącznikiem: dotknięcie zamienia tempo i tętno miejscami, czyli dużą liczbę z drugą miarą w linii danych oraz grubą linię z cienką szarą. Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
               "height": 400,
               "layout": "none",
@@ -1968,6 +2009,36 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Bieg 2/3"
+                },
+                {
+                  "type": "path",
+                  "id": "fy8u2",
+                  "x": 0,
+                  "y": 0,
+                  "name": "OtherMetricTrace",
+                  "context": "Druga miara w tej samej osi czasu: przy celu tętna tempo, przy celu tempa tętno. Bez skali, pokazuje tylko kształt; wyżej znaczy szybciej albo wyższe tętno. Wartość podaje linia danych.",
+                  "width": 1024,
+                  "height": 400,
+                  "stroke": "$muted",
+                  "strokeWidth": 2,
+                  "geometry": "M-6 150h114v-26h92v-6h90v-6h108",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    400
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "lJTgZ",
+                  "x": 108,
+                  "y": 181,
+                  "name": "PhaseAverageLine",
+                  "context": "Średnia głównej miary od początku aktywnej fazy, w skali celu. Przesuwa się wraz z pomiarem.",
+                  "width": 608,
+                  "height": 2,
+                  "fill": "$live"
                 },
                 {
                   "type": "path",
@@ -2286,17 +2357,12 @@
                     {
                       "type": "frame",
                       "id": "GxQpv",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -2401,6 +2467,22 @@
                       "content": "4:42"
                     }
                   ]
+                },
+                {
+                  "type": "text",
+                  "id": "u4J5Y",
+                  "x": 632,
+                  "y": 155,
+                  "name": "PhaseAverageLabel",
+                  "width": 80,
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 24,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "right",
+                  "content": "ø 136",
+                  "textGrowth": "fixed-width"
                 }
               ]
             },
@@ -3040,7 +3122,7 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Cały ten obszar (wykres i duże liczby) jest przełącznikiem: dotknięcie zamienia tempo i tętno miejscami, czyli dużą liczbę z drugą miarą w linii danych oraz grubą linię z cienką szarą. Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
               "height": 400,
               "layout": "none",
@@ -3187,6 +3269,36 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Bieg 2/3"
+                },
+                {
+                  "type": "path",
+                  "id": "y3BWrH",
+                  "x": 0,
+                  "y": 0,
+                  "name": "OtherMetricTrace",
+                  "context": "Druga miara w tej samej osi czasu: przy celu tętna tempo, przy celu tempa tętno. Bez skali, pokazuje tylko kształt; wyżej znaczy szybciej albo wyższe tętno. Wartość podaje linia danych.",
+                  "width": 1024,
+                  "height": 400,
+                  "stroke": "$muted",
+                  "strokeWidth": 2,
+                  "geometry": "M-6 150h114v-26h82v4h70v6h70v6h68",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    400
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "E0Izg2",
+                  "x": 108,
+                  "y": 127,
+                  "name": "PhaseAverageLine",
+                  "context": "Średnia głównej miary od początku aktywnej fazy, w skali celu. Przesuwa się wraz z pomiarem.",
+                  "width": 608,
+                  "height": 2,
+                  "fill": "$live"
                 },
                 {
                   "type": "path",
@@ -3505,17 +3617,12 @@
                     {
                       "type": "frame",
                       "id": "R99F0Q",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -3628,6 +3735,22 @@
                       "content": "4:42"
                     }
                   ]
+                },
+                {
+                  "type": "text",
+                  "id": "P6nBQ",
+                  "x": 632,
+                  "y": 101,
+                  "name": "PhaseAverageLabel",
+                  "width": 80,
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 24,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "right",
+                  "content": "ø 144",
+                  "textGrowth": "fixed-width"
                 }
               ]
             },
@@ -4267,7 +4390,7 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Cały ten obszar (wykres i duże liczby) jest przełącznikiem: dotknięcie zamienia tempo i tętno miejscami, czyli dużą liczbę z drugą miarą w linii danych oraz grubą linię z cienką szarą. Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
               "height": 400,
               "layout": "none",
@@ -4414,6 +4537,36 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Odpoczynek"
+                },
+                {
+                  "type": "path",
+                  "id": "azs9C",
+                  "x": 0,
+                  "y": 0,
+                  "name": "OtherMetricTrace",
+                  "context": "Druga miara w tej samej osi czasu: przy celu tętna tempo, przy celu tempa tętno. Bez skali, pokazuje tylko kształt; wyżej znaczy szybciej albo wyższe tętno. Wartość podaje linia danych.",
+                  "width": 1024,
+                  "height": 400,
+                  "stroke": "$muted",
+                  "strokeWidth": 2,
+                  "geometry": "M-6 136h114v76h282",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    400
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "B1fedl",
+                  "x": 108,
+                  "y": 157,
+                  "name": "PhaseAverageLine",
+                  "context": "Średnia głównej miary od początku aktywnej fazy, w skali celu. Przesuwa się wraz z pomiarem.",
+                  "width": 608,
+                  "height": 2,
+                  "fill": "$live"
                 },
                 {
                   "type": "path",
@@ -4660,17 +4813,12 @@
                     {
                       "type": "frame",
                       "id": "DfzFw",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -4765,6 +4913,22 @@
                       "content": "1:48"
                     }
                   ]
+                },
+                {
+                  "type": "text",
+                  "id": "p9ST7",
+                  "x": 632,
+                  "y": 131,
+                  "name": "PhaseAverageLabel",
+                  "width": 80,
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 24,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "right",
+                  "content": "ø 141",
+                  "textGrowth": "fixed-width"
                 }
               ]
             },
@@ -5378,7 +5542,7 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Cały ten obszar (wykres i duże liczby) jest przełącznikiem: dotknięcie zamienia tempo i tętno miejscami, czyli dużą liczbę z drugą miarą w linii danych oraz grubą linię z cienką szarą. Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
               "height": 400,
               "layout": "none",
@@ -5525,6 +5689,36 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Bieg 2/3"
+                },
+                {
+                  "type": "path",
+                  "id": "LDoSg",
+                  "x": 0,
+                  "y": 0,
+                  "name": "OtherMetricTrace",
+                  "context": "Druga miara w tej samej osi czasu: przy celu tętna tempo, przy celu tempa tętno. Bez skali, pokazuje tylko kształt; wyżej znaczy szybciej albo wyższe tętno. Wartość podaje linia danych.",
+                  "width": 1024,
+                  "height": 400,
+                  "stroke": "$muted",
+                  "strokeWidth": 2,
+                  "geometry": "M-6 150h114v-26h102v-8h90v4h50v40h48",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    400
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "deZ7R",
+                  "x": 108,
+                  "y": 162,
+                  "name": "PhaseAverageLine",
+                  "context": "Średnia głównej miary od początku aktywnej fazy, w skali celu. Przesuwa się wraz z pomiarem.",
+                  "width": 608,
+                  "height": 2,
+                  "fill": "$live"
                 },
                 {
                   "type": "path",
@@ -5843,17 +6037,12 @@
                     {
                       "type": "frame",
                       "id": "r7leyX",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -5971,6 +6160,22 @@
                   "library": "lucide",
                   "icon": "pause",
                   "fill": "$ink"
+                },
+                {
+                  "type": "text",
+                  "id": "JaWy7",
+                  "x": 632,
+                  "y": 136,
+                  "name": "PhaseAverageLabel",
+                  "width": 80,
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 24,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "right",
+                  "content": "ø 138",
+                  "textGrowth": "fixed-width"
                 }
               ]
             },
@@ -6608,7 +6813,7 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Cały ten obszar (wykres i duże liczby) jest przełącznikiem: dotknięcie zamienia tempo i tętno miejscami, czyli dużą liczbę z drugą miarą w linii danych oraz grubą linię z cienką szarą. Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
               "height": 400,
               "layout": "none",
@@ -6755,6 +6960,36 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Bieg 2/3"
+                },
+                {
+                  "type": "path",
+                  "id": "az6HH",
+                  "x": 0,
+                  "y": 0,
+                  "name": "OtherMetricTrace",
+                  "context": "Druga miara w tej samej osi czasu: przy celu tętna tempo, przy celu tempa tętno. Bez skali, pokazuje tylko kształt; wyżej znaczy szybciej albo wyższe tętno. Wartość podaje linia danych.",
+                  "width": 1024,
+                  "height": 400,
+                  "stroke": "$muted",
+                  "strokeWidth": 2,
+                  "geometry": "M-6 150h114v-26h102v-8h90v4h98",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    400
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "eFVTu",
+                  "x": 108,
+                  "y": 152,
+                  "name": "PhaseAverageLine",
+                  "context": "Średnia głównej miary od początku aktywnej fazy, w skali celu. Przesuwa się wraz z pomiarem.",
+                  "width": 608,
+                  "height": 2,
+                  "fill": "$live"
                 },
                 {
                   "type": "path",
@@ -7073,17 +7308,12 @@
                     {
                       "type": "frame",
                       "id": "HN1we",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -7178,6 +7408,22 @@
                       "content": "4:42"
                     }
                   ]
+                },
+                {
+                  "type": "text",
+                  "id": "WV2Jc",
+                  "x": 632,
+                  "y": 126,
+                  "name": "PhaseAverageLabel",
+                  "width": 80,
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 24,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "right",
+                  "content": "ø 140",
+                  "textGrowth": "fixed-width"
                 }
               ]
             },
@@ -7847,7 +8093,7 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Cały ten obszar (wykres i duże liczby) jest przełącznikiem: dotknięcie zamienia tempo i tętno miejscami, czyli dużą liczbę z drugą miarą w linii danych oraz grubą linię z cienką szarą. Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
               "height": 400,
               "layout": "none",
@@ -7994,6 +8240,36 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Bieg 2/3"
+                },
+                {
+                  "type": "path",
+                  "id": "ZHL2v",
+                  "x": 0,
+                  "y": 0,
+                  "name": "OtherMetricTrace",
+                  "context": "Druga miara w tej samej osi czasu: przy celu tętna tempo, przy celu tempa tętno. Bez skali, pokazuje tylko kształt; wyżej znaczy szybciej albo wyższe tętno. Wartość podaje linia danych.",
+                  "width": 1024,
+                  "height": 400,
+                  "stroke": "$muted",
+                  "strokeWidth": 2,
+                  "geometry": "M-6 150h114v-26h102v-8h90v4h98",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    400
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "OrI85",
+                  "x": 108,
+                  "y": 152,
+                  "name": "PhaseAverageLine",
+                  "context": "Średnia głównej miary od początku aktywnej fazy, w skali celu. Przesuwa się wraz z pomiarem.",
+                  "width": 608,
+                  "height": 2,
+                  "fill": "$live"
                 },
                 {
                   "type": "path",
@@ -8312,17 +8588,12 @@
                     {
                       "type": "frame",
                       "id": "AXbhn",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -8417,6 +8688,22 @@
                       "content": "4:42"
                     }
                   ]
+                },
+                {
+                  "type": "text",
+                  "id": "UUgXO",
+                  "x": 632,
+                  "y": 126,
+                  "name": "PhaseAverageLabel",
+                  "width": 80,
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 24,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "right",
+                  "content": "ø 140",
+                  "textGrowth": "fixed-width"
                 }
               ]
             },
@@ -9056,7 +9343,7 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Cały ten obszar (wykres i duże liczby) jest przełącznikiem: dotknięcie zamienia tempo i tętno miejscami, czyli dużą liczbę z drugą miarą w linii danych oraz grubą linię z cienką szarą. Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
               "height": 400,
               "layout": "none",
@@ -9203,6 +9490,38 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Bieg 2/3"
+                },
+                {
+                  "type": "path",
+                  "id": "uWsjb",
+                  "x": 0,
+                  "y": 0,
+                  "name": "OtherMetricTrace",
+                  "context": "Druga miara w tej samej osi czasu: przy celu tętna tempo, przy celu tempa tętno. Bez skali, pokazuje tylko kształt; wyżej znaczy szybciej albo wyższe tętno. Wartość podaje linia danych.",
+                  "width": 1024,
+                  "height": 400,
+                  "stroke": "$muted",
+                  "strokeWidth": 2,
+                  "strokeLinecap": "round",
+                  "strokeLinejoin": "round",
+                  "geometry": "M-6 150c22-1.3 44-2.2 66-4 16-1.3 32-3.7 48-6 24-3.4 48-9 72-12 26.7-3.3 53.3-6.1 80-8 23.3-1.7 46.7-3.1 70-4 22.7-0.9 45.3-1.3 68-2",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    400
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "pXPOW",
+                  "x": 108,
+                  "y": 152,
+                  "name": "PhaseAverageLine",
+                  "context": "Średnia głównej miary od początku aktywnej fazy, w skali celu. Przesuwa się wraz z pomiarem.",
+                  "width": 608,
+                  "height": 2,
+                  "fill": "$live"
                 },
                 {
                   "type": "path",
@@ -9529,17 +9848,12 @@
                     {
                       "type": "frame",
                       "id": "Ssw9R",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -9634,6 +9948,22 @@
                       "content": "4:42"
                     }
                   ]
+                },
+                {
+                  "type": "text",
+                  "id": "Ve0LX",
+                  "x": 632,
+                  "y": 126,
+                  "name": "PhaseAverageLabel",
+                  "width": 80,
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 24,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "right",
+                  "content": "ø 5:36",
+                  "textGrowth": "fixed-width"
                 }
               ]
             },
@@ -10273,7 +10603,7 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Cały ten obszar (wykres i duże liczby) jest przełącznikiem: dotknięcie zamienia tempo i tętno miejscami, czyli dużą liczbę z drugą miarą w linii danych oraz grubą linię z cienką szarą. Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
               "height": 400,
               "layout": "none",
@@ -10420,6 +10750,36 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Bieg 2/3"
+                },
+                {
+                  "type": "path",
+                  "id": "J8hXL",
+                  "x": 0,
+                  "y": 0,
+                  "name": "OtherMetricTrace",
+                  "context": "Druga miara w tej samej osi czasu: przy celu tętna tempo, przy celu tempa tętno. Bez skali, pokazuje tylko kształt; wyżej znaczy szybciej albo wyższe tętno. Wartość podaje linia danych.",
+                  "width": 1024,
+                  "height": 400,
+                  "stroke": "$muted",
+                  "strokeWidth": 2,
+                  "geometry": "M-6 150h114v-26h102v-8h90v4h98",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    400
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "b9qTT",
+                  "x": 108,
+                  "y": 152,
+                  "name": "PhaseAverageLine",
+                  "context": "Średnia głównej miary od początku aktywnej fazy, w skali celu. Przesuwa się wraz z pomiarem.",
+                  "width": 608,
+                  "height": 2,
+                  "fill": "$live"
                 },
                 {
                   "type": "path",
@@ -10738,17 +11098,12 @@
                     {
                       "type": "frame",
                       "id": "sHK92",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -10843,6 +11198,22 @@
                       "content": "4:42"
                     }
                   ]
+                },
+                {
+                  "type": "text",
+                  "id": "z3uGY",
+                  "x": 632,
+                  "y": 126,
+                  "name": "PhaseAverageLabel",
+                  "width": 80,
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 24,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "right",
+                  "content": "ø 140",
+                  "textGrowth": "fixed-width"
                 }
               ]
             },
@@ -11482,7 +11853,7 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Cały ten obszar (wykres i duże liczby) jest przełącznikiem: dotknięcie zamienia tempo i tętno miejscami, czyli dużą liczbę z drugą miarą w linii danych oraz grubą linię z cienką szarą. Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
               "height": 400,
               "layout": "none",
@@ -11629,6 +12000,36 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Bieg 2/3"
+                },
+                {
+                  "type": "path",
+                  "id": "FAuaF",
+                  "x": 0,
+                  "y": 0,
+                  "name": "OtherMetricTrace",
+                  "context": "Druga miara w tej samej osi czasu: przy celu tętna tempo, przy celu tempa tętno. Bez skali, pokazuje tylko kształt; wyżej znaczy szybciej albo wyższe tętno. Wartość podaje linia danych.",
+                  "width": 1024,
+                  "height": 400,
+                  "stroke": "$muted",
+                  "strokeWidth": 2,
+                  "geometry": "M-6 150h114v-26h82v4h70v6h70v6h68",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    400
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "WdA1u",
+                  "x": 108,
+                  "y": 127,
+                  "name": "PhaseAverageLine",
+                  "context": "Średnia głównej miary od początku aktywnej fazy, w skali celu. Przesuwa się wraz z pomiarem.",
+                  "width": 608,
+                  "height": 2,
+                  "fill": "$live"
                 },
                 {
                   "type": "path",
@@ -11947,17 +12348,12 @@
                     {
                       "type": "frame",
                       "id": "FKNII",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -12070,6 +12466,22 @@
                       "content": "4:42"
                     }
                   ]
+                },
+                {
+                  "type": "text",
+                  "id": "mPx4u",
+                  "x": 632,
+                  "y": 101,
+                  "name": "PhaseAverageLabel",
+                  "width": 80,
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 24,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "right",
+                  "content": "ø 144",
+                  "textGrowth": "fixed-width"
                 }
               ]
             },
@@ -12266,8 +12678,8 @@
           "id": "orYtC",
           "x": 1144,
           "y": 2400,
-          "name": "Po dotknięciu wykresu: cały trening",
-          "context": "Dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem. Oś czasu pokrywa się z paskiem planu.",
+          "name": "Po dotknięciu paska planu: cały trening",
+          "context": "Dotknięcie paska planu u góry przełącza między bieżącą fazą a całym treningiem. Oś czasu pokrywa się z paskiem planu. Dotknięcie środka ekranu zamienia tempo i tętno.",
           "theme": {
             "mode": "light"
           },
@@ -12861,17 +13273,12 @@
                     {
                       "type": "frame",
                       "id": "TqF6L",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -17964,7 +18371,7 @@
               "fontSize": 24,
               "fontWeight": "600",
               "lineHeight": 1.4,
-              "content": "Po dotknięciu wykresu: cały trening"
+              "content": "Po dotknięciu paska planu: cały trening"
             }
           ]
         },
@@ -20756,7 +21163,7 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Cały ten obszar (wykres i duże liczby) jest przełącznikiem: dotknięcie zamienia tempo i tętno miejscami, czyli dużą liczbę z drugą miarą w linii danych oraz grubą linię z cienką szarą. Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
               "height": 400,
               "layout": "none",
@@ -20903,6 +21310,36 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Bieg 2/3"
+                },
+                {
+                  "type": "path",
+                  "id": "uFqFI",
+                  "x": 0,
+                  "y": 0,
+                  "name": "OtherMetricTrace",
+                  "context": "Druga miara w tej samej osi czasu: przy celu tętna tempo, przy celu tempa tętno. Bez skali, pokazuje tylko kształt; wyżej znaczy szybciej albo wyższe tętno. Wartość podaje linia danych.",
+                  "width": 1024,
+                  "height": 400,
+                  "stroke": "$muted",
+                  "strokeWidth": 2,
+                  "geometry": "M-6 150h114v-26h102v-8h90v4h40v40h58",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    400
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "eOanQ",
+                  "x": 108,
+                  "y": 155,
+                  "name": "PhaseAverageLine",
+                  "context": "Średnia głównej miary od początku aktywnej fazy, w skali celu. Przesuwa się wraz z pomiarem.",
+                  "width": 608,
+                  "height": 2,
+                  "fill": "$live"
                 },
                 {
                   "type": "path",
@@ -21221,17 +21658,12 @@
                     {
                       "type": "frame",
                       "id": "eljZD",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -21326,6 +21758,22 @@
                       "content": "4:42"
                     }
                   ]
+                },
+                {
+                  "type": "text",
+                  "id": "RrsFj",
+                  "x": 632,
+                  "y": 129,
+                  "name": "PhaseAverageLabel",
+                  "width": 80,
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 24,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "right",
+                  "content": "ø 140",
+                  "textGrowth": "fixed-width"
                 }
               ]
             },
@@ -22002,7 +22450,7 @@
               "x": 0,
               "y": 126,
               "name": "GoalTunnel",
-              "context": "Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
+              "context": "Cały ten obszar (wykres i duże liczby) jest przełącznikiem: dotknięcie zamienia tempo i tętno miejscami, czyli dużą liczbę z drugą miarą w linii danych oraz grubą linię z cienką szarą. Aktywna faza ma zawsze tę samą szerokość, więc w krótszej fazie linia rysuje się szybciej. Poprzednia faza dostaje połowę szerokości następnej, bo mniej znaczy. Skala pionowa dopasowana do celu aktywnej fazy; sąsiednie fazy pokazują tylko, czy cel jest wyżej, czy niżej.",
               "width": 1024,
               "height": 400,
               "layout": "none",
@@ -22149,6 +22597,36 @@
                   "fontWeight": "600",
                   "lineHeight": 1,
                   "content": "Bieg 2/3"
+                },
+                {
+                  "type": "path",
+                  "id": "GhF7u",
+                  "x": 0,
+                  "y": 0,
+                  "name": "OtherMetricTrace",
+                  "context": "Druga miara w tej samej osi czasu: przy celu tętna tempo, przy celu tempa tętno. Bez skali, pokazuje tylko kształt; wyżej znaczy szybciej albo wyższe tętno. Wartość podaje linia danych.",
+                  "width": 1024,
+                  "height": 400,
+                  "stroke": "$muted",
+                  "strokeWidth": 2,
+                  "geometry": "M-6 150h114v-26h82v4h70v6h70v6h22v20h46",
+                  "viewBox": [
+                    0,
+                    0,
+                    1024,
+                    400
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "ZwgRG",
+                  "x": 108,
+                  "y": 127,
+                  "name": "PhaseAverageLine",
+                  "context": "Średnia głównej miary od początku aktywnej fazy, w skali celu. Przesuwa się wraz z pomiarem.",
+                  "width": 608,
+                  "height": 2,
+                  "fill": "$live"
                 },
                 {
                   "type": "path",
@@ -22467,17 +22945,12 @@
                     {
                       "type": "frame",
                       "id": "Cx9vU",
-                      "name": "MetricSwap",
-                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Dotknięcie zamienia ją miejscami z dużą liczbą.",
+                      "name": "OtherMetric",
+                      "context": "Druga miara: przy celu tętna tempo, przy celu tempa tętno. Sama nie jest przyciskiem.",
                       "height": 48,
                       "stroke": "$line",
-                      "strokeWidth": 1,
-                      "fill": "$surface",
+                      "fill": "$bg",
                       "gap": 10,
-                      "padding": [
-                        0,
-                        14
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -22590,6 +23063,22 @@
                       "content": "4:42"
                     }
                   ]
+                },
+                {
+                  "type": "text",
+                  "id": "KJDSF",
+                  "x": 632,
+                  "y": 101,
+                  "name": "PhaseAverageLabel",
+                  "width": 80,
+                  "fill": "$live",
+                  "fontFamily": "$num",
+                  "fontSize": 24,
+                  "fontWeight": "600",
+                  "lineHeight": 1,
+                  "textAlign": "right",
+                  "content": "ø 144",
+                  "textGrowth": "fixed-width"
                 }
               ]
             },
