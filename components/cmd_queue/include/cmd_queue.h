@@ -30,6 +30,14 @@ typedef struct {
     uint8_t attempts_made;
 } cmdq_slot_t;
 
+// A sent command waiting for telemetry to confirm it
+typedef struct {
+    bool tracking;
+    cmdq_command_t tracked;
+    uint8_t tracked_attempts;
+    uint32_t tracked_deadline_ms;
+} cmdq_track_t;
+
 // Fields are private to cmd_queue.c; the type is public only for static allocation.
 typedef struct {
     cmdq_io_t io;
@@ -37,10 +45,7 @@ typedef struct {
     cmdq_slot_t speed_slot;
     cmdq_slot_t other_slot;
     bool write_in_progress;
-    bool tracking;
-    cmdq_command_t tracked;
-    uint8_t tracked_attempts;
-    uint32_t tracked_deadline_ms;
+    cmdq_track_t main_track;
     cmdq_axis_t speed_axis;
     bool belt_moving;
 } cmdq_t;

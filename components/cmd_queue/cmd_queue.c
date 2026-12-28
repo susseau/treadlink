@@ -47,7 +47,8 @@ static void fill_slot(cmdq_slot_t *slot, cmdq_command_t cmd, uint8_t attempts_ma
 // A normal speed sent now would override the safety command before the treadmill confirms it
 static bool is_safety_pending(const cmdq_t *q)
 {
-    return q->safety_slot.waiting || (q->tracking && q->tracked.priority == CMDQ_SAFETY);
+    return q->safety_slot.waiting
+        || (q->main_track.tracking && q->main_track.tracked.priority == CMDQ_SAFETY);
 }
 
 static void log_rejected_speed(const cmdq_t *q, float speed_kmh)
@@ -84,7 +85,7 @@ void cmdq_on_write_done(cmdq_t *q, uint32_t now_ms)
 
 static bool is_confirmed_by_telemetry(const cmdq_t *q, float speed_kmh, bool belt_stopped)
 {
-    if (q->tracked.kind == CMDQ_SET_SPEED) {
+    if (q->main_track.tracked.kind == CMDQ_SET_SPEED) {
         return q->speed_axis.target_reached;
     }
     return speed_kmh <= STOPPED_SPEED_KMH || belt_stopped;
@@ -94,32 +95,32 @@ void cmdq_on_telemetry(cmdq_t *q, float speed_kmh, bool belt_stopped)
 {
     q->belt_moving = speed_kmh > STOPPED_SPEED_KMH && !belt_stopped;
     cmdq_axis_on_telemetry(&q->speed_axis, speed_kmh);
-    if (q->tracking && is_confirmed_by_telemetry(q, speed_kmh, belt_stopped)) {
-        q->tracking = false;
+    if (q->main_track.tracking && is_confirmed_by_telemetry(q, speed_kmh, belt_stopped)) {
+        q->main_track.tracking = false;
     }
 }
 
 static bool is_tracked_speed_approaching(const cmdq_t *q)
 {
-    return q->tracked.kind == CMDQ_SET_SPEED && cmdq_axis_is_approaching(&q->speed_axis);
+    return q->main_track.tracked.kind == CMDQ_SET_SPEED && cmdq_axis_is_approaching(&q->speed_axis);
 }
 
 static void on_confirm_timeout(cmdq_t *q, uint32_t now_ms)
 {
     // The treadmill took the command and is still changing speed; a retry would disturb it
     if (is_tracked_speed_approaching(q)) {
-        q->tracked_deadline_ms = now_ms + CONFIRM_TIMEOUT_MS;
+        q->main_track.tracked_deadline_ms = now_ms + CONFIRM_TIMEOUT_MS;
         cmdq_axis_restart_progress(&q->speed_axis);
         return;
     }
-    q->tracking = false;
+    q->main_track.tracking = false;
     retry_or_give_up(q);
 }
 
 void cmdq_tick(cmdq_t *q, uint32_t now_ms)
 {
     // Signed difference keeps the deadline check valid across the uint32 ms wrap
-    if (q->tracking && (int32_t)(now_ms - q->tracked_deadline_ms) >= 0) {
+    if (q->main_track.tracking && (int32_t)(now_ms - q->main_track.tracked_deadline_ms) >= 0) {
         on_confirm_timeout(q, now_ms);
     }
     cmdq_axis_on_tick(&q->speed_axis, now_ms);
@@ -128,22 +129,22 @@ void cmdq_tick(cmdq_t *q, uint32_t now_ms)
 
 static void retry_or_give_up(cmdq_t *q)
 {
-    if (q->tracked.priority == CMDQ_SAFETY) {
+    if (q->main_track.tracked.priority == CMDQ_SAFETY) {
         if (!q->safety_slot.waiting) {
-            fill_slot(&q->safety_slot, q->tracked, q->tracked_attempts);
+            fill_slot(&q->safety_slot, q->main_track.tracked, q->main_track.tracked_attempts);
         }
         return;
     }
-    if (q->tracked_attempts >= NORMAL_MAX_ATTEMPTS) {
+    if (q->main_track.tracked_attempts >= NORMAL_MAX_ATTEMPTS) {
         char text[LOG_TEXT_SIZE];
         snprintf(text, sizeof(text), "Bieżnia nie przyjęła prędkości %.1f km/h",
-                 (double)q->tracked.speed_kmh);
+                 (double)q->main_track.tracked.speed_kmh);
         q->io.log('W', text, q->io.ctx);
         return;
     }
     // A waiting safety command already dropped normal ones; a retry must not follow it
     if (!q->speed_slot.waiting && !q->safety_slot.waiting) {
-        fill_slot(&q->speed_slot, q->tracked, q->tracked_attempts);
+        fill_slot(&q->speed_slot, q->main_track.tracked, q->main_track.tracked_attempts);
     }
 }
 
@@ -192,8 +193,8 @@ static void send_current_speed(cmdq_t *q, cmdq_priority_t priority, uint32_t now
     if (!start_write(q, &cmd)) return;
 
     cmdq_axis_hold(&q->speed_axis, now_ms);
-    if (q->tracked.kind == CMDQ_SET_SPEED) {
-        q->tracking = false;
+    if (q->main_track.tracked.kind == CMDQ_SET_SPEED) {
+        q->main_track.tracking = false;
     }
 }
 
@@ -213,8 +214,8 @@ static void send_next(cmdq_t *q, uint32_t now_ms)
     slot->waiting = false;
     if (is_confirmed_by_write_alone(slot->cmd.kind)) return;
 
-    q->tracking = true;
-    q->tracked = slot->cmd;
-    q->tracked_attempts = slot->attempts_made + 1;
-    q->tracked_deadline_ms = now_ms + CONFIRM_TIMEOUT_MS;
+    q->main_track.tracking = true;
+    q->main_track.tracked = slot->cmd;
+    q->main_track.tracked_attempts = slot->attempts_made + 1;
+    q->main_track.tracked_deadline_ms = now_ms + CONFIRM_TIMEOUT_MS;
 }
