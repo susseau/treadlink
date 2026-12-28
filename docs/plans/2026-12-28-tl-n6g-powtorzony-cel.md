@@ -70,7 +70,8 @@ w pamięci RAM)
 
 ```c
 typedef struct {
-    float tolerance;
+    float tolerance;        // closer than this confirms the target
+    float min_difference;   // closer than this is the same value
     bool has_current;
     float current;          // last telemetry
     bool has_target;
@@ -82,7 +83,7 @@ typedef struct {
     uint32_t hold_until_ms;
 } cmdq_axis_t;
 
-void cmdq_axis_init(cmdq_axis_t *axis, float tolerance);
+void cmdq_axis_init(cmdq_axis_t *axis, float tolerance, float min_difference);
 void cmdq_axis_on_telemetry(cmdq_axis_t *axis, float current);
 // Link lost: the treadmill still remembers the target, the rest is unknown
 void cmdq_axis_on_link_lost(cmdq_axis_t *axis);
@@ -141,6 +142,13 @@ a każdy zapis kończy `cmdq_on_write_done` 50 ms później. Przypadki:
   `T(5.0)`, tick 6000: 1 zapis; tick 12000 i 12600; wynik: 1,6; 5,0; 1,6
 - `test_repeated_speed_goes_directly_while_approaching` — `T(8.0)`, zwykła 1,6 w
   0, `T(5.0)`, zwykła 1,6 w 1000; wynik: 1,6; 1,6
+- `test_repeated_speed_one_step_away_goes_through_current` — `T(1.9)`, zwykła 2,0
+  w 0, `T(2.0)`, `T(1.9)` (konsola), zwykła 2,0 w 1000, tick 1600; wynik: 2,0;
+  1,9; 2,0
+- `test_repeated_speed_goes_directly_within_rounding` — `T(1.6)`, zwykła 2,0 w 0,
+  `T(2.01)`, zwykła 2,0 w 1000; wynik: 2,0; 2,0
+- `test_stop_is_retried_while_speed_approaches` — `T(8.0)`, bezpieczeństwa 1,6 w
+  0, Stop w 1000, `T(5.0)`, tick 7000; wynik: 1,6; `CMDQ_STOP`; `CMDQ_STOP`
 - `test_stop_does_not_wait_for_held_speed` — początek jak w
   `test_repeated_safety_goes_through_current` do komendy w 10000, Stop w 10100,
   tick 10600; wynik: 1,6; 2,5; `CMDQ_STOP` i nic więcej
@@ -170,8 +178,8 @@ wartości aktualnej.
 `cmdq_axis.c`:
 
 - `would_be_skipped`: cel różni się od ostatniego wysłanego o mniej niż 0,005,
-  znana wartość aktualna różni się od niego o więcej niż `tolerance`, a bieżnia
-  do niego nie zmierza.
+  znana wartość aktualna różni się od niego o więcej niż `min_difference`, a
+  bieżnia do niego nie zmierza.
 - `is_approaching`: cel jeszcze nieosiągnięty, jest `start`, a odległość
   `current` od celu powiększona o `tolerance` jest mniejsza niż odległość
   `start` od celu.
@@ -180,14 +188,17 @@ wartości aktualnej.
   nie wygląda na zmierzanie do celu.
 - `on_sent` zapamiętuje cel, zeruje `target_reached` i zapisuje `start` tylko
   przy ruchomym pasie i znanej wartości aktualnej.
-- `on_link_lost` zostawia `tolerance`, `has_target` i `target`, resztę zeruje.
+- `on_link_lost` zostawia `tolerance`, `min_difference`, `has_target` i
+  `target`, resztę zeruje.
 - `hold` trwa 600 ms. Komentarz podaje powód: próby potwierdziły przerwę od 0,5
   s, a tick co 500 ms wydłuża ją do 0,6-1,1 s.
 
 `cmd_queue.c`:
 
 - `belt_moving` ustawia telemetria: prędkość powyżej `STOPPED_SPEED_KMH` i brak
-  `belt_stopped`. Tolerancja prędkości zostaje `SPEED_TOLERANCE_KMH`.
+  `belt_stopped`. Tolerancja prędkości zostaje `SPEED_TOLERANCE_KMH`, a
+  `min_difference` to 0,05 km/h. Komentarz podaje powód: komendy różnią się o
+  0,1 km/h, więc próg musi być mniejszy od tego kroku.
 - Przed wysłaniem prędkości, gdy pas się rusza i `would_be_skipped`, kolejka
   wysyła komendę z tym samym priorytetem i wartością aktualną. Komenda z celem
   zostaje w slocie z tą samą liczbą prób, prędkość dostaje `hold`, a śledzenie
@@ -196,9 +207,11 @@ wartości aktualnej.
 - Wybór slotu pomija komendy prędkości, gdy prędkość jest wstrzymana; Stop,
   start i nachylenie idą bez czekania. `on_sent` woła się po każdym udanym
   zapisie prędkości, także wartości aktualnej.
-- Po upływie terminu, gdy prędkość zmierza do celu, kolejka przesuwa termin o
-  `CONFIRM_TIMEOUT_MS` i woła `restart_progress`, bez ponowienia i bez
-  zwiększania liczby prób.
+- Po upływie terminu, gdy śledzona komenda to `CMDQ_SET_SPEED` i prędkość
+  zmierza do celu, kolejka przesuwa termin o `CONFIRM_TIMEOUT_MS` i woła
+  `restart_progress`, bez ponowienia i bez zwiększania liczby prób.
+  Niepotwierdzony Stop wraca zawsze po 6 s, także gdy prędkość spada do
+  wcześniejszego celu.
 - `cmdq_reset` zachowuje `io` i ostatni cel (`on_link_lost`), a `belt_moving`
   zeruje. `cmdq_cancel_pending` zachowuje `io`, `write_in_progress`,
   `belt_moving` i całe `speed_axis`. Komentarze obu funkcji w `cmd_queue.h`
@@ -312,6 +325,12 @@ telemetria z prędkością 3,0, ruchomym pasem i nachyleniem `n` w 0,1%, komendy
   10; 10 i 0 wpisów
 - `test_packet_without_incline_keeps_last_incline` — `T(0)`, 10 w 0, telemetria
   z `has_incline = false` i prędkością 3,0, tick 6000; wynik: 10; 0
+- `test_normal_speed_does_not_wait_for_held_incline` — początek jak w
+  `test_repeated_incline_goes_through_current` do komendy w 1000, zwykła
+  prędkość 2,0 w 1100, tick 1600; wynik: 10; 0; prędkość 2,0 zapisana w 1100;
+  10
+- `test_safety_speed_cancels_held_incline` — ten sam początek, prędkość
+  bezpieczeństwa 1,6 w 1100, tick 1600; wynik: 10; 0; prędkość 1,6 i nic więcej
 - `test_safety_cancels_incline_retry` — `T(0)`, 10 w 0, prędkość bezpieczeństwa
   1,6 w 100, telemetria z prędkością 1,6 i nachyleniem 0, tick 6000; wynik: 2
   zapisy (nachylenie, prędkość)
@@ -326,13 +345,18 @@ Oczekiwany wynik: kod niezerowy, bo brakuje typu `cmdq_telemetry_t`.
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
-- `cmdq_t` dostaje `cmdq_axis_t incline_axis` w jednostkach 0,1% z tolerancją 2
-  i `cmdq_track_t incline_track`. Telemetria aktualizuje `incline_axis` tylko
+- `cmdq_t` dostaje `cmdq_axis_t incline_axis` w jednostkach 0,1% z tolerancją 2,
+  `min_difference` 0,5 (każda inna wartość z telemetrii) i `cmdq_track_t
+  incline_track`. Telemetria aktualizuje `incline_axis` tylko
   przy `has_incline`.
 - Wysłanie przez wartość aktualną, `hold`, `on_sent`, przesunięcie terminu przy
   zmierzaniu do celu i zachowanie po `cmdq_reset` oraz `cmdq_cancel_pending`
   działają dla nachylenia tak samo jak dla prędkości, wspólnym kodem. Wstrzymane
   nachylenie nie blokuje prędkości ani startu. Śledzenia obu są niezależne.
+  Przesunięcie terminu nachylenia zależy tylko od `incline_axis`.
+- Start zastępuje nachylenie czekające we wspólnym `other_slot`, także
+  wstrzymane; tak działa kolejka dziś. Przyjęte ograniczenie: Start przy
+  ruszającym się pasie w ciągu 600 ms od komendy nachylenia gubi jego cel.
 - Śledzenie nachylenia potwierdza telemetria w tolerancji od celu. Po terminie
   kolejka ponawia raz, a po drugim terminie zapisuje ostrzeżenie. Gdy pas stoi
   albo nachylenie nie jest znane, po terminie kończy śledzenie po cichu;
@@ -407,10 +431,17 @@ ma `has_control` równe `true`.
 - [ ] **Krok 2: Wykonaj próbę**
 
 Skrypt w `/tmp/tl-n6g/` wysyła każdą komendę raz, bez własnej wartości
-pośredniej, i przerywa pracę, gdy pas stanie. Przypadki po kolei:
+pośredniej. Gdy pas stanie w trakcie próby, zapisuje `PRZERWANE` i kończy.
 
-- pas stoi: nachylenie 1% i prędkość 2,0; użytkownik startuje pas; 6 s po
-  ruszeniu ponownie 1%: wchodzi w 5 s
+Każda z sześciu komend z dopiskiem „wchodzi w 5 s” ma jedną linię `WYNIK`.
+Przed nią skrypt zapisuje wartość z telemetrii. Gdy jest już równa celowi,
+prosi użytkownika o inną wartość na konsoli i dopiero potem wysyła komendę.
+
+Przypadki po kolei:
+
+- pas stoi: nachylenie 1% i prędkość 2,0; skrypt czeka 15 s, aż skończą się
+  ponowienia kolejki, i prosi użytkownika o start pasa; 6 s po ruszeniu
+  ponownie 1%: wchodzi w 5 s
 - ponownie 2,0 km/h: wchodzi w 5 s
 - skrypt ustawia 1,6 i 0%; użytkownik ustawia na konsoli 2,5 km/h; komenda 1,6:
   wchodzi w 5 s
@@ -424,11 +455,11 @@ urządzenia.
 
 ```bash
 cd docs/discovery/plans/tl-n6g-proby &&
-  grep -q 'WESZŁO po' 2026-12-28-po-naprawie.txt &&
+  test "$(grep -c 'WYNIK .*: WESZŁO po' 2026-12-28-po-naprawie.txt)" -eq 6 &&
   ! grep -q 'NIE WESZŁO\|PRZERWANE' 2026-12-28-po-naprawie.txt
 ```
 
-Oczekiwany wynik: kod 0, bo każdy przypadek wszedł.
+Oczekiwany wynik: kod 0, bo weszło wszystkie sześć komend.
 
 - [ ] **Krok 4: Commit**
 
