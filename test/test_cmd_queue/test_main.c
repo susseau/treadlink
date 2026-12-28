@@ -76,12 +76,32 @@ static void assert_speed_write(int index, float speed_kmh)
     TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, speed_kmh, writes[index].speed_kmh);
 }
 
+static void assert_incline_write(int index, int16_t incline_01pct)
+{
+    TEST_ASSERT_EQUAL_INT(CMDQ_SET_INCLINE, writes[index].kind);
+    TEST_ASSERT_EQUAL_INT16(incline_01pct, writes[index].incline_01pct);
+}
+
+static void report_moving_belt(float speed_kmh)
+{
+    const cmdq_telemetry_t telemetry = { .speed_kmh = speed_kmh, .belt_stopped = false,
+                                         .has_incline = false };
+    cmdq_on_telemetry(&queue, &telemetry);
+}
+
+static void report_stopped_belt(float speed_kmh)
+{
+    const cmdq_telemetry_t telemetry = { .speed_kmh = speed_kmh, .belt_stopped = true,
+                                         .has_incline = false };
+    cmdq_on_telemetry(&queue, &telemetry);
+}
+
 // KA-5: telemetry alone confirms a speed command, whatever the CP response code was
 static void test_speed_confirmed_by_telemetry_without_warning(void)
 {
     cmdq_push(&queue, speed_command(8.0f, CMDQ_NORMAL), 0);
     cmdq_on_write_done(&queue, 50);
-    cmdq_on_telemetry(&queue, 8.05f, false);
+    report_moving_belt(8.05f);
     cmdq_tick(&queue, 7000);
     cmdq_tick(&queue, 13000);
 
@@ -112,7 +132,7 @@ static void test_safety_retried_every_6s_until_confirmed(void)
     cmdq_on_write_done(&queue, 6050);
     cmdq_tick(&queue, 12000);
     cmdq_on_write_done(&queue, 12050);
-    cmdq_on_telemetry(&queue, 1.6f, false);
+    report_moving_belt(1.6f);
     cmdq_tick(&queue, 19000);
     cmdq_tick(&queue, 25000);
 
@@ -202,7 +222,7 @@ static void test_normal_accepted_after_safety_confirmed(void)
 {
     cmdq_push(&queue, speed_command(1.6f, CMDQ_SAFETY), 0);
     cmdq_on_write_done(&queue, 50);
-    cmdq_on_telemetry(&queue, 1.6f, false);
+    report_moving_belt(1.6f);
     cmdq_push(&queue, speed_command(2.0f, CMDQ_NORMAL), 1100);
 
     TEST_ASSERT_EQUAL_INT(2, write_count);
@@ -248,7 +268,7 @@ static void test_stop_confirmed_when_belt_stopped_at_last_speed(void)
 {
     cmdq_push(&queue, stop_command(), 0);
     cmdq_on_write_done(&queue, 50);
-    cmdq_on_telemetry(&queue, 1.6f, true);
+    report_stopped_belt(1.6f);
     cmdq_tick(&queue, 6000);
 
     TEST_ASSERT_EQUAL_INT(1, write_count);
@@ -259,7 +279,7 @@ static void test_stop_not_confirmed_while_belt_moves(void)
 {
     cmdq_push(&queue, stop_command(), 0);
     cmdq_on_write_done(&queue, 50);
-    cmdq_on_telemetry(&queue, 1.6f, false);
+    report_moving_belt(1.6f);
     cmdq_tick(&queue, 6000);
 
     TEST_ASSERT_EQUAL_INT(2, write_count);
@@ -270,7 +290,7 @@ static void test_stop_confirmed_at_zero_speed(void)
 {
     cmdq_push(&queue, stop_command(), 0);
     cmdq_on_write_done(&queue, 50);
-    cmdq_on_telemetry(&queue, 0.0f, false);
+    report_moving_belt(0.0f);
     cmdq_tick(&queue, 6000);
 
     TEST_ASSERT_EQUAL_INT(1, write_count);
@@ -280,7 +300,7 @@ static void test_normal_accepted_after_stop_confirmed_by_stopped_belt(void)
 {
     cmdq_push(&queue, stop_command(), 0);
     cmdq_on_write_done(&queue, 50);
-    cmdq_on_telemetry(&queue, 1.6f, true);
+    report_stopped_belt(1.6f);
     cmdq_push(&queue, speed_command(2.0f, CMDQ_NORMAL), 1100);
 
     TEST_ASSERT_EQUAL_INT(2, write_count);
@@ -371,11 +391,6 @@ static void test_cancel_pending_keeps_write_in_progress(void)
     assert_speed_write(1, 7.0f);
 }
 
-static void report_moving_belt(float speed_kmh)
-{
-    cmdq_on_telemetry(&queue, speed_kmh, false);
-}
-
 // The two helpers below are only for steps expected to start a write
 static void push_and_finish_write(cmdq_command_t cmd, uint32_t now_ms)
 {
@@ -445,7 +460,7 @@ static void test_new_speed_goes_directly(void)
 
 static void test_repeated_speed_goes_directly_when_belt_stands(void)
 {
-    cmdq_on_telemetry(&queue, 1.6f, true);
+    report_stopped_belt(1.6f);
     push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
     tick_and_finish_write(6000);
 
@@ -623,13 +638,176 @@ static void test_speed_goes_directly_long_after_stop_during_hold(void)
 {
     repeat_safety_after_console_change();
     push_and_finish_write(stop_command(), 10100);
-    cmdq_on_telemetry(&queue, 2.5f, true);
+    report_stopped_belt(2.5f);
     cmdq_tick(&queue, 10600);
     push_and_finish_write(speed_command(3.0f, CMDQ_NORMAL), LONG_AFTER_HOLD_MS);
 
     TEST_ASSERT_EQUAL_INT(4, write_count);
     TEST_ASSERT_EQUAL_INT(CMDQ_STOP, writes[2].kind);
     assert_speed_write(3, 3.0f);
+}
+
+static void report_incline(int16_t incline_01pct)
+{
+    const cmdq_telemetry_t telemetry = { .speed_kmh = 3.0f, .belt_stopped = false,
+                                         .has_incline = true, .incline_01pct = incline_01pct };
+    cmdq_on_telemetry(&queue, &telemetry);
+}
+
+static void assert_incline_writes(const int16_t *expected_01pct, int expected_count)
+{
+    TEST_ASSERT_EQUAL_INT(expected_count, write_count);
+    for (int i = 0; i < expected_count; i++) {
+        assert_incline_write(i, expected_01pct[i]);
+    }
+}
+
+// The console lowered the incline after the confirmed 1.0%, so the treadmill would skip a second 1.0%
+static void repeat_incline_after_console_change(void)
+{
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 0);
+    report_incline(10);
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 1000);
+}
+
+static void test_skipped_incline_is_retried_through_current(void)
+{
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 0);
+    tick_and_finish_write(6000);
+    tick_and_finish_write(6600);
+    report_incline(10);
+    cmdq_tick(&queue, 13000);
+
+    assert_incline_writes((const int16_t[]){ 10, 0, 10 }, 3);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+}
+
+static void test_incline_warns_after_one_retry(void)
+{
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 0);
+    tick_and_finish_write(6000);
+    tick_and_finish_write(6600);
+    cmdq_tick(&queue, 12600);
+    cmdq_tick(&queue, 19000);
+
+    TEST_ASSERT_EQUAL_INT(3, write_count);
+    TEST_ASSERT_EQUAL_INT(1, log_count);
+    TEST_ASSERT_EQUAL_CHAR('W', log_levels[0]);
+    TEST_ASSERT_EQUAL_STRING("Bieżnia nie przyjęła nachylenia 1.0%", log_texts[0]);
+}
+
+static void test_repeated_incline_goes_through_current(void)
+{
+    repeat_incline_after_console_change();
+    tick_and_finish_write(1600);
+
+    assert_incline_writes((const int16_t[]){ 10, 0, 10 }, 3);
+}
+
+static void test_new_incline_goes_directly(void)
+{
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 0);
+    report_incline(10);
+    push_and_finish_write(incline_command(20), 1000);
+
+    assert_incline_writes((const int16_t[]){ 10, 20 }, 2);
+}
+
+static void test_incline_not_retried_when_belt_stands(void)
+{
+    const cmdq_telemetry_t standing_belt = { .speed_kmh = 3.0f, .belt_stopped = true,
+                                             .has_incline = true, .incline_01pct = 0 };
+    cmdq_on_telemetry(&queue, &standing_belt);
+    push_and_finish_write(incline_command(10), 0);
+    cmdq_tick(&queue, 6000);
+    cmdq_tick(&queue, 12000);
+    TEST_ASSERT_EQUAL_INT(1, write_count);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 13000);
+    tick_and_finish_write(13600);
+
+    assert_incline_writes((const int16_t[]){ 10, 0, 10 }, 3);
+}
+
+static void test_incline_retry_waits_while_approaching(void)
+{
+    report_incline(0);
+    push_and_finish_write(incline_command(100), 0);
+    report_incline(50);
+    cmdq_tick(&queue, 6000);
+
+    TEST_ASSERT_EQUAL_INT(1, write_count);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+}
+
+static void test_incline_not_retried_without_incline_telemetry(void)
+{
+    report_moving_belt(3.0f);
+    push_and_finish_write(incline_command(10), 0);
+    cmdq_tick(&queue, 6000);
+    push_and_finish_write(incline_command(10), 7000);
+
+    assert_incline_writes((const int16_t[]){ 10, 10 }, 2);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+}
+
+static void test_packet_without_incline_keeps_last_incline(void)
+{
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 0);
+    report_moving_belt(3.0f);
+    tick_and_finish_write(6000);
+
+    assert_incline_writes((const int16_t[]){ 10, 0 }, 2);
+}
+
+static void test_normal_speed_does_not_wait_for_held_incline(void)
+{
+    repeat_incline_after_console_change();
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 1100);
+    TEST_ASSERT_EQUAL_INT(3, write_count);
+
+    tick_and_finish_write(1600);
+
+    TEST_ASSERT_EQUAL_INT(4, write_count);
+    assert_incline_write(0, 10);
+    assert_incline_write(1, 0);
+    assert_speed_write(2, 2.0f);
+    assert_incline_write(3, 10);
+}
+
+static void test_safety_speed_cancels_held_incline(void)
+{
+    repeat_incline_after_console_change();
+    push_and_finish_write(speed_command(1.6f, CMDQ_SAFETY), 1100);
+    cmdq_tick(&queue, 1600);
+
+    TEST_ASSERT_EQUAL_INT(3, write_count);
+    assert_incline_write(0, 10);
+    assert_incline_write(1, 0);
+    assert_speed_write(2, 1.6f);
+}
+
+static void test_safety_cancels_incline_retry(void)
+{
+    const cmdq_telemetry_t safety_speed_reached = { .speed_kmh = 1.6f, .belt_stopped = false,
+                                                    .has_incline = true, .incline_01pct = 0 };
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 0);
+    push_and_finish_write(speed_command(1.6f, CMDQ_SAFETY), 100);
+    cmdq_on_telemetry(&queue, &safety_speed_reached);
+    cmdq_tick(&queue, 6000);
+
+    TEST_ASSERT_EQUAL_INT(2, write_count);
+    assert_incline_write(0, 10);
+    assert_speed_write(1, 1.6f);
 }
 
 int main(void)
@@ -676,5 +854,16 @@ int main(void)
     RUN_TEST(test_speed_goes_directly_long_after_hold);
     RUN_TEST(test_speed_goes_directly_long_after_hold_without_tick);
     RUN_TEST(test_speed_goes_directly_long_after_stop_during_hold);
+    RUN_TEST(test_skipped_incline_is_retried_through_current);
+    RUN_TEST(test_incline_warns_after_one_retry);
+    RUN_TEST(test_repeated_incline_goes_through_current);
+    RUN_TEST(test_new_incline_goes_directly);
+    RUN_TEST(test_incline_not_retried_when_belt_stands);
+    RUN_TEST(test_incline_retry_waits_while_approaching);
+    RUN_TEST(test_incline_not_retried_without_incline_telemetry);
+    RUN_TEST(test_packet_without_incline_keeps_last_incline);
+    RUN_TEST(test_normal_speed_does_not_wait_for_held_incline);
+    RUN_TEST(test_safety_speed_cancels_held_incline);
+    RUN_TEST(test_safety_cancels_incline_retry);
     return UNITY_END();
 }
