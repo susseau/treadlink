@@ -5,6 +5,8 @@
 
 #define CONFIRM_TIMEOUT_MS 6000
 #define SPEED_TOLERANCE_KMH 0.15f
+// Speed commands differ by 0.1 km/h, so the threshold has to be below that step
+#define SPEED_MIN_DIFFERENCE_KMH 0.05f
 #define STOPPED_SPEED_KMH 0.05f
 #define NORMAL_MAX_ATTEMPTS 2
 #define LOG_TEXT_SIZE 64
@@ -16,19 +18,24 @@ void cmdq_init(cmdq_t *q, const cmdq_io_t *io)
 {
     memset(q, 0, sizeof(*q));
     q->io = *io;
+    cmdq_axis_init(&q->speed_axis, SPEED_TOLERANCE_KMH, SPEED_MIN_DIFFERENCE_KMH);
 }
 
 void cmdq_reset(cmdq_t *q)
 {
-    cmdq_io_t io = q->io;
-    cmdq_init(q, &io);
+    cmdq_t before = *q;
+    cmdq_init(q, &before.io);
+    q->speed_axis = before.speed_axis;
+    cmdq_axis_on_link_lost(&q->speed_axis);
 }
 
 void cmdq_cancel_pending(cmdq_t *q)
 {
-    bool write_in_progress = q->write_in_progress;
-    cmdq_reset(q);
-    q->write_in_progress = write_in_progress;
+    cmdq_t before = *q;
+    cmdq_init(q, &before.io);
+    q->write_in_progress = before.write_in_progress;
+    q->belt_moving = before.belt_moving;
+    q->speed_axis = before.speed_axis;
 }
 
 static void fill_slot(cmdq_slot_t *slot, cmdq_command_t cmd, uint8_t attempts_made)
@@ -86,17 +93,35 @@ static bool is_confirmed_by_telemetry(const cmdq_t *q, float speed_kmh, bool bel
 
 void cmdq_on_telemetry(cmdq_t *q, float speed_kmh, bool belt_stopped)
 {
+    q->belt_moving = speed_kmh > STOPPED_SPEED_KMH && !belt_stopped;
+    cmdq_axis_on_telemetry(&q->speed_axis, speed_kmh);
     if (q->tracking && is_confirmed_by_telemetry(q, speed_kmh, belt_stopped)) {
         q->tracking = false;
     }
+}
+
+static bool is_tracked_speed_approaching(const cmdq_t *q)
+{
+    return q->tracked.kind == CMDQ_SET_SPEED && cmdq_axis_is_approaching(&q->speed_axis);
+}
+
+static void on_confirm_timeout(cmdq_t *q, uint32_t now_ms)
+{
+    // The treadmill took the command and is still changing speed; a retry would disturb it
+    if (is_tracked_speed_approaching(q)) {
+        q->tracked_deadline_ms = now_ms + CONFIRM_TIMEOUT_MS;
+        cmdq_axis_restart_progress(&q->speed_axis);
+        return;
+    }
+    q->tracking = false;
+    retry_or_give_up(q);
 }
 
 void cmdq_tick(cmdq_t *q, uint32_t now_ms)
 {
     // Signed difference keeps the deadline check valid across the uint32 ms wrap
     if (q->tracking && (int32_t)(now_ms - q->tracked_deadline_ms) >= 0) {
-        q->tracking = false;
-        retry_or_give_up(q);
+        on_confirm_timeout(q, now_ms);
     }
     send_next(q, now_ms);
 }
@@ -122,11 +147,17 @@ static void retry_or_give_up(cmdq_t *q)
     }
 }
 
-static cmdq_slot_t *next_waiting_slot(cmdq_t *q)
+static bool is_ready(const cmdq_t *q, const cmdq_slot_t *slot, uint32_t now_ms)
 {
-    if (q->safety_slot.waiting) return &q->safety_slot;
-    if (q->speed_slot.waiting) return &q->speed_slot;
-    if (q->other_slot.waiting) return &q->other_slot;
+    if (!slot->waiting) return false;
+    return slot->cmd.kind != CMDQ_SET_SPEED || !cmdq_axis_is_held(&q->speed_axis, now_ms);
+}
+
+static cmdq_slot_t *next_ready_slot(cmdq_t *q, uint32_t now_ms)
+{
+    if (is_ready(q, &q->safety_slot, now_ms)) return &q->safety_slot;
+    if (is_ready(q, &q->speed_slot, now_ms)) return &q->speed_slot;
+    if (is_ready(q, &q->other_slot, now_ms)) return &q->other_slot;
     return NULL;
 }
 
@@ -135,17 +166,51 @@ static bool is_confirmed_by_write_alone(cmdq_kind_t kind)
     return kind == CMDQ_SET_INCLINE || kind == CMDQ_START;
 }
 
+static bool needs_current_speed_first(const cmdq_t *q, const cmdq_command_t *cmd)
+{
+    return cmd->kind == CMDQ_SET_SPEED && q->belt_moving
+        && cmdq_axis_would_be_skipped(&q->speed_axis, cmd->speed_kmh);
+}
+
+static bool start_write(cmdq_t *q, const cmdq_command_t *cmd)
+{
+    if (!q->io.write(cmd, q->io.ctx)) return false;
+
+    q->write_in_progress = true;
+    if (cmd->kind == CMDQ_SET_SPEED) {
+        cmdq_axis_on_sent(&q->speed_axis, cmd->speed_kmh, q->belt_moving);
+    }
+    return true;
+}
+
+// The treadmill skips a target equal to the last one it got. Writing the current speed
+// changes that last target without changing the belt speed; the real target follows after the hold.
+static void send_current_speed(cmdq_t *q, cmdq_priority_t priority, uint32_t now_ms)
+{
+    cmdq_command_t cmd = { .kind = CMDQ_SET_SPEED, .priority = priority,
+                           .speed_kmh = q->speed_axis.current };
+    if (!start_write(q, &cmd)) return;
+
+    cmdq_axis_hold(&q->speed_axis, now_ms);
+    if (q->tracked.kind == CMDQ_SET_SPEED) {
+        q->tracking = false;
+    }
+}
+
 static void send_next(cmdq_t *q, uint32_t now_ms)
 {
     if (q->write_in_progress) return;
 
-    cmdq_slot_t *slot = next_waiting_slot(q);
+    cmdq_slot_t *slot = next_ready_slot(q, now_ms);
     if (slot == NULL) return;
+    if (needs_current_speed_first(q, &slot->cmd)) {
+        send_current_speed(q, slot->cmd.priority, now_ms);
+        return;
+    }
     // A write that did not start stays in its slot until the next tick
-    if (!q->io.write(&slot->cmd, q->io.ctx)) return;
+    if (!start_write(q, &slot->cmd)) return;
 
     slot->waiting = false;
-    q->write_in_progress = true;
     if (is_confirmed_by_write_alone(slot->cmd.kind)) return;
 
     q->tracking = true;

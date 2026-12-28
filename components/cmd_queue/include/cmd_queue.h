@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "cmdq_axis.h"
 
 // Queue of treadmill Control Point commands: one write at a time, safety
 // commands first, speed and stop confirmed by telemetry and retried when the
@@ -40,6 +41,8 @@ typedef struct {
     cmdq_command_t tracked;
     uint8_t tracked_attempts;
     uint32_t tracked_deadline_ms;
+    cmdq_axis_t speed_axis;
+    bool belt_moving;
 } cmdq_t;
 
 void cmdq_init(cmdq_t *q, const cmdq_io_t *io);
@@ -52,7 +55,9 @@ void cmdq_on_write_done(cmdq_t *q, uint32_t now_ms);
 void cmdq_on_telemetry(cmdq_t *q, float speed_kmh, bool belt_stopped);
 void cmdq_tick(cmdq_t *q, uint32_t now_ms);
 // Drops waiting commands, the write in progress and the retry of the last sent command;
-// for a lost connection, where the write in progress never reports write_done
+// for a lost connection, where the write in progress never reports write_done.
+// The last speed target stays, because the treadmill remembers it across the connection
 void cmdq_reset(cmdq_t *q);
 // Like cmdq_reset, but the write in progress still blocks sending until its write_done
+// and the last speed target stays together with the telemetry it is compared to
 void cmdq_cancel_pending(cmdq_t *q);
