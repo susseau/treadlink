@@ -6,18 +6,22 @@
 #define SPEED_TOLERANCE_KMH 0.15f
 // Speed commands differ by 0.1 km/h, so the threshold has to be below that step
 #define SPEED_MIN_DIFFERENCE_KMH 0.05f
+#define INCLINE_TOLERANCE_01PCT 2.0f
+// Telemetry has whole 0.1% steps, so this makes every other value different
+#define INCLINE_MIN_DIFFERENCE_01PCT 0.5f
 #define STOPPED_SPEED_KMH 0.05f
 #define NORMAL_MAX_ATTEMPTS 2
 #define LOG_TEXT_SIZE 64
 
 static void send_next(cmdq_t *q, uint32_t now_ms);
-static void retry_or_give_up(cmdq_t *q);
+static void retry_or_give_up(cmdq_t *q, const cmdq_track_t *track);
 
 void cmdq_init(cmdq_t *q, const cmdq_io_t *io)
 {
     memset(q, 0, sizeof(*q));
     q->io = *io;
     cmdq_axis_init(&q->speed_axis, SPEED_TOLERANCE_KMH, SPEED_MIN_DIFFERENCE_KMH);
+    cmdq_axis_init(&q->incline_axis, INCLINE_TOLERANCE_01PCT, INCLINE_MIN_DIFFERENCE_01PCT);
 }
 
 void cmdq_reset(cmdq_t *q)
@@ -26,6 +30,8 @@ void cmdq_reset(cmdq_t *q)
     cmdq_init(q, &before.io);
     q->speed_axis = before.speed_axis;
     cmdq_axis_on_link_lost(&q->speed_axis);
+    q->incline_axis = before.incline_axis;
+    cmdq_axis_on_link_lost(&q->incline_axis);
 }
 
 void cmdq_cancel_pending(cmdq_t *q)
@@ -35,6 +41,25 @@ void cmdq_cancel_pending(cmdq_t *q)
     q->write_in_progress = before.write_in_progress;
     q->belt_moving = before.belt_moving;
     q->speed_axis = before.speed_axis;
+    q->incline_axis = before.incline_axis;
+}
+
+// NULL for start and stop, which set no value
+static cmdq_axis_t *axis_of(cmdq_t *q, cmdq_kind_t kind)
+{
+    if (kind == CMDQ_SET_SPEED) return &q->speed_axis;
+    if (kind == CMDQ_SET_INCLINE) return &q->incline_axis;
+    return NULL;
+}
+
+static cmdq_track_t *track_of(cmdq_t *q, cmdq_kind_t kind)
+{
+    return kind == CMDQ_SET_INCLINE ? &q->incline_track : &q->main_track;
+}
+
+static cmdq_slot_t *normal_slot_of(cmdq_t *q, cmdq_kind_t kind)
+{
+    return kind == CMDQ_SET_SPEED ? &q->speed_slot : &q->other_slot;
 }
 
 static void fill_slot(cmdq_slot_t *slot, cmdq_command_t cmd, uint8_t attempts_made)
@@ -69,10 +94,9 @@ void cmdq_push(cmdq_t *q, cmdq_command_t cmd, uint32_t now_ms)
         fill_slot(&q->safety_slot, cmd, 0);
         q->speed_slot.waiting = false;
         q->other_slot.waiting = false;
-    } else if (cmd.kind == CMDQ_SET_SPEED) {
-        fill_slot(&q->speed_slot, cmd, 0);
+        q->incline_track.tracking = false;
     } else {
-        fill_slot(&q->other_slot, cmd, 0);
+        fill_slot(normal_slot_of(q, cmd.kind), cmd, 0);
     }
     send_next(q, now_ms);
 }
@@ -83,75 +107,109 @@ void cmdq_on_write_done(cmdq_t *q, uint32_t now_ms)
     send_next(q, now_ms);
 }
 
-static bool is_confirmed_by_telemetry(const cmdq_t *q, float speed_kmh, bool belt_stopped)
+static bool is_confirmed_by_telemetry(cmdq_t *q, const cmdq_track_t *track)
 {
-    if (q->main_track.tracked.kind == CMDQ_SET_SPEED) {
-        return q->speed_axis.target_reached;
-    }
-    return speed_kmh <= STOPPED_SPEED_KMH || belt_stopped;
+    const cmdq_axis_t *axis = axis_of(q, track->tracked.kind);
+    return axis != NULL ? axis->target_reached : !q->belt_moving;
 }
 
-void cmdq_on_telemetry(cmdq_t *q, float speed_kmh, bool belt_stopped)
+static void confirm_by_telemetry(cmdq_t *q, cmdq_track_t *track)
 {
-    q->belt_moving = speed_kmh > STOPPED_SPEED_KMH && !belt_stopped;
-    cmdq_axis_on_telemetry(&q->speed_axis, speed_kmh);
-    if (q->main_track.tracking && is_confirmed_by_telemetry(q, speed_kmh, belt_stopped)) {
-        q->main_track.tracking = false;
+    if (track->tracking && is_confirmed_by_telemetry(q, track)) {
+        track->tracking = false;
     }
 }
 
-static bool is_tracked_speed_approaching(const cmdq_t *q)
+void cmdq_on_telemetry(cmdq_t *q, const cmdq_telemetry_t *telemetry)
 {
-    return q->main_track.tracked.kind == CMDQ_SET_SPEED && cmdq_axis_is_approaching(&q->speed_axis);
+    q->belt_moving = telemetry->speed_kmh > STOPPED_SPEED_KMH && !telemetry->belt_stopped;
+    cmdq_axis_on_telemetry(&q->speed_axis, telemetry->speed_kmh);
+    if (telemetry->has_incline) {
+        cmdq_axis_on_telemetry(&q->incline_axis, telemetry->incline_01pct);
+    }
+    confirm_by_telemetry(q, &q->main_track);
+    confirm_by_telemetry(q, &q->incline_track);
 }
 
-static void on_confirm_timeout(cmdq_t *q, uint32_t now_ms)
+// The treadmill does not change the incline while the belt stands, and an unknown incline
+// cannot show whether the command was taken: neither a retry nor a warning would make sense
+static bool is_result_unknowable(const cmdq_t *q, cmdq_kind_t kind)
 {
-    // The treadmill took the command and is still changing speed; a retry would disturb it
-    if (is_tracked_speed_approaching(q)) {
-        q->main_track.tracked_deadline_ms = now_ms + CONFIRM_TIMEOUT_MS;
-        cmdq_axis_restart_progress(&q->speed_axis);
+    return kind == CMDQ_SET_INCLINE && (!q->belt_moving || !q->incline_axis.has_current);
+}
+
+static void on_confirm_timeout(cmdq_t *q, cmdq_track_t *track, uint32_t now_ms)
+{
+    cmdq_axis_t *axis = axis_of(q, track->tracked.kind);
+    // The treadmill took the command and is still changing the value; a retry would disturb it
+    if (axis != NULL && cmdq_axis_is_approaching(axis)) {
+        track->tracked_deadline_ms = now_ms + CONFIRM_TIMEOUT_MS;
+        cmdq_axis_restart_progress(axis);
         return;
     }
-    q->main_track.tracking = false;
-    retry_or_give_up(q);
+    track->tracking = false;
+    if (is_result_unknowable(q, track->tracked.kind)) return;
+    retry_or_give_up(q, track);
+}
+
+static void check_deadline(cmdq_t *q, cmdq_track_t *track, uint32_t now_ms)
+{
+    // Signed difference keeps the deadline check valid across the uint32 ms wrap
+    if (track->tracking && (int32_t)(now_ms - track->tracked_deadline_ms) >= 0) {
+        on_confirm_timeout(q, track, now_ms);
+    }
 }
 
 void cmdq_tick(cmdq_t *q, uint32_t now_ms)
 {
-    // Signed difference keeps the deadline check valid across the uint32 ms wrap
-    if (q->main_track.tracking && (int32_t)(now_ms - q->main_track.tracked_deadline_ms) >= 0) {
-        on_confirm_timeout(q, now_ms);
-    }
+    check_deadline(q, &q->main_track, now_ms);
+    check_deadline(q, &q->incline_track, now_ms);
     cmdq_axis_on_tick(&q->speed_axis, now_ms);
+    cmdq_axis_on_tick(&q->incline_axis, now_ms);
     send_next(q, now_ms);
 }
 
-static void retry_or_give_up(cmdq_t *q)
+static void log_not_accepted(const cmdq_t *q, const cmdq_command_t *cmd)
 {
-    if (q->main_track.tracked.priority == CMDQ_SAFETY) {
+    char text[LOG_TEXT_SIZE];
+    if (cmd->kind == CMDQ_SET_INCLINE) {
+        snprintf(text, sizeof(text), "Bieżnia nie przyjęła nachylenia %.1f%%",
+                 cmd->incline_01pct / 10.0);
+    } else {
+        snprintf(text, sizeof(text), "Bieżnia nie przyjęła prędkości %.1f km/h",
+                 (double)cmd->speed_kmh);
+    }
+    q->io.log('W', text, q->io.ctx);
+}
+
+static void retry_or_give_up(cmdq_t *q, const cmdq_track_t *track)
+{
+    const cmdq_command_t *cmd = &track->tracked;
+    if (cmd->priority == CMDQ_SAFETY) {
         if (!q->safety_slot.waiting) {
-            fill_slot(&q->safety_slot, q->main_track.tracked, q->main_track.tracked_attempts);
+            fill_slot(&q->safety_slot, *cmd, track->tracked_attempts);
         }
         return;
     }
-    if (q->main_track.tracked_attempts >= NORMAL_MAX_ATTEMPTS) {
-        char text[LOG_TEXT_SIZE];
-        snprintf(text, sizeof(text), "Bieżnia nie przyjęła prędkości %.1f km/h",
-                 (double)q->main_track.tracked.speed_kmh);
-        q->io.log('W', text, q->io.ctx);
+    if (track->tracked_attempts >= NORMAL_MAX_ATTEMPTS) {
+        log_not_accepted(q, cmd);
         return;
     }
-    // A waiting safety command already dropped normal ones; a retry must not follow it
-    if (!q->speed_slot.waiting && !q->safety_slot.waiting) {
-        fill_slot(&q->speed_slot, q->main_track.tracked, q->main_track.tracked_attempts);
+    // A waiting safety command already dropped the normal speed; a retry must not follow it.
+    // An incline still tracked here was sent after that safety command, so it may be retried
+    if (cmd->kind == CMDQ_SET_SPEED && q->safety_slot.waiting) return;
+
+    cmdq_slot_t *slot = normal_slot_of(q, cmd->kind);
+    if (!slot->waiting) {
+        fill_slot(slot, *cmd, track->tracked_attempts);
     }
 }
 
-static bool is_ready(const cmdq_t *q, const cmdq_slot_t *slot, uint32_t now_ms)
+static bool is_ready(cmdq_t *q, const cmdq_slot_t *slot, uint32_t now_ms)
 {
     if (!slot->waiting) return false;
-    return slot->cmd.kind != CMDQ_SET_SPEED || !cmdq_axis_is_held(&q->speed_axis, now_ms);
+    const cmdq_axis_t *axis = axis_of(q, slot->cmd.kind);
+    return axis == NULL || !cmdq_axis_is_held(axis, now_ms);
 }
 
 static cmdq_slot_t *next_ready_slot(cmdq_t *q, uint32_t now_ms)
@@ -162,15 +220,15 @@ static cmdq_slot_t *next_ready_slot(cmdq_t *q, uint32_t now_ms)
     return NULL;
 }
 
-static bool is_confirmed_by_write_alone(cmdq_kind_t kind)
+static float value_of(const cmdq_command_t *cmd)
 {
-    return kind == CMDQ_SET_INCLINE || kind == CMDQ_START;
+    return cmd->kind == CMDQ_SET_INCLINE ? cmd->incline_01pct : cmd->speed_kmh;
 }
 
-static bool needs_current_speed_first(const cmdq_t *q, const cmdq_command_t *cmd)
+static bool needs_current_value_first(cmdq_t *q, const cmdq_command_t *cmd)
 {
-    return cmd->kind == CMDQ_SET_SPEED && q->belt_moving
-        && cmdq_axis_would_be_skipped(&q->speed_axis, cmd->speed_kmh);
+    const cmdq_axis_t *axis = axis_of(q, cmd->kind);
+    return axis != NULL && q->belt_moving && cmdq_axis_would_be_skipped(axis, value_of(cmd));
 }
 
 static bool start_write(cmdq_t *q, const cmdq_command_t *cmd)
@@ -178,24 +236,45 @@ static bool start_write(cmdq_t *q, const cmdq_command_t *cmd)
     if (!q->io.write(cmd, q->io.ctx)) return false;
 
     q->write_in_progress = true;
-    if (cmd->kind == CMDQ_SET_SPEED) {
-        cmdq_axis_on_sent(&q->speed_axis, cmd->speed_kmh, q->belt_moving);
+    cmdq_axis_t *axis = axis_of(q, cmd->kind);
+    if (axis != NULL) {
+        cmdq_axis_on_sent(axis, value_of(cmd), q->belt_moving);
     }
     return true;
 }
 
-// The treadmill skips a target equal to the last one it got. Writing the current speed
-// changes that last target without changing the belt speed; the real target follows after the hold.
-static void send_current_speed(cmdq_t *q, cmdq_priority_t priority, uint32_t now_ms)
+static cmdq_command_t with_current_value(const cmdq_t *q, cmdq_command_t cmd)
 {
-    cmdq_command_t cmd = { .kind = CMDQ_SET_SPEED, .priority = priority,
-                           .speed_kmh = q->speed_axis.current };
-    if (!start_write(q, &cmd)) return;
-
-    cmdq_axis_hold(&q->speed_axis, now_ms);
-    if (q->main_track.tracked.kind == CMDQ_SET_SPEED) {
-        q->main_track.tracking = false;
+    if (cmd.kind == CMDQ_SET_INCLINE) {
+        cmd.incline_01pct = (int16_t)q->incline_axis.current;
+    } else {
+        cmd.speed_kmh = q->speed_axis.current;
     }
+    return cmd;
+}
+
+// The treadmill skips a target equal to the last one it got. Writing the current value
+// changes that last target without moving the treadmill; the real target follows after the hold.
+static void send_current_value(cmdq_t *q, const cmdq_command_t *cmd, uint32_t now_ms)
+{
+    cmdq_command_t current = with_current_value(q, *cmd);
+    if (!start_write(q, &current)) return;
+
+    cmdq_axis_hold(axis_of(q, cmd->kind), now_ms);
+    cmdq_track_t *track = track_of(q, cmd->kind);
+    if (track->tracked.kind == cmd->kind) {
+        track->tracking = false;
+    }
+}
+
+static void start_tracking(cmdq_t *q, const cmdq_slot_t *slot, uint32_t now_ms)
+{
+    *track_of(q, slot->cmd.kind) = (cmdq_track_t){
+        .tracking = true,
+        .tracked = slot->cmd,
+        .tracked_attempts = slot->attempts_made + 1,
+        .tracked_deadline_ms = now_ms + CONFIRM_TIMEOUT_MS,
+    };
 }
 
 static void send_next(cmdq_t *q, uint32_t now_ms)
@@ -204,18 +283,15 @@ static void send_next(cmdq_t *q, uint32_t now_ms)
 
     cmdq_slot_t *slot = next_ready_slot(q, now_ms);
     if (slot == NULL) return;
-    if (needs_current_speed_first(q, &slot->cmd)) {
-        send_current_speed(q, slot->cmd.priority, now_ms);
+    if (needs_current_value_first(q, &slot->cmd)) {
+        send_current_value(q, &slot->cmd, now_ms);
         return;
     }
     // A write that did not start stays in its slot until the next tick
     if (!start_write(q, &slot->cmd)) return;
 
     slot->waiting = false;
-    if (is_confirmed_by_write_alone(slot->cmd.kind)) return;
-
-    q->main_track.tracking = true;
-    q->main_track.tracked = slot->cmd;
-    q->main_track.tracked_attempts = slot->attempts_made + 1;
-    q->main_track.tracked_deadline_ms = now_ms + CONFIRM_TIMEOUT_MS;
+    // Telemetry has nothing to confirm a start with; its write alone is enough
+    if (slot->cmd.kind == CMDQ_START) return;
+    start_tracking(q, slot, now_ms);
 }

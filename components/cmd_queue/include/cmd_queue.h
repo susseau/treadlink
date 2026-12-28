@@ -5,8 +5,8 @@
 #include "cmdq_axis.h"
 
 // Queue of treadmill Control Point commands: one write at a time, safety
-// commands first, speed and stop confirmed by telemetry and retried when the
-// treadmill does not follow. No ESP-IDF dependency; the caller passes time in ms.
+// commands first, speed, stop and incline confirmed by telemetry and retried when
+// the treadmill does not follow. No ESP-IDF dependency; the caller passes time in ms.
 
 typedef enum { CMDQ_NORMAL = 0, CMDQ_SAFETY = 1 } cmdq_priority_t;
 typedef enum { CMDQ_SET_SPEED, CMDQ_STOP, CMDQ_SET_INCLINE, CMDQ_START } cmdq_kind_t;
@@ -38,6 +38,13 @@ typedef struct {
     uint32_t tracked_deadline_ms;
 } cmdq_track_t;
 
+typedef struct {
+    float speed_kmh;
+    bool belt_stopped;      // confirms a stop on its own
+    bool has_incline;       // false: incline_01pct is unknown, not 0
+    int16_t incline_01pct;
+} cmdq_telemetry_t;
+
 // Fields are private to cmd_queue.c; the type is public only for static allocation.
 typedef struct {
     cmdq_io_t io;
@@ -45,8 +52,10 @@ typedef struct {
     cmdq_slot_t speed_slot;
     cmdq_slot_t other_slot;
     bool write_in_progress;
-    cmdq_track_t main_track;
+    cmdq_track_t main_track;     // speed or stop
+    cmdq_track_t incline_track;
     cmdq_axis_t speed_axis;
+    cmdq_axis_t incline_axis;
     bool belt_moving;
 } cmdq_t;
 
@@ -56,13 +65,14 @@ void cmdq_init(cmdq_t *q, const cmdq_io_t *io);
 void cmdq_push(cmdq_t *q, cmdq_command_t cmd, uint32_t now_ms);
 // The write started by io.write finished (with any result)
 void cmdq_on_write_done(cmdq_t *q, uint32_t now_ms);
-// belt_stopped confirms a stop on its own: after Stop the treadmill keeps reporting the last speed
-void cmdq_on_telemetry(cmdq_t *q, float speed_kmh, bool belt_stopped);
+// Confirms speed, stop and incline. After Stop the treadmill keeps reporting the last speed,
+// so belt_stopped is enough to confirm it
+void cmdq_on_telemetry(cmdq_t *q, const cmdq_telemetry_t *telemetry);
 void cmdq_tick(cmdq_t *q, uint32_t now_ms);
-// Drops waiting commands, the write in progress and the retry of the last sent command;
+// Drops waiting commands, the write in progress and the retries of sent commands;
 // for a lost connection, where the write in progress never reports write_done.
-// The last speed target stays, because the treadmill remembers it across the connection
+// The last speed and incline targets stay, because the treadmill remembers them across the connection
 void cmdq_reset(cmdq_t *q);
 // Like cmdq_reset, but the write in progress still blocks sending until its write_done
-// and the last speed target stays together with the telemetry it is compared to
+// and the last targets stay together with the telemetry they are compared to
 void cmdq_cancel_pending(cmdq_t *q);

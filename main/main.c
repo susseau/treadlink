@@ -38,7 +38,14 @@ static void on_ble_treadmill_data(const ftms_treadmill_data_t *ftms)
 {
     telemetry_sample_t sample = telemetry_service_on_ftms(ftms);
     rsc_server_notify(&sample.rsc);
-    ftms_cmd_on_telemetry(sample.speed_kmh, sample.belt_stopped);
+    // The sample shows incline 0 also when the packet has none, so incline comes from the packet
+    const cmdq_telemetry_t telemetry = {
+        .speed_kmh = sample.speed_kmh,
+        .belt_stopped = sample.belt_stopped,
+        .has_incline = ftms->has_incline,
+        .incline_01pct = ftms->incline_01pct,
+    };
+    ftms_cmd_on_telemetry(&telemetry);
     workout_service_on_telemetry(ftms, sample.speed_kmh);
 }
 
