@@ -1225,6 +1225,32 @@
                   "textAlign": "right",
                   "content": "ø 140",
                   "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "xGclv",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "Oq61l",
+                  "x": 786,
+                  "y": 74,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "unfold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
@@ -2487,6 +2513,32 @@
                   "textAlign": "right",
                   "content": "ø 136",
                   "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "Ghwj0",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "RUVna",
+                  "x": 786,
+                  "y": 74,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "unfold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
@@ -3757,6 +3809,32 @@
                   "textAlign": "right",
                   "content": "ø 144",
                   "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "wDFDd",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "CCHTW",
+                  "x": 786,
+                  "y": 74,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "unfold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
@@ -4937,6 +5015,32 @@
                   "textAlign": "right",
                   "content": "ø 141",
                   "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "KRjIe",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "g8kRH",
+                  "x": 786,
+                  "y": 138,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "unfold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
@@ -6186,6 +6290,32 @@
                   "textAlign": "right",
                   "content": "ø 138",
                   "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "ltIdE",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "URd1m",
+                  "x": 786,
+                  "y": 74,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "unfold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
@@ -7436,6 +7566,32 @@
                   "textAlign": "right",
                   "content": "ø 140",
                   "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "cBmwj",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "a29OBY",
+                  "x": 786,
+                  "y": 74,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "unfold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
@@ -8718,6 +8874,32 @@
                   "textAlign": "right",
                   "content": "ø 140",
                   "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "HkG6d",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "JhCHJ",
+                  "x": 786,
+                  "y": 74,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "unfold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
@@ -9980,6 +10162,32 @@
                   "textAlign": "right",
                   "content": "ø 5:36",
                   "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "zMcfQ",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "wbs16",
+                  "x": 786,
+                  "y": 74,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "unfold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
@@ -11232,6 +11440,32 @@
                   "textAlign": "right",
                   "content": "ø 140",
                   "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "OI5IX",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "SQ8vG",
+                  "x": 786,
+                  "y": 74,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "unfold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
@@ -12502,6 +12736,32 @@
                   "textAlign": "right",
                   "content": "ø 144",
                   "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "IaHIE",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "lRFn0",
+                  "x": 786,
+                  "y": 74,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "unfold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
@@ -13395,6 +13655,32 @@
                       "content": "4:42"
                     }
                   ]
+                },
+                {
+                  "type": "icon",
+                  "id": "Tsiih",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "wojCZ",
+                  "x": 968,
+                  "y": 226,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "fold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
@@ -21798,6 +22084,32 @@
                   "textAlign": "right",
                   "content": "ø 140",
                   "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "R5TpF",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "yL5uK",
+                  "x": 786,
+                  "y": 74,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "unfold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
@@ -23105,6 +23417,32 @@
                   "textAlign": "right",
                   "content": "ø 144",
                   "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "FwtjM",
+                  "x": 214,
+                  "y": 268,
+                  "name": "SwapHint",
+                  "context": "Podpowiedź: dotknięcie dużych liczb zamienia tempo i tętno.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "arrow-left-right",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "gy2hP",
+                  "x": 786,
+                  "y": 74,
+                  "name": "ChartRangeHint",
+                  "context": "Podpowiedź: dotknięcie wykresu przełącza między bieżącą fazą a całym treningiem.",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "unfold-horizontal",
+                  "fill": "$muted"
                 }
               ]
             },
