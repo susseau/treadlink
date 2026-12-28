@@ -30,5 +30,7 @@ void cmdq_axis_on_sent(cmdq_axis_t *axis, float target, bool belt_moving);
 void cmdq_axis_restart_progress(cmdq_axis_t *axis);
 bool cmdq_axis_is_approaching(const cmdq_axis_t *axis);
 bool cmdq_axis_would_be_skipped(const cmdq_axis_t *axis, float target);
+// Lasts until its time passes or the next cmdq_axis_on_sent
 void cmdq_axis_hold(cmdq_axis_t *axis, uint32_t now_ms);
+void cmdq_axis_on_tick(cmdq_axis_t *axis, uint32_t now_ms);
 bool cmdq_axis_is_held(const cmdq_axis_t *axis, uint32_t now_ms);

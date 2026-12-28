@@ -35,6 +35,7 @@ void cmdq_axis_on_sent(cmdq_axis_t *axis, float target, bool belt_moving)
     axis->target_reached = false;
     axis->has_start = belt_moving && axis->has_current;
     axis->start = axis->current;
+    axis->holding = false;
 }
 
 void cmdq_axis_restart_progress(cmdq_axis_t *axis)
@@ -60,6 +61,14 @@ void cmdq_axis_hold(cmdq_axis_t *axis, uint32_t now_ms)
 {
     axis->holding = true;
     axis->hold_until_ms = now_ms + HOLD_MS;
+}
+
+void cmdq_axis_on_tick(cmdq_axis_t *axis, uint32_t now_ms)
+{
+    // An ended hold left set would look active again once the signed difference wraps after 2^31 ms
+    if (!cmdq_axis_is_held(axis, now_ms)) {
+        axis->holding = false;
+    }
 }
 
 bool cmdq_axis_is_held(const cmdq_axis_t *axis, uint32_t now_ms)

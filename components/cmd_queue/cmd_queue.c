@@ -122,6 +122,7 @@ void cmdq_tick(cmdq_t *q, uint32_t now_ms)
     if (q->tracking && (int32_t)(now_ms - q->tracked_deadline_ms) >= 0) {
         on_confirm_timeout(q, now_ms);
     }
+    cmdq_axis_on_tick(&q->speed_axis, now_ms);
     send_next(q, now_ms);
 }
 

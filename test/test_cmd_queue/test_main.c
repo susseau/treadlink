@@ -595,6 +595,43 @@ static void test_failed_current_write_is_repeated(void)
     assert_speed_writes((const float[]){ 2.0f, 1.6f, 1.6f, 2.0f }, 4);
 }
 
+// 2^31 ms after the hold ended a signed time difference turns negative again
+#define LONG_AFTER_HOLD_MS 2147495000u
+
+static void test_speed_goes_directly_long_after_hold(void)
+{
+    repeat_safety_after_console_change();
+    tick_and_finish_write(10600);
+    report_moving_belt(1.6f);
+    push_and_finish_write(speed_command(3.0f, CMDQ_NORMAL), LONG_AFTER_HOLD_MS);
+
+    assert_speed_writes((const float[]){ 1.6f, 2.5f, 1.6f, 3.0f }, 4);
+}
+
+// The target sent without a tick after the hold must end the hold too
+static void test_speed_goes_directly_long_after_hold_without_tick(void)
+{
+    repeat_safety_after_console_change();
+    push_and_finish_write(speed_command(1.6f, CMDQ_SAFETY), 10700);
+    report_moving_belt(1.6f);
+    push_and_finish_write(speed_command(3.0f, CMDQ_NORMAL), LONG_AFTER_HOLD_MS);
+
+    assert_speed_writes((const float[]){ 1.6f, 2.5f, 1.6f, 3.0f }, 4);
+}
+
+static void test_speed_goes_directly_long_after_stop_during_hold(void)
+{
+    repeat_safety_after_console_change();
+    push_and_finish_write(stop_command(), 10100);
+    cmdq_on_telemetry(&queue, 2.5f, true);
+    cmdq_tick(&queue, 10600);
+    push_and_finish_write(speed_command(3.0f, CMDQ_NORMAL), LONG_AFTER_HOLD_MS);
+
+    TEST_ASSERT_EQUAL_INT(4, write_count);
+    TEST_ASSERT_EQUAL_INT(CMDQ_STOP, writes[2].kind);
+    assert_speed_write(3, 3.0f);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -636,5 +673,8 @@ int main(void)
     RUN_TEST(test_target_is_remembered_after_cancel_pending);
     RUN_TEST(test_repeated_speed_goes_directly_without_telemetry);
     RUN_TEST(test_failed_current_write_is_repeated);
+    RUN_TEST(test_speed_goes_directly_long_after_hold);
+    RUN_TEST(test_speed_goes_directly_long_after_hold_without_tick);
+    RUN_TEST(test_speed_goes_directly_long_after_stop_during_hold);
     return UNITY_END();
 }
