@@ -1,5 +1,4 @@
 #include "cmd_queue.h"
-#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -86,7 +85,7 @@ void cmdq_on_write_done(cmdq_t *q, uint32_t now_ms)
 static bool is_confirmed_by_telemetry(const cmdq_t *q, float speed_kmh, bool belt_stopped)
 {
     if (q->tracked.kind == CMDQ_SET_SPEED) {
-        return fabsf(speed_kmh - q->tracked.speed_kmh) <= SPEED_TOLERANCE_KMH;
+        return q->speed_axis.target_reached;
     }
     return speed_kmh <= STOPPED_SPEED_KMH || belt_stopped;
 }
