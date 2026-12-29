@@ -225,20 +225,21 @@ static float value_of(const cmdq_command_t *cmd)
     return cmd->kind == CMDQ_SET_INCLINE ? cmd->incline_01pct : cmd->speed_kmh;
 }
 
-static bool needs_current_value_first(cmdq_t *q, const cmdq_command_t *cmd)
+static bool needs_current_value_first(cmdq_t *q, const cmdq_command_t *cmd, uint32_t now_ms)
 {
     const cmdq_axis_t *axis = axis_of(q, cmd->kind);
-    return axis != NULL && q->belt_moving && cmdq_axis_would_be_skipped(axis, value_of(cmd));
+    return axis != NULL && q->belt_moving
+        && cmdq_axis_would_be_skipped(axis, value_of(cmd), now_ms);
 }
 
-static bool start_write(cmdq_t *q, const cmdq_command_t *cmd)
+static bool start_write(cmdq_t *q, const cmdq_command_t *cmd, uint32_t now_ms)
 {
     if (!q->io.write(cmd, q->io.ctx)) return false;
 
     q->write_in_progress = true;
     cmdq_axis_t *axis = axis_of(q, cmd->kind);
     if (axis != NULL) {
-        cmdq_axis_on_sent(axis, value_of(cmd), q->belt_moving);
+        cmdq_axis_on_sent(axis, value_of(cmd), q->belt_moving, now_ms);
     }
     return true;
 }
@@ -258,7 +259,7 @@ static cmdq_command_t with_current_value(const cmdq_t *q, cmdq_command_t cmd)
 static void send_current_value(cmdq_t *q, const cmdq_command_t *cmd, uint32_t now_ms)
 {
     cmdq_command_t current = with_current_value(q, *cmd);
-    if (!start_write(q, &current)) return;
+    if (!start_write(q, &current, now_ms)) return;
 
     cmdq_axis_hold(axis_of(q, cmd->kind), now_ms);
     cmdq_track_t *track = track_of(q, cmd->kind);
@@ -283,12 +284,12 @@ static void send_next(cmdq_t *q, uint32_t now_ms)
 
     cmdq_slot_t *slot = next_ready_slot(q, now_ms);
     if (slot == NULL) return;
-    if (needs_current_value_first(q, &slot->cmd)) {
+    if (needs_current_value_first(q, &slot->cmd, now_ms)) {
         send_current_value(q, &slot->cmd, now_ms);
         return;
     }
     // A write that did not start stays in its slot until the next tick
-    if (!start_write(q, &slot->cmd)) return;
+    if (!start_write(q, &slot->cmd, now_ms)) return;
 
     slot->waiting = false;
     // Telemetry has nothing to confirm a start with; its write alone is enough

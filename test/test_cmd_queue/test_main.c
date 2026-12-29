@@ -585,8 +585,8 @@ static void test_target_is_remembered_after_cancel_pending(void)
     report_moving_belt(1.6f);
     push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
     cmdq_cancel_pending(&queue);
-    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 1000);
-    tick_and_finish_write(1600);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 3000);
+    tick_and_finish_write(3600);
 
     assert_speed_writes((const float[]){ 2.0f, 1.6f, 2.0f }, 3);
 }
@@ -608,11 +608,33 @@ static void test_failed_current_write_is_repeated(void)
     push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
     failing_writes_left = 1;
     // A write that did not start never reports write_done
-    cmdq_push(&queue, speed_command(2.0f, CMDQ_NORMAL), 1000);
-    tick_and_finish_write(1500);
-    tick_and_finish_write(2100);
+    cmdq_push(&queue, speed_command(2.0f, CMDQ_NORMAL), 3000);
+    tick_and_finish_write(3500);
+    tick_and_finish_write(4100);
 
     assert_speed_writes((const float[]){ 2.0f, 1.6f, 1.6f, 2.0f }, 4);
+}
+
+// Telemetry shows a taken command after up to 2.4 s; the current value sent before that would undo it
+static void test_safety_repeated_before_telemetry_reacts_goes_directly(void)
+{
+    report_moving_belt(8.0f);
+    push_and_finish_write(speed_command(1.6f, CMDQ_SAFETY), 0);
+    push_and_finish_write(speed_command(1.6f, CMDQ_SAFETY), 300);
+
+    assert_speed_writes((const float[]){ 1.6f, 1.6f }, 2);
+}
+
+// Counted from the first write, so quick repeats cannot postpone the current value forever
+static void test_repeats_do_not_extend_wait_for_telemetry(void)
+{
+    report_moving_belt(1.6f);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 0);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 2400);
+    push_and_finish_write(speed_command(2.0f, CMDQ_NORMAL), 2500);
+    tick_and_finish_write(3100);
+
+    assert_speed_writes((const float[]){ 2.0f, 2.0f, 1.6f, 2.0f }, 4);
 }
 
 // 2^31 ms after the hold ended a signed time difference turns negative again
@@ -711,6 +733,15 @@ static void test_repeated_incline_goes_through_current(void)
     tick_and_finish_write(1600);
 
     assert_incline_writes((const int16_t[]){ 10, 0, 10 }, 3);
+}
+
+static void test_incline_repeated_before_telemetry_reacts_goes_directly(void)
+{
+    report_incline(0);
+    push_and_finish_write(incline_command(10), 0);
+    push_and_finish_write(incline_command(10), 300);
+
+    assert_incline_writes((const int16_t[]){ 10, 10 }, 2);
 }
 
 static void test_new_incline_goes_directly(void)
@@ -832,8 +863,8 @@ static void test_incline_target_is_remembered_after_cancel_pending(void)
     report_incline(0);
     push_and_finish_write(incline_command(10), 0);
     cmdq_cancel_pending(&queue);
-    push_and_finish_write(incline_command(10), 1000);
-    tick_and_finish_write(1600);
+    push_and_finish_write(incline_command(10), 3000);
+    tick_and_finish_write(3600);
 
     assert_incline_writes((const int16_t[]){ 10, 0, 10 }, 3);
 }
@@ -929,6 +960,9 @@ int main(void)
     RUN_TEST(test_target_is_remembered_after_cancel_pending);
     RUN_TEST(test_repeated_speed_goes_directly_without_telemetry);
     RUN_TEST(test_failed_current_write_is_repeated);
+    RUN_TEST(test_safety_repeated_before_telemetry_reacts_goes_directly);
+    RUN_TEST(test_incline_repeated_before_telemetry_reacts_goes_directly);
+    RUN_TEST(test_repeats_do_not_extend_wait_for_telemetry);
     RUN_TEST(test_speed_goes_directly_long_after_hold);
     RUN_TEST(test_speed_goes_directly_long_after_hold_without_tick);
     RUN_TEST(test_speed_goes_directly_long_after_stop_during_hold);
