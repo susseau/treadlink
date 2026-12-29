@@ -1,11 +1,33 @@
+const CLOCK_CHECK_MS = 1000;
+
 let connections = {};
+let clock = currentClock();
 
 renderApp();
-startStatusPolling({ onStatus: showStatus });
+startStatusPolling({ onStatus: showStatus, onSilence: showSilence });
+setInterval(updateClock, CLOCK_CHECK_MS);
 
 function showStatus(status) {
   connections = connectionStates(status);
   renderApp();
+}
+
+function showSilence() {
+  connections = silentDeviceStates(connections);
+  renderApp();
+}
+
+function updateClock() {
+  const time = currentClock();
+  if (time === clock) return;
+
+  clock = time;
+  renderApp();
+}
+
+// Local time of the tablet as HH:MM; toTimeString always starts with HH:MM:SS
+function currentClock() {
+  return new Date().toTimeString().slice(0, 5);
 }
 
 function switchTheme() {
@@ -17,7 +39,12 @@ function switchTheme() {
 function renderApp() {
   try {
     const header = html`
-      <${Header} connections=${connections} theme=${currentTheme()} onToggleTheme=${switchTheme} />`;
+      <${Header}
+        connections=${connections}
+        theme=${currentTheme()}
+        onToggleTheme=${switchTheme}
+        clock=${clock}
+      />`;
     preact.render(header, document.getElementById('app'));
   } catch (error) {
     console.error('Tablet page render failed', error);

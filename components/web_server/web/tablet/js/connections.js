@@ -14,6 +14,12 @@ function connectionStates(status) {
   };
 }
 
+// TreadLink does not answer: only the Wi-Fi is known to be a problem, the rest stays as last seen.
+// lastConnections is null or empty when no status has arrived yet.
+function silentDeviceStates(lastConnections) {
+  return { ...lastConnections, wifi: 'problem' };
+}
+
 function treadmillConnection(status) {
   if (status.treadmill_connected) return 'ok';
   return status.reconnecting ? 'connecting' : 'problem';

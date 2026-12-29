@@ -1,11 +1,14 @@
 const POLL_PAUSE_MS = 1000;
 const REQUEST_TIMEOUT_MS = 3000;
+// One failed request can be a passing glitch, so only the second one in a row counts as silence
+const FAILURES_UNTIL_SILENCE = 2;
 const WIFI_STATES = Object.keys(WIFI_CONNECTIONS);
 
 // Asks for the status while the tab is visible, one request at a time
-function startStatusPolling({ onStatus }) {
+function startStatusPolling({ onStatus, onSilence }) {
   let nextPoll;
   let currentRequest;
+  let failuresInRow = 0;
 
   document.addEventListener('visibilitychange', restart);
   restart();
@@ -25,7 +28,13 @@ function startStatusPolling({ onStatus }) {
     if (currentRequest !== request) return;
 
     nextPoll = setTimeout(poll, POLL_PAUSE_MS);
-    if (status) onStatus(status);
+    if (status) {
+      failuresInRow = 0;
+      onStatus(status);
+    } else {
+      failuresInRow += 1;
+      if (failuresInRow === FAILURES_UNTIL_SILENCE) onSilence();
+    }
   }
 }
 

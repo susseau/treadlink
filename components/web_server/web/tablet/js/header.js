@@ -10,8 +10,8 @@ const STATE_NAMES = {
   problem: 'brak połączenia',
 };
 
-// connections is empty until the first status arrives
-function Header({ connections, theme, onToggleTheme }) {
+// connections is empty until the first status arrives, and has only wifi when no status ever came
+function Header({ connections, theme, onToggleTheme, clock }) {
   const shown = INDICATORS.filter(({ device }) => device in connections);
   return html`
     <header class="header">
@@ -21,7 +21,10 @@ function Header({ connections, theme, onToggleTheme }) {
           ${shown.map(({ device, name, Icon }) => html`
             <${Indicator} key=${device} name=${name} Icon=${Icon} state=${connections[device]} />`)}
         </div>
-        <${ThemeSwitch} theme=${theme} onToggle=${onToggleTheme} />
+        <div class="theme-and-clock">
+          <${ThemeSwitch} theme=${theme} onToggle=${onToggleTheme} />
+          <div class="clock">${clock}</div>
+        </div>
       </div>
     </header>`;
 }
