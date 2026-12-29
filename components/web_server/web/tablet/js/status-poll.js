@@ -8,7 +8,7 @@ const WIFI_STATES = Object.keys(WIFI_CONNECTIONS);
 function startStatusPolling({ onStatus, onSilence }) {
   let nextPoll;
   let currentRequest;
-  let failuresInRow = 0;
+  const reportOutcome = createOutcomeReporter({ onStatus, onSilence });
 
   document.addEventListener('visibilitychange', restart);
   restart();
@@ -28,14 +28,23 @@ function startStatusPolling({ onStatus, onSilence }) {
     if (currentRequest !== request) return;
 
     nextPoll = setTimeout(poll, POLL_PAUSE_MS);
+    reportOutcome(status);
+  }
+}
+
+// The returned function takes the status of each finished request, or null for a failed one
+function createOutcomeReporter({ onStatus, onSilence }) {
+  let failuresInRow = 0;
+
+  return (status) => {
     if (status) {
       failuresInRow = 0;
       onStatus(status);
-    } else {
-      failuresInRow += 1;
-      if (failuresInRow === FAILURES_UNTIL_SILENCE) onSilence();
+      return;
     }
-  }
+    failuresInRow += 1;
+    if (failuresInRow === FAILURES_UNTIL_SILENCE) onSilence();
+  };
 }
 
 // Returns null when the request fails, because the page then keeps the last status
