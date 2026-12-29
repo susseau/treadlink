@@ -1,0 +1,48 @@
+# Próba naprawy: powtórzony cel wysłany raz, bez wartości pośredniej ze skryptu (2026-12-29, firmware 0.1.36-ga2beb6c)
+   0.0 czekam: bieżnia połączona, sterowanie przyznane, pas stoi
+   0.2 jest: bieżnia połączona, sterowanie przyznane, pas stoi (v=0, nachylenie=0)
+   0.3 firmware 0.1.36-ga2beb6c
+   0.4 -> {'action': 'set_incline', 'incline_pct': 1} {"status":"ok"}
+   1.4 -> {'action': 'set_speed', 'speed_kmh': 2.0} {"status":"ok"}
+  16.4 MOŻNA STARTOWAĆ PAS
+  16.4 czekam: pas ruszył
+  28.1 jest: pas ruszył (v=1.6, nachylenie=0)
+  34.3 prędkości przy ruszaniu: [1.6]
+  34.5 przed 1. ponownie nachylenie 1%: incline_pct=0
+  34.6 -> {'action': 'set_incline', 'incline_pct': 1} {"status":"ok"}
+  36.2 WYNIK 1. ponownie nachylenie 1%: WESZŁO po 1.6 s
+  36.3 przed 2. ponownie prędkość 2,0: speed_kmh=1.6
+  36.4 -> {'action': 'set_speed', 'speed_kmh': 2.0} {"status":"ok"}
+  38.7 WYNIK 2. ponownie prędkość 2,0: WESZŁO po 2.3 s
+  38.8 -> {'action': 'set_speed', 'speed_kmh': 1.6} {"status":"ok"}
+  38.9 -> {'action': 'set_incline', 'incline_pct': 0} {"status":"ok"}
+  38.9 czekam: 1,6 km/h i 0%
+  40.2 jest: 1,6 km/h i 0% (v=1.6, nachylenie=0)
+  40.2 USTAW NA KONSOLI 2,5 km/h
+  40.2 czekam: 2,5 km/h z konsoli
+  51.4 jest: 2,5 km/h z konsoli (v=2.5, nachylenie=0)
+  51.6 przed 3. prędkość 1,6 po zmianie na konsoli: speed_kmh=2.5
+  51.7 -> {'action': 'set_speed', 'speed_kmh': 1.6} {"status":"ok"}
+  53.4 WYNIK 3. prędkość 1,6 po zmianie na konsoli: WESZŁO po 1.8 s
+  53.4 USTAW NA KONSOLI nachylenie 1%
+  53.4 czekam: nachylenie 1% z konsoli
+  62.8 jest: nachylenie 1% z konsoli (v=1.6, nachylenie=1)
+  62.9 przed 4. nachylenie 0% po zmianie na konsoli: incline_pct=1
+  63.0 -> {'action': 'set_incline', 'incline_pct': 0} {"status":"ok"}
+  65.0 WYNIK 4. nachylenie 0% po zmianie na konsoli: WESZŁO po 2.0 s
+  65.2 przed 5. nowa prędkość 2,0: speed_kmh=1.6
+  65.3 -> {'action': 'set_speed', 'speed_kmh': 2.0} {"status":"ok"}
+  66.5 WYNIK 5. nowa prędkość 2,0: WESZŁO po 1.2 s
+  66.6 przed 6. nowa prędkość 1,6: speed_kmh=2
+  66.7 -> {'action': 'set_speed', 'speed_kmh': 1.6} {"status":"ok"}
+  68.2 WYNIK 6. nowa prędkość 1,6: WESZŁO po 1.4 s
+  68.2 KONIEC: zatrzymaj pas z konsoli
+
+# Log urządzenia (GET /api/log) po próbie, tylko ostrzeżenia z czasu próby
+W Treadmill rejected [03 0A 00]: [80 03 04 00 00]
+W Bieżnia nie przyjęła prędkości 2.0 km/h
+W Treadmill rejected [03 0A 00]: [80 03 04 00 00]
+W Treadmill rejected [03 00 00]: [80 03 04 0A 00]
+W Treadmill rejected [03 00 00]: [80 03 04 0A 00]
+# Na nachylenie bieżnia odpowiada 80 03 04 („nie udało się”), a w biegu i tak je ustawia (przypadki 1 i 4).
+# Ostrzeżenie o prędkości 2.0 dotyczy komendy wysłanej przy stojącym pasie, przed startem.

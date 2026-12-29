@@ -208,10 +208,10 @@ ftms_cp_status_t ftms_cmd_control_status(void)
     return status;
 }
 
-void ftms_cmd_on_telemetry(float speed_kmh, bool belt_stopped)
+void ftms_cmd_on_telemetry(const cmdq_telemetry_t *telemetry)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    cmdq_on_telemetry(&s_queue, speed_kmh, belt_stopped);
+    cmdq_on_telemetry(&s_queue, telemetry);
     xSemaphoreGive(s_mutex);
 }
 
