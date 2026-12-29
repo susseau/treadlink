@@ -368,6 +368,48 @@ test('godzina zmienia się bez odpowiedzi urządzenia', async () => {
   assert.deepEqual(clocks, { before: ['18:42'], after: ['18:43'] });
 });
 
+test('zegar rysuje pasek tylko po zmianie godziny', async () => {
+  const drawCounts = await openPage(['error'], async (page) => {
+    // Only the second failure in a row redraws the header, so later draws come from the clock
+    await page.reply(2);
+    page.setClock('18:42');
+    await page.wait(1100);
+    const originalHeader = page.window.Header;
+    let drawCount = 0;
+    page.window.Header = (props) => {
+      drawCount += 1;
+      return originalHeader(props);
+    };
+    await page.wait(2500);
+    const inSameMinute = drawCount;
+    page.setClock('18:43');
+    await page.wait(1100);
+    return { inSameMinute, afterMinuteChange: drawCount };
+  });
+  assert.deepEqual(drawCounts, { inSameMinute: 0, afterMinuteChange: 1 });
+});
+
+test('błąd rysowania nie zatrzymuje zegara', async () => {
+  const result = await openPage(['error'], async (page) => {
+    // Only the second failure in a row redraws the header, so later draws come from the clock
+    await page.reply(2);
+    page.setClock('18:42');
+    await page.wait(1100);
+    const originalHeader = page.window.Header;
+    page.window.Header = () => {
+      throw new Error('drawing failed');
+    };
+    page.setClock('18:43');
+    await page.wait(1100);
+    const errorCount = page.errors.length;
+    page.window.Header = originalHeader;
+    page.setClock('18:44');
+    await page.wait(1100);
+    return { errorCount, clocks: page.window.readClocks() };
+  });
+  assert.deepEqual(result, { errorCount: 1, clocks: ['18:44'] });
+});
+
 test('przekreślenie Wi-Fi dopiero po drugim nieudanym pytaniu', async () => {
   const indicators = await indicatorsAfterEach([WITHOUT_WATCH, 'error', 'error']);
   assert.deepEqual(indicators, [
