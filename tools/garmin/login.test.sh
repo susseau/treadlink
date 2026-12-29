@@ -168,7 +168,7 @@ test_no_data_directory() {
   rm -r "$NAS_DATA"
   run_login
   check "no data directory: exit 1" exit_code_is 1
-  check "no data directory: names the deploy command" error_has "tools/garmin/deploy.sh"
+  check "no data directory: says to deploy first" error_has "deploy garmin-sync first"
   check "no data directory: no login, nothing written" \
     failed_without_calls '^go |^ssh .*token\.json'
 }
