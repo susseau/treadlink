@@ -12,6 +12,8 @@ const CONNECTED = {
   garmin_connected: true,
 };
 const WITHOUT_WATCH = { ...CONNECTED, garmin_connected: false };
+const TREADMILL_CONNECTING = { ...CONNECTED, treadmill_connected: false, reconnecting: true };
+const WITHOUT_TREADMILL = { ...CONNECTED, treadmill_connected: false };
 
 const ICON_ONLY = { hasIcon: true, text: '', crossedOut: false };
 const ALL_ICONS_ONLY = [
@@ -53,6 +55,41 @@ test('bieżnia w trakcie łączenia ma nazwę bez przekreślenia', async () => {
 
 test('rozłączony zegarek jest przekreślony i nazwany', async () => {
   assert.deepEqual(await indicatorsFor(WITHOUT_WATCH), WATCH_CROSSED_OUT);
+});
+
+test('etykieta wskaźnika podaje nazwę i stan', async () => {
+  const replies = [CONNECTED, TREADMILL_CONNECTING, WITHOUT_TREADMILL];
+  const labels = await openPage(replies, async (page) => {
+    const labelsByReply = [];
+    for (const number of [1, 2, 3]) {
+      await page.reply(number);
+      labelsByReply.push(page.window.readLabels());
+    }
+    return labelsByReply;
+  });
+  assert.deepEqual(labels, [
+    ['Wi-Fi: połączone', 'Bieżnia: połączone', 'Zegarek: połączone'],
+    ['Wi-Fi: połączone', 'Bieżnia: łączenie', 'Zegarek: połączone'],
+    ['Wi-Fi: połączone', 'Bieżnia: brak połączenia', 'Zegarek: połączone'],
+  ]);
+});
+
+test('tylko wskaźnik problemu ma kolor ostrzeżenia', async () => {
+  const replies = [CONNECTED, TREADMILL_CONNECTING, WITHOUT_TREADMILL];
+  const colors = await openPage(replies, async (page) => {
+    const colorsByReply = [];
+    for (const number of [1, 2, 3]) {
+      await page.reply(number);
+      colorsByReply.push(page.window.readColors());
+    }
+    return colorsByReply;
+  });
+  const muted = 'rgb(83, 97, 102)';
+  assert.deepEqual(colors, [
+    [muted, muted, muted],
+    [muted, muted, muted],
+    [muted, 'rgb(143, 86, 0)', muted],
+  ]);
 });
 
 test('Wi-Fi według stanu sieci', async () => {
@@ -144,6 +181,16 @@ test('pytanie bez odpowiedzi jest przerwane po 3 s', async () => {
   const duration = firstRequest.endedAt - firstRequest.startedAt;
   assert.ok(Math.abs(duration - 3000) <= 100, `the first request took ${duration} ms`);
   assert.deepEqual(indicators, ALL_ICONS_ONLY);
+});
+
+test('do pierwszej odpowiedzi wskaźników nie ma', async () => {
+  const result = await openPage(['hang', CONNECTED], async (page) => {
+    await page.reply(1);
+    const before = page.window.readIndicators();
+    await page.reply(2);
+    return { before, after: page.window.readIndicators() };
+  });
+  assert.deepEqual(result, { before: [], after: ALL_ICONS_ONLY });
 });
 
 test('ukryta karta przerywa pytanie i nie pyta', async () => {
@@ -244,10 +291,19 @@ function installIndicatorReader() {
   const NAMES = ['Wi-Fi', 'Bieżnia', 'Zegarek'];
   const CROSS_OUT_PATH = 'M3 3l22 22';
 
-  window.readIndicators = () => NAMES.flatMap((name) =>
-    [...document.querySelectorAll(`[aria-label^="${name}"]`)]
-      .filter(isVisible)
-      .map((element) => describeIndicator(name, element)));
+  window.readIndicators = () => visibleIndicators()
+    .map(({ name, element }) => describeIndicator(name, element));
+  window.readLabels = () => visibleIndicators()
+    .map(({ element }) => element.getAttribute('aria-label'));
+  window.readColors = () => visibleIndicators()
+    .map(({ element }) => getComputedStyle(element).color);
+
+  function visibleIndicators() {
+    return NAMES.flatMap((name) =>
+      [...document.querySelectorAll(`[aria-label^="${name}"]`)]
+        .filter(isVisible)
+        .map((element) => ({ name, element })));
+  }
 
   function describeIndicator(name, element) {
     const shapes = [...element.querySelectorAll('svg *')].filter(isVisible);
