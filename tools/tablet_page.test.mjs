@@ -290,6 +290,23 @@ test('przełącznik zmienia motyw w obie strony', async () => {
   assert.deepEqual(backgrounds, [DARK_BACKGROUND, LIGHT_BACKGROUND]);
 });
 
+test('etykieta i ikona przełącznika zmieniają się od razu po kliknięciu', async () => {
+  const switches = await openThemedPage({}, async (page) => {
+    await page.reply(1);
+    // No further reply is awaited, because the next status would redraw the switch by itself
+    const atStart = page.window.readThemeSwitch();
+    page.window.clickThemeSwitch();
+    const afterFirstClick = page.window.readThemeSwitch();
+    page.window.clickThemeSwitch();
+    return [atStart, afterFirstClick, page.window.readThemeSwitch()];
+  });
+  assert.deepEqual(switches, [
+    { label: 'Włącz ciemny motyw', icons: ['moon'] },
+    { label: 'Włącz jasny motyw', icons: ['sun'] },
+    { label: 'Włącz ciemny motyw', icons: ['moon'] },
+  ]);
+});
+
 test('wybór zostaje po odświeżeniu', async () => {
   const background = await openThemedPage({}, async (page) => {
     await page.reply(1);
@@ -360,12 +377,24 @@ function assertGapsAtLeast(requests, minimumMs) {
 
 // Runs in the page before its scripts, like installIndicatorReader
 function installThemeControls() {
+  // Each selector matches a shape that only this icon has
+  const ICON_SHAPES = { moon: 'svg path[d^="M20.985 12.486"]', sun: 'svg circle[r="4"]' };
+
   window.readBackground = () => getComputedStyle(document.body).backgroundColor;
-  window.clickThemeSwitch = () => {
+  window.clickThemeSwitch = () => findThemeSwitch().click();
+  window.readThemeSwitch = () => {
+    const themeSwitch = findThemeSwitch();
+    return {
+      label: themeSwitch.getAttribute('aria-label'),
+      icons: Object.keys(ICON_SHAPES).filter((icon) => themeSwitch.querySelector(ICON_SHAPES[icon])),
+    };
+  };
+
+  function findThemeSwitch() {
     const themeSwitch = document.querySelector('button[aria-label$=" motyw"]');
     if (!themeSwitch) throw new Error('The page has no theme switch');
-    themeSwitch.click();
-  };
+    return themeSwitch;
+  }
 }
 
 // Runs in the page before its scripts, so it can use only the browser. Scenarios run in the browser
