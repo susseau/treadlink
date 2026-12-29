@@ -1,6 +1,6 @@
 const POLL_PAUSE_MS = 1000;
 const REQUEST_TIMEOUT_MS = 3000;
-const WIFI_STATES = ['connected', 'connecting', 'ap', 'ap_fallback'];
+const WIFI_STATES = Object.keys(WIFI_CONNECTIONS);
 
 // Asks for the status while the tab is visible, one request at a time
 function startStatusPolling({ onStatus }) {
