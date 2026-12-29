@@ -28,6 +28,9 @@ const WATCH_CROSSED_OUT = [
   { name: 'Zegarek', hasIcon: true, text: 'Zegarek', crossedOut: true },
 ];
 
+const LIGHT_BACKGROUND = 'rgb(241, 244, 244)';
+const DARK_BACKGROUND = 'rgb(15, 21, 23)';
+
 test('połączone urządzenia to same ikony', async () => {
   assert.deepEqual(await indicatorsFor(CONNECTED), ALL_ICONS_ONLY);
 });
@@ -266,6 +269,60 @@ test('błąd rysowania nie zatrzymuje odpytywania', async () => {
   assert.deepEqual(indicators, WATCH_CROSSED_OUT);
 });
 
+test('pierwsze wejście jest w jasnym motywie', async () => {
+  for (const prefersDark of [false, true]) {
+    const background = await openThemedPage({ prefersDark }, async (page) => {
+      await page.reply(1);
+      return page.window.readBackground();
+    });
+    assert.equal(background, LIGHT_BACKGROUND, `prefersDark: ${prefersDark}`);
+  }
+});
+
+test('przełącznik zmienia motyw w obie strony', async () => {
+  const backgrounds = await openThemedPage({}, async (page) => {
+    await page.reply(1);
+    page.window.clickThemeSwitch();
+    const afterFirstClick = page.window.readBackground();
+    page.window.clickThemeSwitch();
+    return [afterFirstClick, page.window.readBackground()];
+  });
+  assert.deepEqual(backgrounds, [DARK_BACKGROUND, LIGHT_BACKGROUND]);
+});
+
+test('wybór zostaje po odświeżeniu', async () => {
+  const background = await openThemedPage({}, async (page) => {
+    await page.reply(1);
+    page.window.clickThemeSwitch();
+    await page.reload();
+    await page.reply(1);
+    return page.window.readBackground();
+  });
+  assert.equal(background, DARK_BACKGROUND);
+});
+
+test('motyw jest ustawiony przed skryptem strony', async () => {
+  const saveDarkTheme = () => localStorage.setItem('treadlink-tablet-theme', 'dark');
+  const options = { prepareStorage: saveDarkTheme, missingFiles: ['tablet.js'] };
+  const background = await openThemedPage(options, (page) => page.window.readBackground());
+  assert.equal(background, DARK_BACKGROUND);
+});
+
+test('zablokowany localStorage nie psuje przełącznika', async () => {
+  const blockStorage = () => Object.defineProperty(window, 'localStorage', {
+    get() {
+      throw new DOMException('The test blocks localStorage', 'SecurityError');
+    },
+  });
+  const backgrounds = await openThemedPage({ prepareStorage: blockStorage }, async (page) => {
+    await page.reply(1);
+    const atStart = page.window.readBackground();
+    page.window.clickThemeSwitch();
+    return [atStart, page.window.readBackground()];
+  });
+  assert.deepEqual(backgrounds, [LIGHT_BACKGROUND, DARK_BACKGROUND]);
+});
+
 test('błąd scenariusza dociera do testu z przyczyną', async () => {
   const throwAtOnce = () => {
     throw new Error('thrown at once');
@@ -286,6 +343,12 @@ function openPage(replies, runScenario) {
   return withTabletPage({ replies, beforeLoad: installIndicatorReader }, runScenario);
 }
 
+function openThemedPage({ prepareStorage = () => {}, ...options }, runScenario) {
+  // The harness puts beforeLoad into the page as source code, so two functions are joined as text
+  const beforeLoad = `() => { (${prepareStorage})(); (${installThemeControls})(); }`;
+  return withTabletPage({ replies: [CONNECTED], beforeLoad, ...options }, runScenario);
+}
+
 function assertGapsAtLeast(requests, minimumMs) {
   requests.slice(1).forEach((request, index) => {
     const previous = requests[index];
@@ -293,6 +356,16 @@ function assertGapsAtLeast(requests, minimumMs) {
     const gap = request.startedAt - previous.endedAt;
     assert.ok(gap >= minimumMs, `request ${index + 2} started ${gap} ms after the previous one ended`);
   });
+}
+
+// Runs in the page before its scripts, like installIndicatorReader
+function installThemeControls() {
+  window.readBackground = () => getComputedStyle(document.body).backgroundColor;
+  window.clickThemeSwitch = () => {
+    const themeSwitch = document.querySelector('button[aria-label$=" motyw"]');
+    if (!themeSwitch) throw new Error('The page has no theme switch');
+    themeSwitch.click();
+  };
 }
 
 // Runs in the page before its scripts, so it can use only the browser. Scenarios run in the browser
