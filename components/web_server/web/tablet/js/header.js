@@ -11,14 +11,17 @@ const STATE_NAMES = {
 };
 
 // connections is empty until the first status arrives
-function Header({ connections }) {
+function Header({ connections, theme, onToggleTheme }) {
   const shown = INDICATORS.filter(({ device }) => device in connections);
   return html`
     <header class="header">
       <h1 class="header-title">Trening na dziś</h1>
-      <div class="indicators">
-        ${shown.map(({ device, name, Icon }) => html`
-          <${Indicator} key=${device} name=${name} Icon=${Icon} state=${connections[device]} />`)}
+      <div class="header-side">
+        <div class="indicators">
+          ${shown.map(({ device, name, Icon }) => html`
+            <${Indicator} key=${device} name=${name} Icon=${Icon} state=${connections[device]} />`)}
+        </div>
+        <${ThemeSwitch} theme=${theme} onToggle=${onToggleTheme} />
       </div>
     </header>`;
 }
@@ -34,4 +37,17 @@ function Indicator({ name, Icon, state }) {
       <${IconBox} isCrossedOut=${isProblem}><${Icon} /><//>
       ${state !== 'ok' && html`<span>${name}</span>`}
     </div>`;
+}
+
+function ThemeSwitch({ theme, onToggle }) {
+  const isDark = theme === 'dark';
+  return html`
+    <button
+      type="button"
+      class="theme-switch"
+      aria-label=${isDark ? 'Włącz jasny motyw' : 'Włącz ciemny motyw'}
+      onClick=${onToggle}
+    >
+      <${isDark ? SunIcon : MoonIcon} />
+    </button>`;
 }

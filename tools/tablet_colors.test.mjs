@@ -69,6 +69,7 @@ test('kolor wpisany na sztywno jest zgłoszony', async () => {
     ['js/x.js', "element.style.border = '1px solid #fff';"],
     ['js/x.js', "element.style.border = '1px solid rgb(1,2,3)';"],
     ['x.html', '<style>a { color: red; }</style>'],
+    ['x.html', "<script>element.style.color = 'red';</script>"],
   ];
   for (const [path, secondLine] of samples) {
     const found = await findColorsInSample(path, secondLine);
@@ -84,6 +85,7 @@ test('dozwolony zapis przechodzi', async () => {
     ['x.html', '<p>red and white</p>'],
     ['js/x.js', 'html`<path fill="none" stroke="currentColor" />`;'],
     ['js/x.js', "const red = 'red and white';"],
+    ['x.html', "<script>const red = 'red and white';</script>"],
   ];
   for (const [path, secondLine] of samples) {
     assert.deepEqual(await findColorsInSample(path, secondLine), [], `${path}: ${secondLine}`);

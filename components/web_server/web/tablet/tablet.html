@@ -5,6 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TreadLink</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script>
+// Runs before the stylesheets, so the page never flashes in the other theme.
+// js/theme.js saves the choice under the same key.
+{
+  let savedTheme;
+  try {
+    savedTheme = localStorage.getItem('treadlink-tablet-theme');
+  } catch (error) {
+    // Blocked storage must not stop the page, it only starts in the light theme
+    console.warn('Tablet theme not restored', error);
+  }
+  document.documentElement.dataset.theme = savedTheme === 'dark' ? 'dark' : 'light';
+}
+</script>
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="tablet.css">
 </head>
