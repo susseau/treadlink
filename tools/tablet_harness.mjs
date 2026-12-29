@@ -81,7 +81,7 @@ function readResult(dom) {
   const match = dom.match(/<script type="application\/json" id="result">([^<]+)<\/script>/);
   if (!match) throw new Error(`The scenario did not finish within ${VIRTUAL_TIME_MS} ms of page time`);
   const { value, error } = JSON.parse(match[1]);
-  if (error) throw new Error(`The scenario failed in the page: ${error}`);
+  if (error !== undefined) throw new Error(`The scenario failed in the page: ${error}`);
   return value;
 }
 
@@ -107,7 +107,7 @@ function scenarioPage(runScenario) {
 <meta charset="UTF-8">
 <iframe src="/tablet" style="width:1024px;height:640px;border:0"></iframe>
 <script type="application/json" id="result"></script>
-<script>${[playScenario, scenarioInterface, nextLoad, wait].join('\n')}
+<script>${[playScenario, scenarioResult, scenarioInterface, nextLoad, wait].join('\n')}
 playScenario(${runScenario});</script>`;
 }
 
@@ -195,11 +195,18 @@ function recordErrors() {
 async function playScenario(runScenario) {
   const frame = document.querySelector('iframe');
   await nextLoad(frame);
-  const result = await runScenario(scenarioInterface(frame))
-    .then((value) => ({ value }), (error) => ({ error: error.stack }));
+  const result = await scenarioResult(runScenario, scenarioInterface(frame));
   document.getElementById('result').textContent = JSON.stringify(result).replaceAll('<', '\\u003c');
   // Chrome would otherwise keep the page polling until the virtual time runs out
   frame.remove();
+}
+
+async function scenarioResult(runScenario, page) {
+  try {
+    return { value: await runScenario(page) };
+  } catch (error) {
+    return { error: String(error?.stack ?? error) };
+  }
 }
 
 function scenarioInterface(frame) {

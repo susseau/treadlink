@@ -1,5 +1,6 @@
 // Proves the behavior of the tablet page in components/web_server/web/tablet in a headless Chrome
-// with a substituted /api/status. The harness removes its temporary directory after each page.
+// with a substituted /api/status, and that a failing scenario reports its cause. The harness removes its
+// temporary directory after each page.
 // Run: node --test tools/tablet_page.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -263,6 +264,15 @@ test('błąd rysowania nie zatrzymuje odpytywania', async () => {
   });
   assert.equal(errorCount, 1);
   assert.deepEqual(indicators, WATCH_CROSSED_OUT);
+});
+
+test('błąd scenariusza dociera do testu z przyczyną', async () => {
+  const throwAtOnce = () => {
+    throw new Error('thrown at once');
+  };
+  const rejectWithText = () => Promise.reject('rejected without an Error');
+  await assert.rejects(openPage([CONNECTED], throwAtOnce), /thrown at once/);
+  await assert.rejects(openPage([CONNECTED], rejectWithText), /rejected without an Error/);
 });
 
 function indicatorsFor(status) {
