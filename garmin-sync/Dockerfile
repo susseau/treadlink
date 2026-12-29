@@ -1,4 +1,4 @@
-# Built by tools/garmin/deploy.sh, which passes VERSION
+# Built by aby deploy, which passes VERSION
 FROM docker.io/library/golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod ./

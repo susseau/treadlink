@@ -27,7 +27,7 @@ main() {
 require_nas() {
   require_nas_connection
   nas "test -d $DATA_DIR" ||
-    fail "no $DATA_DIR on $NAS_HOST; run tools/garmin/deploy.sh first"
+    fail "no $DATA_DIR on $NAS_HOST; deploy garmin-sync first, as README describes"
 }
 
 # The rename is a separate command: when the connection breaks, cat on the NAS still

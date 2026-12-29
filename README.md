@@ -218,19 +218,40 @@ Then edit `garmin-sync.env` on the NAS: `PANEL_ORIGINS` lists every address you
 open the panel at, exactly as in the browser's address bar. Other pages cannot
 read the workout.
 
-Commit your changes and deploy:
+The deployment is configured by the `deploy` section of `.aby/settings.json` and run by `aby`,
+a private tool of the author. From an up-to-date `main`:
 
 ```bash
-tools/garmin/deploy.sh
+~/projects/aby/src/aby deploy
 ```
 
-The script connects to `ds220`; set `NAS_HOST` for another ssh host. It builds
-the image, sends it to the NAS, starts it and succeeds once the service reports
-the new version. It never touches the saved Garmin token in `data/`. The
-service starts again by itself after the NAS restarts.
+It connects to `ds220`; set `NAS_HOST` for another ssh host. It builds the image, sends it to the
+NAS, starts it and succeeds once the service reports the new version. It never touches the saved
+Garmin token in `data/`. When nothing in `garmin-sync/` changed, it does nothing.
 
-To change the panel addresses, edit `garmin-sync.env` on the NAS and run
-`tools/garmin/deploy.sh` again.
+Without `aby`, run the same steps by hand:
+
+```bash
+version="$(cat VERSION)-$(git rev-parse --short HEAD)"
+image="localhost/garmin-sync:$version"
+dir=/volume2/docker/garmin-sync
+docker=/usr/local/bin/docker
+podman build --platform linux/amd64 --build-arg "VERSION=$version" -t "$image" garmin-sync &&
+  podman save "$image" | ssh ds220 "$docker load" &&
+  ssh ds220 "mkdir -p $dir/data && chmod 700 $dir/data" &&
+  ssh ds220 "cat > $dir/compose.yaml" < garmin-sync/deploy/compose.yaml &&
+  echo "GARMIN_SYNC_VERSION=$version" | ssh ds220 "cat > $dir/.env" &&
+  ssh ds220 "cd $dir && $docker compose up -d"
+```
+
+The service starts again by itself after the NAS restarts.
+
+To change the panel addresses, edit `garmin-sync.env` on the NAS and restart the service with the
+new file:
+
+```bash
+ssh ds220 'cd /volume2/docker/garmin-sync && /usr/local/bin/docker compose up -d'
+```
 
 ### Proxy
 
@@ -450,7 +471,7 @@ garmin-sync/             # Go service for a NAS: today's Garmin Coach run as ste
 test/                    # Native PC tests: pio test -e native
 tools/
 ├── flash/               # Build and flash over USB or Wi-Fi (OTA), with tests
-├── garmin/              # Deploys garmin-sync to a NAS and signs in to Garmin, with tests
+├── garmin/              # Signs in to Garmin and stores the token on the NAS, with tests
 ├── tablet-probe/        # Treadmill probe and trial pages with their server
 ├── panel_gzip.py        # Bundles and gzips the web UI before every pio run build
 ├── panel_bundle.py      # Joins the panel scripts listed in app.js.list
