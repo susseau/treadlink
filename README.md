@@ -35,7 +35,7 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 - **Treadmill control** — set speed, incline, start/stop via FTMS Control
   Point from the web UI
 - **WiFi web UI** — responsive single-page interface for configuration and
-  live data
+  live data. The tablet page is at /tablet; the old panel stays at /.
 - **Speed unit support** — km/h and mph throughout
 - **Simulated data** — diagnostics mode to test Garmin integration without a treadmill
 - **Status LED** — blink patterns indicate connection state
@@ -476,6 +476,9 @@ tools/
 ├── panel_gzip.py        # Bundles and gzips the web UI before every pio run build
 ├── panel_bundle.py      # Joins the panel scripts listed in app.js.list
 ├── panel_size.test.mjs  # Fails when a panel file exceeds 500 lines
+├── headless_chrome.mjs  # Runs a page in a headless Chrome for the tests
+├── tablet_harness.mjs   # Opens the tablet page in Chrome with a substituted status
+├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
 ├── cmake_reconfigure.py # Forces a CMake reconfigure after component CMake changes
 ├── cmake_cache_guard.py # Decides whether the CMake cache is stale
 └── cmake_cache_guard_test.py # Tests: python3 tools/cmake_cache_guard_test.py

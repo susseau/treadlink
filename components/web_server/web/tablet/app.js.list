@@ -1,0 +1,7 @@
+vendor/preact.umd.js
+vendor/htm.umd.js
+js/icons.js
+js/connections.js
+js/header.js
+js/status-poll.js
+js/app.js

@@ -1,0 +1,39 @@
+body {
+  margin: 0;
+  background: var(--bg);
+  font-family: sans-serif;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  /* Padding, because a top margin would move the body down with it */
+  padding: 8px 32px 0;
+}
+
+.header-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.indicators {
+  display: flex;
+  gap: 22px;
+}
+
+.indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.indicator-problem {
+  color: var(--warn);
+}
