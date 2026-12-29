@@ -15,6 +15,12 @@ const CONNECTED = {
 const WITHOUT_WATCH = { ...CONNECTED, garmin_connected: false };
 const TREADMILL_CONNECTING = { ...CONNECTED, treadmill_connected: false, reconnecting: true };
 const WITHOUT_TREADMILL = { ...CONNECTED, treadmill_connected: false };
+const ALL_PROBLEMS = {
+  wifi_state: 'ap_fallback',
+  treadmill_connected: false,
+  reconnecting: false,
+  garmin_connected: false,
+};
 
 const ICON_ONLY = { hasIcon: true, text: '', crossedOut: false };
 const ALL_ICONS_ONLY = [
@@ -26,6 +32,11 @@ const WATCH_CROSSED_OUT = [
   { name: 'Wi-Fi', ...ICON_ONLY },
   { name: 'Bieżnia', ...ICON_ONLY },
   { name: 'Zegarek', hasIcon: true, text: 'Zegarek', crossedOut: true },
+];
+const WIFI_CROSSED_OUT = [
+  { name: 'Wi-Fi', hasIcon: true, text: 'Wi-Fi', crossedOut: true },
+  { name: 'Bieżnia', ...ICON_ONLY },
+  { name: 'Zegarek', ...ICON_ONLY },
 ];
 
 const LIGHT_BACKGROUND = 'rgb(241, 244, 244)';
@@ -133,13 +144,7 @@ test('zmiana stanu widoczna bez odświeżania', async () => {
 });
 
 test('pasek mieści się w oknie 1024 × 640', async () => {
-  const allProblems = {
-    wifi_state: 'ap_fallback',
-    treadmill_connected: false,
-    reconnecting: false,
-    garmin_connected: false,
-  };
-  const { width, height, scrollWidth, texts } = await openPage([allProblems], async (page) => {
+  const { width, height, scrollWidth, texts } = await openPage([ALL_PROBLEMS], async (page) => {
     await page.reply(1);
     return {
       width: page.window.innerWidth,
@@ -340,6 +345,111 @@ test('zablokowany localStorage nie psuje przełącznika', async () => {
   assert.deepEqual(backgrounds, [LIGHT_BACKGROUND, DARK_BACKGROUND]);
 });
 
+test('pasek pokazuje godzinę', async () => {
+  const clocks = await openPage([CONNECTED], async (page) => {
+    page.setClock('07:05');
+    await page.wait(1100);
+    return page.window.readClocks();
+  });
+  assert.deepEqual(clocks, ['07:05']);
+});
+
+test('godzina zmienia się bez odpowiedzi urządzenia', async () => {
+  const clocks = await openPage(['error'], async (page) => {
+    // The second failure redraws the header, so the clock is read only after it
+    await page.reply(2);
+    page.setClock('18:42');
+    await page.wait(1100);
+    const before = page.window.readClocks();
+    page.setClock('18:43');
+    await page.wait(1100);
+    return { before, after: page.window.readClocks() };
+  });
+  assert.deepEqual(clocks, { before: ['18:42'], after: ['18:43'] });
+});
+
+test('przekreślenie Wi-Fi dopiero po drugim nieudanym pytaniu', async () => {
+  const indicators = await indicatorsAfterEach([WITHOUT_WATCH, 'error', 'error']);
+  assert.deepEqual(indicators, [
+    WATCH_CROSSED_OUT,
+    WATCH_CROSSED_OUT,
+    [
+      { name: 'Wi-Fi', hasIcon: true, text: 'Wi-Fi', crossedOut: true },
+      { name: 'Bieżnia', ...ICON_ONLY },
+      { name: 'Zegarek', hasIcon: true, text: 'Zegarek', crossedOut: true },
+    ],
+  ]);
+});
+
+test('każdy rodzaj nieudanego pytania się liczy', async () => {
+  for (const failure of ['offline', 'not-json', 'hang', {}]) {
+    const indicators = await indicatorsAfterEach([CONNECTED, failure, failure]);
+    assert.deepEqual(
+      indicators,
+      [ALL_ICONS_ONLY, ALL_ICONS_ONLY, WIFI_CROSSED_OUT],
+      JSON.stringify(failure),
+    );
+  }
+});
+
+test('powrót danych przywraca wskaźnik i zeruje licznik', async () => {
+  const replies = [CONNECTED, 'error', 'error', CONNECTED, 'error', CONNECTED];
+  assert.deepEqual(await indicatorsAfterEach(replies), [
+    ALL_ICONS_ONLY,
+    ALL_ICONS_ONLY,
+    WIFI_CROSSED_OUT,
+    ALL_ICONS_ONLY,
+    ALL_ICONS_ONLY,
+    ALL_ICONS_ONLY,
+  ]);
+});
+
+test('ukrycie karty nie liczy się jako nieudane pytanie', async () => {
+  const result = await openPage([CONNECTED, 'error', 'hang'], async (page) => {
+    await page.reply(2);
+    await page.wait(1500);
+    const countBeforeHiding = page.requests.length;
+    const endedBeforeHiding = Number.isFinite(page.requests[2]?.endedAt);
+    page.setHidden(true);
+    page.setHidden(false);
+    await page.wait(100);
+    return { countBeforeHiding, endedBeforeHiding, indicators: page.window.readIndicators() };
+  });
+  assert.deepEqual(result, {
+    countBeforeHiding: 3,
+    endedBeforeHiding: false,
+    indicators: ALL_ICONS_ONLY,
+  });
+});
+
+test('brak danych od otwarcia strony', async () => {
+  assert.deepEqual(await indicatorsAfterEach(['error', 'error']), [
+    [],
+    [{ name: 'Wi-Fi', hasIcon: true, text: 'Wi-Fi', crossedOut: true }],
+  ]);
+});
+
+test('pełny pasek mieści się w oknie 1024 × 640', async () => {
+  const { width, height, scrollWidth, parts } = await openPage([ALL_PROBLEMS], async (page) => {
+    page.setClock('18:42');
+    await page.reply(1);
+    await page.wait(1100);
+    return {
+      width: page.window.innerWidth,
+      height: page.window.innerHeight,
+      scrollWidth: page.window.document.documentElement.scrollWidth,
+      parts: page.window.readHeaderParts(),
+    };
+  });
+  assert.deepEqual({ width, height }, { width: 1024, height: 640 });
+  assert.deepEqual(
+    parts.map(({ text }) => text),
+    ['Trening na dziś', 'Wi-Fi', 'Bieżnia', 'Zegarek', 'Włącz ciemny motyw', '18:42'],
+  );
+  assert.ok(scrollWidth <= 1024, `document is ${scrollWidth} px wide`);
+  assertNoOverlap(parts);
+});
+
 test('błąd scenariusza dociera do testu z przyczyną', async () => {
   const throwAtOnce = () => {
     throw new Error('thrown at once');
@@ -356,8 +466,22 @@ function indicatorsFor(status) {
   });
 }
 
+// Returns a list with the indicators shown after each of the replies
+function indicatorsAfterEach(replies) {
+  const readAfterEach = async (page, replyCount) => {
+    const indicatorsByReply = [];
+    for (let number = 1; number <= replyCount; number += 1) {
+      await page.reply(number);
+      indicatorsByReply.push(page.window.readIndicators());
+    }
+    return indicatorsByReply;
+  };
+  // The harness puts the scenario into the page as source code, so the count is joined as text
+  return openPage(replies, `(page) => (${readAfterEach})(page, ${replies.length})`);
+}
+
 function openPage(replies, runScenario) {
-  return withTabletPage({ replies, beforeLoad: installIndicatorReader }, runScenario);
+  return withTabletPage({ replies, beforeLoad: installHeaderReader }, runScenario);
 }
 
 function openThemedPage({ prepareStorage = () => {}, ...options }, runScenario) {
@@ -375,7 +499,17 @@ function assertGapsAtLeast(requests, minimumMs) {
   });
 }
 
-// Runs in the page before its scripts, like installIndicatorReader
+function assertNoOverlap(parts) {
+  parts.forEach((part, index) => {
+    parts.slice(index + 1).forEach((other) => {
+      const isApart = part.right <= other.left || other.right <= part.left
+        || part.bottom <= other.top || other.bottom <= part.top;
+      assert.ok(isApart, `"${part.text}" overlaps "${other.text}"`);
+    });
+  });
+}
+
+// Runs in the page before its scripts, like installHeaderReader
 function installThemeControls() {
   // Each selector matches a shape that only this icon has
   const ICON_SHAPES = { moon: 'svg path[d^="M20.985 12.486"]', sun: 'svg circle[r="4"]' };
@@ -398,10 +532,12 @@ function installThemeControls() {
 }
 
 // Runs in the page before its scripts, so it can use only the browser. Scenarios run in the browser
-// too and cannot reach the functions of this file, so they read the indicators through the window.
-function installIndicatorReader() {
+// too and cannot reach the functions of this file, so they read the header through the window.
+function installHeaderReader() {
   const NAMES = ['Wi-Fi', 'Bieżnia', 'Zegarek'];
   const CROSS_OUT_PATH = 'M3 3l22 22';
+  // Accepts an hour without the leading zero, so that a test shows the wrong text
+  const CLOCK_TEXT = /^\d{1,2}:\d{2}$/;
 
   window.readIndicators = () => visibleIndicators()
     .map(({ name, element }) => describeIndicator(name, element));
@@ -409,6 +545,24 @@ function installIndicatorReader() {
     .map(({ element }) => element.getAttribute('aria-label'));
   window.readColors = () => visibleIndicators()
     .map(({ element }) => getComputedStyle(element).color);
+  window.readClocks = () => visibleTexts(CLOCK_TEXT).map((element) => element.textContent.trim());
+  window.readHeaderParts = () => [
+    ...visibleTexts(/^Trening na dziś$/),
+    ...visibleIndicators().map(({ element }) => element),
+    ...[...document.querySelectorAll('button[aria-label$=" motyw"]')].filter(isVisible),
+    ...visibleTexts(CLOCK_TEXT),
+  ].map(describePart);
+
+  function visibleTexts(pattern) {
+    return [...document.querySelectorAll('body *')].filter((element) =>
+      element.children.length === 0 && pattern.test(element.textContent.trim()) && isVisible(element));
+  }
+
+  function describePart(element) {
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    const text = element.innerText.trim() || element.getAttribute('aria-label');
+    return { text, left, right, top, bottom };
+  }
 
   function visibleIndicators() {
     return NAMES.flatMap((name) =>
