@@ -481,13 +481,23 @@ function indicatorsAfterEach(replies) {
 }
 
 function openPage(replies, runScenario) {
-  return withTabletPage({ replies, beforeLoad: installHeaderReader }, runScenario);
+  const beforeLoad = pageSetup(
+    [visibleIndicators, isVisible, themeSwitches],
+    [installIndicatorReader, installHeaderPartsReader],
+  );
+  return withTabletPage({ replies, beforeLoad }, runScenario);
 }
 
 function openThemedPage({ prepareStorage = () => {}, ...options }, runScenario) {
-  // The harness puts beforeLoad into the page as source code, so two functions are joined as text
-  const beforeLoad = `() => { (${prepareStorage})(); (${installThemeControls})(); }`;
+  const beforeLoad = pageSetup([themeSwitches], [prepareStorage, installThemeControls]);
   return withTabletPage({ replies: [CONNECTED], beforeLoad, ...options }, runScenario);
+}
+
+// The harness puts beforeLoad into the page as source code, so its functions are joined as text.
+// The installers run in the given order and can call the helpers by name.
+function pageSetup(helpers, installers) {
+  const calls = installers.map((install) => `(${install})();`);
+  return `() => { ${[...helpers, ...calls].join('\n')} }`;
 }
 
 function assertGapsAtLeast(requests, minimumMs) {
@@ -509,7 +519,10 @@ function assertNoOverlap(parts) {
   });
 }
 
-// Runs in the page before its scripts, like installHeaderReader
+// The functions from here on run in the page before its scripts, so they can use only the browser and
+// the helpers given to pageSetup. Scenarios run in the browser too and cannot reach the functions of
+// this file, so the installers put the readers and controls on the window.
+
 function installThemeControls() {
   // Each selector matches a shape that only this icon has
   const ICON_SHAPES = { moon: 'svg path[d^="M20.985 12.486"]', sun: 'svg circle[r="4"]' };
@@ -525,19 +538,14 @@ function installThemeControls() {
   };
 
   function findThemeSwitch() {
-    const themeSwitch = document.querySelector('button[aria-label$=" motyw"]');
+    const [themeSwitch] = themeSwitches();
     if (!themeSwitch) throw new Error('The page has no theme switch');
     return themeSwitch;
   }
 }
 
-// Runs in the page before its scripts, so it can use only the browser. Scenarios run in the browser
-// too and cannot reach the functions of this file, so they read the header through the window.
-function installHeaderReader() {
-  const NAMES = ['Wi-Fi', 'Bieżnia', 'Zegarek'];
+function installIndicatorReader() {
   const CROSS_OUT_PATH = 'M3 3l22 22';
-  // Accepts an hour without the leading zero, so that a test shows the wrong text
-  const CLOCK_TEXT = /^\d{1,2}:\d{2}$/;
 
   window.readIndicators = () => visibleIndicators()
     .map(({ name, element }) => describeIndicator(name, element));
@@ -545,11 +553,28 @@ function installHeaderReader() {
     .map(({ element }) => element.getAttribute('aria-label'));
   window.readColors = () => visibleIndicators()
     .map(({ element }) => getComputedStyle(element).color);
+
+  function describeIndicator(name, element) {
+    const shapes = [...element.querySelectorAll('svg *')].filter(isVisible);
+    const crossOuts = shapes.filter((shape) => shape.getAttribute('d') === CROSS_OUT_PATH);
+    return {
+      name,
+      hasIcon: shapes.length > crossOuts.length,
+      text: element.innerText.trim(),
+      crossedOut: crossOuts.length > 0,
+    };
+  }
+}
+
+function installHeaderPartsReader() {
+  // Accepts an hour without the leading zero, so that a test shows the wrong text
+  const CLOCK_TEXT = /^\d{1,2}:\d{2}$/;
+
   window.readClocks = () => visibleTexts(CLOCK_TEXT).map((element) => element.textContent.trim());
   window.readHeaderParts = () => [
     ...visibleTexts(/^Trening na dziś$/),
     ...visibleIndicators().map(({ element }) => element),
-    ...[...document.querySelectorAll('button[aria-label$=" motyw"]')].filter(isVisible),
+    ...themeSwitches().filter(isVisible),
     ...visibleTexts(CLOCK_TEXT),
   ].map(describePart);
 
@@ -563,28 +588,21 @@ function installHeaderReader() {
     const text = element.innerText.trim() || element.getAttribute('aria-label');
     return { text, left, right, top, bottom };
   }
+}
 
-  function visibleIndicators() {
-    return NAMES.flatMap((name) =>
-      [...document.querySelectorAll(`[aria-label^="${name}"]`)]
-        .filter(isVisible)
-        .map((element) => ({ name, element })));
-  }
+function visibleIndicators() {
+  return ['Wi-Fi', 'Bieżnia', 'Zegarek'].flatMap((name) =>
+    [...document.querySelectorAll(`[aria-label^="${name}"]`)]
+      .filter(isVisible)
+      .map((element) => ({ name, element })));
+}
 
-  function describeIndicator(name, element) {
-    const shapes = [...element.querySelectorAll('svg *')].filter(isVisible);
-    const crossOuts = shapes.filter((shape) => shape.getAttribute('d') === CROSS_OUT_PATH);
-    return {
-      name,
-      hasIcon: shapes.length > crossOuts.length,
-      text: element.innerText.trim(),
-      crossedOut: crossOuts.length > 0,
-    };
-  }
+function isVisible(element) {
+  const { width, height } = element.getBoundingClientRect();
+  return width > 0 && height > 0
+    && element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+}
 
-  function isVisible(element) {
-    const { width, height } = element.getBoundingClientRect();
-    return width > 0 && height > 0
-      && element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-  }
+function themeSwitches() {
+  return [...document.querySelectorAll('button[aria-label$=" motyw"]')];
 }
