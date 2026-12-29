@@ -1,0 +1,268 @@
+// Proves the behavior of the tablet page in components/web_server/web/tablet in a headless Chrome
+// with a substituted /api/status. The harness removes its temporary directory after each page.
+// Run: node --test tools/tablet_page.test.mjs (CHROME_BIN replaces google-chrome)
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { withTabletPage } from './tablet_harness.mjs';
+
+const CONNECTED = {
+  wifi_state: 'connected',
+  treadmill_connected: true,
+  reconnecting: false,
+  garmin_connected: true,
+};
+const WITHOUT_WATCH = { ...CONNECTED, garmin_connected: false };
+
+const ICON_ONLY = { hasIcon: true, text: '', crossedOut: false };
+const ALL_ICONS_ONLY = [
+  { name: 'Wi-Fi', ...ICON_ONLY },
+  { name: 'Bieżnia', ...ICON_ONLY },
+  { name: 'Zegarek', ...ICON_ONLY },
+];
+const WATCH_CROSSED_OUT = [
+  { name: 'Wi-Fi', ...ICON_ONLY },
+  { name: 'Bieżnia', ...ICON_ONLY },
+  { name: 'Zegarek', hasIcon: true, text: 'Zegarek', crossedOut: true },
+];
+
+test('połączone urządzenia to same ikony', async () => {
+  assert.deepEqual(await indicatorsFor(CONNECTED), ALL_ICONS_ONLY);
+});
+
+test('rozłączona bieżnia jest przekreślona i nazwana', async () => {
+  const indicators = await indicatorsFor({ ...CONNECTED, treadmill_connected: false });
+  assert.deepEqual(indicators, [
+    { name: 'Wi-Fi', ...ICON_ONLY },
+    { name: 'Bieżnia', hasIcon: true, text: 'Bieżnia', crossedOut: true },
+    { name: 'Zegarek', ...ICON_ONLY },
+  ]);
+});
+
+test('bieżnia w trakcie łączenia ma nazwę bez przekreślenia', async () => {
+  const indicators = await indicatorsFor({
+    ...CONNECTED,
+    treadmill_connected: false,
+    reconnecting: true,
+  });
+  assert.deepEqual(indicators, [
+    { name: 'Wi-Fi', ...ICON_ONLY },
+    { name: 'Bieżnia', hasIcon: true, text: 'Bieżnia', crossedOut: false },
+    { name: 'Zegarek', ...ICON_ONLY },
+  ]);
+});
+
+test('rozłączony zegarek jest przekreślony i nazwany', async () => {
+  assert.deepEqual(await indicatorsFor(WITHOUT_WATCH), WATCH_CROSSED_OUT);
+});
+
+test('Wi-Fi według stanu sieci', async () => {
+  const cases = [
+    { wifiState: 'connected', text: '', crossedOut: false },
+    { wifiState: 'ap', text: '', crossedOut: false },
+    { wifiState: 'connecting', text: 'Wi-Fi', crossedOut: false },
+    { wifiState: 'ap_fallback', text: 'Wi-Fi', crossedOut: true },
+  ];
+  for (const { wifiState, text, crossedOut } of cases) {
+    const indicators = await indicatorsFor({ ...CONNECTED, wifi_state: wifiState });
+    assert.deepEqual(indicators, [
+      { name: 'Wi-Fi', hasIcon: true, text, crossedOut },
+      { name: 'Bieżnia', ...ICON_ONLY },
+      { name: 'Zegarek', ...ICON_ONLY },
+    ], wifiState);
+  }
+});
+
+test('zmiana stanu widoczna bez odświeżania', async () => {
+  const result = await openPage([CONNECTED, WITHOUT_WATCH], async (page) => {
+    await page.reply(1);
+    const before = page.window.readIndicators();
+    page.window.loadedBeforeChange = true;
+    await page.reply(2);
+    return {
+      before,
+      after: page.window.readIndicators(),
+      isSameLoad: page.window.loadedBeforeChange === true,
+    };
+  });
+  assert.deepEqual(result, {
+    before: ALL_ICONS_ONLY,
+    after: WATCH_CROSSED_OUT,
+    isSameLoad: true,
+  });
+});
+
+test('pasek mieści się w oknie 1024 × 640', async () => {
+  const allProblems = {
+    wifi_state: 'ap_fallback',
+    treadmill_connected: false,
+    reconnecting: false,
+    garmin_connected: false,
+  };
+  const { width, height, scrollWidth, texts } = await openPage([allProblems], async (page) => {
+    await page.reply(1);
+    return {
+      width: page.window.innerWidth,
+      height: page.window.innerHeight,
+      scrollWidth: page.window.document.documentElement.scrollWidth,
+      texts: page.window.readIndicators().map(({ text }) => text),
+    };
+  });
+  assert.deepEqual({ width, height }, { width: 1024, height: 640 });
+  assert.deepEqual(texts, ['Wi-Fi', 'Bieżnia', 'Zegarek']);
+  assert.ok(scrollWidth <= 1024, `document is ${scrollWidth} px wide`);
+});
+
+test('tło i tytuł mają kolory motywu', async () => {
+  const colors = await openPage([CONNECTED], async (page) => {
+    await page.reply(1);
+    const { document } = page.window;
+    const title = [...document.querySelectorAll('body *')].find((element) =>
+      element.children.length === 0 && element.textContent.trim() === 'Trening na dziś');
+    if (!title) throw new Error('The page has no title "Trening na dziś"');
+    return {
+      background: page.window.getComputedStyle(document.body).backgroundColor,
+      title: page.window.getComputedStyle(title).color,
+    };
+  });
+  assert.deepEqual(colors, { background: 'rgb(241, 244, 244)', title: 'rgb(20, 32, 34)' });
+});
+
+test('następne pytanie wychodzi sekundę po odpowiedzi', async () => {
+  const requests = await openPage([CONNECTED], async (page) => {
+    await page.reply(3);
+    return page.requests.slice(0, 3);
+  });
+  assert.equal(requests.length, 3);
+  assertGapsAtLeast(requests, 1000);
+});
+
+test('pytanie bez odpowiedzi jest przerwane po 3 s', async () => {
+  const { firstRequest, indicators } = await openPage(['hang', CONNECTED], async (page) => {
+    await page.reply(2);
+    return { firstRequest: page.requests[0], indicators: page.window.readIndicators() };
+  });
+  const duration = firstRequest.endedAt - firstRequest.startedAt;
+  assert.ok(Math.abs(duration - 3000) <= 100, `the first request took ${duration} ms`);
+  assert.deepEqual(indicators, ALL_ICONS_ONLY);
+});
+
+test('ukryta karta przerywa pytanie i nie pyta', async () => {
+  const result = await openPage(['hang'], async (page) => {
+    await page.wait(500);
+    const endedBeforeHiding = Number.isFinite(page.requests[0].endedAt);
+    page.setHidden(true);
+    await page.wait(0);
+    const endedOnHiding = Number.isFinite(page.requests[0].endedAt);
+    await page.wait(5000);
+    return { endedBeforeHiding, endedOnHiding, requestCount: page.requests.length };
+  });
+  assert.deepEqual(result, { endedBeforeHiding: false, endedOnHiding: true, requestCount: 1 });
+});
+
+test('pokazana karta pyta od razu i tylko raz', async () => {
+  const { soonAfterShowing, requests } = await openPage(['hang', 'hang'], async (page) => {
+    await page.wait(500);
+    page.setHidden(true);
+    page.setHidden(false);
+    await page.wait(100);
+    const requestCount = page.requests.length;
+    // Long enough for a request wrongly scheduled by the aborted one to overlap the second one
+    await page.wait(5000);
+    return { soonAfterShowing: requestCount, requests: page.requests };
+  });
+  assert.equal(soonAfterShowing, 2);
+  // Hiding ends the first request at the moment of showing, so its end marks that moment
+  const delay = requests[1].startedAt - requests[0].endedAt;
+  assert.ok(delay <= 100, `the second request started ${delay} ms after showing`);
+  assertGapsAtLeast(requests, 0);
+});
+
+test('nieudane pytanie zostawia ostatni stan', async () => {
+  const failures = [
+    'error',
+    'offline',
+    'not-json',
+    {},
+    { ...CONNECTED, treadmill_connected: 'true' },
+    { ...CONNECTED, wifi_state: 'unknown' },
+  ];
+  for (const failure of failures) {
+    const result = await openPage([WITHOUT_WATCH, failure], async (page) => {
+      await page.reply(1);
+      const before = page.window.readIndicators();
+      await page.reply(2);
+      return { before, after: page.window.readIndicators() };
+    });
+    assert.deepEqual(
+      result,
+      { before: WATCH_CROSSED_OUT, after: WATCH_CROSSED_OUT },
+      JSON.stringify(failure),
+    );
+  }
+});
+
+test('błąd rysowania nie zatrzymuje odpytywania', async () => {
+  const replies = [CONNECTED, CONNECTED, WITHOUT_WATCH];
+  const { errorCount, indicators } = await openPage(replies, async (page) => {
+    await page.reply(1);
+    const originalHeader = page.window.Header;
+    page.window.Header = () => {
+      throw new Error('drawing failed');
+    };
+    await page.reply(2);
+    page.window.Header = originalHeader;
+    await page.reply(3);
+    return { errorCount: page.errors.length, indicators: page.window.readIndicators() };
+  });
+  assert.equal(errorCount, 1);
+  assert.deepEqual(indicators, WATCH_CROSSED_OUT);
+});
+
+function indicatorsFor(status) {
+  return openPage([status], async (page) => {
+    await page.reply(1);
+    return page.window.readIndicators();
+  });
+}
+
+function openPage(replies, runScenario) {
+  return withTabletPage({ replies, beforeLoad: installIndicatorReader }, runScenario);
+}
+
+function assertGapsAtLeast(requests, minimumMs) {
+  requests.slice(1).forEach((request, index) => {
+    const previous = requests[index];
+    assert.ok(Number.isFinite(previous.endedAt), `request ${index + 1} has not ended`);
+    const gap = request.startedAt - previous.endedAt;
+    assert.ok(gap >= minimumMs, `request ${index + 2} started ${gap} ms after the previous one ended`);
+  });
+}
+
+// Runs in the page before its scripts, so it can use only the browser. Scenarios run in the browser
+// too and cannot reach the functions of this file, so they read the indicators through the window.
+function installIndicatorReader() {
+  const NAMES = ['Wi-Fi', 'Bieżnia', 'Zegarek'];
+  const CROSS_OUT_PATH = 'M3 3l22 22';
+
+  window.readIndicators = () => NAMES.flatMap((name) =>
+    [...document.querySelectorAll(`[aria-label^="${name}"]`)]
+      .filter(isVisible)
+      .map((element) => describeIndicator(name, element)));
+
+  function describeIndicator(name, element) {
+    const shapes = [...element.querySelectorAll('svg *')].filter(isVisible);
+    const crossOuts = shapes.filter((shape) => shape.getAttribute('d') === CROSS_OUT_PATH);
+    return {
+      name,
+      hasIcon: shapes.length > crossOuts.length,
+      text: element.innerText.trim(),
+      crossedOut: crossOuts.length > 0,
+    };
+  }
+
+  function isVisible(element) {
+    const { width, height } = element.getBoundingClientRect();
+    return width > 0 && height > 0
+      && element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  }
+}
