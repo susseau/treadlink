@@ -89,7 +89,16 @@ function tabletPage(replies, beforeLoad) {
   const page = readFile(TABLET_DIR, 'tablet.html');
   if (!page.includes('<head>')) throw new Error('tablet.html has no <head> for the test script');
   const input = JSON.stringify(replies).replaceAll('<', '\\u003c');
-  const script = `<script>(${substituteBrowser})(${input});\n(${beforeLoad})();</script>`;
+  // The outer function keeps these names out of the global scope that the page's scripts share
+  const script = `<script>(() => {
+${[substituteFetch, settleWith, substituteClock, substituteVisibility, recordErrors].join('\n')}
+window.harness = {};
+substituteFetch(${input});
+substituteClock();
+substituteVisibility();
+recordErrors();
+})();
+(${beforeLoad})();</script>`;
   return page.replace('<head>', () => `<head>${script}`);
 }
 
@@ -98,21 +107,56 @@ function scenarioPage(runScenario) {
 <meta charset="UTF-8">
 <iframe src="/tablet" style="width:1024px;height:640px;border:0"></iframe>
 <script type="application/json" id="result"></script>
-<script>(${playScenario})(${runScenario});</script>`;
+<script>${[playScenario, scenarioInterface, nextLoad, wait].join('\n')}
+playScenario(${runScenario});</script>`;
 }
 
-// Runs in the tablet page before its scripts, so it can use only its argument and the browser.
-// fetch is replaced here and not on the server, because Chrome's virtual time stops during a request.
-function substituteBrowser(replies) {
+// The functions from here to recordErrors run in the tablet page before its scripts, so they can use
+// only each other, their arguments and the browser. Each adds its part to window.harness.
+
+// fetch is replaced here and not on the server, because Chrome's virtual time stops during a request
+function substituteFetch(replies) {
   const REPLY_DELAY_MS = 20;
+  // performance.now() is off by a random 0.1 ms, so a pause of exactly 1000 ms could read as 999.9.
+  // The browser's own Date also keeps running when a scenario stops the page's clock.
   const BrowserDate = Date;
   const requests = [];
-  const errors = [];
-  let isHidden = false;
+  window.harness.requests = requests;
+
+  window.fetch = (url, { signal } = {}) => {
+    if (new URL(url, location.href).pathname !== '/api/status') {
+      throw new Error(`The test has no answer for ${url}`);
+    }
+    const reply = replies[Math.min(requests.length, replies.length - 1)];
+    const request = { startedAt: BrowserDate.now() };
+    requests.push(request);
+    return new Promise((resolve, reject) => {
+      const answer = setTimeout(() => {
+        if (reply === 'hang') return;
+        request.endedAt = BrowserDate.now();
+        settleWith(reply, resolve, reject);
+      }, REPLY_DELAY_MS);
+      signal?.addEventListener('abort', () => {
+        if (request.endedAt !== undefined) return;
+        clearTimeout(answer);
+        request.endedAt = BrowserDate.now();
+        reject(signal.reason);
+      });
+    });
+  };
+}
+
+function settleWith(reply, resolve, reject) {
+  if (reply === 'offline') reject(new TypeError('Failed to fetch'));
+  else if (reply === 'error') resolve(new Response('', { status: 500 }));
+  else if (reply === 'not-json') resolve(new Response('<html>'));
+  else resolve(Response.json(reply));
+}
+
+function substituteClock() {
+  const BrowserDate = Date;
   let stoppedTime;
 
-  window.harness = { requests, errors, setClock, setHidden };
-  window.fetch = answerStatus;
   window.Date = class extends BrowserDate {
     constructor(...values) {
       super(...(values.length === 0 ? [window.Date.now()] : values));
@@ -122,62 +166,46 @@ function substituteBrowser(replies) {
       return stoppedTime ?? BrowserDate.now();
     }
   };
-  console.error = (...values) => errors.push(values.map(String).join(' '));
-  Object.defineProperty(document, 'hidden', { get: () => isHidden });
-  Object.defineProperty(document, 'visibilityState', { get: () => (isHidden ? 'hidden' : 'visible') });
-
-  function setClock(time) {
+  window.harness.setClock = (time) => {
     const [hours, minutes] = time.split(':').map(Number);
     stoppedTime = new BrowserDate().setHours(hours, minutes, 0, 0);
-  }
-
-  function setHidden(hidden) {
-    isHidden = hidden;
-    document.dispatchEvent(new Event('visibilitychange'));
-  }
-
-  // performance.now() is off by a random 0.1 ms, so a pause of exactly 1000 ms could read as 999.9
-  function millisecondsNow() {
-    return BrowserDate.now();
-  }
-
-  function answerStatus(url, { signal } = {}) {
-    if (new URL(url, location.href).pathname !== '/api/status') {
-      throw new Error(`The test has no answer for ${url}`);
-    }
-    const reply = replies[Math.min(requests.length, replies.length - 1)];
-    const request = { startedAt: millisecondsNow() };
-    requests.push(request);
-    return new Promise((resolve, reject) => {
-      const end = (settle) => {
-        request.endedAt = millisecondsNow();
-        settle();
-      };
-      const answer = setTimeout(() => {
-        if (reply !== 'hang') end(() => settleWith(reply, resolve, reject));
-      }, REPLY_DELAY_MS);
-      signal?.addEventListener('abort', () => {
-        if (request.endedAt !== undefined) return;
-        clearTimeout(answer);
-        end(() => reject(signal.reason));
-      });
-    });
-  }
-
-  function settleWith(reply, resolve, reject) {
-    if (reply === 'offline') reject(new TypeError('Failed to fetch'));
-    else if (reply === 'error') resolve(new Response('', { status: 500 }));
-    else if (reply === 'not-json') resolve(new Response('<html>'));
-    else resolve(Response.json(reply));
-  }
+  };
 }
 
-// Runs in the page around the tablet page, so it can use only its argument and the browser
+function substituteVisibility() {
+  let isHidden = false;
+
+  Object.defineProperty(document, 'hidden', { get: () => isHidden });
+  Object.defineProperty(document, 'visibilityState', { get: () => (isHidden ? 'hidden' : 'visible') });
+  window.harness.setHidden = (hidden) => {
+    isHidden = hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+}
+
+function recordErrors() {
+  const errors = [];
+  window.harness.errors = errors;
+  console.error = (...values) => errors.push(values.map(String).join(' '));
+}
+
+// The functions from here on run in the page around the tablet page, so they can use only each other,
+// their arguments and the browser
+
 async function playScenario(runScenario) {
+  const frame = document.querySelector('iframe');
+  await nextLoad(frame);
+  const result = await runScenario(scenarioInterface(frame))
+    .then((value) => ({ value }), (error) => ({ error: error.stack }));
+  document.getElementById('result').textContent = JSON.stringify(result).replaceAll('<', '\\u003c');
+  // Chrome would otherwise keep the page polling until the virtual time runs out
+  frame.remove();
+}
+
+function scenarioInterface(frame) {
   // Longer than drawing a reply takes, shorter than the pause before the next request
   const DRAWING_MS = 100;
-  const frame = document.querySelector('iframe');
-  const page = {
+  return {
     get window() { return frame.contentWindow; },
     get requests() { return frame.contentWindow.harness.requests; },
     get errors() { return frame.contentWindow.harness.errors; },
@@ -185,27 +213,21 @@ async function playScenario(runScenario) {
     setHidden: (hidden) => frame.contentWindow.harness.setHidden(hidden),
     wait,
     async reply(number) {
-      while (page.requests[number - 1]?.endedAt === undefined) await wait(10);
+      while (frame.contentWindow.harness.requests[number - 1]?.endedAt === undefined) await wait(10);
       await wait(DRAWING_MS);
     },
     async reload() {
-      const loaded = nextLoad();
+      const loaded = nextLoad(frame);
       frame.contentWindow.location.reload();
       await loaded;
     },
   };
+}
 
-  await nextLoad();
-  const result = await runScenario(page).then((value) => ({ value }), (error) => ({ error: error.stack }));
-  document.getElementById('result').textContent = JSON.stringify(result).replaceAll('<', '\\u003c');
-  // Chrome would otherwise keep the page polling until the virtual time runs out
-  frame.remove();
+function nextLoad(frame) {
+  return new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+}
 
-  function wait(milliseconds) {
-    return new Promise((resolve) => setTimeout(resolve, milliseconds));
-  }
-
-  function nextLoad() {
-    return new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
-  }
+function wait(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
