@@ -37,3 +37,12 @@
   66.7 -> {'action': 'set_speed', 'speed_kmh': 1.6} {"status":"ok"}
   68.2 WYNIK 6. nowa prędkość 1,6: WESZŁO po 1.4 s
   68.2 KONIEC: zatrzymaj pas z konsoli
+
+# Log urządzenia (GET /api/log) po próbie, tylko ostrzeżenia z czasu próby
+W Treadmill rejected [03 0A 00]: [80 03 04 00 00]
+W Bieżnia nie przyjęła prędkości 2.0 km/h
+W Treadmill rejected [03 0A 00]: [80 03 04 00 00]
+W Treadmill rejected [03 00 00]: [80 03 04 0A 00]
+W Treadmill rejected [03 00 00]: [80 03 04 0A 00]
+# Na nachylenie bieżnia odpowiada 80 03 04 („nie udało się”), a w biegu i tak je ustawia (przypadki 1 i 4).
+# Ostrzeżenie o prędkości 2.0 dotyczy komendy wysłanej przy stojącym pasie, przed startem.
