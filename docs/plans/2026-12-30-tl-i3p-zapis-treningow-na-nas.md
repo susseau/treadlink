@@ -161,11 +161,15 @@ Plik `garmin-sync/internal/treadlink/client_test.go`, przypadki:
 
 Plik `garmin-sync/internal/recording/store_test.go`, przypadki:
 
-- `save and find` — `Dir` jeszcze nie istnieje, `at` = 2026-12-30 18:05:12,
+- `save and find` — `Dir` jeszcze nie istnieje, test ustawia `time.Local` na
+  stałą strefę UTC+1 i przywraca ją na końcu, `at` = 2026-12-30 17:05:12 UTC,
   `id` = `00ab34cd56ef7890`; wynik: katalog
   `2026-12-30T18-05-12_00ab34cd56ef7890` z podanymi plikami, `Has(id)` = true,
   `Has("ffffffffffffffff")` = false
 - `missing directory` — `Has` na nieistniejącym `Dir`; wynik: false bez błędu
+- `leftover of an interrupted save` — `Dir` ma ukryty katalog tymczasowy
+  przerwanego zapisu tego samego `id`; wynik: `Has(id)` = false, a po `Save`
+  true i zostaje tylko gotowy katalog
 - `failed save leaves nothing` — nazwa pliku `brak/plik.json`; wynik: błąd,
   `Has(id)` = false, `Dir` pusty
 
@@ -177,7 +181,9 @@ Plik `garmin-sync/internal/recording/recorder_test.go`, przypadki `Check`:
 - `next run` — po zapisie inne `id`, ta sama liczba wierszy; wynik: dwa katalogi
 - `run in progress` — `state` = `running`, 100 wierszy; wynik: brak katalogu,
   brak żądań innych niż `/api/status`, `pending` = true
-- `no run` — `idle`, `trace_rows` = 0; wynik: brak katalogu, `pending` = false
+- `no run` — `idle`, `trace_rows` = 0, osobno dla `id` = `null` i dla `id` =
+  `00ab34cd56ef7890` (start przerwany przed biegiem); wynik: brak katalogu,
+  żądanie tylko do `/api/status`, `pending` = false
 - `run started during download` — status przed pobraniem ma `idle`, a po nim
   `armed` z innym `id`; wynik: brak katalogu, `pending` = true, błąd
 - `failed download` — `/api/workout/trace` odpowiada 500; wynik: błąd,
@@ -209,11 +215,16 @@ Oczekiwany wynik: kod niezerowy, bo nie ma pakietów `treadlink` i `recording`.
   ono do nazwy katalogu. `ErrNoWorkoutID` zwraca tylko przy `trace_rows` > 0.
 - `Check` kolejno: stan, `Has`, `Files`, ponowny stan, `Save`. Zapisuje tylko
   wtedy, gdy oba stany są równe; inaczej pliki mogą pochodzić z dwóch treningów.
+- Zakończony trening z `trace_rows` = 0 nie jest zapisywany ani oczekujący.
+- Zapis rusza w stanie `idle` albo `stopped`: w `finished` przebieg jeszcze
+  rośnie, dopóki pas jedzie.
 - `pending` jest true, gdy trening trwa albo zakończony nie jest zapisany.
   Błąd pierwszego odczytu stanu daje `pending` = false.
 - `Save` zapisuje pliki w ukrytym katalogu tymczasowym w `Dir`, synchronizuje je
   i zmienia nazwę na końcu, więc przerwany zapis nie wygląda na gotowy. Po
-  błędzie usuwa katalog tymczasowy. Prawa: katalogi 0700, pliki 0600.
+  błędzie usuwa katalog tymczasowy, a na początku usuwa resztki przerwanych
+  zapisów. `Has` pomija katalogi ukryte. Prawa: katalogi 0700, pliki 0600.
+- `recordingsDir` to zawsze `/data/workouts`, bez zmiennej środowiskowej.
 - Data w nazwie to chwila zapisu w strefie procesu, czyli `at.Local()`.
 - `Run` woła `Check` od razu, a potem co 10 min, aż skończy się `ctx`. Jedno
   sprawdzenie ma limit 30 s. Błąd i udany zapis wypisuje przez `log.Printf`.
@@ -248,7 +259,8 @@ settings (`config.json`), without passwords. Nothing is deleted automatically.
 
 The service asks TreadLink for its state every 10 minutes, and every minute
 during a workout. Leave TreadLink powered for a minute after the run, or for 10
-minutes when the workout was shorter than that.
+minutes when the workout was shorter than that. Wait as long before starting the
+next workout: a new start erases the previous one from TreadLink.
 ````
 
 - [ ] **Krok 4: Uruchom, potwierdź pass**
@@ -453,7 +465,9 @@ Oczekiwany wynik: kod niezerowy, bo `api_json_workout` ma dwa argumenty.
 pio test -e native && pio run
 ```
 
-Oczekiwany wynik: kod 0, testy przechodzą, a firmware się buduje.
+Oczekiwany wynik: kod 0, testy przechodzą, a firmware się buduje. Samego
+losowania testy na komputerze nie obejmują, bo `workout_service.c` wymaga
+urządzenia; sprawdzają je Kroki 1 i 3 sekcji `## Po wydaniu`.
 
 - [ ] **Krok 6: Commit**
 
@@ -464,17 +478,16 @@ git commit -m "tl-i3p: Losowy numer treningu w /api/status"
 
 ## Odstępstwa
 
-- Ticket mówił „bez zmian w firmware”; numer treningu wybrany przez użytkownika
-  2026-12-30 wymaga Task 3.
-
-## Decyzje autora
-
-- Numer jest tekstem, bo liczba w JSON nie zmieści 64 bitów.
-- Zapis rusza w stanie `idle` albo `stopped`: w `finished` przebieg jeszcze
-  rośnie, dopóki pas jedzie.
-- Po utracie łączności w trakcie treningu sprawdzanie co minutę trwa jeszcze
-  10 min.
-- Zapisy nie są kasowane: ok. 10 MB rocznie.
+- **Numer treningu z firmware** — ticket: „bez zmian w firmware” → plan:
+  TreadLink nadaje treningowi losowy numer. Powód: decyzja użytkownika
+  z 2026-12-30. Constraint: brak. Taski: 3.
+- **Start następnego treningu przed sprawdzeniem** — ticket: każdy skończony
+  trening się zapisuje → plan: trening przepada, gdy następny ruszy, zanim NAS
+  go pobierze (do 1 min, a po treningu krótszym niż 10 min do 10 min). Powód:
+  start czyści przebieg w pamięci TreadLink, a rytm sprawdzania wybrał
+  użytkownik. Constraint: „Skończony trening zapisuje się raz, w osobnym
+  katalogu z datą w data/, także gdy trwał krócej niż 10 min, a urządzenie nadal
+  działa.” Taski: 1, 2.
 
 ## Po wydaniu
 
@@ -483,21 +496,26 @@ w konfiguracji na NAS.
 
 ### Krok 1: Wgrać firmware na TreadLink
 
-**Oczekiwane:** `Running <wersja>`
+**Oczekiwane:** `Running <wersja>`, a po starcie `id` = `null`
 
 ```bash
-tools/flash/wifi.sh
+tools/flash/wifi.sh &&
+  host="$(head -n 1 ~/.config/treadlink/host)" &&
+  curl -fsS --max-time 10 "http://$host/api/status" |
+  jq -e '.workout | has("id") and .id == null'
 ```
 
 ### Krok 2: Włączyć zapis na NAS
 
-**Oczekiwane:** wpis `garmin-sync <wersja> listens on` bez błędu połączenia
+**Oczekiwane:** NAS odczytuje stan TreadLink, a dziennik ma wpis
+`garmin-sync <wersja> listens on` z wersją wydaną w tym zadaniu
 
 ```bash
 host="$(head -n 1 ~/.config/treadlink/host)" &&
   ip="$(getent ahostsv4 "$host" | awk 'NR == 1 { print $1 }')" &&
   test -n "$ip" &&
-  ssh ds220 "cd /volume2/docker/garmin-sync &&
+  ssh ds220 "curl -fsS --max-time 10 -o /dev/null http://$ip/api/status &&
+    cd /volume2/docker/garmin-sync &&
     { grep -q '^TREADLINK_URL=' garmin-sync.env ||
       { echo; echo TREADLINK_URL=http://$ip; echo TZ=Europe/Warsaw;
       } >> garmin-sync.env; } &&
@@ -508,7 +526,10 @@ host="$(head -n 1 ~/.config/treadlink/host)" &&
 
 ### Krok 3: Sprawdzić zapis po następnym treningu
 
-Człowiek kończy dowolny trening i zostawia TreadLink pod prądem na 10 minut.
-Agent sprawdza na `ds220`, że w `/volume2/docker/garmin-sync/data/workouts/` jest
-dokładnie jeden nowy katalog z czterema plikami, a `status.json` ma to samo `id`,
-co nazwa katalogu.
+Człowiek kończy dowolny trening, zatrzymuje go w panelu i zostawia TreadLink pod
+prądem na 10 minut, a potem robi to samo z drugim treningiem. Agent sprawdza na
+`ds220` w `/volume2/docker/garmin-sync/data/workouts/`:
+
+- jest po jednym nowym katalogu na trening, każdy z czterema plikami
+- `status.json` ma to samo `id`, co nazwa katalogu, inne niż same zera
+- numery obu treningów są różne
