@@ -146,10 +146,11 @@ void workout_service_stop(void)
     xSemaphoreGive(s_mutex);
 }
 
-void workout_service_on_telemetry(const ftms_treadmill_data_t *ftms, float speed_kmh)
+void workout_service_on_telemetry(const ftms_treadmill_data_t *ftms, const telemetry_sample_t *sample)
 {
     const workout_telemetry_t telemetry = {
-        .speed_kmh = speed_kmh,
+        .speed_kmh = sample->speed_kmh,
+        .distance_m = sample->distance_m,
         .hr_bpm = ftms->has_hr ? ftms->hr_bpm : 0,
         .elapsed_s = ftms->elapsed_s,
         .has_elapsed = ftms->has_elapsed,

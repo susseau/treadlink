@@ -35,8 +35,8 @@ typedef struct {
 
 // {"has_control":<bool>,"connected":<bool>}; NULL when out of memory
 cJSON *api_json_control_status(bool has_control, bool connected);
-// {"state":..., "id", "hr_low", "hr_high", "remaining_s", "duration_s", "target_kmh", "step",
-// "step_count", "repeat", "repeat_count", "step_remaining_s", "next_hr_low", "next_hr_high",
+// {"state":..., "id", "hr_low", "hr_high", "remaining_s", "duration_s", "distance_m", "target_kmh",
+// "step", "step_count", "repeat", "repeat_count", "step_remaining_s", "next_hr_low", "next_hr_high",
 // "next_duration_s", "trace_rows"}; NULL on OOM. "id" is workout_id as 16 lowercase hex digits,
 // null for 0
 cJSON *api_json_workout(const workout_status_t *status, uint64_t workout_id, unsigned trace_rows);

@@ -12,7 +12,7 @@
 #define TRACE_PERIOD_MS 5000
 
 static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
-static void enter_running(workout_t *w, uint32_t now_ms);
+static void enter_running(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
 static void begin_step_point(workout_t *w);
 static void notify_lifecycle(workout_t *w, workout_lifecycle_t event);
 static void end_workout(workout_t *w, workout_state_t state);
@@ -101,9 +101,11 @@ void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t n
     w->telemetry_ms = now_ms;
     w->last_hr_bpm = t->hr_bpm;
     if (w->state == WORKOUT_ARMED) {
-        if (t->has_elapsed && t->elapsed_s > w->first_elapsed_s) enter_running(w, now_ms);
+        if (t->has_elapsed && t->elapsed_s > w->first_elapsed_s) enter_running(w, t, now_ms);
         return;
     }
+    // Before the rest, because this packet may end the workout
+    if (is_in_progress(w->state)) w->distance_m = t->distance_m - w->start_distance_m;
     if (!workout_is_belt_moving(w)) {
         end_when_belt_stands_long(w, now_ms);
     } else {
@@ -126,9 +128,10 @@ static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t no
     w->previous_elapsed_s = t->elapsed_s;
 }
 
-static void enter_running(workout_t *w, uint32_t now_ms)
+static void enter_running(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms)
 {
     w->state = WORKOUT_RUNNING;
+    w->start_distance_m = t->distance_m;
     w->running_since_ms = now_ms;
     w->last_elapsed_rise_ms = now_ms;
     w->last_hr_packet_ms = now_ms;

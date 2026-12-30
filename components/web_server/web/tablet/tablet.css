@@ -106,6 +106,44 @@ body {
   font-weight: 600;
 }
 
+.unit {
+  color: var(--muted);
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.kilometer-marker,
+.kilometer-squares {
+  display: flex;
+  gap: 5px;
+}
+
+.kilometer-square {
+  width: 14px;
+  height: 14px;
+  background: var(--ink);
+}
+
+.kilometer-squares-narrow {
+  gap: 3px;
+}
+
+.kilometer-squares-narrow .kilometer-square {
+  width: 6px;
+}
+
+.kilometer-progress {
+  box-sizing: border-box;
+  width: 72px;
+  height: 14px;
+  border: 2px solid var(--ink);
+}
+
+.kilometer-progress-fill {
+  height: 100%;
+  background: var(--ink);
+}
+
 .big-number {
   position: absolute;
   top: 328px;
@@ -129,4 +167,38 @@ body {
 .step-remaining {
   left: 532px;
   color: var(--ink);
+}
+
+.corner-number {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 212px;
+  height: 212px;
+}
+
+.corner-number-left {
+  left: 0;
+}
+
+.corner-number-right {
+  right: 0;
+}
+
+.corner-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.corner-value {
+  color: var(--ink);
+  font-size: 104px;
+  font-weight: 600;
+  line-height: 0.8;
 }

@@ -2,6 +2,7 @@
 
 #include "esp_err.h"
 #include "ftms_parse.h"
+#include "treadmill_telemetry.h"
 #include "workout.h"
 #include "workout_trace.h"
 #include <stdbool.h>
@@ -20,7 +21,7 @@ esp_err_t workout_service_init(void);
 workout_start_result_t workout_service_start(const workout_plan_t *plan);
 // Ends the workout from any state and drops every waiting treadmill command
 void workout_service_stop(void);
-void workout_service_on_telemetry(const ftms_treadmill_data_t *ftms, float speed_kmh);
+void workout_service_on_telemetry(const ftms_treadmill_data_t *ftms, const telemetry_sample_t *sample);
 void workout_service_on_disconnect(void);
 workout_status_t workout_service_get_status(void);
 bool workout_service_is_idle(void);

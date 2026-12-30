@@ -23,6 +23,7 @@ workout_status_t workout_get_status(const workout_t *w, uint32_t now_ms)
     status.has_target = w->has_target;
     status.remaining_s = workout_remaining_s(w, now_ms);
     status.duration_s = workout_plan_duration_s(&w->plan);
+    status.distance_m = w->distance_m;
     status.step_remaining_s = step_remaining_s(w, now_ms);
     status.has_next = w->step_index + 1 < w->plan.step_count;
     if (status.has_next) status.next_step = w->plan.steps[w->step_index + 1];

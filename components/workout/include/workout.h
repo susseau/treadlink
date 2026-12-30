@@ -28,6 +28,7 @@ typedef enum {
 
 typedef struct {
     float speed_kmh;      // telemetry, already in km/h
+    uint32_t distance_m;  // since the treadmill connected; never falls during a workout
     uint8_t hr_bpm;       // 0 = none
     uint16_t elapsed_s;
     bool has_elapsed;
@@ -57,6 +58,7 @@ typedef struct {
     uint8_t repeat_count; // 0 outside a group
     uint32_t remaining_s; // of the whole workout
     uint32_t duration_s;  // of the whole plan; 0 in idle
+    uint32_t distance_m;  // since the workout started; 0 in idle and armed
     uint32_t step_remaining_s;
     bool has_next;
     workout_step_t next_step; // valid only with has_next
@@ -82,6 +84,9 @@ typedef struct {
     uint8_t step_index;           // current step in plan.steps
     workout_limits_t limits;      // copied at start: locked until the workout ends
     uint32_t running_since_ms;
+    // Counted here, because a page opened or refreshed mid-workout cannot know where it started
+    uint32_t start_distance_m;
+    uint32_t distance_m;          // since start_distance_m; keeps the last value after the end
     uint16_t first_elapsed_s;     // first telemetry after start: the belt runs once it is exceeded
     bool has_previous_elapsed;
     uint16_t previous_elapsed_s;

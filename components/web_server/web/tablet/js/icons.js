@@ -92,3 +92,42 @@ function FlagIcon() {
       <path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />
     <//>`;
 }
+
+// "route" from Lucide
+function RouteIcon() {
+  return html`
+    <${LucideIcon} size=${26}>
+      <path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15" />
+      <circle cx="18" cy="19" r="3" />
+      <circle cx="6" cy="5" r="3" />
+    <//>`;
+}
+
+// "footprints" from Lucide
+function FootprintsIcon() {
+  return html`
+    <${LucideIcon} size=${26}>
+      <path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0" />
+      <path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0" />
+      <path d="M16 17h4" />
+      <path d="M4 13h4" />
+    <//>`;
+}
+
+// "trending-up" from Lucide
+function TrendingUpIcon() {
+  return html`
+    <${LucideIcon} size=${24}>
+      <path d="M16 7h6v6" />
+      <path d="m22 7-8.5 8.5-5-5L2 17" />
+    <//>`;
+}
+
+// "gauge" from Lucide
+function GaugeIcon() {
+  return html`
+    <${LucideIcon} size=${24}>
+      <path d="m12 14 4-4" />
+      <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+    <//>`;
+}
