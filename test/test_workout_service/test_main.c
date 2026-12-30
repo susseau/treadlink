@@ -223,17 +223,21 @@ void setUp(void)
 
 void tearDown(void) {}
 
-// One second with the belt moving: a treadmill packet, then the tick
-static void pass_one_second(float speed_kmh, uint8_t hr_bpm)
+// One second of the treadmill's elapsed time: a packet with the sample, then the tick
+static void pass_one_second_with(telemetry_sample_t sample, uint8_t hr_bpm)
 {
     s_now_ms += 1000;
     s_elapsed_s++;
     const ftms_treadmill_data_t packet = {
         .hr_bpm = hr_bpm, .has_hr = hr_bpm > 0, .elapsed_s = s_elapsed_s, .has_elapsed = true,
     };
-    const telemetry_sample_t sample = { .speed_kmh = speed_kmh };
     workout_service_on_telemetry(&packet, &sample);
     run_tick();
+}
+
+static void pass_one_second(float speed_kmh, uint8_t hr_bpm)
+{
+    pass_one_second_with((telemetry_sample_t){ .speed_kmh = speed_kmh }, hr_bpm);
 }
 
 static void assert_state(workout_state_t state)
@@ -271,6 +275,30 @@ static void test_stop_leaves_minimum_speed_waiting(void)
 
     assert_state(WORKOUT_IDLE);
     assert_waiting_speed(1.6f, CMDQ_SAFETY);
+}
+
+// A speed command could start a standing belt again
+static void test_stop_with_standing_belt_sends_nothing(void)
+{
+    start_running(&TEN_MINUTE_PLAN, 5.0f);
+    pass_one_second_with((telemetry_sample_t){ .speed_kmh = 5.0f, .belt_stopped = true }, 0);
+
+    workout_service_stop();
+
+    assert_state(WORKOUT_IDLE);
+    TEST_ASSERT_FALSE(s_is_command_waiting);
+}
+
+static void test_status_has_distance_from_workout_start(void)
+{
+    TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, workout_service_start(&TEN_MINUTE_PLAN));
+    pass_one_second_with((telemetry_sample_t){ .speed_kmh = 5.0f, .distance_m = 500 }, 0);
+    pass_one_second_with((telemetry_sample_t){ .speed_kmh = 5.0f, .distance_m = 500 }, 0);
+    assert_state(WORKOUT_RUNNING);
+
+    pass_one_second_with((telemetry_sample_t){ .speed_kmh = 5.0f, .distance_m = 512 }, 0);
+
+    TEST_ASSERT_EQUAL_UINT32(12, workout_service_get_status().distance_m);
 }
 
 static void test_stop_drops_earlier_command(void)
@@ -340,6 +368,8 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_stop_leaves_minimum_speed_waiting);
+    RUN_TEST(test_stop_with_standing_belt_sends_nothing);
+    RUN_TEST(test_status_has_distance_from_workout_start);
     RUN_TEST(test_stop_drops_earlier_command);
     RUN_TEST(test_second_stop_keeps_minimum_speed_waiting);
     RUN_TEST(test_stop_after_workout_end_keeps_waiting_command);
