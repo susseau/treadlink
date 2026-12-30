@@ -47,7 +47,7 @@ function createOutcomeReporter({ onStatus, onSilence }) {
   };
 }
 
-// Returns null when the request fails, because the page then keeps the last status
+// Returns null when the request fails, so that the caller can count failures in a row
 async function requestStatus(request) {
   const timeout = setTimeout(() => request.abort(), REQUEST_TIMEOUT_MS);
   try {

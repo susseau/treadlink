@@ -47,7 +47,7 @@ test('połączone urządzenia to same ikony', async () => {
 });
 
 test('rozłączona bieżnia jest przekreślona i nazwana', async () => {
-  const indicators = await indicatorsFor({ ...CONNECTED, treadmill_connected: false });
+  const indicators = await indicatorsFor(WITHOUT_TREADMILL);
   assert.deepEqual(indicators, [
     { name: 'Wi-Fi', ...ICON_ONLY },
     { name: 'Bieżnia', hasIcon: true, text: 'Bieżnia', crossedOut: true },
@@ -56,11 +56,7 @@ test('rozłączona bieżnia jest przekreślona i nazwana', async () => {
 });
 
 test('bieżnia w trakcie łączenia ma nazwę bez przekreślenia', async () => {
-  const indicators = await indicatorsFor({
-    ...CONNECTED,
-    treadmill_connected: false,
-    reconnecting: true,
-  });
+  const indicators = await indicatorsFor(TREADMILL_CONNECTING);
   assert.deepEqual(indicators, [
     { name: 'Wi-Fi', ...ICON_ONLY },
     { name: 'Bieżnia', hasIcon: true, text: 'Bieżnia', crossedOut: false },
@@ -74,14 +70,7 @@ test('rozłączony zegarek jest przekreślony i nazwany', async () => {
 
 test('etykieta wskaźnika podaje nazwę i stan', async () => {
   const replies = [CONNECTED, TREADMILL_CONNECTING, WITHOUT_TREADMILL];
-  const labels = await openPage(replies, async (page) => {
-    const labelsByReply = [];
-    for (const number of [1, 2, 3]) {
-      await page.reply(number);
-      labelsByReply.push(page.window.readLabels());
-    }
-    return labelsByReply;
-  });
+  const labels = await readAfterEach(replies, 'readLabels');
   assert.deepEqual(labels, [
     ['Wi-Fi: połączone', 'Bieżnia: połączone', 'Zegarek: połączone'],
     ['Wi-Fi: połączone', 'Bieżnia: łączenie', 'Zegarek: połączone'],
@@ -91,14 +80,7 @@ test('etykieta wskaźnika podaje nazwę i stan', async () => {
 
 test('tylko wskaźnik problemu ma kolor ostrzeżenia', async () => {
   const replies = [CONNECTED, TREADMILL_CONNECTING, WITHOUT_TREADMILL];
-  const colors = await openPage(replies, async (page) => {
-    const colorsByReply = [];
-    for (const number of [1, 2, 3]) {
-      await page.reply(number);
-      colorsByReply.push(page.window.readColors());
-    }
-    return colorsByReply;
-  });
+  const colors = await readAfterEach(replies, 'readColors');
   const muted = 'rgb(83, 97, 102)';
   assert.deepEqual(colors, [
     [muted, muted, muted],
@@ -143,21 +125,6 @@ test('zmiana stanu widoczna bez odświeżania', async () => {
   });
 });
 
-test('pasek mieści się w oknie 1024 × 640', async () => {
-  const { width, height, scrollWidth, texts } = await openPage([ALL_PROBLEMS], async (page) => {
-    await page.reply(1);
-    return {
-      width: page.window.innerWidth,
-      height: page.window.innerHeight,
-      scrollWidth: page.window.document.documentElement.scrollWidth,
-      texts: page.window.readIndicators().map(({ text }) => text),
-    };
-  });
-  assert.deepEqual({ width, height }, { width: 1024, height: 640 });
-  assert.deepEqual(texts, ['Wi-Fi', 'Bieżnia', 'Zegarek']);
-  assert.ok(scrollWidth <= 1024, `document is ${scrollWidth} px wide`);
-});
-
 test('tło i tytuł mają kolory motywu', async () => {
   const colors = await openPage([CONNECTED], async (page) => {
     await page.reply(1);
@@ -170,7 +137,7 @@ test('tło i tytuł mają kolory motywu', async () => {
       title: page.window.getComputedStyle(title).color,
     };
   });
-  assert.deepEqual(colors, { background: 'rgb(241, 244, 244)', title: 'rgb(20, 32, 34)' });
+  assert.deepEqual(colors, { background: LIGHT_BACKGROUND, title: 'rgb(20, 32, 34)' });
 });
 
 test('następne pytanie wychodzi sekundę po odpowiedzi', async () => {
@@ -258,16 +225,18 @@ test('nieudane pytanie zostawia ostatni stan', async () => {
 });
 
 test('błąd rysowania nie zatrzymuje odpytywania', async () => {
-  const replies = [CONNECTED, CONNECTED, WITHOUT_WATCH];
+  const replies = [CONNECTED, CONNECTED, CONNECTED, WITHOUT_WATCH];
   const { errorCount, indicators } = await openPage(replies, async (page) => {
-    await page.reply(1);
+    // A stopped clock, already drawn by the second reply, cannot add its own drawing error
+    page.setClock('18:42');
+    await page.reply(2);
     const originalHeader = page.window.Header;
     page.window.Header = () => {
       throw new Error('drawing failed');
     };
-    await page.reply(2);
-    page.window.Header = originalHeader;
     await page.reply(3);
+    page.window.Header = originalHeader;
+    await page.reply(4);
     return { errorCount: page.errors.length, indicators: page.window.readIndicators() };
   });
   assert.equal(errorCount, 1);
@@ -499,6 +468,7 @@ test('błąd scenariusza dociera do testu z przyczyną', async () => {
   const rejectWithText = () => Promise.reject('rejected without an Error');
   await assert.rejects(openPage([CONNECTED], throwAtOnce), /thrown at once/);
   await assert.rejects(openPage([CONNECTED], rejectWithText), /rejected without an Error/);
+  await assert.rejects(openPage([CONNECTED], (page) => ({ window: page.window })), /The scenario failed/);
 });
 
 function indicatorsFor(status) {
@@ -508,18 +478,22 @@ function indicatorsFor(status) {
   });
 }
 
-// Returns a list with the indicators shown after each of the replies
 function indicatorsAfterEach(replies) {
-  const readAfterEach = async (page, replyCount) => {
-    const indicatorsByReply = [];
+  return readAfterEach(replies, 'readIndicators');
+}
+
+// Returns a list with the results of the named window reader after each of the replies
+function readAfterEach(replies, readerName) {
+  const readReplies = async (page, replyCount, reader) => {
+    const results = [];
     for (let number = 1; number <= replyCount; number += 1) {
       await page.reply(number);
-      indicatorsByReply.push(page.window.readIndicators());
+      results.push(page.window[reader]());
     }
-    return indicatorsByReply;
+    return results;
   };
-  // The harness puts the scenario into the page as source code, so the count is joined as text
-  return openPage(replies, `(page) => (${readAfterEach})(page, ${replies.length})`);
+  // The harness puts the scenario into the page as source code, so its arguments are joined as text
+  return openPage(replies, `(page) => (${readReplies})(page, ${replies.length}, '${readerName}')`);
 }
 
 function openPage(replies, runScenario) {

@@ -196,16 +196,17 @@ async function playScenario(runScenario) {
   const frame = document.querySelector('iframe');
   await nextLoad(frame);
   const result = await scenarioResult(runScenario, scenarioInterface(frame));
-  document.getElementById('result').textContent = JSON.stringify(result).replaceAll('<', '\\u003c');
+  document.getElementById('result').textContent = result.replaceAll('<', '\\u003c');
   // Chrome would otherwise keep the page polling until the virtual time runs out
   frame.remove();
 }
 
+// Returns JSON, so that a result that does not fit in JSON is reported like any other scenario error
 async function scenarioResult(runScenario, page) {
   try {
-    return { value: await runScenario(page) };
+    return JSON.stringify({ value: await runScenario(page) });
   } catch (error) {
-    return { error: String(error?.stack ?? error) };
+    return JSON.stringify({ error: String(error?.stack ?? error) });
   }
 }
 
