@@ -29,6 +29,7 @@ func TestClient(t *testing.T) {
 	t.Run("no run since start", noRunSinceStart)
 	t.Run("old firmware", oldFirmware)
 	t.Run("malformed id", malformedID)
+	t.Run("status without workout", statusWithoutWorkout)
 	t.Run("files", files)
 	t.Run("failed file", failedFile)
 	t.Run("cut trace", cutTrace)
@@ -101,6 +102,19 @@ func oldFirmware(t *testing.T) {
 
 func malformedID(t *testing.T) {
 	client := treadLinkWithStatus(t, `{"workout":{"state":"idle","trace_rows":482,"id":"../../etc"}}`)
+
+	_, err := client.Workout(context.Background())
+
+	if err == nil {
+		t.Fatal("Workout returned no error")
+	}
+	if errors.Is(err, treadlink.ErrNoWorkoutID) {
+		t.Errorf("error = %v, want one other than ErrNoWorkoutID", err)
+	}
+}
+
+func statusWithoutWorkout(t *testing.T) {
+	client := treadLinkWithStatus(t, `{}`)
 
 	_, err := client.Workout(context.Background())
 

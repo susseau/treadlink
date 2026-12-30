@@ -32,6 +32,7 @@ func TestRecorderCheck(t *testing.T) {
 	t.Run("no run", noRun)
 	t.Run("run started during download", runStartedDuringDownload)
 	t.Run("failed download", failedDownload)
+	t.Run("failed first state read", failedFirstStateRead)
 }
 
 func finishedRunIsSavedOnce(t *testing.T) {
@@ -103,7 +104,7 @@ func runStartedDuringDownload(t *testing.T) {
 	device.setStatusAfterTrace(`{"workout":{"state":"armed","trace_rows":0,"id":"11ab34cd56ef7890"}}`)
 	dir := t.TempDir()
 
-	assertCheckFails(t, newRecorder(device, dir))
+	assertCheckFails(t, newRecorder(device, dir), true)
 
 	assertEntries(t, dir)
 }
@@ -114,12 +115,23 @@ func failedDownload(t *testing.T) {
 	dir := t.TempDir()
 	recorder := newRecorder(device, dir)
 
-	assertCheckFails(t, recorder)
+	assertCheckFails(t, recorder, true)
 	assertEntries(t, dir)
 
 	device.setTraceCode(http.StatusOK)
 	assertCheckSucceeds(t, recorder, false)
 	assertEntries(t, dir, workoutDirectory)
+}
+
+func failedFirstStateRead(t *testing.T) {
+	device := newDevice(t, finishedStatus)
+	device.setStatusCode(http.StatusInternalServerError)
+	dir := t.TempDir()
+
+	assertCheckFails(t, newRecorder(device, dir), false)
+
+	assertOnlyStatusRequest(t, device)
+	assertEntries(t, dir)
 }
 
 func newRecorder(device *device, dir string) *recording.Recorder {
@@ -141,15 +153,14 @@ func assertCheckSucceeds(t *testing.T, recorder *recording.Recorder, wantPending
 	}
 }
 
-// assertCheckFails expects an error of a workout that still waits to be saved.
-func assertCheckFails(t *testing.T, recorder *recording.Recorder) {
+func assertCheckFails(t *testing.T, recorder *recording.Recorder, wantPending bool) {
 	t.Helper()
 	pending, err := recorder.Check(context.Background())
 	if err == nil {
 		t.Error("Check returned no error")
 	}
-	if !pending {
-		t.Error("pending = false, want true")
+	if pending != wantPending {
+		t.Errorf("pending = %t, want %t", pending, wantPending)
 	}
 }
 
@@ -166,6 +177,7 @@ type device struct {
 
 	mutex            sync.Mutex
 	status           string
+	statusCode       int
 	statusAfterTrace string
 	traceCode        int
 	requests         []string
@@ -174,7 +186,7 @@ type device struct {
 // newDevice answers only the four GET paths the recorder needs. Any other request fails the test.
 func newDevice(t *testing.T, status string) *device {
 	t.Helper()
-	d := &device{status: status, traceCode: http.StatusOK}
+	d := &device{status: status, statusCode: http.StatusOK, traceCode: http.StatusOK}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		code, body := d.answer(r)
 		if code == http.StatusNotFound {
@@ -194,7 +206,7 @@ func (d *device) answer(r *http.Request) (code int, body string) {
 	d.requests = append(d.requests, r.URL.RequestURI())
 	switch r.Method + " " + r.URL.RequestURI() {
 	case "GET /api/status":
-		return http.StatusOK, d.status
+		return d.statusCode, d.status
 	case "GET /api/workout/trace":
 		if d.statusAfterTrace != "" {
 			d.status = d.statusAfterTrace
@@ -213,6 +225,12 @@ func (d *device) setStatus(status string) {
 	d.mutex.Lock()
 	defer d.mutex.Unlock()
 	d.status = status
+}
+
+func (d *device) setStatusCode(code int) {
+	d.mutex.Lock()
+	defer d.mutex.Unlock()
+	d.statusCode = code
 }
 
 func (d *device) setStatusAfterTrace(status string) {
