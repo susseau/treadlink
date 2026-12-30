@@ -148,6 +148,7 @@ func failedFirstStateRead(t *testing.T) {
 
 func TestRecorderRun(t *testing.T) {
 	t.Run("quiet when idle", onFakeClock(quietWhenIdle))
+	t.Run("slow check does not shift the next one", onFakeClock(slowCheckDoesNotShiftTheNextOne))
 	t.Run("every minute during a run", onFakeClock(everyMinuteDuringARun))
 	t.Run("retry after a failed download", onFakeClock(retryAfterAFailedDownload))
 	t.Run("lost connection during a run", onFakeClock(lostConnectionDuringARun))
@@ -168,6 +169,17 @@ func quietWhenIdle(t *testing.T) {
 	assertCheckedAtMinutes(t, scheduled, 0, 10, 20)
 }
 
+func slowCheckDoesNotShiftTheNextOne(t *testing.T) {
+	scheduled := newScheduledDevice(t, func(time.Duration, *device) error {
+		time.Sleep(20 * time.Second)
+		return nil
+	})
+
+	scheduled.runRecorder(t.TempDir(), 25*time.Minute)
+
+	assertCheckedAtMinutes(t, scheduled, 0, 10, 20)
+}
+
 func everyMinuteDuringARun(t *testing.T) {
 	scheduled := newScheduledDevice(t, func(elapsed time.Duration, device *device) error {
 		switch {
@@ -182,7 +194,9 @@ func everyMinuteDuringARun(t *testing.T) {
 
 	scheduled.runRecorder(dir, 25*time.Minute)
 
-	assertCheckedAtMinutes(t, scheduled, 0, 10, 11, 12, 13, 23)
+	// The check that saves reads the state three times: at its start, as status.json and after
+	// the download
+	assertCheckedAtMinutes(t, scheduled, 0, 10, 11, 12, 13, 13, 13, 23)
 	// 13 minutes after evening
 	assertEntries(t, dir, "2026-12-30T18-18-12_11ab34cd56ef7890")
 }
@@ -304,8 +318,7 @@ func assertCheckedAtMinutes(t *testing.T, scheduled *scheduledDevice, want ...in
 	for _, minute := range want {
 		wantAt = append(wantAt, time.Duration(minute)*time.Minute)
 	}
-	// One check that saves a workout asks for the state more than once
-	if got := slices.Compact(scheduled.statusRequestsAt); !slices.Equal(got, wantAt) {
+	if got := scheduled.statusRequestsAt; !slices.Equal(got, wantAt) {
 		t.Errorf("state asked at %v, want %v", got, wantAt)
 	}
 }
