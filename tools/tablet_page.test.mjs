@@ -469,6 +469,8 @@ test('błąd scenariusza dociera do testu z przyczyną', async () => {
   await assert.rejects(openPage([CONNECTED], throwAtOnce), /thrown at once/);
   await assert.rejects(openPage([CONNECTED], rejectWithText), /rejected without an Error/);
   await assert.rejects(openPage([CONNECTED], (page) => ({ window: page.window })), /The scenario failed/);
+  await assert.rejects(openPage([CONNECTED], () => undefined), /returned no value/);
+  await assert.rejects(openPage([CONNECTED], () => () => {}), /returned no value/);
 });
 
 function indicatorsFor(status) {

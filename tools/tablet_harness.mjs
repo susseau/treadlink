@@ -80,9 +80,11 @@ async function startServer(files) {
 function readResult(dom) {
   const match = dom.match(/<script type="application\/json" id="result">([^<]+)<\/script>/);
   if (!match) throw new Error(`The scenario did not finish within ${VIRTUAL_TIME_MS} ms of page time`);
-  const { value, error } = JSON.parse(match[1]);
-  if (error !== undefined) throw new Error(`The scenario failed in the page: ${error}`);
-  return value;
+  const result = JSON.parse(match[1]);
+  if (result.error !== undefined) throw new Error(`The scenario failed in the page: ${result.error}`);
+  // JSON.stringify leaves out undefined and functions
+  if (!('value' in result)) throw new Error('The scenario returned no value that fits in JSON');
+  return result.value;
 }
 
 function tabletPage(replies, beforeLoad) {
