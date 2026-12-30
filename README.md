@@ -35,7 +35,9 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 - **Treadmill control** — set speed, incline, start/stop via FTMS Control
   Point from the web UI
 - **WiFi web UI** — responsive single-page interface for configuration and
-  live data
+  live data. The tablet page is at /tablet; the old panel stays at /.
+  To change the tablet colors, edit components/web_server/web/tablet/theme.css.
+  Each color has a light and a dark value.
 - **Speed unit support** — km/h and mph throughout
 - **Simulated data** — diagnostics mode to test Garmin integration without a treadmill
 - **Status LED** — blink patterns indicate connection state
@@ -218,16 +220,17 @@ Then edit `garmin-sync.env` on the NAS: `PANEL_ORIGINS` lists every address you
 open the panel at, exactly as in the browser's address bar. Other pages cannot
 read the workout.
 
-The deployment is configured by the `deploy` section of `.aby/settings.json` and run by `aby`,
-a private tool of the author. From an up-to-date `main`:
+The deployment is configured by the `deploy` section of `.aby/settings.json` and
+run by `aby`, a private tool of the author. From an up-to-date `main`:
 
 ```bash
 ~/projects/aby/src/aby deploy
 ```
 
-It connects to `ds220`; set `NAS_HOST` for another ssh host. It builds the image, sends it to the
-NAS, starts it and succeeds once the service reports the new version. It never touches the saved
-Garmin token in `data/`. When nothing in `garmin-sync/` changed, it does nothing.
+It connects to `ds220`; set `NAS_HOST` for another ssh host. It builds the
+image, sends it to the NAS, starts it and succeeds once the service reports the
+new version. It never touches the saved Garmin token in `data/`. When nothing in
+`garmin-sync/` changed, it does nothing.
 
 Without `aby`, run the same steps by hand:
 
@@ -236,7 +239,8 @@ version="$(cat VERSION)-$(git rev-parse --short HEAD)"
 image="localhost/garmin-sync:$version"
 dir=/volume2/docker/garmin-sync
 docker=/usr/local/bin/docker
-podman build --platform linux/amd64 --build-arg "VERSION=$version" -t "$image" garmin-sync &&
+podman build --platform linux/amd64 --build-arg "VERSION=$version" \
+  -t "$image" garmin-sync &&
   podman save "$image" | ssh ds220 "$docker load" &&
   ssh ds220 "mkdir -p $dir/data && chmod 700 $dir/data" &&
   ssh ds220 "cat > $dir/compose.yaml" < garmin-sync/deploy/compose.yaml &&
@@ -246,8 +250,8 @@ podman build --platform linux/amd64 --build-arg "VERSION=$version" -t "$image" g
 
 The service starts again by itself after the NAS restarts.
 
-To change the panel addresses, edit `garmin-sync.env` on the NAS and restart the service with the
-new file:
+To change the panel addresses, edit `garmin-sync.env` on the NAS and restart the
+service with the new file:
 
 ```bash
 ssh ds220 'cd /volume2/docker/garmin-sync && /usr/local/bin/docker compose up -d'
@@ -471,11 +475,15 @@ garmin-sync/             # Go service for a NAS: today's Garmin Coach run as ste
 test/                    # Native PC tests: pio test -e native
 tools/
 ├── flash/               # Build and flash over USB or Wi-Fi (OTA), with tests
-├── garmin/              # Signs in to Garmin and stores the token on the NAS, with tests
+├── garmin/              # Signs in to Garmin, stores the token on the NAS; tests
 ├── tablet-probe/        # Treadmill probe and trial pages with their server
 ├── panel_gzip.py        # Bundles and gzips the web UI before every pio run build
 ├── panel_bundle.py      # Joins the panel scripts listed in app.js.list
 ├── panel_size.test.mjs  # Fails when a panel file exceeds 500 lines
+├── headless_chrome.mjs  # Runs a page in a headless Chrome for the tests
+├── tablet_harness.mjs   # Opens the tablet page in Chrome with a substituted status
+├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
+├── tablet_colors.test.mjs # Fails when a tablet color is outside theme.css
 ├── cmake_reconfigure.py # Forces a CMake reconfigure after component CMake changes
 ├── cmake_cache_guard.py # Decides whether the CMake cache is stale
 └── cmake_cache_guard_test.py # Tests: python3 tools/cmake_cache_guard_test.py

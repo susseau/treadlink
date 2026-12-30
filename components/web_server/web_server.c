@@ -160,7 +160,7 @@ static esp_err_t register_api_modules(httpd_handle_t server)
 esp_err_t web_server_start(void)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.max_uri_handlers = 24;
+    config.max_uri_handlers = 32;
     config.uri_match_fn = httpd_uri_match_wildcard;
     config.stack_size = 6144;
 

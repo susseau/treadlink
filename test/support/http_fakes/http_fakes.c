@@ -11,6 +11,12 @@
 
 #define MAX_ROUTES 32
 #define MAX_FAILING_ROUTES 4
+#define MAX_HEADERS 4
+
+typedef struct {
+    char field[32];
+    char value[64];
+} header_t;
 
 static struct {
     const httpd_uri_t *routes[MAX_ROUTES];
@@ -21,6 +27,9 @@ static struct {
     size_t received;
     size_t read_calls;
     char status[64];
+    char content_type[64];
+    header_t headers[MAX_HEADERS];
+    size_t header_count;
     char body[4096];
     bool response_sent;
     int restarts;
@@ -46,7 +55,9 @@ esp_err_t http_fakes_call(const http_fakes_request_t *request)
     TEST_ASSERT_NOT_NULL_MESSAGE(route, request->uri);
 
     start_request(request);
-    httpd_req_t req = { .content_len = request->content_len };
+    httpd_req_t req = {
+        .uri = request->uri, .content_len = request->content_len, .user_ctx = route->user_ctx,
+    };
     return route->handler(&req);
 }
 
@@ -65,6 +76,8 @@ static void start_request(const http_fakes_request_t *request)
     s_fake.received = 0;
     s_fake.read_calls = 0;
     copy_text(s_fake.status, sizeof(s_fake.status), "200 OK");
+    s_fake.content_type[0] = '\0';
+    s_fake.header_count = 0;
     s_fake.body[0] = '\0';
     s_fake.response_sent = false;
 }
@@ -74,6 +87,12 @@ void http_fakes_post(const char *uri, const char *body)
     http_fakes_request_t request = {
         .uri = uri, .method = HTTP_POST, .body = body, .content_len = body ? strlen(body) : 0,
     };
+    http_fakes_call(&request);
+}
+
+void http_fakes_get(const char *uri)
+{
+    http_fakes_request_t request = { .uri = uri, .method = HTTP_GET };
     http_fakes_call(&request);
 }
 
@@ -96,6 +115,19 @@ const char *http_fakes_status(void)
 const char *http_fakes_body(void)
 {
     return s_fake.body;
+}
+
+const char *http_fakes_content_type(void)
+{
+    return s_fake.content_type;
+}
+
+const char *http_fakes_header(const char *field)
+{
+    for (size_t i = 0; i < s_fake.header_count; i++) {
+        if (strcmp(s_fake.headers[i].field, field) == 0) return s_fake.headers[i].value;
+    }
+    return NULL;
 }
 
 void http_fakes_assert_response(const char *status, const char *body)
@@ -171,15 +203,27 @@ esp_err_t httpd_resp_set_status(httpd_req_t *req, const char *status)
 esp_err_t httpd_resp_set_type(httpd_req_t *req, const char *type)
 {
     (void)req;
-    (void)type;
+    copy_text(s_fake.content_type, sizeof(s_fake.content_type), type);
     return ESP_OK;
 }
 
 esp_err_t httpd_resp_set_hdr(httpd_req_t *req, const char *field, const char *value)
 {
     (void)req;
-    (void)field;
-    (void)value;
+    TEST_ASSERT_TRUE_MESSAGE(s_fake.header_count < MAX_HEADERS, "too many headers");
+    header_t *header = &s_fake.headers[s_fake.header_count++];
+    copy_text(header->field, sizeof(header->field), field);
+    copy_text(header->value, sizeof(header->value), value);
+    return ESP_OK;
+}
+
+esp_err_t httpd_resp_send(httpd_req_t *req, const char *buf, ssize_t buf_len)
+{
+    (void)req;
+    TEST_ASSERT_TRUE_MESSAGE(buf_len >= 0 && (size_t)buf_len < sizeof(s_fake.body), "response too long for the fake");
+    memcpy(s_fake.body, buf, (size_t)buf_len);
+    s_fake.body[buf_len] = '\0';
+    s_fake.response_sent = true;
     return ESP_OK;
 }
 

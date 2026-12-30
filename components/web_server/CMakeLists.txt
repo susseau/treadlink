@@ -6,10 +6,14 @@ idf_component_register(
              app_update esp_app_format
 )
 
-# index.html.gz, panel.css.gz and app.js.gz are produced by tools/panel_gzip.py (PlatformIO pre-script)
+# The .gz files are produced by tools/panel_gzip.py (PlatformIO pre-script)
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/index.html.gz" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/panel.css.gz" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/app.js.gz" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/tablet.html.gz" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/theme.css.gz" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/tablet.css.gz" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/tablet.js.gz" BINARY)
 
 # App manifest and icons are embedded as they are: each is under 16 KB, PNG is already compressed
 target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/manifest.webmanifest" BINARY)

@@ -2,16 +2,13 @@
 // scripts from app.js.list) in a headless Chrome.
 // Run: node --test tools/panel_layout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { dumpDom } from './headless_chrome.mjs';
 import { GROUP_STEP, NO_NEXT_STEP, html } from './panel_harness.mjs';
-
-const CHROME = process.env.CHROME_BIN || 'google-chrome';
-const CHROME_TIMEOUT_MS = 60_000;
 
 const WINDOWS = [
   { width: 1280, height: 800 },
@@ -69,8 +66,8 @@ const CASES = WINDOWS.flatMap((size) => STATES.flatMap((state) => VIEWS.map((vie
   texts: view.texts,
 }))));
 
-test('widok mieści się między 20% a 80% okna', () => {
-  const measurements = measureInChrome(CASES);
+test('widok mieści się między 20% a 80% okna', async () => {
+  const measurements = await measureInChrome(CASES);
   assert.equal(measurements.length, CASES.length);
   CASES.forEach((testCase, index) => assertFitsBand(testCase, measurements[index]));
 });
@@ -88,33 +85,16 @@ function assertFitsBand({ name, size, texts }, elements) {
 }
 
 // Returns one list of visible elements per case
-function measureInChrome(cases) {
+async function measureInChrome(cases) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'panel-layout-'));
   try {
     const page = path.join(directory, 'page.html');
     fs.writeFileSync(page, measuringPage(cases));
-    return readMeasurements(dumpDom(page, path.join(directory, 'profile')));
+    return readMeasurements(await dumpDom(pathToFileURL(page).href, path.join(directory, 'profile')));
   } finally {
     // Chrome's helper processes can still write to the profile for a moment after it exits
     fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
-}
-
-function dumpDom(page, userDataDir) {
-  const chrome = spawnSync(CHROME, [
-    '--headless',
-    '--no-sandbox',
-    '--disable-gpu',
-    '--virtual-time-budget=3000',
-    '--dump-dom',
-    `--user-data-dir=${userDataDir}`,
-    pathToFileURL(page).href,
-  ], { encoding: 'utf8', timeout: CHROME_TIMEOUT_MS, killSignal: 'SIGKILL' });
-  if (chrome.error) {
-    throw new Error(`${CHROME} failed, set CHROME_BIN to a Chrome program: ${chrome.error.message}`);
-  }
-  assert.equal(chrome.status, 0, `${CHROME} exited with ${chrome.status}: ${chrome.stderr}`);
-  return chrome.stdout;
 }
 
 function readMeasurements(dom) {

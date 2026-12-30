@@ -1,0 +1,56 @@
+const INDICATORS = [
+  { device: 'wifi', name: 'Wi-Fi', Icon: WifiIcon },
+  { device: 'treadmill', name: 'Bieżnia', Icon: TreadmillIcon },
+  { device: 'watch', name: 'Zegarek', Icon: WatchIcon },
+];
+
+const STATE_NAMES = {
+  ok: 'połączone',
+  connecting: 'łączenie',
+  problem: 'brak połączenia',
+};
+
+// connections is empty until the first status arrives, and has only wifi when no status ever came
+function Header({ connections, theme, onToggleTheme, clock }) {
+  const shown = INDICATORS.filter(({ device }) => device in connections);
+  return html`
+    <header class="header">
+      <h1 class="header-title">Trening na dziś</h1>
+      <div class="header-side">
+        <div class="indicators">
+          ${shown.map(({ device, name, Icon }) => html`
+            <${Indicator} key=${device} name=${name} Icon=${Icon} state=${connections[device]} />`)}
+        </div>
+        <div class="theme-and-clock">
+          <${ThemeSwitch} theme=${theme} onToggle=${onToggleTheme} />
+          <div class="clock">${clock}</div>
+        </div>
+      </div>
+    </header>`;
+}
+
+function Indicator({ name, Icon, state }) {
+  const isProblem = state === 'problem';
+  return html`
+    <div
+      class=${isProblem ? 'indicator indicator-problem' : 'indicator'}
+      role="img"
+      aria-label=${`${name}: ${STATE_NAMES[state]}`}
+    >
+      <${IconBox} isCrossedOut=${isProblem}><${Icon} /><//>
+      ${state !== 'ok' && html`<span>${name}</span>`}
+    </div>`;
+}
+
+function ThemeSwitch({ theme, onToggle }) {
+  const isDark = theme === 'dark';
+  return html`
+    <button
+      type="button"
+      class="theme-switch"
+      aria-label=${isDark ? 'Włącz jasny motyw' : 'Włącz ciemny motyw'}
+      onClick=${onToggle}
+    >
+      <${isDark ? SunIcon : MoonIcon} />
+    </button>`;
+}
