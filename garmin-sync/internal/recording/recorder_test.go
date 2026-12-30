@@ -155,6 +155,7 @@ func TestRecorderRun(t *testing.T) {
 	t.Run("repeated error is logged once", onFakeClock(repeatedErrorIsLoggedOnce))
 	t.Run("error is logged again after a success", onFakeClock(errorIsLoggedAgainAfterASuccess))
 	t.Run("stops with the context", onFakeClock(stopsWithTheContext))
+	t.Run("stop during a check is not logged", onFakeClock(stopDuringACheckIsNotLogged))
 }
 
 func onFakeClock(test func(*testing.T)) func(*testing.T) {
@@ -273,6 +274,18 @@ func stopsWithTheContext(t *testing.T) {
 		t.Errorf("Run returned after %v, want 5m", returnedAfter)
 	}
 	assertCheckedAtMinutes(t, scheduled, 0)
+}
+
+func stopDuringACheckIsNotLogged(t *testing.T) {
+	logged := captureLog(t)
+	scheduled := newScheduledDevice(t, func(time.Duration, *device) error {
+		time.Sleep(20 * time.Second)
+		return errConnection
+	})
+
+	scheduled.runRecorder(t.TempDir(), 10*time.Second)
+
+	assertLogged(t, logged)
 }
 
 func newRecorder(device *device, dir string) *recording.Recorder {

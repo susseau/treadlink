@@ -32,6 +32,10 @@ func (r *Recorder) Run(ctx context.Context) {
 	for {
 		started := time.Now()
 		pending, err := r.checkInTime(ctx)
+		// A check cut by the end of the service is not a failure
+		if ctx.Err() != nil {
+			return
+		}
 		lastError = logNewError(err, lastError)
 		if pending {
 			lastPending = started

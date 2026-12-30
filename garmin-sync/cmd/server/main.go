@@ -1,4 +1,5 @@
-// The server gives the TreadLink panel today's Garmin Coach workout as device steps.
+// The server gives the TreadLink panel today's Garmin Coach workout as device steps, and saves
+// finished TreadLink workouts.
 package main
 
 import (

@@ -14,8 +14,8 @@ import (
 const (
 	// A colon is not allowed in file names on Windows, which may read the NAS
 	directoryTime = "2006-01-02T15-04-05"
-	// Only a save in progress has a hidden directory
-	temporaryPrefix = "."
+	// Names only the directories of this service: other programs may keep hidden ones here
+	temporaryPrefix = ".saving-"
 )
 
 // Store is the directory with one directory per saved workout.
@@ -33,7 +33,8 @@ func (s Store) Has(id string) (bool, error) {
 		return false, fmt.Errorf("read saved workouts: %w", err)
 	}
 	for _, entry := range entries {
-		if !isTemporary(entry) && strings.HasSuffix(entry.Name(), "_"+id) {
+		isHidden := strings.HasPrefix(entry.Name(), ".")
+		if !isHidden && strings.HasSuffix(entry.Name(), "_"+id) {
 			return true, nil
 		}
 	}

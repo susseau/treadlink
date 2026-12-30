@@ -1,5 +1,6 @@
 // Tests the directory of saved workouts: the name, files and permissions of a saved one,
-// finding it by id, and what an interrupted or failed save leaves.
+// finding it by id, what an interrupted or failed save leaves, and that a save keeps the hidden
+// directories of other programs.
 // Cleanup: the files live in t.TempDir; the test that changes time.Local restores it.
 // Run: go -C garmin-sync test ./internal/recording
 package recording_test
@@ -24,6 +25,7 @@ func TestStore(t *testing.T) {
 	t.Run("save and find", saveAndFind)
 	t.Run("missing directory", missingDirectory)
 	t.Run("leftover of an interrupted save", leftoverOfAnInterruptedSave)
+	t.Run("hidden directory of another program", hiddenDirectoryOfAnotherProgram)
 	t.Run("failed save leaves nothing", failedSaveLeavesNothing)
 }
 
@@ -61,7 +63,7 @@ func missingDirectory(t *testing.T) {
 
 func leftoverOfAnInterruptedSave(t *testing.T) {
 	store := recording.Store{Dir: t.TempDir()}
-	leftover := filepath.Join(store.Dir, ".2026-12-30T17-55-12_00ab34cd56ef7890")
+	leftover := filepath.Join(store.Dir, ".saving-2026-12-30T17-55-12_00ab34cd56ef7890")
 	if err := os.Mkdir(leftover, 0o700); err != nil {
 		t.Fatalf("create leftover: %v", err)
 	}
@@ -77,6 +79,25 @@ func leftoverOfAnInterruptedSave(t *testing.T) {
 	}
 	assertHas(t, store, workoutID, true)
 	assertEntries(t, store.Dir, workoutDirectory)
+}
+
+func hiddenDirectoryOfAnotherProgram(t *testing.T) {
+	store := recording.Store{Dir: t.TempDir()}
+	foreign := filepath.Join(store.Dir, ".stversions")
+	if err := os.Mkdir(foreign, 0o700); err != nil {
+		t.Fatalf("create hidden directory: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(foreign, "notes.txt"), []byte("keep"), 0o600); err != nil {
+		t.Fatalf("write hidden file: %v", err)
+	}
+
+	err := store.Save(evening(), workoutID, map[string][]byte{"status.json": []byte("{}")})
+
+	if err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	assertEntries(t, store.Dir, ".stversions", workoutDirectory)
+	assertFile(t, filepath.Join(foreign, "notes.txt"), "keep")
 }
 
 func failedSaveLeavesNothing(t *testing.T) {
