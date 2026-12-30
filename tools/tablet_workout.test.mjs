@@ -121,7 +121,14 @@ function numbersFor(status) {
 }
 
 function openPage(replies, runScenario) {
-  return withTabletPage({ replies, beforeLoad: installNumberReaders }, runScenario);
+  // The harness puts beforeLoad into the page as source code, so its functions are joined as text
+  const helpers = [findNumber, visibleNumbers, shownText];
+  const beforeLoad = `() => {
+${[installNumberReaders, installWifiLabelReader, ...helpers].join('\n')}
+installNumberReaders();
+installWifiLabelReader();
+}`;
+  return withTabletPage({ replies, beforeLoad }, runScenario);
 }
 
 // Compares only the expected labels, so a test names just the numbers it is about
@@ -137,8 +144,10 @@ function assertBox(box, expected, label) {
   }
 }
 
-// Runs in the page before its scripts, so it can use only the browser. Scenarios run in the browser
-// too and cannot reach the functions of this file, so the readers are put on the window.
+// The functions from here on run in the page before its scripts, so they can use only the browser and
+// each other. Scenarios run in the browser too and cannot reach the functions of this file, so the
+// installers put the readers on the window.
+
 function installNumberReaders() {
   window.readNumbers = () => Object.fromEntries(visibleNumbers()
     .map((element) => [element.getAttribute('aria-label'), shownText(element)]));
@@ -156,23 +165,25 @@ function installNumberReaders() {
     const { x, y, width, height } = findNumber(label).getBoundingClientRect();
     return { x, y, width, height };
   };
+}
 
+function installWifiLabelReader() {
   window.readWifiLabel = () =>
     document.querySelector('[aria-label^="Wi-Fi"]')?.getAttribute('aria-label') ?? '';
+}
 
-  function findNumber(label) {
-    const number = visibleNumbers().find((element) => element.getAttribute('aria-label') === label);
-    if (!number) throw new Error(`The page has no number labeled "${label}"`);
-    return number;
-  }
+function findNumber(label) {
+  const number = visibleNumbers().find((element) => element.getAttribute('aria-label') === label);
+  if (!number) throw new Error(`The page has no number labeled "${label}"`);
+  return number;
+}
 
-  function visibleNumbers() {
-    return [...document.querySelectorAll('[role="group"][aria-label]')].filter((element) =>
-      element.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
-  }
+function visibleNumbers() {
+  return [...document.querySelectorAll('[role="group"][aria-label]')].filter((element) =>
+    element.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+}
 
-  // innerText puts line breaks between the items of a flex row
-  function shownText(element) {
-    return element.innerText.trim().replace(/\s+/g, ' ');
-  }
+// innerText puts line breaks between the items of a flex row
+function shownText(element) {
+  return element.innerText.trim().replace(/\s+/g, ' ');
 }
