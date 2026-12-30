@@ -1,6 +1,7 @@
 // Proves the workout screen of the tablet page in components/web_server/web/tablet: its title, its
 // numbers, their colors and places, its end button, and its fit in windows of other sizes, in a headless
-// Chrome with a substituted /api/status and /api/workout/stop. The harness removes its temporary directory after each page.
+// Chrome with a substituted /api/status and /api/workout/stop. The harness removes its temporary
+// directory after each page.
 // Run: node --test tools/tablet_workout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';

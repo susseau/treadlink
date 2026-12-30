@@ -9,6 +9,7 @@ keepPageFittedToWindow();
 renderApp();
 startStatusPolling({ onStatus: showStatus, onSilence: showSilence });
 setInterval(updateClock, CLOCK_CHECK_MS);
+document.addEventListener('fullscreenchange', renderApp);
 
 function showStatus(status) {
   lastStatus = status;
@@ -46,6 +47,7 @@ function renderApp() {
       <${Header}
         title=${pageTitle(lastStatus)}
         connections=${connections}
+        fullScreen=${fullScreenState()}
         theme=${currentTheme()}
         onToggleTheme=${switchTheme}
         clock=${clock}
