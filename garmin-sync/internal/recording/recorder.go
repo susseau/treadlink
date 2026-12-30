@@ -10,7 +10,10 @@ import (
 )
 
 const (
-	checkInterval = 10 * time.Minute
+	idleInterval    = 10 * time.Minute
+	pendingInterval = time.Minute
+	// A device that stays unreachable this long after a pending workout is probably switched off
+	pendingMemory = 10 * time.Minute
 	checkTimeout  = 30 * time.Second
 )
 
@@ -21,28 +24,55 @@ type Recorder struct {
 	Now       func() time.Time
 }
 
-// Run checks at once and then every checkInterval until ctx ends. A failed check is only logged:
-// the next one tries again.
+// Run checks at once and then until ctx ends: every pendingInterval around a pending workout,
+// otherwise every idleInterval. A failed check never ends it: the next one tries again.
 func (r *Recorder) Run(ctx context.Context) {
-	next := time.NewTicker(checkInterval)
-	defer next.Stop()
+	var lastPending time.Time
+	var lastError string
 	for {
-		if err := r.checkInTime(ctx); err != nil {
-			log.Printf("saving workouts: %v", err)
+		started := time.Now()
+		pending, err := r.checkInTime(ctx)
+		lastError = logNewError(err, lastError)
+		if pending {
+			lastPending = started
+		} else if err == nil {
+			lastPending = time.Time{}
 		}
+
+		// Counted from the start of the check, so a slow check does not shift the next one
+		next := started.Add(intervalAfter(started.Sub(lastPending)))
 		select {
 		case <-ctx.Done():
 			return
-		case <-next.C:
+		case <-time.After(time.Until(next)):
 		}
 	}
 }
 
-func (r *Recorder) checkInTime(ctx context.Context) error {
+func (r *Recorder) checkInTime(ctx context.Context) (pending bool, err error) {
 	limited, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	_, err := r.Check(limited)
-	return err
+	return r.Check(limited)
+}
+
+// logNewError logs err unless the previous check failed with the same text, and returns the text
+// to compare the next error with. It is empty after a successful check.
+func logNewError(err error, previous string) string {
+	if err == nil {
+		return ""
+	}
+	text := err.Error()
+	if text != previous {
+		log.Printf("saving workouts: %s", text)
+	}
+	return text
+}
+
+func intervalAfter(sincePending time.Duration) time.Duration {
+	if sincePending < pendingMemory {
+		return pendingInterval
+	}
+	return idleInterval
 }
 
 // Check saves the last workout when it is over and not saved yet. pending means a workout is in
