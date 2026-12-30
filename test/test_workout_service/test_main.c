@@ -105,6 +105,12 @@ uint32_t esp_get_minimum_free_heap_size(void)
     return 80 * 1024;
 }
 
+// Any value but 0, which the service rejects as a workout id
+void esp_fill_random(void *buf, size_t len)
+{
+    memset(buf, 1, len);
+}
+
 const char *esp_err_to_name(esp_err_t code)
 {
     return code == ESP_ERR_INVALID_STATE ? "ESP_ERR_INVALID_STATE" : "UNEXPECTED";
