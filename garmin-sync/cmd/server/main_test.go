@@ -194,68 +194,78 @@ func recordingIsOffWithoutAnAddress(t *testing.T) {
 }
 
 func configuration(t *testing.T) {
-	t.Run("empty PANEL_ORIGINS", func(t *testing.T) {
-		t.Setenv("PANEL_ORIGINS", "")
+	t.Run("empty PANEL_ORIGINS", emptyPanelOrigins)
+	t.Run("origins without spaces and trailing slash", originsWithoutSpacesAndTrailingSlash)
+	t.Run("recording without variables", recordingWithoutVariables)
+	t.Run("TREADLINK_URL without trailing slash", treadLinkURLWithoutTrailingSlash)
+	t.Run("TREADLINK_URL without http", treadLinkURLWithoutHTTP)
+}
 
-		_, err := loadConfig()
+func emptyPanelOrigins(t *testing.T) {
+	t.Setenv("PANEL_ORIGINS", "")
 
-		if err == nil || err.Error() != "PANEL_ORIGINS is empty" {
-			t.Errorf("error = %v, want PANEL_ORIGINS is empty", err)
-		}
-	})
-	t.Run("origins without spaces and trailing slash", func(t *testing.T) {
-		t.Setenv("PANEL_ORIGINS", "https://tread.example.com/, http://tread.local")
+	_, err := loadConfig()
 
-		settings, err := loadConfig()
+	if err == nil || err.Error() != "PANEL_ORIGINS is empty" {
+		t.Errorf("error = %v, want PANEL_ORIGINS is empty", err)
+	}
+}
 
-		if err != nil {
-			t.Fatalf("loadConfig: %v", err)
-		}
-		want := []string{"https://tread.example.com", "http://tread.local"}
-		if !reflect.DeepEqual(settings.origins, want) {
-			t.Errorf("origins = %q, want %q", settings.origins, want)
-		}
-	})
-	t.Run("recording without variables", func(t *testing.T) {
-		t.Setenv("PANEL_ORIGINS", panelOrigin)
-		t.Setenv("TREADLINK_URL", "")
+func originsWithoutSpacesAndTrailingSlash(t *testing.T) {
+	t.Setenv("PANEL_ORIGINS", "https://tread.example.com/, http://tread.local")
 
-		settings, err := loadConfig()
+	settings, err := loadConfig()
 
-		if err != nil {
-			t.Fatalf("loadConfig: %v", err)
-		}
-		if settings.treadlinkURL != "" {
-			t.Errorf("treadlinkURL = %q, want it empty", settings.treadlinkURL)
-		}
-		if settings.recordingsDir != "/data/workouts" {
-			t.Errorf("recordingsDir = %q, want /data/workouts", settings.recordingsDir)
-		}
-	})
-	t.Run("TREADLINK_URL without trailing slash", func(t *testing.T) {
-		t.Setenv("PANEL_ORIGINS", panelOrigin)
-		t.Setenv("TREADLINK_URL", "http://tread.local/")
+	if err != nil {
+		t.Fatalf("loadConfig: %v", err)
+	}
+	want := []string{"https://tread.example.com", "http://tread.local"}
+	if !reflect.DeepEqual(settings.origins, want) {
+		t.Errorf("origins = %q, want %q", settings.origins, want)
+	}
+}
 
-		settings, err := loadConfig()
+func recordingWithoutVariables(t *testing.T) {
+	t.Setenv("PANEL_ORIGINS", panelOrigin)
+	t.Setenv("TREADLINK_URL", "")
 
-		if err != nil {
-			t.Fatalf("loadConfig: %v", err)
-		}
-		if settings.treadlinkURL != "http://tread.local" {
-			t.Errorf("treadlinkURL = %q, want http://tread.local", settings.treadlinkURL)
-		}
-	})
-	t.Run("TREADLINK_URL without http", func(t *testing.T) {
-		t.Setenv("PANEL_ORIGINS", panelOrigin)
-		t.Setenv("TREADLINK_URL", "tread.local")
+	settings, err := loadConfig()
 
-		_, err := loadConfig()
+	if err != nil {
+		t.Fatalf("loadConfig: %v", err)
+	}
+	if settings.treadlinkURL != "" {
+		t.Errorf("treadlinkURL = %q, want it empty", settings.treadlinkURL)
+	}
+	if settings.recordingsDir != "/data/workouts" {
+		t.Errorf("recordingsDir = %q, want /data/workouts", settings.recordingsDir)
+	}
+}
 
-		const want = `TREADLINK_URL is not an http address: "tread.local"`
-		if err == nil || err.Error() != want {
-			t.Errorf("error = %v, want %s", err, want)
-		}
-	})
+func treadLinkURLWithoutTrailingSlash(t *testing.T) {
+	t.Setenv("PANEL_ORIGINS", panelOrigin)
+	t.Setenv("TREADLINK_URL", "http://tread.local/")
+
+	settings, err := loadConfig()
+
+	if err != nil {
+		t.Fatalf("loadConfig: %v", err)
+	}
+	if settings.treadlinkURL != "http://tread.local" {
+		t.Errorf("treadlinkURL = %q, want http://tread.local", settings.treadlinkURL)
+	}
+}
+
+func treadLinkURLWithoutHTTP(t *testing.T) {
+	t.Setenv("PANEL_ORIGINS", panelOrigin)
+	t.Setenv("TREADLINK_URL", "tread.local")
+
+	_, err := loadConfig()
+
+	const want = `TREADLINK_URL is not an http address: "tread.local"`
+	if err == nil || err.Error() != want {
+		t.Errorf("error = %v, want %s", err, want)
+	}
 }
 
 func morning() time.Time {

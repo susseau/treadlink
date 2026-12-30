@@ -58,18 +58,22 @@ func (r *Recorder) Check(ctx context.Context) (pending bool, err error) {
 	if workout.TraceRows == 0 {
 		return false, nil
 	}
-	saved, err := r.Store.Has(workout.ID)
-	if err != nil {
+	if err := r.saveIfMissing(ctx, workout); err != nil {
 		return true, err
 	}
-	if saved {
-		return false, nil
+	return false, nil
+}
+
+func (r *Recorder) saveIfMissing(ctx context.Context, workout treadlink.Workout) error {
+	saved, err := r.Store.Has(workout.ID)
+	if err != nil || saved {
+		return err
 	}
 	if err := r.save(ctx, workout); err != nil {
-		return true, err
+		return err
 	}
 	log.Printf("workout %s saved", workout.ID)
-	return false, nil
+	return nil
 }
 
 // save reads the state again after the download, because files read around the start of the next

@@ -92,13 +92,21 @@ func (c *Client) get(ctx context.Context, path string) ([]byte, error) {
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("TreadLink %s: HTTP %d", path, response.StatusCode)
 	}
-	// One byte over the cap tells a too long response from one of exactly that length
-	content, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
+	content, err := readLimited(response.Body)
 	if err != nil {
 		return nil, fmt.Errorf("TreadLink %s: %w", path, err)
 	}
+	return content, nil
+}
+
+func readLimited(body io.Reader) ([]byte, error) {
+	// One byte over the cap tells a too long response from one of exactly that length
+	content, err := io.ReadAll(io.LimitReader(body, maxResponseBytes+1))
+	if err != nil {
+		return nil, err
+	}
 	if len(content) > maxResponseBytes {
-		return nil, fmt.Errorf("TreadLink %s: response longer than %d bytes", path, maxResponseBytes)
+		return nil, fmt.Errorf("response longer than %d bytes", maxResponseBytes)
 	}
 	return content, nil
 }
