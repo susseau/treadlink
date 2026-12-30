@@ -167,7 +167,7 @@ function longStepLayout(seconds) {
 }
 
 function openPage(options, runScenario) {
-  const installers = [installFontReaders, installTextReaders, installLayoutReaders];
+  const installers = [installFontLoaders, installFontSourceReader, installTextReaders, installLayoutReaders];
   const helpers = [textBox, findNumber, findInnermost, isVisible];
   const beforeLoad = pageSetup(helpers, installers);
   return withTabletPage({ ...options, beforeLoad }, runScenario);
@@ -177,7 +177,7 @@ function openPage(options, runScenario) {
 // each other. Scenarios run in the browser too and cannot reach the functions of this file, so the
 // installers put the readers on the window.
 
-function installFontReaders() {
+function installFontLoaders() {
   // The browser downloads only the fonts in use, so each one is asked for with a text that needs it
   const FONT_USES = [
     ['500 22px "Barlow"', 'a'],
@@ -201,7 +201,9 @@ function installFontReaders() {
       throw new Error(`The page has ${fonts.length} of the ${FONT_USES.length} fonts`);
     }
   };
+}
 
+function installFontSourceReader() {
   // Addresses from all @font-face rules; a local() source stays as it is, so that a test shows it
   window.readFontSources = () => [...document.styleSheets]
     .flatMap((sheet) => [...sheet.cssRules]

@@ -571,13 +571,6 @@ test('wejście w pełny ekran i wyjście z niego przelicza skalę', async () => 
   assert.deepEqual(widths, [24, 48, 24]);
 });
 
-// Only a mobile Chrome obeys this tag, and the harness runs a desktop one, so the test reads the tag
-test('strona nie pozwala Chrome oddalić się po zwężeniu okna', async () => {
-  const viewport = await openPage([CONNECTED], (page) =>
-    page.window.document.querySelector('meta[name="viewport"]').content);
-  assert.match(viewport, /(^|[\s,])minimum-scale=1(,|$)/);
-});
-
 test('błąd scenariusza dociera do testu z przyczyną', async () => {
   const throwAtOnce = () => {
     throw new Error('thrown at once');

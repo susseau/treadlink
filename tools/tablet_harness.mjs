@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dumpDom } from './headless_chrome.mjs';
+import { withMobilePage } from './mobile_chrome.mjs';
 
 const TOOLS_DIR = fileURLToPath(new URL('.', import.meta.url));
 const WEB_DIR = fileURLToPath(new URL('../components/web_server/web', import.meta.url));
@@ -44,12 +45,26 @@ export async function withTabletPage(
 ) {
   const files = servedFiles({ replies, stopReplies, beforeLoad, windowSize, fullScreen, runScenario });
   missingFiles.forEach((file) => files.delete(`/${file}`));
+  return withServer(files, async (address, userDataDir) => {
+    const options = { virtualTimeMs: VIRTUAL_TIME_MS, prefersDark };
+    return readResult(await dumpDom(`${address}/scenario`, userDataDir, options));
+  });
+}
+
+// Runs runSteps(page) of mobile_chrome.mjs on the tablet page with the same reply to each status request
+export function withMobileTabletPage({ status, windowSize }, runSteps) {
+  const files = servedFiles({
+    replies: [status], stopReplies: [{}], beforeLoad: () => {}, windowSize, fullScreen: 'allowed',
+  });
+  return withServer(files, (address, userDataDir) =>
+    withMobilePage({ url: `${address}/tablet`, userDataDir, windowSize }, runSteps));
+}
+
+async function withServer(files, usePage) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tablet-page-'));
   const server = await startServer(files);
   try {
-    const url = `http://127.0.0.1:${server.address().port}/scenario`;
-    const options = { virtualTimeMs: VIRTUAL_TIME_MS, prefersDark };
-    return readResult(await dumpDom(url, path.join(directory, 'profile'), options));
+    return await usePage(`http://127.0.0.1:${server.address().port}`, path.join(directory, 'profile'));
   } finally {
     server.closeAllConnections();
     server.close();

@@ -5,7 +5,7 @@
 // Run: node --test tools/tablet_workout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pageSetup, withTabletPage } from './tablet_harness.mjs';
+import { pageSetup, withMobileTabletPage, withTabletPage } from './tablet_harness.mjs';
 
 const RUNNING = {
   wifi_state: 'connected',
@@ -472,6 +472,34 @@ test('dotknięcie trafia w przeskalowany Zakończ', async () => {
     await page.wait(100);
     return page.window.readEndButtonLabel();
   }, { windowSize: { width: 1024, height: 550 } });
+  assert.equal(label, 'Na pewno?');
+});
+
+// Chrome on a tablet zooms out by itself when the window gets narrower, unless the page forbids it
+test('na tablecie zwężone okno zmniejsza ekran raz, a Zakończ dalej działa', async () => {
+  const options = { status: RUNNING, windowSize: { width: 1024, height: 640 } };
+  const { view, label } = await withMobileTabletPage(options, async (page) => {
+    await page.waitUntil(() => document.querySelector('main button') !== null);
+    await page.resize({ width: 800, height: 640 });
+    await page.waitUntil(() => document.getElementById('app').style.transform !== 'scale(1)');
+    const viewAfterResize = await page.read(() => {
+      const { scrollWidth, clientWidth, scrollHeight, clientHeight } = document.documentElement;
+      return {
+        windowWidth: window.innerWidth,
+        zoom: window.visualViewport.scale,
+        pageWidth: document.getElementById('app').getBoundingClientRect().width,
+        isScrolling: scrollWidth > clientWidth || scrollHeight > clientHeight,
+      };
+    });
+    // The middle of the button at the scale 800 / 1024
+    await page.tap(520, 450);
+    await page.waitUntil(() => document.querySelector('main button').innerText.trim() !== 'Zakończ');
+    return {
+      view: viewAfterResize,
+      label: await page.read(() => document.querySelector('main button').innerText.trim()),
+    };
+  });
+  assert.deepEqual(view, { windowWidth: 800, zoom: 1, pageWidth: 800, isScrolling: false });
   assert.equal(label, 'Na pewno?');
 });
 

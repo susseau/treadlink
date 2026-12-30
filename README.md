@@ -513,6 +513,7 @@ tools/
 ├── panel_bundle.py      # Joins the panel scripts listed in app.js.list
 ├── panel_size.test.mjs  # Fails when a panel file exceeds 500 lines
 ├── headless_chrome.mjs  # Runs a page in a headless Chrome for the tests
+├── mobile_chrome.mjs    # The same in a Chrome that acts like the one on a tablet
 ├── tablet_harness.mjs   # Opens the tablet page in Chrome with a substituted status
 ├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
 ├── tablet_workout.test.mjs # Tests of the workout screen
