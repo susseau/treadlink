@@ -32,6 +32,8 @@ func TestClient(t *testing.T) {
 	t.Run("files", files)
 	t.Run("failed file", failedFile)
 	t.Run("cut trace", cutTrace)
+	t.Run("too long trace", tooLongTrace)
+	t.Run("longest allowed trace", longestAllowedTrace)
 }
 
 func finishedRun(t *testing.T) {
@@ -167,6 +169,39 @@ func cutTrace(t *testing.T) {
 
 	if err == nil {
 		t.Error("Files returned no error for a cut trace")
+	}
+}
+
+func tooLongTrace(t *testing.T) {
+	answers := workingAnswers()
+	answers["/api/workout/trace"] = body(strings.Repeat("5", 1048577))
+	client := substitutedTreadLink(t, answers)
+
+	got, err := client.Files(context.Background())
+
+	if err == nil {
+		t.Fatal("Files returned no error")
+	}
+	if !strings.Contains(err.Error(), "/api/workout/trace") {
+		t.Errorf("error %q does not contain /api/workout/trace", err)
+	}
+	if len(got) != 0 {
+		t.Errorf("got %d files, want none", len(got))
+	}
+}
+
+func longestAllowedTrace(t *testing.T) {
+	answers := workingAnswers()
+	answers["/api/workout/trace"] = body(strings.Repeat("5", 1048576))
+	client := substitutedTreadLink(t, answers)
+
+	got, err := client.Files(context.Background())
+
+	if err != nil {
+		t.Fatalf("Files: %v", err)
+	}
+	if length := len(got["workout-trace.csv"]); length != 1048576 {
+		t.Errorf("trace has %d bytes, want 1048576", length)
 	}
 }
 

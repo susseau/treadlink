@@ -1,10 +1,11 @@
-// Tests the directory of saved workouts: the name and files of a saved one, finding it by id,
-// and what an interrupted or failed save leaves.
+// Tests the directory of saved workouts: the name, files and permissions of a saved one,
+// finding it by id, and what an interrupted or failed save leaves.
 // Cleanup: the files live in t.TempDir; the test that changes time.Local restores it.
 // Run: go -C garmin-sync test ./internal/recording
 package recording_test
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -46,6 +47,10 @@ func saveAndFind(t *testing.T) {
 	assertFile(t, filepath.Join(saved, "workout-trace.csv"), "t_s,state\n5,running\n")
 	assertHas(t, store, workoutID, true)
 	assertHas(t, store, "ffffffffffffffff", false)
+	assertPermissions(t, store.Dir, 0o700)
+	assertPermissions(t, saved, 0o700)
+	assertPermissions(t, filepath.Join(saved, "status.json"), 0o600)
+	assertPermissions(t, filepath.Join(saved, "workout-trace.csv"), 0o600)
 }
 
 func missingDirectory(t *testing.T) {
@@ -133,5 +138,16 @@ func assertFile(t *testing.T, path, want string) {
 	}
 	if string(content) != want {
 		t.Errorf("%s = %q, want %q", path, content, want)
+	}
+}
+
+func assertPermissions(t *testing.T, path string, want fs.FileMode) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("read permissions: %v", err)
+	}
+	if got := info.Mode().Perm(); got != want {
+		t.Errorf("%s has permissions %o, want %o", path, got, want)
 	}
 }
