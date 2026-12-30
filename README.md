@@ -36,7 +36,8 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
   Point from the web UI
 - **WiFi web UI** — responsive single-page interface for configuration and
   live data. The old panel stays at /; the tablet page is at /tablet.
-  During a workout it shows the live numbers.
+  During a workout it shows the live numbers. The page is designed for
+  1024 × 640 px and shrinks to fit a smaller browser window.
   To change the tablet colors, edit components/web_server/web/tablet/theme.css.
   Each color has a light and a dark value.
 - **Speed unit support** — km/h and mph throughout

@@ -61,10 +61,27 @@
     U+2122, U+2212, U+2215;
 }
 
+html {
+  /* Scroll bars, shown before the page is scaled, would make the window look smaller than it is */
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   background: var(--bg);
   font-family: Barlow, sans-serif;
+}
+
+/* The size of the design, which js/fit-to-window.js scales down to the window */
+#app {
+  /* In the normal flow its unscaled height would make the page scroll */
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1024px;
+  height: 640px;
+  margin-left: -512px;
+  transform-origin: top;
 }
 
 .clock,
@@ -150,7 +167,7 @@ body {
   text-align: right;
 }
 
-/* The rest of the 1024 × 640 px screen under the 56 px header; its parts are placed against it */
+/* The rest of #app under the 56 px header; its parts are placed against it */
 .workout {
   position: relative;
   width: 1024px;

@@ -4,6 +4,8 @@ let lastStatus = {};
 let connections = {};
 let clock = currentClock();
 
+// Before the first drawing, so the page never flashes in the wrong size
+keepPageFittedToWindow();
 renderApp();
 startStatusPolling({ onStatus: showStatus, onSilence: showSilence });
 setInterval(updateClock, CLOCK_CHECK_MS);
