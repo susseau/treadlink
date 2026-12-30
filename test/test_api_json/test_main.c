@@ -84,6 +84,7 @@ static workout_status_t running_workout(void)
         .hr_low = 120,
         .hr_high = 140,
         .remaining_s = 600,
+        .duration_s = 900,
         .has_target = false,
         .step = 1,
         .step_count = 2,
@@ -115,7 +116,7 @@ static void test_status_keeps_panel_keys(void)
         "\"reconnecting\":false,"
         "\"wifi_state\":\"connected\",\"wifi_ssid\":\"Home\","
         "\"workout\":{\"state\":\"idle\",\"id\":null,\"hr_low\":null,"
-        "\"hr_high\":null,\"remaining_s\":null,\"target_kmh\":null,"
+        "\"hr_high\":null,\"remaining_s\":null,\"duration_s\":null,\"target_kmh\":null,"
         "\"step\":null,\"step_count\":null,\"repeat\":null,\"repeat_count\":null,"
         "\"step_remaining_s\":null,\"next_hr_low\":null,\"next_hr_high\":null,"
         "\"next_duration_s\":null,\"trace_rows\":0}}",
@@ -298,7 +299,7 @@ static void test_workout_without_target(void)
     const char *printed = print_and_delete(api_json_workout(&workout, WORKOUT_ID, 5));
 
     TEST_ASSERT_EQUAL_STRING(
-        "{\"state\":\"running\",\"id\":\"00ab34cd56ef7890\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":600,"
+        "{\"state\":\"running\",\"id\":\"00ab34cd56ef7890\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":600,\"duration_s\":900,"
         "\"target_kmh\":null,\"step\":1,\"step_count\":2,\"repeat\":null,\"repeat_count\":null,"
         "\"step_remaining_s\":240,\"next_hr_low\":130,\"next_hr_high\":150,"
         "\"next_duration_s\":360,\"trace_rows\":5}",
@@ -318,7 +319,7 @@ static void test_workout_in_group_with_next_step(void)
     const char *printed = print_and_delete(api_json_workout(&workout, WORKOUT_ID, 5));
 
     TEST_ASSERT_EQUAL_STRING(
-        "{\"state\":\"running\",\"id\":\"00ab34cd56ef7890\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":600,"
+        "{\"state\":\"running\",\"id\":\"00ab34cd56ef7890\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":600,\"duration_s\":900,"
         "\"target_kmh\":null,\"step\":4,\"step_count\":7,\"repeat\":2,\"repeat_count\":3,"
         "\"step_remaining_s\":95,\"next_hr_low\":115,\"next_hr_high\":138,"
         "\"next_duration_s\":180,\"trace_rows\":5}",
@@ -336,7 +337,7 @@ static void test_last_step_outside_group(void)
     const char *printed = print_and_delete(api_json_workout(&workout, WORKOUT_ID, 5));
 
     TEST_ASSERT_EQUAL_STRING(
-        "{\"state\":\"running\",\"id\":\"00ab34cd56ef7890\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":95,"
+        "{\"state\":\"running\",\"id\":\"00ab34cd56ef7890\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":95,\"duration_s\":900,"
         "\"target_kmh\":null,\"step\":2,\"step_count\":2,\"repeat\":null,\"repeat_count\":null,"
         "\"step_remaining_s\":95,\"next_hr_low\":null,\"next_hr_high\":null,"
         "\"next_duration_s\":null,\"trace_rows\":5}",

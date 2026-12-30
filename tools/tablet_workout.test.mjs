@@ -1,0 +1,178 @@
+// Proves the workout screen of the tablet page in components/web_server/web/tablet: its numbers, their
+// colors and places, in a headless Chrome with a substituted /api/status. The harness removes its
+// temporary directory after each page.
+// Run: node --test tools/tablet_workout.test.mjs (CHROME_BIN replaces google-chrome)
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { withTabletPage } from './tablet_harness.mjs';
+
+const RUNNING = {
+  wifi_state: 'connected',
+  treadmill_connected: true,
+  reconnecting: false,
+  garmin_connected: true,
+  hr_bpm: 142,
+  workout: { state: 'running', remaining_s: 1722, duration_s: 3000, step_remaining_s: 45 },
+};
+const RUNNING_NUMBERS = {
+  'Tętno': '142',
+  'Do końca fazy': '0:45',
+  'Od startu': '21:18 / 50:00',
+  'Do końca treningu': '28:42',
+};
+
+test('trwający trening pokazuje tętno i czasy', async () => {
+  assertNumbers(await numbersFor(RUNNING), RUNNING_NUMBERS);
+});
+
+test('wartości zmieniają się bez odświeżania', async () => {
+  const changed = { ...withWorkout({ step_remaining_s: 44 }), hr_bpm: 143 };
+  const { before, after, isSameLoad } = await openPage([RUNNING, changed], async (page) => {
+    await page.reply(1);
+    const numbers = page.window.readNumbers();
+    page.window.loadedBeforeChange = true;
+    await page.reply(2);
+    return {
+      before: numbers,
+      after: page.window.readNumbers(),
+      isSameLoad: page.window.loadedBeforeChange === true,
+    };
+  });
+  assertNumbers(before, { 'Tętno': '142', 'Do końca fazy': '0:45' });
+  assertNumbers(after, { 'Tętno': '143', 'Do końca fazy': '0:44' });
+  assert.equal(isSameLoad, true);
+});
+
+test('minuty nie przechodzą w godziny', async () => {
+  const numbers = await numbersFor(withWorkout({ remaining_s: 3900, duration_s: 7200 }));
+  assertNumbers(numbers, { 'Do końca treningu': '65:00', 'Od startu': '55:00 / 120:00' });
+});
+
+test('brak tętna to kreska', async () => {
+  const { numbers, color } = await openPage([{ ...RUNNING, hr_bpm: 0 }], async (page) => {
+    await page.reply(1);
+    return { numbers: page.window.readNumbers(), color: page.window.readNumberColor('Tętno') };
+  });
+  assertNumbers(numbers, { 'Tętno': '–' });
+  assert.equal(color, 'rgb(83, 97, 102)');
+});
+
+test('liczby widać w stanach treningu', async () => {
+  for (const state of ['running', 'hr_lost', 'hr_high', 'finished', 'stopped']) {
+    assertNumbers(await numbersFor(withWorkout({ state })), RUNNING_NUMBERS, state);
+  }
+
+  const { workout, ...withoutWorkout } = RUNNING;
+  const statusesWithoutNumbers = {
+    idle: withWorkout({ state: 'idle', remaining_s: null, duration_s: null, step_remaining_s: null }),
+    armed: withWorkout({ state: 'armed', remaining_s: 3000 }),
+    'no workout field': withoutWorkout,
+  };
+  for (const [name, status] of Object.entries(statusesWithoutNumbers)) {
+    const shown = await openPage([status], async (page) => {
+      await page.reply(1);
+      return { numbers: page.window.readNumbers(), wifiLabel: page.window.readWifiLabel() };
+    });
+    assert.deepEqual(shown, { numbers: {}, wifiLabel: 'Wi-Fi: połączone' }, name);
+  }
+});
+
+test('utrata połączenia zostawia ostatnie liczby', async () => {
+  const replies = [RUNNING, 'offline', 'offline'];
+  const { numbers, wifiLabel } = await openPage(replies, async (page) => {
+    await page.reply(3);
+    return { numbers: page.window.readNumbers(), wifiLabel: page.window.readWifiLabel() };
+  });
+  assertNumbers(numbers, { 'Tętno': '142' });
+  assert.equal(wifiLabel, 'Wi-Fi: brak połączenia');
+});
+
+test('liczby stoją tak jak w projekcie', async () => {
+  const { heartRate, stepRemaining } = await openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    return {
+      heartRate: page.window.readNumberBox('Tętno'),
+      stepRemaining: page.window.readNumberBox('Do końca fazy'),
+    };
+  });
+  assertBox(heartRate, { x: 100, y: 384, width: 392, height: 128 }, 'Tętno');
+  assertBox(stepRemaining, { x: 532, y: 384, width: 392, height: 128 }, 'Do końca fazy');
+});
+
+test('kolory liczb idą za motywem', async () => {
+  const colors = await openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    const light = page.window.readNumberColor('Tętno');
+    page.window.document.querySelector('button[aria-label="Włącz ciemny motyw"]').click();
+    return { light, dark: page.window.readNumberColor('Tętno') };
+  });
+  assert.deepEqual(colors, { light: 'rgb(207, 63, 27)', dark: 'rgb(255, 127, 85)' });
+});
+
+function withWorkout(changes) {
+  return { ...RUNNING, workout: { ...RUNNING.workout, ...changes } };
+}
+
+function numbersFor(status) {
+  return openPage([status], async (page) => {
+    await page.reply(1);
+    return page.window.readNumbers();
+  });
+}
+
+function openPage(replies, runScenario) {
+  return withTabletPage({ replies, beforeLoad: installNumberReaders }, runScenario);
+}
+
+// Compares only the expected labels, so a test names just the numbers it is about
+function assertNumbers(numbers, expected, message) {
+  const compared = Object.keys(expected).map((label) => [label, numbers[label]]);
+  assert.deepEqual(Object.fromEntries(compared), expected, message);
+}
+
+function assertBox(box, expected, label) {
+  for (const [side, value] of Object.entries(expected)) {
+    const isClose = Math.abs(box[side] - value) <= 1;
+    assert.ok(isClose, `${label}: ${side} is ${box[side]} px instead of ${value} px`);
+  }
+}
+
+// Runs in the page before its scripts, so it can use only the browser. Scenarios run in the browser
+// too and cannot reach the functions of this file, so the readers are put on the window.
+function installNumberReaders() {
+  window.readNumbers = () => Object.fromEntries(visibleNumbers()
+    .map((element) => [element.getAttribute('aria-label'), shownText(element)]));
+
+  window.readNumberColor = (label) => {
+    const number = findNumber(label);
+    // The color can be set on an element inside the labeled one
+    const innermost = [number, ...number.querySelectorAll('*')]
+      .filter((element) => element.textContent.trim() === number.textContent.trim())
+      .at(-1);
+    return getComputedStyle(innermost).color;
+  };
+
+  window.readNumberBox = (label) => {
+    const { x, y, width, height } = findNumber(label).getBoundingClientRect();
+    return { x, y, width, height };
+  };
+
+  window.readWifiLabel = () =>
+    document.querySelector('[aria-label^="Wi-Fi"]')?.getAttribute('aria-label') ?? '';
+
+  function findNumber(label) {
+    const number = visibleNumbers().find((element) => element.getAttribute('aria-label') === label);
+    if (!number) throw new Error(`The page has no number labeled "${label}"`);
+    return number;
+  }
+
+  function visibleNumbers() {
+    return [...document.querySelectorAll('[role="group"][aria-label]')].filter((element) =>
+      element.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+  }
+
+  // innerText puts line breaks between the items of a flex row
+  function shownText(element) {
+    return element.innerText.trim().replace(/\s+/g, ' ');
+  }
+}

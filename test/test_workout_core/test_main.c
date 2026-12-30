@@ -158,6 +158,18 @@ static void test_belt_start_keeps_console_speed(void)
     TEST_ASSERT_EQUAL_UINT32(590, harness_status().remaining_s);
 }
 
+static void test_status_has_plan_duration(void)
+{
+    harness_start_running(&HARNESS_TEN_MINUTE_PLAN, 6.0f);
+
+    for (int second = 0; second < 10; second++) {
+        harness_feed_moving(6.0f, 125);
+    }
+
+    TEST_ASSERT_EQUAL_UINT32(600, harness_status().duration_s);
+    TEST_ASSERT_EQUAL_UINT32(590, harness_status().remaining_s);
+}
+
 static void test_belt_start_at_min_sends_nothing(void)
 {
     harness_start_workout(&HARNESS_TEN_MINUTE_PLAN);
@@ -570,6 +582,7 @@ int main(void)
     RUN_TEST(test_armed_waits_while_belt_stands);
     RUN_TEST(test_armed_waits_until_elapsed_exceeds_first_telemetry);
     RUN_TEST(test_belt_start_keeps_console_speed);
+    RUN_TEST(test_status_has_plan_duration);
     RUN_TEST(test_belt_start_at_min_sends_nothing);
     RUN_TEST(test_lagging_telemetry_after_regulator_command_is_not_manual);
     RUN_TEST(test_regulator_speeds_up_when_hr_below_range);
