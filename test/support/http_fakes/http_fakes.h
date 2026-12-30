@@ -25,12 +25,18 @@ void http_fakes_reset(void);
 esp_err_t http_fakes_call(const http_fakes_request_t *request);
 // POST of the whole body, given in reads as long as the handler asks for
 void http_fakes_post(const char *uri, const char *body);
+// GET without a body
+void http_fakes_get(const char *uri);
 // Makes the next registrations of uri fail with ESP_FAIL
 void http_fakes_fail_route(const char *uri);
 size_t http_fakes_route_count(void);
 // Response to the last request; the status is "200 OK" unless the handler sets another
 const char *http_fakes_status(void);
 const char *http_fakes_body(void);
+// Content type set by the handler of the last request; empty when it set none
+const char *http_fakes_content_type(void);
+// Value of a header set by the handler of the last request; NULL when it did not set it
+const char *http_fakes_header(const char *field);
 void http_fakes_assert_response(const char *status, const char *body);
 size_t http_fakes_read_calls(void);
 int http_fakes_restarts(void);

@@ -1,0 +1,28 @@
+/* The only file with colors of the tablet page, named as in docs/prototypes/ekran-treningu.pen */
+:root {
+  color-scheme: light;
+  --bg: #F1F4F4;
+  --surface: #FBFCFC;
+  --line: #CFD8DA;
+  --ink: #142022;
+  --muted: #536166;
+  --target: #C3E0DD;
+  --targetSoft: #DDEBEA;
+  --targetInk: #0B6360;
+  --live: #CF3F1B;
+  --warn: #8F5600;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0F1517;
+  --surface: #1A2427;
+  --line: #2F3D41;
+  --ink: #EEF3F3;
+  --muted: #9DADB1;
+  --target: #1B4B49;
+  --targetSoft: #17302F;
+  --targetInk: #74CEC7;
+  --live: #FF7F55;
+  --warn: #F2B84B;
+}
