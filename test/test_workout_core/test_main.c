@@ -64,10 +64,15 @@ static void stop_and_assert_idle(void)
     TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, harness_status().state);
 }
 
-static void assert_last_command_protects_minimum(void)
+// Counts from before the stop, because hr_lost and hr_high have already sent the same command
+static void stop_and_assert_slowed_to_minimum(void)
 {
-    TEST_ASSERT_GREATER_THAN_INT(0, harness.speed_command_count);
-    harness_assert_speed_command(harness.speed_command_count - 1, 1.6f, true);
+    int commands_before = harness.speed_command_count;
+
+    stop_and_assert_idle();
+
+    TEST_ASSERT_EQUAL_INT(commands_before + 1, harness.speed_command_count);
+    harness_assert_speed_command(commands_before, 1.6f, true);
 }
 
 static int count_rows_in_state(const char *state)
@@ -380,18 +385,14 @@ static void test_stop_keeps_protection_of_hr_states(void)
     }
     TEST_ASSERT_EQUAL_INT(WORKOUT_HR_LOST, harness_status().state);
 
-    stop_and_assert_idle();
-
-    assert_last_command_protects_minimum();
+    stop_and_assert_slowed_to_minimum();
 
     harness_reset();
     harness_start_running(&HARNESS_TEN_MINUTE_PLAN, 5.0f);
     harness_feed_moving(5.0f, 180);
     TEST_ASSERT_EQUAL_INT(WORKOUT_HR_HIGH, harness_status().state);
 
-    stop_and_assert_idle();
-
-    assert_last_command_protects_minimum();
+    stop_and_assert_slowed_to_minimum();
 }
 
 static void test_stop_does_not_raise_slow_belt(void)
@@ -407,12 +408,8 @@ static void test_stop_does_not_raise_slow_belt(void)
 static void test_stop_replaces_unconfirmed_faster_target(void)
 {
     run_at_minimum_until_faster_command();
-    int commands_before = harness.speed_command_count;
 
-    stop_and_assert_idle();
-
-    TEST_ASSERT_EQUAL_INT(commands_before + 1, harness.speed_command_count);
-    assert_last_command_protects_minimum();
+    stop_and_assert_slowed_to_minimum();
 }
 
 static void test_stop_before_belt_starts_sends_nothing(void)
