@@ -1,5 +1,5 @@
 // Opens the tablet page from components/web_server/web/tablet in a headless Chrome with a substituted
-// /api/status, /api/workout/stop, clock and tab visibility, and runs a test scenario on it.
+// /api/status, /api/workout/stop, clock, tab visibility and full screen, and runs a test scenario on it.
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -29,7 +29,7 @@ const tabletScript = execFileSync('python3', ['-c', BUNDLE_PROGRAM, TOOLS_DIR, T
 // replies are the next answers of /api/status and the last one repeats: a status object, 'error',
 // 'offline', 'not-json' or 'hang'. stopReplies are the same for /api/workout/stop. beforeLoad runs in
 // the page before its scripts, on every load. windowSize is the size at the start, without the bars of
-// the browser.
+// the browser. fullScreen is the answer to a request for it: 'allowed', 'rejected' or 'unavailable'.
 export async function withTabletPage(
   {
     replies,
@@ -38,10 +38,11 @@ export async function withTabletPage(
     missingFiles = [],
     prefersDark = false,
     windowSize = { width: 1024, height: 640 },
+    fullScreen = 'allowed',
   },
   runScenario,
 ) {
-  const files = servedFiles({ replies, stopReplies, beforeLoad, windowSize, runScenario });
+  const files = servedFiles({ replies, stopReplies, beforeLoad, windowSize, fullScreen, runScenario });
   missingFiles.forEach((file) => files.delete(`/${file}`));
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tablet-page-'));
   const server = await startServer(files);
@@ -57,10 +58,10 @@ export async function withTabletPage(
   }
 }
 
-function servedFiles({ replies, stopReplies, beforeLoad, windowSize, runScenario }) {
+function servedFiles({ windowSize, runScenario, ...pageOptions }) {
   return new Map([
     ['/scenario', { type: 'text/html', content: scenarioPage(windowSize, runScenario) }],
-    ['/tablet', { type: 'text/html', content: tabletPage({ replies, stopReplies, beforeLoad }) }],
+    ['/tablet', { type: 'text/html', content: tabletPage(pageOptions) }],
     ['/theme.css', { type: 'text/css', content: readFile(TABLET_DIR, 'theme.css') }],
     ['/tablet.css', { type: 'text/css', content: readFile(TABLET_DIR, 'tablet.css') }],
     ['/tablet.js', { type: 'text/javascript', content: tabletScript }],
@@ -103,17 +104,26 @@ function readResult(dom) {
   return result.value;
 }
 
-function tabletPage({ replies, stopReplies, beforeLoad }) {
+function tabletPage({ replies, stopReplies, beforeLoad, fullScreen }) {
   const page = readFile(TABLET_DIR, 'tablet.html');
   if (!page.includes('<head>')) throw new Error('tablet.html has no <head> for the test script');
   const input = JSON.stringify({ replies, stopReplies }).replaceAll('<', '\\u003c');
+  const substitutes = [
+    substituteFetch,
+    settleWith,
+    substituteClock,
+    substituteVisibility,
+    substituteFullScreen,
+    recordErrors,
+  ];
   // The outer function keeps these names out of the global scope that the page's scripts share
   const script = `<script>(() => {
-${[substituteFetch, settleWith, substituteClock, substituteVisibility, recordErrors].join('\n')}
+${substitutes.join('\n')}
 window.harness = {};
 substituteFetch(${input});
 substituteClock();
 substituteVisibility();
+substituteFullScreen('${fullScreen}');
 recordErrors();
 })();
 (${beforeLoad})();</script>`;
@@ -206,6 +216,25 @@ function substituteVisibility() {
   };
 }
 
+// The browser gives the full screen only after a real touch, which a scenario cannot make
+function substituteFullScreen(answer) {
+  let fullScreenElement = null;
+
+  Object.defineProperty(document, 'fullscreenEnabled', { get: () => answer !== 'unavailable' });
+  Object.defineProperty(document, 'fullscreenElement', { get: () => fullScreenElement });
+  Element.prototype.requestFullscreen = async function requestFullscreen() {
+    if (answer !== 'allowed') throw new TypeError('The test rejects the full screen');
+    changeTo(this);
+  };
+  document.exitFullscreen = async () => changeTo(null);
+  window.harness.leaveFullScreen = () => changeTo(null);
+
+  function changeTo(element) {
+    fullScreenElement = element;
+    document.dispatchEvent(new Event('fullscreenchange'));
+  }
+}
+
 function recordErrors() {
   const errors = [];
   window.harness.errors = errors;
@@ -243,6 +272,7 @@ function scenarioInterface(frame) {
     get errors() { return frame.contentWindow.harness.errors; },
     setClock: (time) => frame.contentWindow.harness.setClock(time),
     setHidden: (hidden) => frame.contentWindow.harness.setHidden(hidden),
+    leaveFullScreen: () => frame.contentWindow.harness.leaveFullScreen(),
     wait,
     resize(width, height) {
       frame.style.width = `${width}px`;
