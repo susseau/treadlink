@@ -125,7 +125,7 @@ function openPage(replies, runScenario) {
 }
 
 // Compares only the expected labels, so a test names just the numbers it is about
-function assertNumbers(numbers, expected, message) {
+function assertNumbers(numbers, expected, message = 'numbers on the page') {
   const compared = Object.keys(expected).map((label) => [label, numbers[label]]);
   assert.deepEqual(Object.fromEntries(compared), expected, message);
 }
