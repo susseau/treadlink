@@ -184,6 +184,25 @@ static void test_status_has_plan_duration(void)
     TEST_ASSERT_EQUAL_UINT32(590, harness_status().remaining_s);
 }
 
+static void test_status_has_workout_name(void)
+{
+    workout_plan_t plan = harness_one_step_plan(117, 137, 600);
+    strcpy(plan.name, "Baza");
+
+    harness_start_workout(&plan);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_ARMED, harness_status().state);
+    TEST_ASSERT_EQUAL_STRING("Baza", harness_status().name);
+
+    harness_feed_standing(6.0f, 0);
+    harness_feed_moving(6.0f, 0);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, harness_status().state);
+    TEST_ASSERT_EQUAL_STRING("Baza", harness_status().name);
+
+    workout_stop(&harness.workout);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, harness_status().state);
+    TEST_ASSERT_EQUAL_STRING("", harness_status().name);
+}
+
 static void test_distance_counts_from_workout_start(void)
 {
     harness.distance_m = 500;
@@ -645,6 +664,7 @@ int main(void)
     RUN_TEST(test_armed_waits_until_elapsed_exceeds_first_telemetry);
     RUN_TEST(test_belt_start_keeps_console_speed);
     RUN_TEST(test_status_has_plan_duration);
+    RUN_TEST(test_status_has_workout_name);
     RUN_TEST(test_distance_counts_from_workout_start);
     RUN_TEST(test_distance_is_zero_until_belt_starts);
     RUN_TEST(test_distance_freezes_when_workout_ends);

@@ -1,6 +1,6 @@
-// Proves the workout screen of the tablet page in components/web_server/web/tablet: its numbers, their
-// colors and places, in a headless Chrome with a substituted /api/status. The harness removes its
-// temporary directory after each page.
+// Proves the workout screen of the tablet page in components/web_server/web/tablet: its title, its
+// numbers, their colors and places, in a headless Chrome with a substituted /api/status. The harness
+// removes its temporary directory after each page.
 // Run: node --test tools/tablet_workout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -204,8 +204,45 @@ test('od pięciu pełnych kilometrów znacznik jest węższy', async () => {
   assert.deepEqual((await kilometerMarkerFor(5000)).squareWidths, [6, 6, 6, 6, 6]);
 });
 
+test('pasek pokazuje nazwę treningu', async () => {
+  assert.equal(await titleFor(withWorkout({ name: 'Próg 3×8' })), 'Próg 3×8');
+});
+
+test('trening bez nazwy to Trening', async () => {
+  for (const name of [null, '  ']) {
+    assert.equal(await titleFor(withWorkout({ name })), 'Trening', `name: ${JSON.stringify(name)}`);
+  }
+});
+
+test('poza treningiem tytuł to Trening na dziś', async () => {
+  for (const workout of [{ state: 'idle', name: null }, { state: 'armed', name: 'Próg 3×8' }]) {
+    assert.equal(await titleFor(withWorkout(workout)), 'Trening na dziś', workout.state);
+  }
+});
+
+test('długa nazwa nie nachodzi na wskaźniki', async () => {
+  const name = 'W'.repeat(60);
+  // Disconnected devices show their names too, so the indicators take the most space
+  const status = { ...withWorkout({ name }), treadmill_connected: false, garmin_connected: false };
+  const { title, layout } = await openPage([status], async (page) => {
+    await page.reply(1);
+    return { title: page.window.readTitle(), layout: page.window.readTitleLayout() };
+  });
+  assert.equal(title, name);
+  const { end, indicatorsStart, height, fontSize } = layout;
+  assert.ok(end <= indicatorsStart, `the title ends at ${end} px, after ${indicatorsStart} px`);
+  assert.ok(height < 2 * fontSize, `the title is ${height} px high, more than one line of ${fontSize} px`);
+});
+
 function withWorkout(changes) {
   return { ...RUNNING, workout: { ...RUNNING.workout, ...changes } };
+}
+
+function titleFor(status) {
+  return openPage([status], async (page) => {
+    await page.reply(1);
+    return page.window.readTitle();
+  });
 }
 
 function kilometerMarkerFor(distance_m) {
@@ -224,12 +261,16 @@ function numbersFor(status) {
 
 function openPage(replies, runScenario) {
   // The harness puts beforeLoad into the page as source code, so its functions are joined as text
+  const installers = [
+    installNumberReaders,
+    installKilometerMarkerReader,
+    installWifiLabelReader,
+    installTitleReaders,
+  ];
   const helpers = [findNumber, visibleNumbers, shownText];
   const beforeLoad = `() => {
-${[installNumberReaders, installKilometerMarkerReader, installWifiLabelReader, ...helpers].join('\n')}
-installNumberReaders();
-installKilometerMarkerReader();
-installWifiLabelReader();
+${[...installers, ...helpers].join('\n')}
+${installers.map((install) => `${install.name}();`).join('\n')}
 }`;
   return withTabletPage({ replies, beforeLoad }, runScenario);
 }
@@ -290,6 +331,24 @@ function installKilometerMarkerReader() {
 function installWifiLabelReader() {
   window.readWifiLabel = () =>
     document.querySelector('[aria-label^="Wi-Fi"]')?.getAttribute('aria-label') ?? '';
+}
+
+function installTitleReaders() {
+  window.readTitle = () => shownText(document.querySelector('h1'));
+
+  window.readTitleLayout = () => {
+    const title = document.querySelector('h1');
+    const { left, right, height } = title.getBoundingClientRect();
+    const { overflowX, fontSize } = getComputedStyle(title);
+    return {
+      // Text that is not clipped can stick out of a box that is narrow enough
+      end: overflowX === 'visible' ? Math.max(right, left + title.scrollWidth) : right,
+      // Wi-Fi is the first indicator
+      indicatorsStart: document.querySelector('[aria-label^="Wi-Fi"]').getBoundingClientRect().left,
+      height,
+      fontSize: parseFloat(fontSize),
+    };
+  };
 }
 
 function findNumber(label) {

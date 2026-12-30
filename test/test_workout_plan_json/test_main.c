@@ -1,3 +1,5 @@
+// Parser of the workout plan body; setUp clears the plan, nothing else to clean up.
+// Run: pio test -e native -f test_workout_plan_json
 #include <string.h>
 #include <unity.h>
 #include "workout_plan_json.h"
@@ -6,6 +8,9 @@
 #define VALID_BODY "{\"steps\":[" STEP "]}"
 #define PLAN_WITH(field) "{" field ",\"steps\":[" STEP "]}"
 #define GROUP(repeat) "{\"steps\":[{\"repeat\":" repeat ",\"steps\":[" STEP "]}]}"
+#define TEN_LETTERS "aaaaaaaaaa"
+#define SIXTY_TWO_LETTERS \
+    TEN_LETTERS TEN_LETTERS TEN_LETTERS TEN_LETTERS TEN_LETTERS TEN_LETTERS "aa"
 
 // The example of README.md
 #define EXAMPLE_BODY \
@@ -154,6 +159,35 @@ static void test_deep_nesting_is_rejected(void)
                              "after an escaped quote");
 }
 
+static void test_name_reaches_plan(void)
+{
+    TEST_ASSERT_TRUE(parse(PLAN_WITH("\"name\":\"Próg 3×8\"")));
+
+    TEST_ASSERT_EQUAL_STRING("Próg 3×8", s_plan.name);
+}
+
+static void test_missing_name_is_empty(void)
+{
+    TEST_ASSERT_TRUE(parse(VALID_BODY));
+
+    TEST_ASSERT_EQUAL_STRING("", s_plan.name);
+}
+
+static void test_name_of_other_type_is_empty(void)
+{
+    TEST_ASSERT_TRUE(parse(PLAN_WITH("\"name\":5")));
+
+    TEST_ASSERT_EQUAL_STRING("", s_plan.name);
+}
+
+// The name holds 63 bytes, so only the first of the 2 bytes of "ą" would fit after 62 letters
+static void test_long_name_is_cut_at_character_boundary(void)
+{
+    TEST_ASSERT_TRUE(parse(PLAN_WITH("\"name\":\"" SIXTY_TWO_LETTERS "ąb\"")));
+
+    TEST_ASSERT_EQUAL_STRING(SIXTY_TWO_LETTERS, s_plan.name);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -166,5 +200,9 @@ int main(void)
     RUN_TEST(test_structure_errors_are_rejected);
     RUN_TEST(test_64_steps_are_accepted);
     RUN_TEST(test_deep_nesting_is_rejected);
+    RUN_TEST(test_name_reaches_plan);
+    RUN_TEST(test_missing_name_is_empty);
+    RUN_TEST(test_name_of_other_type_is_empty);
+    RUN_TEST(test_long_name_is_cut_at_character_boundary);
     return UNITY_END();
 }
