@@ -1,5 +1,5 @@
 const NO_VALUE = '–';
-// The numbers stay after the workout ends, until the next one is armed
+// The numbers stay in finished and stopped, until the firmware clears the workout to idle
 const STATES_WITH_NUMBERS = ['running', 'hr_lost', 'hr_high', 'finished', 'stopped'];
 
 function isWorkoutShown(status) {
