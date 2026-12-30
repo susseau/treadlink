@@ -52,6 +52,8 @@ function startChrome(userDataDir) {
     },
     async stop() {
       chrome.kill('SIGKILL');
+      // A Chrome started by a script in CHROME_BIN outlives it and would hold the pipes open
+      chrome.stdio.forEach((pipe) => pipe?.destroy());
       await ended;
     },
   };
