@@ -1,4 +1,5 @@
 #include "workout_report.h"
+#include <string.h>
 
 #define STOPPED_SPEED_KMH 0.05f
 
@@ -13,6 +14,7 @@ workout_status_t workout_get_status(const workout_t *w, uint32_t now_ms)
     if (w->state == WORKOUT_IDLE) return status;
 
     const workout_step_t *step = &w->plan.steps[w->step_index];
+    memcpy(status.name, w->plan.name, sizeof(status.name));
     status.step = w->step_index + 1;
     status.step_count = w->plan.step_count;
     status.repeat = step->repeat;
@@ -22,6 +24,8 @@ workout_status_t workout_get_status(const workout_t *w, uint32_t now_ms)
     status.target_kmh = w->target_kmh;
     status.has_target = w->has_target;
     status.remaining_s = workout_remaining_s(w, now_ms);
+    status.duration_s = workout_plan_duration_s(&w->plan);
+    status.distance_m = w->distance_m;
     status.step_remaining_s = step_remaining_s(w, now_ms);
     status.has_next = w->step_index + 1 < w->plan.step_count;
     if (status.has_next) status.next_step = w->plan.steps[w->step_index + 1];

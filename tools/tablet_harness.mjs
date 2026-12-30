@@ -1,5 +1,5 @@
 // Opens the tablet page from components/web_server/web/tablet in a headless Chrome with a substituted
-// /api/status, clock and tab visibility, and runs a test scenario on it.
+// /api/status, /api/workout/stop, clock, tab visibility and full screen, and runs a test scenario on it.
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dumpDom } from './headless_chrome.mjs';
+import { withMobilePage } from './mobile_chrome.mjs';
 
 const TOOLS_DIR = fileURLToPath(new URL('.', import.meta.url));
 const WEB_DIR = fileURLToPath(new URL('../components/web_server/web', import.meta.url));
@@ -27,19 +28,43 @@ const tabletScript = execFileSync('python3', ['-c', BUNDLE_PROGRAM, TOOLS_DIR, T
 
 // Runs runScenario(page) in the browser and returns its result, which must fit in JSON.
 // replies are the next answers of /api/status and the last one repeats: a status object, 'error',
-// 'offline', 'not-json' or 'hang'. beforeLoad runs in the page before its scripts, on every load.
+// 'offline', 'not-json' or 'hang'. stopReplies are the same for /api/workout/stop. beforeLoad runs in
+// the page before its scripts, on every load. windowSize is the size at the start, without the bars of
+// the browser. fullScreen is the answer to a request for it: 'allowed', 'rejected' or 'unavailable'.
 export async function withTabletPage(
-  { replies, beforeLoad = () => {}, missingFiles = [], prefersDark = false },
+  {
+    replies,
+    stopReplies = [{}],
+    beforeLoad = () => {},
+    missingFiles = [],
+    prefersDark = false,
+    windowSize = { width: 1024, height: 640 },
+    fullScreen = 'allowed',
+  },
   runScenario,
 ) {
-  const files = servedFiles({ replies, beforeLoad, runScenario });
+  const files = servedFiles({ replies, stopReplies, beforeLoad, windowSize, fullScreen, runScenario });
   missingFiles.forEach((file) => files.delete(`/${file}`));
+  return withServer(files, async (address, userDataDir) => {
+    const options = { virtualTimeMs: VIRTUAL_TIME_MS, prefersDark };
+    return readResult(await dumpDom(`${address}/scenario`, userDataDir, options));
+  });
+}
+
+// Runs runSteps(page) of mobile_chrome.mjs on the tablet page with the same reply to each status request
+export function withMobileTabletPage({ status, windowSize }, runSteps) {
+  const files = servedFiles({
+    replies: [status], stopReplies: [{}], beforeLoad: () => {}, windowSize, fullScreen: 'allowed',
+  });
+  return withServer(files, (address, userDataDir) =>
+    withMobilePage({ url: `${address}/tablet`, userDataDir, windowSize }, runSteps));
+}
+
+async function withServer(files, usePage) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tablet-page-'));
   const server = await startServer(files);
   try {
-    const url = `http://127.0.0.1:${server.address().port}/scenario`;
-    const options = { virtualTimeMs: VIRTUAL_TIME_MS, prefersDark };
-    return readResult(await dumpDom(url, path.join(directory, 'profile'), options));
+    return await usePage(`http://127.0.0.1:${server.address().port}`, path.join(directory, 'profile'));
   } finally {
     server.closeAllConnections();
     server.close();
@@ -48,15 +73,29 @@ export async function withTabletPage(
   }
 }
 
-function servedFiles({ replies, beforeLoad, runScenario }) {
+// Builds beforeLoad, which goes into the page as source code, so its functions are joined as text.
+// The installers run in the given order and can call the helpers by name.
+export function pageSetup(helpers, installers) {
+  const calls = installers.map((install) => `(${install})();`);
+  return `() => { ${[...helpers, ...calls].join('\n')} }`;
+}
+
+function servedFiles({ windowSize, runScenario, ...pageOptions }) {
   return new Map([
-    ['/scenario', { type: 'text/html', content: scenarioPage(runScenario) }],
-    ['/tablet', { type: 'text/html', content: tabletPage(replies, beforeLoad) }],
+    ['/scenario', { type: 'text/html', content: scenarioPage(windowSize, runScenario) }],
+    ['/tablet', { type: 'text/html', content: tabletPage(pageOptions) }],
     ['/theme.css', { type: 'text/css', content: readFile(TABLET_DIR, 'theme.css') }],
     ['/tablet.css', { type: 'text/css', content: readFile(TABLET_DIR, 'tablet.css') }],
     ['/tablet.js', { type: 'text/javascript', content: tabletScript }],
     ['/favicon.svg', { type: 'image/svg+xml', content: readFile(WEB_DIR, 'favicon.svg') }],
+    ...fontFiles(),
   ]);
+}
+
+function fontFiles() {
+  const directory = path.join(TABLET_DIR, 'fonts');
+  return fs.readdirSync(directory).map((name) =>
+    [`/fonts/${name}`, { type: 'font/woff2', content: fs.readFileSync(path.join(directory, name)) }]);
 }
 
 function readFile(directory, name) {
@@ -87,27 +126,36 @@ function readResult(dom) {
   return result.value;
 }
 
-function tabletPage(replies, beforeLoad) {
+function tabletPage({ replies, stopReplies, beforeLoad, fullScreen }) {
   const page = readFile(TABLET_DIR, 'tablet.html');
   if (!page.includes('<head>')) throw new Error('tablet.html has no <head> for the test script');
-  const input = JSON.stringify(replies).replaceAll('<', '\\u003c');
+  const input = JSON.stringify({ replies, stopReplies }).replaceAll('<', '\\u003c');
+  const substitutes = [
+    substituteFetch,
+    settleWith,
+    substituteClock,
+    substituteVisibility,
+    substituteFullScreen,
+    recordErrors,
+  ];
   // The outer function keeps these names out of the global scope that the page's scripts share
   const script = `<script>(() => {
-${[substituteFetch, settleWith, substituteClock, substituteVisibility, recordErrors].join('\n')}
+${substitutes.join('\n')}
 window.harness = {};
 substituteFetch(${input});
 substituteClock();
 substituteVisibility();
+substituteFullScreen('${fullScreen}');
 recordErrors();
 })();
 (${beforeLoad})();</script>`;
   return page.replace('<head>', () => `<head>${script}`);
 }
 
-function scenarioPage(runScenario) {
+function scenarioPage({ width, height }, runScenario) {
   return `<!DOCTYPE html>
 <meta charset="UTF-8">
-<iframe src="/tablet" style="width:1024px;height:640px;border:0"></iframe>
+<iframe src="/tablet" style="width:${width}px;height:${height}px;border:0"></iframe>
 <script type="application/json" id="result"></script>
 <script>${[playScenario, scenarioResult, scenarioInterface, nextLoad, wait].join('\n')}
 playScenario(${runScenario});</script>`;
@@ -117,19 +165,24 @@ playScenario(${runScenario});</script>`;
 // only each other, their arguments and the browser. Each adds its part to window.harness.
 
 // fetch is replaced here and not on the server, because Chrome's virtual time stops during a request
-function substituteFetch(replies) {
+function substituteFetch({ replies, stopReplies }) {
   const REPLY_DELAY_MS = 20;
   // performance.now() is off by a random 0.1 ms, so a pause of exactly 1000 ms could read as 999.9.
   // The browser's own Date also keeps running when a scenario stops the page's clock.
   const BrowserDate = Date;
-  const requests = [];
-  window.harness.requests = requests;
+  const endpoints = {
+    'GET /api/status': { replies, requests: [] },
+    'POST /api/workout/stop': { replies: stopReplies, requests: [] },
+  };
+  window.harness.requests = endpoints['GET /api/status'].requests;
+  window.harness.stopRequests = endpoints['POST /api/workout/stop'].requests;
 
-  window.fetch = (url, { signal } = {}) => {
-    if (new URL(url, location.href).pathname !== '/api/status') {
-      throw new Error(`The test has no answer for ${url}`);
-    }
-    const reply = replies[Math.min(requests.length, replies.length - 1)];
+  window.fetch = (url, { method = 'GET', signal } = {}) => {
+    const endpoint = endpoints[`${method} ${new URL(url, location.href).pathname}`];
+    if (!endpoint) throw new Error(`The test has no answer for ${method} ${url}`);
+
+    const { requests } = endpoint;
+    const reply = endpoint.replies[Math.min(requests.length, endpoint.replies.length - 1)];
     const request = { startedAt: BrowserDate.now() };
     requests.push(request);
     return new Promise((resolve, reject) => {
@@ -185,6 +238,25 @@ function substituteVisibility() {
   };
 }
 
+// The browser gives the full screen only after a real touch, which a scenario cannot make
+function substituteFullScreen(answer) {
+  let fullScreenElement = null;
+
+  Object.defineProperty(document, 'fullscreenEnabled', { get: () => answer !== 'unavailable' });
+  Object.defineProperty(document, 'fullscreenElement', { get: () => fullScreenElement });
+  Element.prototype.requestFullscreen = async function requestFullscreen() {
+    if (answer !== 'allowed') throw new TypeError('The test rejects the full screen');
+    changeTo(this);
+  };
+  document.exitFullscreen = async () => changeTo(null);
+  window.harness.leaveFullScreen = () => changeTo(null);
+
+  function changeTo(element) {
+    fullScreenElement = element;
+    document.dispatchEvent(new Event('fullscreenchange'));
+  }
+}
+
 function recordErrors() {
   const errors = [];
   window.harness.errors = errors;
@@ -218,10 +290,18 @@ function scenarioInterface(frame) {
   return {
     get window() { return frame.contentWindow; },
     get requests() { return frame.contentWindow.harness.requests; },
+    get stopRequests() { return frame.contentWindow.harness.stopRequests; },
     get errors() { return frame.contentWindow.harness.errors; },
     setClock: (time) => frame.contentWindow.harness.setClock(time),
     setHidden: (hidden) => frame.contentWindow.harness.setHidden(hidden),
+    leaveFullScreen: () => frame.contentWindow.harness.leaveFullScreen(),
     wait,
+    resize(width, height) {
+      frame.style.width = `${width}px`;
+      frame.style.height = `${height}px`;
+      // The browser sends it with the next drawn frame, which Chrome's virtual time can skip
+      frame.contentWindow.dispatchEvent(new Event('resize'));
+    },
     async reply(number) {
       while (frame.contentWindow.harness.requests[number - 1]?.endedAt === undefined) await wait(10);
       await wait(DRAWING_MS);

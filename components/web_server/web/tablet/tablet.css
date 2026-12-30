@@ -1,13 +1,101 @@
+/* The browser downloads only the files whose characters the page shows */
+@font-face {
+  font-family: "Barlow";
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/barlow-latin-500.woff2") format("woff2");
+  unicode-range:
+    U+0, U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-304,
+    U+308-309, U+323, U+1EA0-1EA1, U+1EA4-1EAD, U+1EB8-1EB9, U+1EBE-1EC7, U+1ECC-1ECD, U+1ED0-1ED9,
+    U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC,
+    U+2122, U+2212, U+2215;
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/barlow-latin-600.woff2") format("woff2");
+  unicode-range:
+    U+0, U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-304,
+    U+308-309, U+323, U+1EA0-1EA1, U+1EA4-1EAD, U+1EB8-1EB9, U+1EBE-1EC7, U+1ECC-1ECD, U+1ED0-1ED9,
+    U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC,
+    U+2122, U+2212, U+2215;
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/barlow-latin-ext-500.woff2") format("woff2");
+  unicode-range:
+    U+0, U+D, U+20, U+A0, U+100-113, U+116-12B, U+12D-130, U+133-137, U+139-13E, U+140-148,
+    U+14A-14D, U+14F-151, U+154-17E, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1CD-1CE, U+1D4, U+1E5,
+    U+1E7, U+1E9, U+1EF, U+1FF, U+218-21B, U+21F, U+228-229, U+237, U+259, U+292, U+2BC, U+2C7,
+    U+2C9, U+2DD, U+300-301, U+303-304, U+308-309, U+323, U+1E80-1E85, U+1EF2-1EF9, U+2020, U+20A3,
+    U+20BA, U+20BD, U+2113;
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/barlow-latin-ext-600.woff2") format("woff2");
+  unicode-range:
+    U+0, U+D, U+20, U+A0, U+100-113, U+116-12B, U+12D-130, U+133-137, U+139-13E, U+140-148,
+    U+14A-14D, U+14F-151, U+154-17E, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1CD-1CE, U+1D4, U+1E5,
+    U+1E7, U+1E9, U+1EF, U+1FF, U+218-21B, U+21F, U+228-229, U+237, U+259, U+292, U+2BC, U+2C7,
+    U+2C9, U+2DD, U+300-301, U+303-304, U+308-309, U+323, U+1E80-1E85, U+1EF2-1EF9, U+2020, U+20A3,
+    U+20BA, U+20BD, U+2113;
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/barlow-condensed-latin-600.woff2") format("woff2");
+  unicode-range:
+    U+0, U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-304,
+    U+308-309, U+323, U+1EA0-1EA1, U+1EA4-1EAD, U+1EB8-1EB9, U+1EBE-1EC7, U+1ECC-1ECD, U+1ED0-1ED9,
+    U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC,
+    U+2122, U+2212, U+2215;
+}
+
+html {
+  /* Scroll bars, shown before the page is scaled, would make the window look smaller than it is */
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   background: var(--bg);
-  font-family: sans-serif;
+  font-family: Barlow, sans-serif;
+}
+
+/* The size of the design, which js/fit-to-window.js scales down to the window */
+#app {
+  /* In the normal flow its unscaled height would make the page scroll */
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1024px;
+  height: 640px;
+  margin-left: -512px;
+  transform-origin: top;
+}
+
+.clock,
+.strip-value,
+.big-number,
+.corner-value {
+  font-family: "Barlow Condensed", sans-serif;
 }
 
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 24px;
   height: 48px;
   /* Padding, because a top margin would move the body down with it */
   padding: 8px 32px 0;
@@ -15,13 +103,18 @@ body {
 
 .header-title {
   margin: 0;
+  overflow: hidden;
   color: var(--ink);
   font-size: 26px;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header-side {
   display: flex;
+  /* Only the title gives way when it is long */
+  flex-shrink: 0;
   align-items: center;
   gap: 24px;
 }
@@ -44,13 +137,13 @@ body {
   color: var(--warn);
 }
 
-.theme-and-clock {
+.switches-and-clock {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.theme-switch {
+.header-switch {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -72,4 +165,173 @@ body {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+/* The rest of #app under the 56 px header; its parts are placed against it */
+.workout {
+  position: relative;
+  width: 1024px;
+  height: 584px;
+  font-variant-numeric: tabular-nums;
+}
+
+.workout-strip {
+  position: absolute;
+  top: 82px;
+  left: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 960px;
+  height: 48px;
+}
+
+.strip-number {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.strip-value {
+  color: var(--ink);
+  font-size: 38px;
+  font-weight: 600;
+}
+
+.unit {
+  color: var(--muted);
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.kilometer-marker,
+.kilometer-squares {
+  display: flex;
+  gap: 5px;
+}
+
+.kilometer-square {
+  width: 14px;
+  height: 14px;
+  background: var(--ink);
+}
+
+.kilometer-squares-narrow {
+  gap: 3px;
+}
+
+.kilometer-squares-narrow .kilometer-square {
+  width: 6px;
+}
+
+.kilometer-progress {
+  box-sizing: border-box;
+  width: 72px;
+  height: 14px;
+  border: 2px solid var(--ink);
+}
+
+.kilometer-progress-fill {
+  height: 100%;
+  background: var(--ink);
+}
+
+.big-number {
+  position: absolute;
+  top: 328px;
+  width: 392px;
+  height: 128px;
+  font-size: 160px;
+  font-weight: 600;
+  line-height: 0.8;
+}
+
+.heart-rate {
+  left: 100px;
+  color: var(--live);
+  text-align: right;
+}
+
+.heart-rate-missing {
+  color: var(--muted);
+}
+
+.step-remaining {
+  left: 532px;
+  color: var(--ink);
+}
+
+/* Six characters of the full size would run into the speed */
+.step-remaining-long {
+  font-size: 104px;
+  /* The height of the number's box, so that the smaller text stays in its middle */
+  line-height: 128px;
+}
+
+.corner-number {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 212px;
+  height: 212px;
+}
+
+.corner-number-left {
+  left: 0;
+}
+
+.corner-number-right {
+  right: 0;
+}
+
+.corner-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.corner-value {
+  color: var(--ink);
+  font-size: 104px;
+  font-weight: 600;
+  line-height: 0.8;
+}
+
+/* The free place on its left is for the button that slows the belt */
+.end-button {
+  position: absolute;
+  top: 472px;
+  left: 518px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 294px;
+  height: 96px;
+  padding: 0;
+  border: 0;
+  /* Safari rounds buttons by default */
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--bg);
+  font-family: inherit;
+  font-size: 30px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.end-button-live {
+  background: var(--live);
+}
+
+.end-button-square {
+  width: 26px;
+  height: 26px;
+  background: var(--bg);
 }

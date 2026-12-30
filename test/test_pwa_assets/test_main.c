@@ -30,6 +30,11 @@ EMBED("icon_192_png", "icon-192.png");
 EMBED("icon_512_png", "icon-512.png");
 EMBED("favicon_svg", "favicon.svg");
 EMBED("favicon_ico", "favicon.ico");
+EMBED("barlow_latin_500_woff2", "barlow-latin-500.woff2");
+EMBED("barlow_latin_600_woff2", "barlow-latin-600.woff2");
+EMBED("barlow_latin_ext_500_woff2", "barlow-latin-ext-500.woff2");
+EMBED("barlow_latin_ext_600_woff2", "barlow-latin-ext-600.woff2");
+EMBED("barlow_condensed_latin_600_woff2", "barlow-condensed-latin-600.woff2");
 
 void setUp(void)
 {
@@ -64,14 +69,29 @@ static void test_panel_files_stay_at_their_addresses(void)
     assert_fresh_gzip_file("/app.js", "app.js.gz", "text/javascript");
 }
 
-static void test_icon_is_sent_as_is_and_cached_for_a_day(void)
+static void assert_cached_plain_file(const char *uri, const char *file, const char *content_type)
 {
-    http_fakes_get("/icon-192.png");
+    http_fakes_get(uri);
 
-    http_fakes_assert_response("200 OK", "icon-192.png");
-    TEST_ASSERT_EQUAL_STRING("image/png", http_fakes_content_type());
+    http_fakes_assert_response("200 OK", file);
+    TEST_ASSERT_EQUAL_STRING(content_type, http_fakes_content_type());
     TEST_ASSERT_NULL(http_fakes_header("Content-Encoding"));
     TEST_ASSERT_EQUAL_STRING("max-age=86400", http_fakes_header("Cache-Control"));
+}
+
+static void test_icon_is_sent_as_is_and_cached_for_a_day(void)
+{
+    assert_cached_plain_file("/icon-192.png", "icon-192.png", "image/png");
+}
+
+static void test_fonts_are_sent_as_they_are_and_cached_for_a_day(void)
+{
+    assert_cached_plain_file("/fonts/barlow-latin-500.woff2", "barlow-latin-500.woff2", "font/woff2");
+    assert_cached_plain_file("/fonts/barlow-latin-600.woff2", "barlow-latin-600.woff2", "font/woff2");
+    assert_cached_plain_file("/fonts/barlow-latin-ext-500.woff2", "barlow-latin-ext-500.woff2", "font/woff2");
+    assert_cached_plain_file("/fonts/barlow-latin-ext-600.woff2", "barlow-latin-ext-600.woff2", "font/woff2");
+    assert_cached_plain_file("/fonts/barlow-condensed-latin-600.woff2", "barlow-condensed-latin-600.woff2",
+                             "font/woff2");
 }
 
 int main(void)
@@ -80,5 +100,6 @@ int main(void)
     RUN_TEST(test_tablet_page_files);
     RUN_TEST(test_panel_files_stay_at_their_addresses);
     RUN_TEST(test_icon_is_sent_as_is_and_cached_for_a_day);
+    RUN_TEST(test_fonts_are_sent_as_they_are_and_cached_for_a_day);
     return UNITY_END();
 }

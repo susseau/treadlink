@@ -28,9 +28,11 @@ typedef enum {
 
 typedef struct {
     float speed_kmh;      // telemetry, already in km/h
+    uint32_t distance_m;  // since the treadmill connected; never falls during a workout
     uint8_t hr_bpm;       // 0 = none
     uint16_t elapsed_s;
     bool has_elapsed;
+    bool belt_stopped;    // the belt stands, although speed_kmh repeats its last speed
 } workout_telemetry_t;
 
 typedef enum { WORKOUT_LIFECYCLE_STARTED, WORKOUT_LIFECYCLE_ENDED } workout_lifecycle_t;
@@ -49,6 +51,7 @@ typedef struct {
 
 typedef struct {
     workout_state_t state;
+    char name[WORKOUT_NAME_SIZE]; // of the plan; empty without a name and in idle
     uint8_t step;         // 1-based; 0 in idle
     uint8_t step_count;   // 0 in idle
     uint8_t hr_low;       // of the current step
@@ -56,6 +59,8 @@ typedef struct {
     uint8_t repeat;       // 1-based; 0 outside a group
     uint8_t repeat_count; // 0 outside a group
     uint32_t remaining_s; // of the whole workout
+    uint32_t duration_s;  // of the whole plan; 0 in idle
+    uint32_t distance_m;  // since the workout started; 0 in idle and armed
     uint32_t step_remaining_s;
     bool has_next;
     workout_step_t next_step; // valid only with has_next
@@ -81,6 +86,9 @@ typedef struct {
     uint8_t step_index;           // current step in plan.steps
     workout_limits_t limits;      // copied at start: locked until the workout ends
     uint32_t running_since_ms;
+    // Counted here, because a page opened or refreshed mid-workout cannot know where it started
+    uint32_t start_distance_m;
+    uint32_t distance_m;          // since start_distance_m; keeps the last value after the end
     uint16_t first_elapsed_s;     // first telemetry after start: the belt runs once it is exceeded
     bool has_previous_elapsed;
     uint16_t previous_elapsed_s;
@@ -88,6 +96,7 @@ typedef struct {
     uint32_t last_hr_packet_ms;
     float telemetry_kmh;
     uint32_t telemetry_ms;        // when telemetry_kmh came
+    bool belt_stopped;            // from telemetry
     uint8_t last_hr_bpm;          // from telemetry, 0 = none
     uint32_t next_trace_ms;
     float floor_kmh;              // speed_min_kmh, or console speed below it
@@ -116,6 +125,8 @@ bool workout_take_unsaved_memory(workout_t *w, hr_speed_memory_t *memory);
 workout_start_result_t workout_start(workout_t *w, const workout_plan_t *plan,
                                      const workout_limits_t *limits, bool has_control,
                                      uint32_t now_ms);
+// Ends the workout; a workout in progress also slows the belt to the minimum speed as a
+// safety command
 void workout_stop(workout_t *w);
 void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
 void workout_on_disconnect(workout_t *w);

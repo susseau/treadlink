@@ -10,6 +10,8 @@
 static bool is_nested_too_deep(const char *text);
 static bool read_plan(const cJSON *json, workout_plan_t *plan);
 static bool read_jump(const cJSON *json, workout_jump_mode_t *jump);
+static void read_name(const cJSON *json, char name[WORKOUT_NAME_SIZE]);
+static bool is_inside_utf8_character(char byte);
 static const cJSON *get_steps(const cJSON *json);
 static bool append_group(const cJSON *json, const cJSON *repeat, workout_plan_t *plan);
 static bool append_step(const cJSON *json, workout_plan_t *plan);
@@ -50,6 +52,7 @@ static bool read_plan(const cJSON *json, workout_plan_t *plan)
 {
     memset(plan, 0, sizeof(*plan));
     if (!read_jump(json, &plan->jump)) return false;
+    read_name(json, plan->name);
 
     const cJSON *steps = get_steps(json);
     if (!steps) return false;
@@ -74,6 +77,30 @@ static bool read_jump(const cJSON *json, workout_jump_mode_t *jump)
 
     *jump = WORKOUT_JUMP_DIRECT;
     return true;
+}
+
+// The name is only a text to show, so a wrong one never rejects the workout: another type gives
+// an empty name and a text that is too long is cut between characters
+static void read_name(const cJSON *json, char name[WORKOUT_NAME_SIZE])
+{
+    name[0] = '\0';
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(json, "name");
+    if (!cJSON_IsString(item)) return;
+
+    const char *text = item->valuestring;
+    size_t length = strlen(text);
+    if (length >= WORKOUT_NAME_SIZE) {
+        length = WORKOUT_NAME_SIZE - 1;
+        while (length > 0 && is_inside_utf8_character(text[length])) length--;
+    }
+    memcpy(name, text, length);
+    name[length] = '\0';
+}
+
+// Every byte of a UTF-8 character after its first one has the form 10xxxxxx
+static bool is_inside_utf8_character(char byte)
+{
+    return ((unsigned char)byte & 0xC0) == 0x80;
 }
 
 // NULL when "steps" is missing, not a list or empty

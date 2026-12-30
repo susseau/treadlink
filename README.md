@@ -35,7 +35,10 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 - **Treadmill control** — set speed, incline, start/stop via FTMS Control
   Point from the web UI
 - **WiFi web UI** — responsive single-page interface for configuration and
-  live data. The tablet page is at /tablet; the old panel stays at /.
+  live data. The old panel stays at /; the tablet page is at /tablet.
+  During a workout it shows the live numbers. The page is designed for
+  1024 × 640 px and shrinks to fit a smaller browser window; a button in its
+  top bar turns the full screen on and off.
   To change the tablet colors, edit components/web_server/web/tablet/theme.css.
   Each color has a light and a dark value.
 - **Speed unit support** — km/h and mph throughout
@@ -348,6 +351,8 @@ The web interface provides:
   }
   ```
 
+  - `name` — optional, up to 63 bytes (a longer one is cut); the tablet shows it
+    during the workout
   - `jump` — how the speed goes up when a step changes the range: `boost`
     (the default) overshoots the target speed for a moment so the heart rate
     rises faster, `direct` goes straight to the target speed
@@ -444,6 +449,11 @@ The web interface provides:
   connection to the treadmill drops, TreadLink can no longer send commands and
   the belt keeps running. Always clip on the treadmill safety key during a
   heart-rate workout: only the key stops the belt then.
+- **Ending a workout does not stop the belt** — "Zakończ" on the tablet asks
+  once more for 3 s, then TreadLink ends the workout and slows the belt to the
+  minimum speed, repeating the command until the treadmill confirms it. Without
+  control of the treadmill the belt keeps its speed and only the device log says
+  so. Stopping the workout in the panel does the same, without the question.
 - **Downgrading firmware** — once settings are saved by this firmware, going
   back to an older version resets the configuration (WiFi AP mode, no saved
   treadmill).
@@ -503,8 +513,11 @@ tools/
 ├── panel_bundle.py      # Joins the panel scripts listed in app.js.list
 ├── panel_size.test.mjs  # Fails when a panel file exceeds 500 lines
 ├── headless_chrome.mjs  # Runs a page in a headless Chrome for the tests
+├── mobile_chrome.mjs    # The same in a Chrome that acts like the one on a tablet
 ├── tablet_harness.mjs   # Opens the tablet page in Chrome with a substituted status
 ├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
+├── tablet_workout.test.mjs # Tests of the workout screen
+├── tablet_fonts.test.mjs # Tests that the tablet fonts come from the device
 ├── tablet_colors.test.mjs # Fails when a tablet color is outside theme.css
 ├── cmake_reconfigure.py # Forces a CMake reconfigure after component CMake changes
 ├── cmake_cache_guard.py # Decides whether the CMake cache is stale

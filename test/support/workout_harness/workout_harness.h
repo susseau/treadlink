@@ -20,6 +20,8 @@ typedef struct {
     workout_t workout;
     uint32_t now_ms;
     uint16_t elapsed_s;
+    uint32_t distance_m;
+    bool belt_stopped;  // sent with every packet
     harness_speed_command_t speed_commands[HARNESS_MAX_RECORDED];
     int speed_command_count;
     int stop_count;
@@ -45,6 +47,9 @@ workout_status_t harness_status(void);
 void harness_feed_moving(float speed_kmh, uint8_t hr_bpm);
 void harness_feed_standing(float speed_kmh, uint8_t hr_bpm);
 void harness_start_running(const workout_plan_t *plan, float speed_kmh);
+void harness_feed_one_minute_plan_to_its_end(void);
+void harness_run_until_finished(void);
+void harness_run_until_stopped_by_high_hr(void);
 void harness_run_with_confirmed_target(float target_kmh);
 void harness_assert_speed_command(int index, float speed_kmh, bool safety);
 void harness_assert_last_log(char level, const char *text);

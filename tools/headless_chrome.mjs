@@ -2,7 +2,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-const CHROME = process.env.CHROME_BIN || 'google-chrome';
+export const CHROME = process.env.CHROME_BIN || 'google-chrome';
+export const HEADLESS_ARGUMENTS = ['--headless', '--no-sandbox', '--disable-gpu'];
 const CHROME_TIMEOUT_MS = 60_000;
 
 const execFileAsync = promisify(execFile);
@@ -10,9 +11,7 @@ const execFileAsync = promisify(execFile);
 // Returns the DOM after the page's scripts ran for virtualTimeMs of Chrome's virtual time
 export async function dumpDom(url, userDataDir, { virtualTimeMs = 3000, prefersDark = false } = {}) {
   const chromeArguments = [
-    '--headless',
-    '--no-sandbox',
-    '--disable-gpu',
+    ...HEADLESS_ARGUMENTS,
     `--virtual-time-budget=${virtualTimeMs}`,
     ...(prefersDark ? ['--blink-settings=preferredColorScheme=0'] : []),
     '--dump-dom',

@@ -103,6 +103,7 @@ static void pass_one_second(float speed_kmh, uint8_t hr_bpm)
     harness.now_ms += HARNESS_FEED_PERIOD_MS;
     workout_telemetry_t telemetry = {
         .speed_kmh = speed_kmh, .hr_bpm = hr_bpm, .elapsed_s = harness.elapsed_s, .has_elapsed = true,
+        .distance_m = harness.distance_m, .belt_stopped = harness.belt_stopped,
     };
     workout_on_telemetry(&harness.workout, &telemetry, harness.now_ms);
     workout_tick(&harness.workout, harness.now_ms);
@@ -127,6 +128,31 @@ void harness_start_running(const workout_plan_t *plan, float speed_kmh)
     harness_feed_standing(speed_kmh, 0);
     harness_feed_moving(speed_kmh, 0);
     TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, harness_status().state);
+}
+
+void harness_feed_one_minute_plan_to_its_end(void)
+{
+    for (int second = 0; second < 60; second++) {
+        harness_feed_moving(5.0f, 125);
+    }
+    TEST_ASSERT_EQUAL_INT(WORKOUT_FINISHED, harness_status().state);
+}
+
+void harness_run_until_finished(void)
+{
+    harness_start_running(&HARNESS_ONE_MINUTE_PLAN, 5.0f);
+    harness_feed_one_minute_plan_to_its_end();
+}
+
+// Above hr_max 175 at the minimum speed: the Stop goes after 60 s
+void harness_run_until_stopped_by_high_hr(void)
+{
+    harness_start_running(&HARNESS_TEN_MINUTE_PLAN, 1.6f);
+    for (int second = 0; second < 62 && harness.stop_count == 0; second++) {
+        harness_feed_moving(1.6f, 180);
+    }
+    TEST_ASSERT_EQUAL_INT(WORKOUT_STOPPED, harness_status().state);
+    TEST_ASSERT_EQUAL_INT(1, harness.stop_count);
 }
 
 // The belt starts at the chosen speed and the workout adopts it as a confirmed target

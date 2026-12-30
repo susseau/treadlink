@@ -4,7 +4,7 @@
 // Run: node --test tools/tablet_page.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { withTabletPage } from './tablet_harness.mjs';
+import { pageSetup, withTabletPage } from './tablet_harness.mjs';
 
 const CONNECTED = {
   wifi_state: 'connected',
@@ -455,10 +455,120 @@ test('pełny pasek mieści się w oknie 1024 × 640', async () => {
   assert.deepEqual({ width, height }, { width: 1024, height: 640 });
   assert.deepEqual(
     parts.map(({ text }) => text),
-    ['Trening na dziś', 'Wi-Fi', 'Bieżnia', 'Zegarek', 'Włącz ciemny motyw', '18:42'],
+    ['Trening na dziś', 'Wi-Fi', 'Bieżnia', 'Zegarek', 'Włącz pełny ekran', 'Włącz ciemny motyw', '18:42'],
   );
   assert.ok(scrollWidth <= 1024, `document is ${scrollWidth} px wide`);
   assertNoOverlap(parts);
+});
+
+test('strona ma skalę okna już przy pierwszym rysowaniu', async () => {
+  const recordFirstDrawing = () => {
+    new MutationObserver((changes, observer) => {
+      const header = document.querySelector('header');
+      if (!header) return;
+      observer.disconnect();
+      // Runs right after the script that drew the header, so before the browser shows it
+      const { left, right } = header.getBoundingClientRect();
+      window.firstDrawing = { left, right };
+    }).observe(document, { childList: true, subtree: true });
+  };
+  const options = {
+    replies: [CONNECTED],
+    beforeLoad: recordFirstDrawing,
+    windowSize: { width: 1024, height: 320 },
+  };
+  const firstDrawing = await withTabletPage(options, (page) => page.window.firstDrawing);
+  assert.deepEqual(firstDrawing, { left: 256, right: 768 });
+});
+
+test('przycisk włącza i wyłącza pełny ekran całej strony', async () => {
+  const states = await openThemedPage({}, async (page) => {
+    await page.reply(1);
+    const atStart = page.window.readFullScreen();
+    page.window.clickFullScreenSwitch();
+    await page.wait(100);
+    const afterFirstClick = page.window.readFullScreen();
+    page.window.clickFullScreenSwitch();
+    await page.wait(100);
+    return [atStart, afterFirstClick, page.window.readFullScreen()];
+  });
+  assert.deepEqual(states, [
+    { element: 'none', label: 'Włącz pełny ekran', icons: ['maximize'] },
+    { element: 'HTML', label: 'Wyłącz pełny ekran', icons: ['minimize'] },
+    { element: 'none', label: 'Włącz pełny ekran', icons: ['maximize'] },
+  ]);
+});
+
+test('wyjście z pełnego ekranu gestem zmienia przycisk', async () => {
+  const state = await openThemedPage({}, async (page) => {
+    await page.reply(1);
+    page.window.clickFullScreenSwitch();
+    await page.wait(100);
+    page.leaveFullScreen();
+    // Shorter than the pause before the next status, which would redraw the button by itself
+    await page.wait(100);
+    return page.window.readFullScreen();
+  });
+  assert.deepEqual(state, { element: 'none', label: 'Włącz pełny ekran', icons: ['maximize'] });
+});
+
+test('przycisk pełnego ekranu jest tylko tam, gdzie przeglądarka go pozwala', async () => {
+  const counts = [];
+  for (const fullScreen of ['allowed', 'unavailable']) {
+    counts.push(await openThemedPage({ fullScreen }, async (page) => {
+      await page.reply(1);
+      return page.window.countFullScreenSwitches();
+    }));
+  }
+  assert.deepEqual(counts, [1, 0]);
+});
+
+test('odrzucony pełny ekran nie psuje strony', async () => {
+  const result = await openThemedPage({ fullScreen: 'rejected' }, async (page) => {
+    await page.reply(1);
+    page.window.clickFullScreenSwitch();
+    await page.wait(100);
+    const { label } = page.window.readFullScreen();
+    page.window.clickThemeSwitch();
+    return { label, errors: page.errors, background: page.window.readBackground() };
+  });
+  assert.equal(result.label, 'Włącz pełny ekran');
+  assert.equal(result.errors.length, 1);
+  assert.match(result.errors[0], /The test rejects the full screen/);
+  assert.equal(result.background, DARK_BACKGROUND);
+});
+
+test('przycisk pełnego ekranu stoi przed przełącznikiem motywu i wygląda jak on', async () => {
+  const { light, dark } = await openThemedPage({}, async (page) => {
+    await page.reply(1);
+    const inLightTheme = page.window.readFullScreenSwitchLook();
+    page.window.clickThemeSwitch();
+    return { light: inLightTheme, dark: page.window.readFullScreenSwitchLook() };
+  });
+  // The theme switch starts at x 852, after a gap of 12 px
+  assert.deepEqual(light, {
+    box: { x: 792, y: 8, width: 48, height: 48 },
+    colors: ['rgb(20, 32, 34)', 'rgb(251, 252, 252)', 'rgb(207, 216, 218)'],
+  });
+  assert.deepEqual(dark.colors, ['rgb(238, 243, 243)', 'rgb(26, 36, 39)', 'rgb(47, 61, 65)']);
+});
+
+test('wejście w pełny ekran i wyjście z niego przelicza skalę', async () => {
+  const options = { windowSize: { width: 1024, height: 320 } };
+  const widths = await openThemedPage(options, async (page) => {
+    const switchWidth = () => page.window.readFullScreenSwitchLook().box.width;
+    await page.reply(1);
+    const withBars = switchWidth();
+    page.window.clickFullScreenSwitch();
+    page.resize(1024, 640);
+    await page.wait(100);
+    const inFullScreen = switchWidth();
+    page.leaveFullScreen();
+    page.resize(1024, 320);
+    await page.wait(100);
+    return [withBars, inFullScreen, switchWidth()];
+  });
+  assert.deepEqual(widths, [24, 48, 24]);
 });
 
 test('błąd scenariusza dociera do testu z przyczyną', async () => {
@@ -500,22 +610,18 @@ function readAfterEach(replies, readerName) {
 
 function openPage(replies, runScenario) {
   const beforeLoad = pageSetup(
-    [visibleIndicators, isVisible, themeSwitches],
+    [visibleIndicators, isVisible, themeSwitches, fullScreenSwitches],
     [installIndicatorReader, installHeaderPartsReader],
   );
   return withTabletPage({ replies, beforeLoad }, runScenario);
 }
 
 function openThemedPage({ prepareStorage = () => {}, ...options }, runScenario) {
-  const beforeLoad = pageSetup([themeSwitches], [prepareStorage, installThemeControls]);
+  const beforeLoad = pageSetup(
+    [themeSwitches, fullScreenSwitches],
+    [prepareStorage, installThemeControls, installFullScreenControls],
+  );
   return withTabletPage({ replies: [CONNECTED], beforeLoad, ...options }, runScenario);
-}
-
-// The harness puts beforeLoad into the page as source code, so its functions are joined as text.
-// The installers run in the given order and can call the helpers by name.
-function pageSetup(helpers, installers) {
-  const calls = installers.map((install) => `(${install})();`);
-  return `() => { ${[...helpers, ...calls].join('\n')} }`;
 }
 
 function assertGapsAtLeast(requests, minimumMs) {
@@ -562,6 +668,33 @@ function installThemeControls() {
   }
 }
 
+function installFullScreenControls() {
+  // Each selector matches a shape that only this icon has
+  const ICON_SHAPES = { maximize: 'svg path[d^="M8 3H5"]', minimize: 'svg path[d^="M8 3v3"]' };
+
+  window.countFullScreenSwitches = () => fullScreenSwitches().length;
+  window.clickFullScreenSwitch = () => findFullScreenSwitch().click();
+  window.readFullScreen = () => {
+    const fullScreenSwitch = findFullScreenSwitch();
+    return {
+      element: document.fullscreenElement?.tagName ?? 'none',
+      label: fullScreenSwitch.getAttribute('aria-label'),
+      icons: Object.keys(ICON_SHAPES).filter((icon) => fullScreenSwitch.querySelector(ICON_SHAPES[icon])),
+    };
+  };
+  window.readFullScreenSwitchLook = () => {
+    const { x, y, width, height } = findFullScreenSwitch().getBoundingClientRect();
+    const { color, backgroundColor, borderTopColor } = getComputedStyle(findFullScreenSwitch());
+    return { box: { x, y, width, height }, colors: [color, backgroundColor, borderTopColor] };
+  };
+
+  function findFullScreenSwitch() {
+    const [fullScreenSwitch] = fullScreenSwitches();
+    if (!fullScreenSwitch) throw new Error('The page has no full screen switch');
+    return fullScreenSwitch;
+  }
+}
+
 function installIndicatorReader() {
   const CROSS_OUT_PATH = 'M3 3l22 22';
 
@@ -592,6 +725,7 @@ function installHeaderPartsReader() {
   window.readHeaderParts = () => [
     ...visibleTexts(/^Trening na dziś$/),
     ...visibleIndicators().map(({ element }) => element),
+    ...fullScreenSwitches().filter(isVisible),
     ...themeSwitches().filter(isVisible),
     ...visibleTexts(CLOCK_TEXT),
   ].map(describePart);
@@ -623,4 +757,8 @@ function isVisible(element) {
 
 function themeSwitches() {
   return [...document.querySelectorAll('button[aria-label$=" motyw"]')];
+}
+
+function fullScreenSwitches() {
+  return [...document.querySelectorAll('button[aria-label$=" pełny ekran"]')];
 }

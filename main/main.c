@@ -46,7 +46,7 @@ static void on_ble_treadmill_data(const ftms_treadmill_data_t *ftms)
         .incline_01pct = ftms->incline_01pct,
     };
     ftms_cmd_on_telemetry(&telemetry);
-    workout_service_on_telemetry(ftms, sample.speed_kmh);
+    workout_service_on_telemetry(ftms, &sample);
 }
 
 // Listening for the treadmill does not count: it can last for hours, and Garmin must find the

@@ -7,6 +7,7 @@
 // No ESP-IDF dependency.
 
 #define WORKOUT_MAX_STEPS 64
+#define WORKOUT_NAME_SIZE 64
 
 typedef enum { WORKOUT_JUMP_BOOST, WORKOUT_JUMP_DIRECT } workout_jump_mode_t;
 
@@ -23,6 +24,7 @@ typedef struct {
     workout_step_t steps[WORKOUT_MAX_STEPS];
     uint8_t step_count;
     workout_jump_mode_t jump;
+    char name[WORKOUT_NAME_SIZE];  // UTF-8 ending with a NUL; empty without a name
 } workout_plan_t;
 
 bool workout_plan_is_valid(const workout_plan_t *plan, int hr_max_bpm);
