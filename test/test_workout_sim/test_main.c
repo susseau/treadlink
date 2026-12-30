@@ -15,8 +15,7 @@
 #define FIRST_FAST_STEP 2
 // Nothing is remembered yet, so the speed rises by 1 km/h and the regulator adds the rest
 #define FIRST_FAST_ENTRY_LIMIT_S 200
-#define FAST_HR_HIGH_BPM 148
-#define NOISE_BPM 2.0f
+#define HIGHEST_ALLOWED_HR_BPM 150  // 148 of the fast range and 2 of sensor noise
 #define STEP_COUNT 7
 #define RUN_END_S 2460  // the 40 min workout with a margin for the belt start
 
@@ -64,7 +63,7 @@ static runner_sim_params_t runner_params(heart_line_t heart, uint32_t seed)
         .hr_per_kmh = heart.hr_per_kmh,
         .tau_rise_s = 65.0f,
         .tau_fall_s = 35.0f,
-        .noise_bpm = NOISE_BPM,
+        .noise_bpm = 2.0f,
         .hr_refresh_ms = 5000,
         .treadmill_delay_ms = 3000,
         .seed = seed,
@@ -177,7 +176,7 @@ void test_first_fast_step_does_not_overshoot(void)
             if (trial.status.step == FIRST_FAST_STEP && hr_bpm > highest_hr_bpm) highest_hr_bpm = hr_bpm;
         }
         TEST_ASSERT_GREATER_OR_EQUAL_UINT8(138, highest_hr_bpm);
-        TEST_ASSERT_LESS_OR_EQUAL_UINT8(FAST_HR_HIGH_BPM + (uint8_t)NOISE_BPM, highest_hr_bpm);
+        TEST_ASSERT_LESS_OR_EQUAL_UINT8(HIGHEST_ALLOWED_HR_BPM, highest_hr_bpm);
     }
 }
 
