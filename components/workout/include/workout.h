@@ -32,6 +32,7 @@ typedef struct {
     uint8_t hr_bpm;       // 0 = none
     uint16_t elapsed_s;
     bool has_elapsed;
+    bool belt_stopped;    // the belt stands, although speed_kmh repeats its last speed
 } workout_telemetry_t;
 
 typedef enum { WORKOUT_LIFECYCLE_STARTED, WORKOUT_LIFECYCLE_ENDED } workout_lifecycle_t;
@@ -95,6 +96,7 @@ typedef struct {
     uint32_t last_hr_packet_ms;
     float telemetry_kmh;
     uint32_t telemetry_ms;        // when telemetry_kmh came
+    bool belt_stopped;            // from telemetry
     uint8_t last_hr_bpm;          // from telemetry, 0 = none
     uint32_t next_trace_ms;
     float floor_kmh;              // speed_min_kmh, or console speed below it
@@ -123,6 +125,8 @@ bool workout_take_unsaved_memory(workout_t *w, hr_speed_memory_t *memory);
 workout_start_result_t workout_start(workout_t *w, const workout_plan_t *plan,
                                      const workout_limits_t *limits, bool has_control,
                                      uint32_t now_ms);
+// Ends the workout; a workout in progress also slows the belt to the minimum speed as a
+// safety command
 void workout_stop(workout_t *w);
 void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
 void workout_on_disconnect(workout_t *w);

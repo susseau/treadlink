@@ -1,5 +1,5 @@
 // Opens the tablet page from components/web_server/web/tablet in a headless Chrome with a substituted
-// /api/status, clock and tab visibility, and runs a test scenario on it.
+// /api/status, /api/workout/stop, clock and tab visibility, and runs a test scenario on it.
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -27,12 +27,13 @@ const tabletScript = execFileSync('python3', ['-c', BUNDLE_PROGRAM, TOOLS_DIR, T
 
 // Runs runScenario(page) in the browser and returns its result, which must fit in JSON.
 // replies are the next answers of /api/status and the last one repeats: a status object, 'error',
-// 'offline', 'not-json' or 'hang'. beforeLoad runs in the page before its scripts, on every load.
+// 'offline', 'not-json' or 'hang'. stopReplies are the same for /api/workout/stop. beforeLoad runs in
+// the page before its scripts, on every load.
 export async function withTabletPage(
-  { replies, beforeLoad = () => {}, missingFiles = [], prefersDark = false },
+  { replies, stopReplies = [{}], beforeLoad = () => {}, missingFiles = [], prefersDark = false },
   runScenario,
 ) {
-  const files = servedFiles({ replies, beforeLoad, runScenario });
+  const files = servedFiles({ replies, stopReplies, beforeLoad, runScenario });
   missingFiles.forEach((file) => files.delete(`/${file}`));
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tablet-page-'));
   const server = await startServer(files);
@@ -48,10 +49,10 @@ export async function withTabletPage(
   }
 }
 
-function servedFiles({ replies, beforeLoad, runScenario }) {
+function servedFiles({ replies, stopReplies, beforeLoad, runScenario }) {
   return new Map([
     ['/scenario', { type: 'text/html', content: scenarioPage(runScenario) }],
-    ['/tablet', { type: 'text/html', content: tabletPage(replies, beforeLoad) }],
+    ['/tablet', { type: 'text/html', content: tabletPage({ replies, stopReplies, beforeLoad }) }],
     ['/theme.css', { type: 'text/css', content: readFile(TABLET_DIR, 'theme.css') }],
     ['/tablet.css', { type: 'text/css', content: readFile(TABLET_DIR, 'tablet.css') }],
     ['/tablet.js', { type: 'text/javascript', content: tabletScript }],
@@ -87,10 +88,10 @@ function readResult(dom) {
   return result.value;
 }
 
-function tabletPage(replies, beforeLoad) {
+function tabletPage({ replies, stopReplies, beforeLoad }) {
   const page = readFile(TABLET_DIR, 'tablet.html');
   if (!page.includes('<head>')) throw new Error('tablet.html has no <head> for the test script');
-  const input = JSON.stringify(replies).replaceAll('<', '\\u003c');
+  const input = JSON.stringify({ replies, stopReplies }).replaceAll('<', '\\u003c');
   // The outer function keeps these names out of the global scope that the page's scripts share
   const script = `<script>(() => {
 ${[substituteFetch, settleWith, substituteClock, substituteVisibility, recordErrors].join('\n')}
@@ -117,19 +118,24 @@ playScenario(${runScenario});</script>`;
 // only each other, their arguments and the browser. Each adds its part to window.harness.
 
 // fetch is replaced here and not on the server, because Chrome's virtual time stops during a request
-function substituteFetch(replies) {
+function substituteFetch({ replies, stopReplies }) {
   const REPLY_DELAY_MS = 20;
   // performance.now() is off by a random 0.1 ms, so a pause of exactly 1000 ms could read as 999.9.
   // The browser's own Date also keeps running when a scenario stops the page's clock.
   const BrowserDate = Date;
-  const requests = [];
-  window.harness.requests = requests;
+  const endpoints = {
+    'GET /api/status': { replies, requests: [] },
+    'POST /api/workout/stop': { replies: stopReplies, requests: [] },
+  };
+  window.harness.requests = endpoints['GET /api/status'].requests;
+  window.harness.stopRequests = endpoints['POST /api/workout/stop'].requests;
 
-  window.fetch = (url, { signal } = {}) => {
-    if (new URL(url, location.href).pathname !== '/api/status') {
-      throw new Error(`The test has no answer for ${url}`);
-    }
-    const reply = replies[Math.min(requests.length, replies.length - 1)];
+  window.fetch = (url, { method = 'GET', signal } = {}) => {
+    const endpoint = endpoints[`${method} ${new URL(url, location.href).pathname}`];
+    if (!endpoint) throw new Error(`The test has no answer for ${method} ${url}`);
+
+    const { requests } = endpoint;
+    const reply = endpoint.replies[Math.min(requests.length, endpoint.replies.length - 1)];
     const request = { startedAt: BrowserDate.now() };
     requests.push(request);
     return new Promise((resolve, reject) => {
@@ -218,6 +224,7 @@ function scenarioInterface(frame) {
   return {
     get window() { return frame.contentWindow; },
     get requests() { return frame.contentWindow.harness.requests; },
+    get stopRequests() { return frame.contentWindow.harness.stopRequests; },
     get errors() { return frame.contentWindow.harness.errors; },
     setClock: (time) => frame.contentWindow.harness.setClock(time),
     setHidden: (hidden) => frame.contentWindow.harness.setHidden(hidden),

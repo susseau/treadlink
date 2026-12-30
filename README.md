@@ -447,6 +447,11 @@ The web interface provides:
   connection to the treadmill drops, TreadLink can no longer send commands and
   the belt keeps running. Always clip on the treadmill safety key during a
   heart-rate workout: only the key stops the belt then.
+- **Ending a workout does not stop the belt** — "Zakończ" on the tablet asks
+  once more for 3 s, then TreadLink ends the workout and slows the belt to the
+  minimum speed, repeating the command until the treadmill confirms it. Without
+  control of the treadmill the belt keeps its speed and only the device log says
+  so. Stopping the workout in the panel does the same, without the question.
 - **Downgrading firmware** — once settings are saved by this firmware, going
   back to an older version resets the configuration (WiFi AP mode, no saved
   treadmill).

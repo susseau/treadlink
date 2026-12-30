@@ -18,6 +18,7 @@ static void notify_lifecycle(workout_t *w, workout_lifecycle_t event);
 static void end_workout(workout_t *w, workout_state_t state);
 static void remember_step_points(workout_t *w);
 static bool is_in_progress(workout_state_t state);
+static bool can_run_above_min_speed(const workout_t *w);
 static void regulate_min_speed(workout_t *w);
 static void protect_min_speed(workout_t *w);
 static bool is_above_min_speed(const workout_t *w);
@@ -89,7 +90,9 @@ workout_start_result_t workout_start(workout_t *w, const workout_plan_t *plan,
 
 void workout_stop(workout_t *w)
 {
+    bool needs_slowing = is_in_progress(w->state) && can_run_above_min_speed(w);
     end_workout(w, WORKOUT_IDLE);
+    if (needs_slowing) workout_protect_speed(w, w->limits.speed_min_kmh);
 }
 
 void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms)
@@ -98,6 +101,7 @@ void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t n
 
     note_elapsed(w, t, now_ms);
     w->telemetry_kmh = t->speed_kmh;
+    w->belt_stopped = t->belt_stopped;
     w->telemetry_ms = now_ms;
     w->last_hr_bpm = t->hr_bpm;
     if (w->state == WORKOUT_ARMED) {
@@ -177,6 +181,16 @@ static void remember_step_points(workout_t *w)
 static bool is_in_progress(workout_state_t state)
 {
     return state == WORKOUT_RUNNING || state == WORKOUT_HR_LOST || state == WORKOUT_HR_HIGH;
+}
+
+// A faster command may reach the belt after the workout ends, when nobody watches the speed.
+// A standing belt gets no command, because it could start the belt again
+static bool can_run_above_min_speed(const workout_t *w)
+{
+    if (w->belt_stopped || !workout_is_belt_moving(w)) return false;
+
+    bool awaits_faster_target = w->has_target && !w->target_confirmed && w->target_kmh > w->limits.speed_min_kmh;
+    return is_above_min_speed(w) || awaits_faster_target;
 }
 
 // A console speed at or below the minimum is the user's choice and is never raised

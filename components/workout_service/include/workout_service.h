@@ -19,7 +19,9 @@ esp_err_t workout_service_init(void);
 // Speed and heart rate limits come from the stored configuration; a successful
 // start clears the trace and draws a new workout id
 workout_start_result_t workout_service_start(const workout_plan_t *plan);
-// Ends the workout from any state and drops every waiting treadmill command
+// Ends the workout from any state. Before the end it drops every waiting treadmill
+// command, then slows the belt of a workout in progress to the minimum speed; after
+// the end the waiting command stays
 void workout_service_stop(void);
 void workout_service_on_telemetry(const ftms_treadmill_data_t *ftms, const telemetry_sample_t *sample);
 void workout_service_on_disconnect(void);

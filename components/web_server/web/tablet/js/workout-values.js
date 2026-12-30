@@ -2,11 +2,16 @@ const NO_VALUE = '–';
 const MINUS_SIGN = '\u2212';
 // Slower than this the pace has no use and would grow without limit
 const MIN_PACE_SPEED_KMH = 1;
+const STATES_IN_PROGRESS = ['running', 'hr_lost', 'hr_high'];
 // The numbers stay in finished and stopped, until the firmware clears the workout to idle
-const STATES_WITH_NUMBERS = ['running', 'hr_lost', 'hr_high', 'finished', 'stopped'];
+const STATES_WITH_NUMBERS = [...STATES_IN_PROGRESS, 'finished', 'stopped'];
 
 function isWorkoutShown(status) {
   return STATES_WITH_NUMBERS.includes(status.workout?.state);
+}
+
+function isWorkoutInProgress(status) {
+  return STATES_IN_PROGRESS.includes(status.workout?.state);
 }
 
 function pageTitle(status) {

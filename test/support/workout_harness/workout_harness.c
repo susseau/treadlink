@@ -103,7 +103,7 @@ static void pass_one_second(float speed_kmh, uint8_t hr_bpm)
     harness.now_ms += HARNESS_FEED_PERIOD_MS;
     workout_telemetry_t telemetry = {
         .speed_kmh = speed_kmh, .hr_bpm = hr_bpm, .elapsed_s = harness.elapsed_s, .has_elapsed = true,
-        .distance_m = harness.distance_m,
+        .distance_m = harness.distance_m, .belt_stopped = harness.belt_stopped,
     };
     workout_on_telemetry(&harness.workout, &telemetry, harness.now_ms);
     workout_tick(&harness.workout, harness.now_ms);

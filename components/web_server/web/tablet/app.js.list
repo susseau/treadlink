@@ -5,6 +5,7 @@ js/connections.js
 js/theme.js
 js/header.js
 js/workout-values.js
+js/end-button.js
 js/workout-screen.js
 js/status-poll.js
 js/app.js

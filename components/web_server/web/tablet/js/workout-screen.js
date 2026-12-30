@@ -16,6 +16,7 @@ function WorkoutScreen({ status }) {
       </div>
       <${CornerNumber} side="left" label="Nachylenie" Icon=${TrendingUpIcon} value=${values.incline} unit="%" />
       <${CornerNumber} side="right" label="Prędkość" Icon=${GaugeIcon} value=${values.speed} unit="km/h" />
+      ${isWorkoutInProgress(status) && html`<${EndButton} />`}
     </main>`;
 }
 

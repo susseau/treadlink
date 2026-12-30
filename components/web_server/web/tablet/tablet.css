@@ -208,3 +208,36 @@ body {
   font-weight: 600;
   line-height: 0.8;
 }
+
+/* The free place on its left is for the button that slows the belt */
+.end-button {
+  position: absolute;
+  top: 472px;
+  left: 518px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 294px;
+  height: 96px;
+  padding: 0;
+  border: 0;
+  /* Safari rounds buttons by default */
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--bg);
+  font-family: inherit;
+  font-size: 30px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.end-button-live {
+  background: var(--live);
+}
+
+.end-button-square {
+  width: 26px;
+  height: 26px;
+  background: var(--bg);
+}

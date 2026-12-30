@@ -137,12 +137,22 @@ workout_start_result_t workout_service_start(const workout_plan_t *plan)
     return result;
 }
 
+static bool is_before_end(workout_state_t state)
+{
+    return state == WORKOUT_ARMED || state == WORKOUT_RUNNING || state == WORKOUT_HR_LOST ||
+           state == WORKOUT_HR_HIGH;
+}
+
+// One lock, so no tick or telemetry queues a command between the two calls
 void workout_service_stop(void)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
+    // The cancel goes first, because after workout_stop it would drop the minimum speed command.
+    // After the end a command that slows or stops the belt may still wait, and nobody would send
+    // it again, so it stays. Accepted limit: a stop in armed can drop the unconfirmed minimum
+    // speed of the previous workout (stop, new start and stop before the treadmill confirms it)
+    if (is_before_end(workout_get_status(&s_workout, event_log_now_ms()).state)) ftms_cmd_cancel_pending();
     workout_stop(&s_workout);
-    // Inside the lock, so no tick or telemetry queues a command between the two calls
-    ftms_cmd_cancel_pending();
     xSemaphoreGive(s_mutex);
 }
 
@@ -154,6 +164,7 @@ void workout_service_on_telemetry(const ftms_treadmill_data_t *ftms, const telem
         .hr_bpm = ftms->has_hr ? ftms->hr_bpm : 0,
         .elapsed_s = ftms->elapsed_s,
         .has_elapsed = ftms->has_elapsed,
+        .belt_stopped = sample->belt_stopped,
     };
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     workout_on_telemetry(&s_workout, &telemetry, event_log_now_ms());
