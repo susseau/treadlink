@@ -13,13 +13,27 @@ void setUp(void)
 
 void tearDown(void) {}
 
-static void run_until_finished(void)
+static void feed_one_minute_plan_to_its_end(void)
 {
-    harness_start_running(&HARNESS_ONE_MINUTE_PLAN, 5.0f);
     for (int second = 0; second < 60; second++) {
         harness_feed_moving(5.0f, 125);
     }
     TEST_ASSERT_EQUAL_INT(WORKOUT_FINISHED, harness_status().state);
+}
+
+static void run_until_finished(void)
+{
+    harness_start_running(&HARNESS_ONE_MINUTE_PLAN, 5.0f);
+    feed_one_minute_plan_to_its_end();
+}
+
+// The treadmill counts from 500 m at the start of the workout to 700 m at its end
+static void run_200_m_until_finished(void)
+{
+    harness.distance_m = 500;
+    harness_start_running(&HARNESS_ONE_MINUTE_PLAN, 5.0f);
+    harness.distance_m = 700;
+    feed_one_minute_plan_to_its_end();
 }
 
 static int count_rows_in_state(const char *state)
@@ -168,6 +182,54 @@ static void test_status_has_plan_duration(void)
 
     TEST_ASSERT_EQUAL_UINT32(600, harness_status().duration_s);
     TEST_ASSERT_EQUAL_UINT32(590, harness_status().remaining_s);
+}
+
+static void test_distance_counts_from_workout_start(void)
+{
+    harness.distance_m = 500;
+    harness_start_running(&HARNESS_TEN_MINUTE_PLAN, 6.0f);
+
+    TEST_ASSERT_EQUAL_UINT32(0, harness_status().distance_m);
+
+    harness.distance_m = 512;
+    harness_feed_moving(6.0f, 125);
+
+    TEST_ASSERT_EQUAL_UINT32(12, harness_status().distance_m);
+}
+
+static void test_distance_is_zero_until_belt_starts(void)
+{
+    harness.distance_m = 500;
+    harness_start_workout(&HARNESS_TEN_MINUTE_PLAN);
+
+    harness_feed_standing(0.0f, 0);
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_ARMED, harness_status().state);
+    TEST_ASSERT_EQUAL_UINT32(0, harness_status().distance_m);
+}
+
+static void test_distance_freezes_when_workout_ends(void)
+{
+    run_200_m_until_finished();
+
+    harness.distance_m = 750;
+    harness_feed_moving(5.0f, 125);
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_FINISHED, harness_status().state);
+    TEST_ASSERT_EQUAL_UINT32(200, harness_status().distance_m);
+}
+
+static void test_next_workout_counts_distance_anew(void)
+{
+    run_200_m_until_finished();
+    workout_stop(&harness.workout);
+
+    harness.distance_m = 750;
+    harness_start_running(&HARNESS_TEN_MINUTE_PLAN, 6.0f);
+    harness.distance_m = 760;
+    harness_feed_moving(6.0f, 125);
+
+    TEST_ASSERT_EQUAL_UINT32(10, harness_status().distance_m);
 }
 
 static void test_belt_start_at_min_sends_nothing(void)
@@ -583,6 +645,10 @@ int main(void)
     RUN_TEST(test_armed_waits_until_elapsed_exceeds_first_telemetry);
     RUN_TEST(test_belt_start_keeps_console_speed);
     RUN_TEST(test_status_has_plan_duration);
+    RUN_TEST(test_distance_counts_from_workout_start);
+    RUN_TEST(test_distance_is_zero_until_belt_starts);
+    RUN_TEST(test_distance_freezes_when_workout_ends);
+    RUN_TEST(test_next_workout_counts_distance_anew);
     RUN_TEST(test_belt_start_at_min_sends_nothing);
     RUN_TEST(test_lagging_telemetry_after_regulator_command_is_not_manual);
     RUN_TEST(test_regulator_speeds_up_when_hr_below_range);

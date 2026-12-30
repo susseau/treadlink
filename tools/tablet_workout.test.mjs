@@ -12,7 +12,16 @@ const RUNNING = {
   reconnecting: false,
   garmin_connected: true,
   hr_bpm: 142,
-  workout: { state: 'running', remaining_s: 1722, duration_s: 3000, step_remaining_s: 45 },
+  speed_kmh: 9.4,
+  incline_pct: 1,
+  belt_stopped: false,
+  workout: {
+    state: 'running',
+    remaining_s: 1722,
+    duration_s: 3000,
+    distance_m: 2950,
+    step_remaining_s: 45,
+  },
 };
 const RUNNING_NUMBERS = {
   'Tętno': '142',
@@ -20,6 +29,8 @@ const RUNNING_NUMBERS = {
   'Od startu': '21:18 / 50:00',
   'Do końca treningu': '28:42',
 };
+// U+2212, which looks almost the same as a hyphen
+const MINUS_SIGN = '\u2212';
 
 test('trwający trening pokazuje tętno i czasy', async () => {
   assertNumbers(await numbersFor(RUNNING), RUNNING_NUMBERS);
@@ -64,8 +75,14 @@ test('liczby widać w stanach treningu', async () => {
 
   const { workout, ...withoutWorkout } = RUNNING;
   const statusesWithoutNumbers = {
-    idle: withWorkout({ state: 'idle', remaining_s: null, duration_s: null, step_remaining_s: null }),
-    armed: withWorkout({ state: 'armed', remaining_s: 3000 }),
+    idle: withWorkout({
+      state: 'idle',
+      remaining_s: null,
+      duration_s: null,
+      distance_m: null,
+      step_remaining_s: null,
+    }),
+    armed: withWorkout({ state: 'armed', remaining_s: 3000, distance_m: 0 }),
     'no workout field': withoutWorkout,
   };
   for (const [name, status] of Object.entries(statusesWithoutNumbers)) {
@@ -109,8 +126,93 @@ test('kolory liczb idą za motywem', async () => {
   assert.deepEqual(colors, { light: 'rgb(207, 63, 27)', dark: 'rgb(255, 127, 85)' });
 });
 
+test('dystans, tempo, nachylenie i prędkość', async () => {
+  assertNumbers(await numbersFor(RUNNING), {
+    'Dystans': '2,95 km',
+    'Tempo': '6:23 min/km',
+    'Nachylenie': '1,0 %',
+    'Prędkość': '9,4 km/h',
+  });
+});
+
+test('znacznik kilometrów pokazuje pełne i bieżący', async () => {
+  const expectedMarkers = [
+    { distance_m: 2950, squares: 2, progressPercent: 95 },
+    { distance_m: 0, squares: 0, progressPercent: 0 },
+    { distance_m: 12300, squares: 2, progressPercent: 30 },
+  ];
+  for (const { distance_m, squares, progressPercent } of expectedMarkers) {
+    const marker = await kilometerMarkerFor(distance_m);
+    assert.equal(marker.squareWidths.length, squares, `squares at ${distance_m} m`);
+    assert.equal(marker.progressPercent, progressPercent, `progress at ${distance_m} m`);
+  }
+});
+
+test('dystans nie wyprzedza pełnego kilometra', async () => {
+  const { numbers, marker } = await openPage([withWorkout({ distance_m: 2999 })], async (page) => {
+    await page.reply(1);
+    return { numbers: page.window.readNumbers(), marker: page.window.readKilometerMarker() };
+  });
+  assertNumbers(numbers, { 'Dystans': '2,99 km' });
+  assert.equal(marker.squareWidths.length, 2);
+});
+
+test('stojący pas nie ma tempa ani prędkości', async () => {
+  const numbers = await numbersFor({ ...RUNNING, belt_stopped: true, speed_kmh: 9.4 });
+  assertNumbers(numbers, { 'Tempo': '–', 'Prędkość': '0,0 km/h' });
+});
+
+test('bardzo wolny pas nie ma tempa', async () => {
+  const numbers = await numbersFor({ ...RUNNING, speed_kmh: 0.9 });
+  assertNumbers(numbers, { 'Tempo': '–', 'Prędkość': '0,9 km/h' });
+});
+
+test('ujemne nachylenie ma minus', async () => {
+  const numbers = await numbersFor({ ...RUNNING, incline_pct: -2 });
+  assertNumbers(numbers, { 'Nachylenie': `${MINUS_SIGN}2,0 %` });
+});
+
+test('nachylenie i prędkość stoją tak jak w projekcie', async () => {
+  const { incline, speed } = await openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    return {
+      incline: page.window.readNumberBox('Nachylenie'),
+      speed: page.window.readNumberBox('Prędkość'),
+    };
+  });
+  assertBox(incline, { x: 0, y: 428, width: 212, height: 212 }, 'Nachylenie');
+  assertBox(speed, { x: 812, y: 428, width: 212, height: 212 }, 'Prędkość');
+});
+
+test('części pasa liczb nie nachodzą na siebie', async () => {
+  const boxes = await openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    return ['Od startu', 'Do końca treningu', 'Dystans', 'Tempo']
+      .map((label) => ({ label, ...page.window.readNumberBox(label) }));
+  });
+  const fromLeft = boxes.toSorted((one, other) => one.x - other.x);
+  let freeFrom = 32;
+  for (const { label, x, width } of fromLeft) {
+    assert.ok(x >= freeFrom, `${label} starts at ${x} px, before ${freeFrom} px`);
+    freeFrom = x + width;
+  }
+  assert.ok(freeFrom <= 992, `the last part ends at ${freeFrom} px, after 992 px`);
+});
+
+test('od pięciu pełnych kilometrów znacznik jest węższy', async () => {
+  assert.deepEqual((await kilometerMarkerFor(4999)).squareWidths, [14, 14, 14, 14]);
+  assert.deepEqual((await kilometerMarkerFor(5000)).squareWidths, [6, 6, 6, 6, 6]);
+});
+
 function withWorkout(changes) {
   return { ...RUNNING, workout: { ...RUNNING.workout, ...changes } };
+}
+
+function kilometerMarkerFor(distance_m) {
+  return openPage([withWorkout({ distance_m })], async (page) => {
+    await page.reply(1);
+    return page.window.readKilometerMarker();
+  });
 }
 
 function numbersFor(status) {
@@ -124,8 +226,9 @@ function openPage(replies, runScenario) {
   // The harness puts beforeLoad into the page as source code, so its functions are joined as text
   const helpers = [findNumber, visibleNumbers, shownText];
   const beforeLoad = `() => {
-${[installNumberReaders, installWifiLabelReader, ...helpers].join('\n')}
+${[installNumberReaders, installKilometerMarkerReader, installWifiLabelReader, ...helpers].join('\n')}
 installNumberReaders();
+installKilometerMarkerReader();
 installWifiLabelReader();
 }`;
   return withTabletPage({ replies, beforeLoad }, runScenario);
@@ -164,6 +267,23 @@ function installNumberReaders() {
   window.readNumberBox = (label) => {
     const { x, y, width, height } = findNumber(label).getBoundingClientRect();
     return { x, y, width, height };
+  };
+}
+
+// The marker has no text or role, so its parts are found by class: a .kilometer-square for each full
+// kilometer and a .kilometer-progress frame, whose only child is the filled part
+function installKilometerMarkerReader() {
+  window.readKilometerMarker = () => {
+    const distance = findNumber('Dystans');
+    const frame = distance.querySelector('.kilometer-progress');
+    if (!frame?.firstElementChild) throw new Error('The distance has no .kilometer-progress with a filled part');
+    const filledWidth = frame.firstElementChild.getBoundingClientRect().width;
+    return {
+      squareWidths: [...distance.querySelectorAll('.kilometer-square')]
+        .map((square) => square.getBoundingClientRect().width),
+      // clientWidth leaves out the border of the frame
+      progressPercent: Math.round((filledWidth / frame.clientWidth) * 100),
+    };
   };
 }
 
