@@ -461,6 +461,26 @@ test('pełny pasek mieści się w oknie 1024 × 640', async () => {
   assertNoOverlap(parts);
 });
 
+test('strona ma skalę okna już przy pierwszym rysowaniu', async () => {
+  const recordFirstDrawing = () => {
+    new MutationObserver((changes, observer) => {
+      const header = document.querySelector('header');
+      if (!header) return;
+      observer.disconnect();
+      // Runs right after the script that drew the header, so before the browser shows it
+      const { left, right } = header.getBoundingClientRect();
+      window.firstDrawing = { left, right };
+    }).observe(document, { childList: true, subtree: true });
+  };
+  const options = {
+    replies: [CONNECTED],
+    beforeLoad: recordFirstDrawing,
+    windowSize: { width: 1024, height: 320 },
+  };
+  const firstDrawing = await withTabletPage(options, (page) => page.window.firstDrawing);
+  assert.deepEqual(firstDrawing, { left: 256, right: 768 });
+});
+
 test('błąd scenariusza dociera do testu z przyczyną', async () => {
   const throwAtOnce = () => {
     throw new Error('thrown at once');

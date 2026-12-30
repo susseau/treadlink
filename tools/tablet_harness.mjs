@@ -28,12 +28,20 @@ const tabletScript = execFileSync('python3', ['-c', BUNDLE_PROGRAM, TOOLS_DIR, T
 // Runs runScenario(page) in the browser and returns its result, which must fit in JSON.
 // replies are the next answers of /api/status and the last one repeats: a status object, 'error',
 // 'offline', 'not-json' or 'hang'. stopReplies are the same for /api/workout/stop. beforeLoad runs in
-// the page before its scripts, on every load.
+// the page before its scripts, on every load. windowSize is the size at the start, without the bars of
+// the browser.
 export async function withTabletPage(
-  { replies, stopReplies = [{}], beforeLoad = () => {}, missingFiles = [], prefersDark = false },
+  {
+    replies,
+    stopReplies = [{}],
+    beforeLoad = () => {},
+    missingFiles = [],
+    prefersDark = false,
+    windowSize = { width: 1024, height: 640 },
+  },
   runScenario,
 ) {
-  const files = servedFiles({ replies, stopReplies, beforeLoad, runScenario });
+  const files = servedFiles({ replies, stopReplies, beforeLoad, windowSize, runScenario });
   missingFiles.forEach((file) => files.delete(`/${file}`));
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tablet-page-'));
   const server = await startServer(files);
@@ -49,9 +57,9 @@ export async function withTabletPage(
   }
 }
 
-function servedFiles({ replies, stopReplies, beforeLoad, runScenario }) {
+function servedFiles({ replies, stopReplies, beforeLoad, windowSize, runScenario }) {
   return new Map([
-    ['/scenario', { type: 'text/html', content: scenarioPage(runScenario) }],
+    ['/scenario', { type: 'text/html', content: scenarioPage(windowSize, runScenario) }],
     ['/tablet', { type: 'text/html', content: tabletPage({ replies, stopReplies, beforeLoad }) }],
     ['/theme.css', { type: 'text/css', content: readFile(TABLET_DIR, 'theme.css') }],
     ['/tablet.css', { type: 'text/css', content: readFile(TABLET_DIR, 'tablet.css') }],
@@ -112,10 +120,10 @@ recordErrors();
   return page.replace('<head>', () => `<head>${script}`);
 }
 
-function scenarioPage(runScenario) {
+function scenarioPage({ width, height }, runScenario) {
   return `<!DOCTYPE html>
 <meta charset="UTF-8">
-<iframe src="/tablet" style="width:1024px;height:640px;border:0"></iframe>
+<iframe src="/tablet" style="width:${width}px;height:${height}px;border:0"></iframe>
 <script type="application/json" id="result"></script>
 <script>${[playScenario, scenarioResult, scenarioInterface, nextLoad, wait].join('\n')}
 playScenario(${runScenario});</script>`;
@@ -226,7 +234,7 @@ async function scenarioResult(runScenario, page) {
 }
 
 function scenarioInterface(frame) {
-  // Longer than drawing a reply takes, shorter than the pause before the next request
+  // Longer than drawing a reply or a new window size takes, shorter than the pause before the next request
   const DRAWING_MS = 100;
   return {
     get window() { return frame.contentWindow; },
@@ -236,6 +244,11 @@ function scenarioInterface(frame) {
     setClock: (time) => frame.contentWindow.harness.setClock(time),
     setHidden: (hidden) => frame.contentWindow.harness.setHidden(hidden),
     wait,
+    async resize(width, height) {
+      frame.style.width = `${width}px`;
+      frame.style.height = `${height}px`;
+      await wait(DRAWING_MS);
+    },
     async reply(number) {
       while (frame.contentWindow.harness.requests[number - 1]?.endedAt === undefined) await wait(10);
       await wait(DRAWING_MS);

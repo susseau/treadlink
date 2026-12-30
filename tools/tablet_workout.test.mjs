@@ -1,6 +1,6 @@
 // Proves the workout screen of the tablet page in components/web_server/web/tablet: its title, its
-// numbers, their colors and places, and its end button, in a headless Chrome with a substituted
-// /api/status and /api/workout/stop. The harness removes its temporary directory after each page.
+// numbers, their colors and places, its end button, and its fit in windows of other sizes, in a headless
+// Chrome with a substituted /api/status and /api/workout/stop. The harness removes its temporary directory after each page.
 // Run: node --test tools/tablet_workout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -407,6 +407,73 @@ test('Zakończ stoi tak jak w projekcie', async () => {
   assertBox(box, { x: 518, y: 528, width: 294, height: 96 }, 'Zakończ');
 });
 
+test('w oknie 1024 × 550 ekran mieści się bez przewijania', async () => {
+  const layout = await layoutIn({ width: 1024, height: 550 });
+  // The scale is 550 / 640 = 0.859375, which leaves 72 px on each side
+  assertBox(layout.endButton, { x: 517.2, y: 453.8, width: 252.7, height: 82.5 }, 'Zakończ');
+  assertBox(layout.incline, { x: 72, y: 367.8, width: 182.2, height: 182.2 }, 'Nachylenie');
+  assertBox(layout.speed, { x: 769.8, y: 367.8, width: 182.2, height: 182.2 }, 'Prędkość');
+  assert.deepEqual(layout.scrolling, { horizontal: false, vertical: false });
+});
+
+test('w oknie węższym niż 1024 ekran mieści się bez przewijania', async () => {
+  const layout = await layoutIn({ width: 768, height: 640 });
+  // The scale is 768 / 1024 = 0.75
+  assertBox(layout.endButton, { x: 388.5, y: 396, width: 220.5, height: 72 }, 'Zakończ');
+  assertBox(layout.incline, { x: 0, y: 321, width: 159, height: 159 }, 'Nachylenie');
+  assertBox(layout.speed, { x: 609, y: 321, width: 159, height: 159 }, 'Prędkość');
+  assert.deepEqual(layout.scrolling, { horizontal: false, vertical: false });
+});
+
+test('w większym oknie ekran ma rozmiar z projektu i stoi na środku szerokości', async () => {
+  const layout = await layoutIn({ width: 1280, height: 800 });
+  assertBox(layout.endButton, { x: 646, y: 528, width: 294, height: 96 }, 'Zakończ');
+  assertBox(layout.incline, { x: 128, y: 428, width: 212, height: 212 }, 'Nachylenie');
+  assertBox(layout.speed, { x: 940, y: 428, width: 212, height: 212 }, 'Prędkość');
+});
+
+test('okno 1024 × 640 ma układ z projektu', async () => {
+  const layout = await layoutIn({ width: 1024, height: 640 });
+  assertBox(layout.endButton, { x: 518, y: 528, width: 294, height: 96 }, 'Zakończ');
+  assertBox(layout.incline, { x: 0, y: 428, width: 212, height: 212 }, 'Nachylenie');
+  assertBox(layout.speed, { x: 812, y: 428, width: 212, height: 212 }, 'Prędkość');
+  assertBox(layout.themeSwitch, { x: 852, y: 8, width: 48, height: 48 }, 'przełącznik motywu');
+  assert.deepEqual(layout.scrolling, { horizontal: false, vertical: false });
+});
+
+test('zmiana rozmiaru okna przelicza skalę bez odświeżania', async () => {
+  const { fullScreen, withBars, fullScreenAgain, isSameLoad } = await openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    page.window.loadedBeforeChange = true;
+    const atStart = page.window.readEndButtonBox();
+    await page.resize(1024, 550);
+    const inLowerWindow = page.window.readEndButtonBox();
+    await page.resize(1024, 640);
+    return {
+      fullScreen: atStart,
+      withBars: inLowerWindow,
+      fullScreenAgain: page.window.readEndButtonBox(),
+      isSameLoad: page.window.loadedBeforeChange === true,
+    };
+  });
+  const designed = { x: 518, y: 528, width: 294, height: 96 };
+  assertBox(fullScreen, designed, 'Zakończ at the start');
+  assertBox(withBars, { x: 517.2, y: 453.8, width: 252.7, height: 82.5 }, 'Zakończ in the lower window');
+  assertBox(fullScreenAgain, designed, 'Zakończ after the return');
+  assert.equal(isSameLoad, true);
+});
+
+test('dotknięcie trafia w przeskalowany Zakończ', async () => {
+  const label = await openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    // The middle of the button at the scale of this window
+    page.window.document.elementFromPoint(643, 495)?.click();
+    await page.wait(100);
+    return page.window.readEndButtonLabel();
+  }, { windowSize: { width: 1024, height: 550 } });
+  assert.equal(label, 'Na pewno?');
+});
+
 function withWorkout(changes) {
   return { ...RUNNING, workout: { ...RUNNING.workout, ...changes } };
 }
@@ -432,7 +499,14 @@ function numbersFor(status) {
   });
 }
 
-function openPage(replies, runScenario, { stopReplies } = {}) {
+function layoutIn(windowSize) {
+  return openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    return page.window.readLayout();
+  }, { windowSize });
+}
+
+function openPage(replies, runScenario, options = {}) {
   // The harness puts beforeLoad into the page as source code, so its functions are joined as text
   const installers = [
     installNumberReaders,
@@ -440,13 +514,14 @@ function openPage(replies, runScenario, { stopReplies } = {}) {
     installWifiLabelReader,
     installTitleReaders,
     installEndButtonControls,
+    installLayoutReader,
   ];
-  const helpers = [findNumber, visibleNumbers, findEndButton, isVisible, shownText];
+  const helpers = [boxOf, findNumber, visibleNumbers, findEndButton, isVisible, shownText];
   const beforeLoad = `() => {
 ${[...installers, ...helpers].join('\n')}
 ${installers.map((install) => `${install.name}();`).join('\n')}
 }`;
-  return withTabletPage({ replies, stopReplies, beforeLoad }, runScenario);
+  return withTabletPage({ replies, beforeLoad, ...options }, runScenario);
 }
 
 // Compares only the expected labels, so a test names just the numbers it is about
@@ -479,10 +554,7 @@ function installNumberReaders() {
     return getComputedStyle(innermost).color;
   };
 
-  window.readNumberBox = (label) => {
-    const { x, y, width, height } = findNumber(label).getBoundingClientRect();
-    return { x, y, width, height };
-  };
+  window.readNumberBox = (label) => boxOf(findNumber(label));
 }
 
 // The marker has no text or role, so its parts are found by class: a .kilometer-square for each full
@@ -536,10 +608,25 @@ function installEndButtonControls() {
 
   window.readEndButtonBackground = () => getComputedStyle(findEndButton()).backgroundColor;
 
-  window.readEndButtonBox = () => {
-    const { x, y, width, height } = findEndButton().getBoundingClientRect();
-    return { x, y, width, height };
+  window.readEndButtonBox = () => boxOf(findEndButton());
+}
+
+function installLayoutReader() {
+  window.readLayout = () => {
+    const { scrollWidth, clientWidth, scrollHeight, clientHeight } = document.documentElement;
+    return {
+      endButton: boxOf(findEndButton()),
+      incline: boxOf(findNumber('Nachylenie')),
+      speed: boxOf(findNumber('Prędkość')),
+      themeSwitch: boxOf(document.querySelector('button[aria-label$=" motyw"]')),
+      scrolling: { horizontal: scrollWidth > clientWidth, vertical: scrollHeight > clientHeight },
+    };
   };
+}
+
+function boxOf(element) {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x, y, width, height };
 }
 
 // Its text changes, so it is found as the only button of the workout screen
