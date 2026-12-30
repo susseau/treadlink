@@ -1,6 +1,7 @@
 // Proves that the tablet page in components/web_server/web/tablet takes Barlow and Barlow Condensed from
-// the device, that the workout numbers fit with them, and that the page works without them, in a headless
-// Chrome with a substituted /api/status. The harness removes its temporary directory after each page.
+// the device, that the workout numbers fit with them and have digits of one width, and that the page works
+// without them, in a headless Chrome with a substituted /api/status. The harness removes its temporary
+// directory after each page.
 // Run: node --test tools/tablet_fonts.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -104,6 +105,33 @@ test('długa faza nie nachodzi na prędkość', async () => {
   assert.ok(right <= speedUnitLeft, `99:59 ends at ${right} px, after the unit at ${speedUnitLeft} px`);
 });
 
+test('długa faza jest mniejsza i zostaje na środku wysokości pola', async () => {
+  const { fontSize, middle } = await longStepLayout(7199);
+  assert.equal(fontSize, '104px');
+  // The box is 128 px high and starts 384 px from the top of the page
+  assert.ok(Math.abs(middle - 448) <= 1, `the middle of 119:59 is at ${middle} px, not at 448 px`);
+});
+
+test('cyfry mają stałą szerokość', async () => {
+  const widths = await openPage({ replies: [RUNNING] }, async (page) => {
+    await page.reply(1);
+    page.setClock('18:42');
+    await page.wait(1100);
+    await page.window.requireFonts();
+    return {
+      heartRate: page.window.readDigitWidths('142'),
+      stepRemaining: page.window.readDigitWidths('0:45'),
+      strip: page.window.readDigitWidths('28:42'),
+      corner: page.window.readDigitWidths('9,4'),
+      clock: page.window.readDigitWidths('18:42'),
+    };
+  });
+  Object.entries(widths).forEach(([place, [zeros, ...others]]) => {
+    assert.ok(zeros > 0, `${place}: 00:00 has no width`);
+    assert.deepEqual(others, Array(9).fill(zeros), `${place}: widths of 11:11 to 99:99 differ from 00:00`);
+  });
+});
+
 test('brak plików czcionek nie psuje strony', async () => {
   const options = { replies: [RUNNING], missingFiles: FONT_FILES };
   const shown = await openPage(options, async (page) => {
@@ -141,7 +169,7 @@ function longStepLayout(seconds) {
 function openPage(options, runScenario) {
   // The harness puts beforeLoad into the page as source code, so its functions are joined as text
   const installers = [installFontReaders, installTextReaders, installLayoutReaders];
-  const helpers = [findNumber, findInnermost, isVisible];
+  const helpers = [textBox, findNumber, findInnermost, isVisible];
   const beforeLoad = `() => {
 ${[...installers, ...helpers].join('\n')}
 ${installers.map((install) => `${install.name}();`).join('\n')}
@@ -211,18 +239,37 @@ function installLayoutReaders() {
   window.readStepLayout = () => {
     const step = findNumber('Do końca fazy');
     const text = step.textContent.trim();
-    // The box of the number is wider than its text
-    const textRange = document.createRange();
-    textRange.selectNodeContents(step);
+    const { top, bottom, right } = textBox(step);
     const speed = findNumber('Prędkość');
     return {
       text,
-      right: textRange.getBoundingClientRect().right,
+      right,
+      middle: (top + bottom) / 2,
       fontSize: getComputedStyle(findInnermost(step, text)).fontSize,
       speedIconLeft: speed.querySelector('svg').getBoundingClientRect().left,
       speedUnitLeft: findInnermost(speed, 'km/h').getBoundingClientRect().left,
     };
   };
+
+  // Widths of 00:00, 11:11 and so on to 99:99, each in a copy of the element that shows the text
+  window.readDigitWidths = (text) => {
+    const element = findInnermost(document.body, text);
+    return Array.from({ length: 10 }, (_, digit) => {
+      const copy = element.cloneNode();
+      copy.textContent = `${digit}${digit}:${digit}${digit}`;
+      element.after(copy);
+      const { width } = textBox(copy);
+      copy.remove();
+      return width;
+    });
+  };
+}
+
+// The element itself can be larger than its text
+function textBox(element) {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return range.getBoundingClientRect();
 }
 
 function findNumber(label) {
