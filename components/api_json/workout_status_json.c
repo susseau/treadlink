@@ -1,22 +1,39 @@
+#include <inttypes.h>
 #include <math.h>
+#include <stdio.h>
 #include "api_json.h"
 
+// 16 hex digits and the terminator
+#define WORKOUT_ID_TEXT_SIZE 17
+
+static bool add_workout_id(cJSON *obj, uint64_t workout_id);
 static bool add_workout_fields(cJSON *obj, const workout_status_t *status);
 static bool add_idle_workout_fields(cJSON *obj);
 static bool add_repeat_fields(cJSON *obj, const workout_status_t *status);
 static bool add_next_step_fields(cJSON *obj, const workout_status_t *status);
 static bool add_null_next_step_fields(cJSON *obj);
 
-cJSON *api_json_workout(const workout_status_t *status, unsigned trace_rows)
+cJSON *api_json_workout(const workout_status_t *status, uint64_t workout_id, unsigned trace_rows)
 {
     cJSON *obj = cJSON_CreateObject();
     if (!cJSON_AddStringToObject(obj, "state", workout_state_name(status->state))
+        || !add_workout_id(obj, workout_id)
         || !add_workout_fields(obj, status)
         || !cJSON_AddNumberToObject(obj, "trace_rows", trace_rows)) {
         cJSON_Delete(obj);
         return NULL;
     }
     return obj;
+}
+
+// Text, not a number: a JSON number holds only 53 bits exactly
+static bool add_workout_id(cJSON *obj, uint64_t workout_id)
+{
+    if (workout_id == 0) return cJSON_AddNullToObject(obj, "id");
+
+    char text[WORKOUT_ID_TEXT_SIZE];
+    snprintf(text, sizeof(text), "%016" PRIx64, workout_id);
+    return cJSON_AddStringToObject(obj, "id", text);
 }
 
 // An idle workout has no zone, time, target or step yet, so the panel gets nulls

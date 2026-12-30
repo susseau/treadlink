@@ -100,7 +100,9 @@ esp_err_t workout_api_register(httpd_handle_t server)
 cJSON *workout_api_status_json(void)
 {
     workout_status_t status = workout_service_get_status();
-    // A second lock after the status: the count only grows or restarts at start
+    // Separate locks after the status: the id changes only at start, the count
+    // only grows or restarts at start
+    uint64_t workout_id = workout_service_workout_id();
     unsigned trace_rows = workout_service_trace_rows();
-    return api_json_workout(&status, trace_rows);
+    return api_json_workout(&status, workout_id, trace_rows);
 }
