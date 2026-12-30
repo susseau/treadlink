@@ -234,7 +234,7 @@ async function scenarioResult(runScenario, page) {
 }
 
 function scenarioInterface(frame) {
-  // Longer than drawing a reply or a new window size takes, shorter than the pause before the next request
+  // Longer than drawing a reply takes, shorter than the pause before the next request
   const DRAWING_MS = 100;
   return {
     get window() { return frame.contentWindow; },
@@ -244,10 +244,11 @@ function scenarioInterface(frame) {
     setClock: (time) => frame.contentWindow.harness.setClock(time),
     setHidden: (hidden) => frame.contentWindow.harness.setHidden(hidden),
     wait,
-    async resize(width, height) {
+    resize(width, height) {
       frame.style.width = `${width}px`;
       frame.style.height = `${height}px`;
-      await wait(DRAWING_MS);
+      // The browser sends it with the next drawn frame, which Chrome's virtual time can skip
+      frame.contentWindow.dispatchEvent(new Event('resize'));
     },
     async reply(number) {
       while (frame.contentWindow.harness.requests[number - 1]?.endedAt === undefined) await wait(10);

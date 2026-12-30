@@ -446,9 +446,9 @@ test('zmiana rozmiaru okna przelicza skalę bez odświeżania', async () => {
     await page.reply(1);
     page.window.loadedBeforeChange = true;
     const atStart = page.window.readEndButtonBox();
-    await page.resize(1024, 550);
+    page.resize(1024, 550);
     const inLowerWindow = page.window.readEndButtonBox();
-    await page.resize(1024, 640);
+    page.resize(1024, 640);
     return {
       fullScreen: atStart,
       withBars: inLowerWindow,
