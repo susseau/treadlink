@@ -257,6 +257,25 @@ service with the new file:
 ssh ds220 'cd /volume2/docker/garmin-sync && /usr/local/bin/docker compose up -d'
 ```
 
+### Saving workouts
+
+TreadLink keeps the last workout only until a restart or the next start. The
+service can save every workout to the NAS: set `TREADLINK_URL` in
+`garmin-sync.env` to the fixed address of TreadLink, such as
+`http://192.168.1.50`, and restart the service as above. An empty address turns
+saving off.
+
+Each finished workout gets its own directory in
+`/volume2/docker/garmin-sync/data/workouts/`, named with the date of saving and
+the workout id. It holds the workout trace (`workout-trace.csv`), the event log
+(`log.json`), the status with the firmware version (`status.json`) and the
+settings (`config.json`), without passwords. Nothing is deleted automatically.
+
+The service asks TreadLink for its state every 10 minutes, and every minute
+during a workout. Leave TreadLink powered for a minute after the run, or for 10
+minutes when the workout was shorter than that. Wait as long before starting the
+next workout: a new start erases the previous one from TreadLink.
+
 ### Proxy
 
 In DSM open Control Panel > Login Portal > Advanced > Reverse Proxy and add:

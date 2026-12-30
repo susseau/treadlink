@@ -5,6 +5,7 @@
 #include "event_log.h"
 #include "hr_speed_store.h"
 #include "nvs_blob.h"
+#include "esp_random.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -18,6 +19,8 @@
 static SemaphoreHandle_t s_mutex;
 static workout_t s_workout;
 static workout_trace_t s_trace;
+// Describes s_trace, so only a successful start changes it; 0 = no workout yet
+static uint64_t s_workout_id;
 
 static const hr_speed_store_t HR_SPEED_STORE = {
     .io = { .blob_get = nvs_blob_get, .blob_set = nvs_blob_set, .ctx = NULL },
@@ -104,6 +107,16 @@ esp_err_t workout_service_init(void)
     return ESP_OK;
 }
 
+// 0 is reserved for "no workout yet"
+static uint64_t draw_workout_id(void)
+{
+    uint64_t id;
+    do {
+        esp_fill_random(&id, sizeof(id));
+    } while (id == 0);
+    return id;
+}
+
 workout_start_result_t workout_service_start(const workout_plan_t *plan)
 {
     treadlink_config_t config = settings_get();
@@ -118,6 +131,7 @@ workout_start_result_t workout_service_start(const workout_plan_t *plan)
     workout_start_result_t result = workout_start(&s_workout, plan, &limits, has_control, event_log_now_ms());
     if (result == WORKOUT_START_OK) {
         workout_trace_clear(&s_trace);
+        s_workout_id = draw_workout_id();
     }
     xSemaphoreGive(s_mutex);
     return result;
@@ -163,6 +177,14 @@ workout_status_t workout_service_get_status(void)
 bool workout_service_is_idle(void)
 {
     return workout_service_get_status().state == WORKOUT_IDLE;
+}
+
+uint64_t workout_service_workout_id(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint64_t id = s_workout_id;
+    xSemaphoreGive(s_mutex);
+    return id;
 }
 
 uint16_t workout_service_trace_rows(void)

@@ -1,4 +1,4 @@
-// HTTP API of the workout: start and trace download; setUp resets the fakes, nothing else to clean up.
+// HTTP API of the workout: start, status and trace download; setUp resets the fakes, nothing else to clean up.
 // Run: pio test -e native -f test_workout_api
 #include <stdio.h>
 #include <string.h>
@@ -67,6 +67,7 @@ esp_err_t httpd_resp_sendstr_chunk(httpd_req_t *req, const char *str)
 // --- Workout service fake: the real workout without the mutex and the treadmill ---
 
 static bool s_has_control;
+static uint64_t s_workout_id;
 static workout_trace_t s_trace;
 static bool s_trace_read_gives_nothing;
 
@@ -83,6 +84,11 @@ void workout_service_stop(void)
 workout_status_t workout_service_get_status(void)
 {
     return harness_status();
+}
+
+uint64_t workout_service_workout_id(void)
+{
+    return s_workout_id;
 }
 
 uint16_t workout_service_trace_rows(void)
@@ -107,6 +113,7 @@ void setUp(void)
     http_fakes_reset();
     harness_reset();
     s_has_control = true;
+    s_workout_id = 0;
     workout_trace_clear(&s_trace);
     s_trace_read_gives_nothing = false;
     s_download[0] = '\0';
@@ -272,6 +279,19 @@ static void test_error_order(void)
     assert_response("400 Bad Request", "{\"error\":\"no_control\"}", "valid plan without control");
 }
 
+static void test_status_holds_workout_id(void)
+{
+    s_workout_id = UINT64_C(0xfedcba9876543210);
+
+    cJSON *status = workout_api_status_json();
+
+    TEST_ASSERT_NOT_NULL(status);
+    const cJSON *id = cJSON_GetObjectItemCaseSensitive(status, "id");
+    TEST_ASSERT_TRUE(cJSON_IsString(id));
+    TEST_ASSERT_EQUAL_STRING("fedcba9876543210", id->valuestring);
+    cJSON_Delete(status);
+}
+
 static void test_trace_download_holds_every_row(void)
 {
     static char expected[sizeof(s_download)];
@@ -332,6 +352,7 @@ int main(void)
     RUN_TEST(test_repeated_timeouts_reject_body);
     RUN_TEST(test_invalid_ranges_are_refused_when_idle);
     RUN_TEST(test_error_order);
+    RUN_TEST(test_status_holds_workout_id);
     RUN_TEST(test_trace_download_holds_every_row);
     RUN_TEST(test_empty_trace_download_holds_header_only);
     RUN_TEST(test_trace_read_without_rows_aborts_download);

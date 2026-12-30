@@ -16,7 +16,7 @@
 // Call after ftms_cmd_init and before the HTTP server starts
 esp_err_t workout_service_init(void);
 // Speed and heart rate limits come from the stored configuration; a successful
-// start clears the trace
+// start clears the trace and draws a new workout id
 workout_start_result_t workout_service_start(const workout_plan_t *plan);
 // Ends the workout from any state and drops every waiting treadmill command
 void workout_service_stop(void);
@@ -24,6 +24,9 @@ void workout_service_on_telemetry(const ftms_treadmill_data_t *ftms, float speed
 void workout_service_on_disconnect(void);
 workout_status_t workout_service_get_status(void);
 bool workout_service_is_idle(void);
+// Random id of the workout whose trace is in memory, kept after its end; 0 before
+// the first start
+uint64_t workout_service_workout_id(void);
 uint16_t workout_service_trace_rows(void);
 // See workout_trace_write_csv. The text is built under the workout lock, so size
 // bounds how long the lock is held

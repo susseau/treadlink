@@ -1,5 +1,6 @@
 // JSON of the HTTP API: response objects and the config body; each test frees its JSON, nothing else to clean up.
 // Run: pio test -e native -f test_api_json
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,8 @@
 #include "workout.h"
 
 #define PRINTED_MAX 1024
+// Starts with a zero byte, so the text form must keep leading zeros
+#define WORKOUT_ID UINT64_C(0x00ab34cd56ef7890)
 
 static char s_printed[PRINTED_MAX];
 
@@ -71,7 +74,7 @@ static api_status_t base_status(void)
 static cJSON *idle_workout(void)
 {
     const workout_status_t idle = {.state = WORKOUT_IDLE};
-    return api_json_workout(&idle, 0);
+    return api_json_workout(&idle, 0, 0);
 }
 
 static workout_status_t running_workout(void)
@@ -111,7 +114,7 @@ static void test_status_keeps_panel_keys(void)
         "\"treadmill_addr\":\"AA:BB:CC:DD:EE:FF\",\"has_control\":true,\"control\":\"granted\",\"control_retry_s\":0,"
         "\"reconnecting\":false,"
         "\"wifi_state\":\"connected\",\"wifi_ssid\":\"Home\","
-        "\"workout\":{\"state\":\"idle\",\"hr_low\":null,"
+        "\"workout\":{\"state\":\"idle\",\"id\":null,\"hr_low\":null,"
         "\"hr_high\":null,\"remaining_s\":null,\"target_kmh\":null,"
         "\"step\":null,\"step_count\":null,\"repeat\":null,\"repeat_count\":null,"
         "\"step_remaining_s\":null,\"next_hr_low\":null,\"next_hr_high\":null,"
@@ -292,10 +295,10 @@ static void test_workout_without_target(void)
 {
     const workout_status_t workout = running_workout();
 
-    const char *printed = print_and_delete(api_json_workout(&workout, 5));
+    const char *printed = print_and_delete(api_json_workout(&workout, WORKOUT_ID, 5));
 
     TEST_ASSERT_EQUAL_STRING(
-        "{\"state\":\"running\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":600,"
+        "{\"state\":\"running\",\"id\":\"00ab34cd56ef7890\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":600,"
         "\"target_kmh\":null,\"step\":1,\"step_count\":2,\"repeat\":null,\"repeat_count\":null,"
         "\"step_remaining_s\":240,\"next_hr_low\":130,\"next_hr_high\":150,"
         "\"next_duration_s\":360,\"trace_rows\":5}",
@@ -312,10 +315,10 @@ static void test_workout_in_group_with_next_step(void)
     workout.step_remaining_s = 95;
     workout.next_step = (workout_step_t){.hr_low = 115, .hr_high = 138, .duration_s = 180};
 
-    const char *printed = print_and_delete(api_json_workout(&workout, 5));
+    const char *printed = print_and_delete(api_json_workout(&workout, WORKOUT_ID, 5));
 
     TEST_ASSERT_EQUAL_STRING(
-        "{\"state\":\"running\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":600,"
+        "{\"state\":\"running\",\"id\":\"00ab34cd56ef7890\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":600,"
         "\"target_kmh\":null,\"step\":4,\"step_count\":7,\"repeat\":2,\"repeat_count\":3,"
         "\"step_remaining_s\":95,\"next_hr_low\":115,\"next_hr_high\":138,"
         "\"next_duration_s\":180,\"trace_rows\":5}",
@@ -330,10 +333,10 @@ static void test_last_step_outside_group(void)
     workout.step_remaining_s = 95;
     workout.has_next = false;
 
-    const char *printed = print_and_delete(api_json_workout(&workout, 5));
+    const char *printed = print_and_delete(api_json_workout(&workout, WORKOUT_ID, 5));
 
     TEST_ASSERT_EQUAL_STRING(
-        "{\"state\":\"running\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":95,"
+        "{\"state\":\"running\",\"id\":\"00ab34cd56ef7890\",\"hr_low\":120,\"hr_high\":140,\"remaining_s\":95,"
         "\"target_kmh\":null,\"step\":2,\"step_count\":2,\"repeat\":null,\"repeat_count\":null,"
         "\"step_remaining_s\":95,\"next_hr_low\":null,\"next_hr_high\":null,"
         "\"next_duration_s\":null,\"trace_rows\":5}",
@@ -346,7 +349,7 @@ static void test_workout_with_target_rounds_to_one_decimal(void)
     workout.has_target = true;
     workout.target_kmh = 5.25f;
 
-    cJSON *parsed = print_and_parse(api_json_workout(&workout, 5));
+    cJSON *parsed = print_and_parse(api_json_workout(&workout, WORKOUT_ID, 5));
 
     const cJSON *item = cJSON_GetObjectItemCaseSensitive(parsed, "target_kmh");
     TEST_ASSERT_NOT_NULL(item);

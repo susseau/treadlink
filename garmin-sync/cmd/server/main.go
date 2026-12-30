@@ -1,11 +1,14 @@
-// The server gives the TreadLink panel today's Garmin Coach workout as device steps.
+// The server gives the TreadLink panel today's Garmin Coach workout as device steps, and saves
+// finished TreadLink workouts.
 package main
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -14,8 +17,10 @@ import (
 
 	"github.com/susseau/treadlink/garmin-sync/internal/api"
 	"github.com/susseau/treadlink/garmin-sync/internal/garmin"
+	"github.com/susseau/treadlink/garmin-sync/internal/recording"
 	"github.com/susseau/treadlink/garmin-sync/internal/today"
 	"github.com/susseau/treadlink/garmin-sync/internal/token"
+	"github.com/susseau/treadlink/garmin-sync/internal/treadlink"
 )
 
 // version is set by the build: -ldflags "-X main.version=<version>"
@@ -24,12 +29,16 @@ var version = "dev"
 const (
 	shutdownTimeout   = 20 * time.Second
 	readHeaderTimeout = 10 * time.Second
+	recordingsDir     = "/data/workouts"
 )
 
 type config struct {
 	listenAddr string
 	tokenFile  string
 	origins    []string
+	// Empty when workouts are not saved
+	treadlinkURL  string
+	recordingsDir string
 }
 
 func main() {
@@ -47,6 +56,9 @@ func main() {
 	terminated, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stop()
 	go tokens.Run(terminated)
+	if recorder := newRecorder(settings); recorder != nil {
+		go recorder.Run(terminated)
+	}
 	log.Printf("garmin-sync %s listens on %s", version, settings.listenAddr)
 	if err := serveUntilTerminated(terminated, server); err != nil {
 		log.Fatalf("server: %v", err)
@@ -58,10 +70,16 @@ func loadConfig() (config, error) {
 	if len(origins) == 0 {
 		return config{}, errors.New("PANEL_ORIGINS is empty")
 	}
+	treadlinkURL, err := treadlinkAddress(os.Getenv("TREADLINK_URL"))
+	if err != nil {
+		return config{}, err
+	}
 	return config{
-		listenAddr: envOr("LISTEN_ADDR", "127.0.0.1:8090"),
-		tokenFile:  envOr("TOKEN_FILE", "/data/token.json"),
-		origins:    origins,
+		listenAddr:    envOr("LISTEN_ADDR", "127.0.0.1:8090"),
+		tokenFile:     envOr("TOKEN_FILE", "/data/token.json"),
+		origins:       origins,
+		treadlinkURL:  treadlinkURL,
+		recordingsDir: recordingsDir,
 	}, nil
 }
 
@@ -76,6 +94,19 @@ func panelOrigins(list string) []string {
 		}
 	}
 	return origins
+}
+
+// treadlinkAddress drops the trailing slash, because the client adds paths that start with one.
+func treadlinkAddress(value string) (string, error) {
+	address := strings.TrimRight(strings.TrimSpace(value), "/")
+	if address == "" {
+		return "", nil
+	}
+	parsed, err := url.Parse(address)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return "", fmt.Errorf("TREADLINK_URL is not an http address: %q", address)
+	}
+	return address, nil
 }
 
 func envOr(name, fallback string) string {
@@ -94,6 +125,18 @@ func newService(tokens *token.Source, garminClient *garmin.Client, now func() ti
 		Garmin: garminClient,
 		Tokens: tokens,
 		Now:    now,
+	}
+}
+
+// newRecorder returns nil when no TreadLink address is set.
+func newRecorder(settings config) *recording.Recorder {
+	if settings.treadlinkURL == "" {
+		return nil
+	}
+	return &recording.Recorder{
+		TreadLink: &treadlink.Client{HTTP: http.DefaultClient, BaseURL: settings.treadlinkURL},
+		Store:     recording.Store{Dir: settings.recordingsDir},
+		Now:       time.Now,
 	}
 }
 

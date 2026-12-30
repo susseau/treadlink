@@ -1,12 +1,14 @@
 // Tests the whole service: a panel request goes through the handler, the token file and a
 // substituted Garmin server, with a token file that is missing, damaged or incomplete and
 // with a Garmin that fails or rejects the token, a token file replaced by a new login and a
-// refresh Garmin rejects; also the configuration read from the environment.
-// Nothing to clean up: the token file lives in t.TempDir and the server is closed by t.Cleanup.
+// refresh Garmin rejects; also a finished run saved from a substituted TreadLink server and the
+// configuration read from the environment.
+// Nothing to clean up: the files live in t.TempDir and every server is closed by t.Cleanup.
 // Run: go -C garmin-sync test ./cmd/server
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -60,6 +62,8 @@ func TestServer(t *testing.T) {
 	t.Run("token rejected by Garmin", tokenRejectedByGarmin)
 	t.Run("replaced token file", replacedTokenFile)
 	t.Run("Garmin rejects the token", garminRejectsTheToken)
+	t.Run("finished run reaches the recordings", finishedRunReachesTheRecordings)
+	t.Run("recording is off without an address", recordingIsOffWithoutAnAddress)
 	t.Run("configuration", configuration)
 }
 
@@ -161,29 +165,107 @@ func garminRejectsTheToken(t *testing.T) {
 	assertTokenFile(t, tokenFile, expiredTokenJSON)
 }
 
+func finishedRunReachesTheRecordings(t *testing.T) {
+	settings := config{treadlinkURL: treadLinkWithFinishedRun(t), recordingsDir: t.TempDir()}
+
+	_, err := newRecorder(settings).Check(context.Background())
+
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	recordings, err := os.ReadDir(settings.recordingsDir)
+	if err != nil {
+		t.Fatalf("read recordings: %v", err)
+	}
+	if len(recordings) != 1 {
+		t.Fatalf("got %d recordings, want 1", len(recordings))
+	}
+	if name := recordings[0].Name(); !strings.HasSuffix(name, "_00ab34cd56ef7890") {
+		t.Errorf("recording = %q, want it to end with the workout id", name)
+	}
+}
+
+func recordingIsOffWithoutAnAddress(t *testing.T) {
+	recorder := newRecorder(config{treadlinkURL: "", recordingsDir: t.TempDir()})
+
+	if recorder != nil {
+		t.Errorf("recorder = %v, want nil", recorder)
+	}
+}
+
 func configuration(t *testing.T) {
-	t.Run("empty PANEL_ORIGINS", func(t *testing.T) {
-		t.Setenv("PANEL_ORIGINS", "")
+	t.Run("empty PANEL_ORIGINS", emptyPanelOrigins)
+	t.Run("origins without spaces and trailing slash", originsWithoutSpacesAndTrailingSlash)
+	t.Run("recording without variables", recordingWithoutVariables)
+	t.Run("TREADLINK_URL without trailing slash", treadLinkURLWithoutTrailingSlash)
+	t.Run("TREADLINK_URL without http", treadLinkURLWithoutHTTP)
+}
 
-		_, err := loadConfig()
+func emptyPanelOrigins(t *testing.T) {
+	t.Setenv("PANEL_ORIGINS", "")
 
-		if err == nil || err.Error() != "PANEL_ORIGINS is empty" {
-			t.Errorf("error = %v, want PANEL_ORIGINS is empty", err)
-		}
-	})
-	t.Run("origins without spaces and trailing slash", func(t *testing.T) {
-		t.Setenv("PANEL_ORIGINS", "https://tread.example.com/, http://tread.local")
+	_, err := loadConfig()
 
-		settings, err := loadConfig()
+	if err == nil || err.Error() != "PANEL_ORIGINS is empty" {
+		t.Errorf("error = %v, want PANEL_ORIGINS is empty", err)
+	}
+}
 
-		if err != nil {
-			t.Fatalf("loadConfig: %v", err)
-		}
-		want := []string{"https://tread.example.com", "http://tread.local"}
-		if !reflect.DeepEqual(settings.origins, want) {
-			t.Errorf("origins = %q, want %q", settings.origins, want)
-		}
-	})
+func originsWithoutSpacesAndTrailingSlash(t *testing.T) {
+	t.Setenv("PANEL_ORIGINS", "https://tread.example.com/, http://tread.local")
+
+	settings, err := loadConfig()
+
+	if err != nil {
+		t.Fatalf("loadConfig: %v", err)
+	}
+	want := []string{"https://tread.example.com", "http://tread.local"}
+	if !reflect.DeepEqual(settings.origins, want) {
+		t.Errorf("origins = %q, want %q", settings.origins, want)
+	}
+}
+
+func recordingWithoutVariables(t *testing.T) {
+	t.Setenv("PANEL_ORIGINS", panelOrigin)
+	t.Setenv("TREADLINK_URL", "")
+
+	settings, err := loadConfig()
+
+	if err != nil {
+		t.Fatalf("loadConfig: %v", err)
+	}
+	if settings.treadlinkURL != "" {
+		t.Errorf("treadlinkURL = %q, want it empty", settings.treadlinkURL)
+	}
+	if settings.recordingsDir != "/data/workouts" {
+		t.Errorf("recordingsDir = %q, want /data/workouts", settings.recordingsDir)
+	}
+}
+
+func treadLinkURLWithoutTrailingSlash(t *testing.T) {
+	t.Setenv("PANEL_ORIGINS", panelOrigin)
+	t.Setenv("TREADLINK_URL", "http://tread.local/")
+
+	settings, err := loadConfig()
+
+	if err != nil {
+		t.Fatalf("loadConfig: %v", err)
+	}
+	if settings.treadlinkURL != "http://tread.local" {
+		t.Errorf("treadlinkURL = %q, want http://tread.local", settings.treadlinkURL)
+	}
+}
+
+func treadLinkURLWithoutHTTP(t *testing.T) {
+	t.Setenv("PANEL_ORIGINS", panelOrigin)
+	t.Setenv("TREADLINK_URL", "tread.local")
+
+	_, err := loadConfig()
+
+	const want = `TREADLINK_URL is not an http address: "tread.local"`
+	if err == nil || err.Error() != want {
+		t.Errorf("error = %v, want %s", err, want)
+	}
 }
 
 func morning() time.Time {
@@ -245,6 +327,29 @@ func writeTokenFile(t *testing.T, content string) string {
 		t.Fatalf("write token file: %v", err)
 	}
 	return path
+}
+
+// treadLinkWithFinishedRun returns the address of a TreadLink that answers a GET of the state and
+// the files of one finished run. Any other request fails the test.
+func treadLinkWithFinishedRun(t *testing.T) string {
+	t.Helper()
+	bodies := map[string]string{
+		"/api/status":        `{"workout":{"state":"idle","trace_rows":482,"id":"00ab34cd56ef7890"}}`,
+		"/api/workout/trace": "t_s,state,speed_kmh\n5,running,6.0\n",
+		"/api/log":           `[]`,
+		"/api/config":        `{}`,
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, expected := bodies[r.URL.RequestURI()]
+		if !expected || r.Method != http.MethodGet {
+			t.Errorf("unexpected TreadLink request %s %s", r.Method, r.URL.RequestURI())
+			http.NotFound(w, r)
+			return
+		}
+		io.WriteString(w, body)
+	}))
+	t.Cleanup(server.Close)
+	return server.URL
 }
 
 // garminWithBaseWorkout answers the plan of 2026-12-23 and the steps of its workout, both only
