@@ -11,9 +11,7 @@ function WorkoutScreen({ status }) {
         <${StripNumber} label="Tempo" Icon=${FootprintsIcon} value=${values.pace} unit="min/km" />
       </div>
       <${HeartRate} value=${values.heartRate} />
-      <div class="big-number step-remaining" role="group" aria-label="Do końca fazy">
-        ${values.stepRemaining}
-      </div>
+      <${StepRemaining} value=${values.stepRemaining} />
       <${CornerNumber} side="left" label="Nachylenie" Icon=${TrendingUpIcon} value=${values.incline} unit="%" />
       <${CornerNumber} side="right" label="Prędkość" Icon=${GaugeIcon} value=${values.speed} unit="km/h" />
       ${isWorkoutInProgress(status) && html`<${EndButton} />`}
@@ -51,6 +49,19 @@ function HeartRate({ value }) {
       class=${isMissing ? 'big-number heart-rate heart-rate-missing' : 'big-number heart-rate'}
       role="group"
       aria-label="Tętno"
+    >
+      ${value}
+    </div>`;
+}
+
+function StepRemaining({ value }) {
+  // From 100 minutes on
+  const isLong = value.length > '99:59'.length;
+  return html`
+    <div
+      class=${isLong ? 'big-number step-remaining step-remaining-long' : 'big-number step-remaining'}
+      role="group"
+      aria-label="Do końca fazy"
     >
       ${value}
     </div>`;

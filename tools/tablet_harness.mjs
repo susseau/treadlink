@@ -57,7 +57,14 @@ function servedFiles({ replies, stopReplies, beforeLoad, runScenario }) {
     ['/tablet.css', { type: 'text/css', content: readFile(TABLET_DIR, 'tablet.css') }],
     ['/tablet.js', { type: 'text/javascript', content: tabletScript }],
     ['/favicon.svg', { type: 'image/svg+xml', content: readFile(WEB_DIR, 'favicon.svg') }],
+    ...fontFiles(),
   ]);
+}
+
+function fontFiles() {
+  const directory = path.join(TABLET_DIR, 'fonts');
+  return fs.readdirSync(directory).map((name) =>
+    [`/fonts/${name}`, { type: 'font/woff2', content: fs.readFileSync(path.join(directory, name)) }]);
 }
 
 function readFile(directory, name) {

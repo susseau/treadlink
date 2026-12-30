@@ -29,6 +29,16 @@ extern const uint8_t favicon_svg_start[] asm("_binary_favicon_svg_start");
 extern const uint8_t favicon_svg_end[] asm("_binary_favicon_svg_end");
 extern const uint8_t favicon_ico_start[] asm("_binary_favicon_ico_start");
 extern const uint8_t favicon_ico_end[] asm("_binary_favicon_ico_end");
+extern const uint8_t barlow_latin_500_start[] asm("_binary_barlow_latin_500_woff2_start");
+extern const uint8_t barlow_latin_500_end[] asm("_binary_barlow_latin_500_woff2_end");
+extern const uint8_t barlow_latin_600_start[] asm("_binary_barlow_latin_600_woff2_start");
+extern const uint8_t barlow_latin_600_end[] asm("_binary_barlow_latin_600_woff2_end");
+extern const uint8_t barlow_latin_ext_500_start[] asm("_binary_barlow_latin_ext_500_woff2_start");
+extern const uint8_t barlow_latin_ext_500_end[] asm("_binary_barlow_latin_ext_500_woff2_end");
+extern const uint8_t barlow_latin_ext_600_start[] asm("_binary_barlow_latin_ext_600_woff2_start");
+extern const uint8_t barlow_latin_ext_600_end[] asm("_binary_barlow_latin_ext_600_woff2_end");
+extern const uint8_t barlow_condensed_latin_600_start[] asm("_binary_barlow_condensed_latin_600_woff2_start");
+extern const uint8_t barlow_condensed_latin_600_end[] asm("_binary_barlow_condensed_latin_600_woff2_end");
 
 typedef struct {
     const uint8_t *start;
@@ -90,6 +100,26 @@ static const pwa_asset_t s_favicon_svg = {
 static const pwa_asset_t s_favicon_ico = {
     .start = favicon_ico_start, .end = favicon_ico_end,
     .content_type = "image/x-icon", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_barlow_latin_500 = {
+    .start = barlow_latin_500_start, .end = barlow_latin_500_end,
+    .content_type = "font/woff2", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_barlow_latin_600 = {
+    .start = barlow_latin_600_start, .end = barlow_latin_600_end,
+    .content_type = "font/woff2", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_barlow_latin_ext_500 = {
+    .start = barlow_latin_ext_500_start, .end = barlow_latin_ext_500_end,
+    .content_type = "font/woff2", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_barlow_latin_ext_600 = {
+    .start = barlow_latin_ext_600_start, .end = barlow_latin_ext_600_end,
+    .content_type = "font/woff2", .cache_control = CACHE_FOR_A_DAY
+};
+static const pwa_asset_t s_barlow_condensed_latin_600 = {
+    .start = barlow_condensed_latin_600_start, .end = barlow_condensed_latin_600_end,
+    .content_type = "font/woff2", .cache_control = CACHE_FOR_A_DAY
 };
 
 static esp_err_t set_header(httpd_req_t *req, const char *name, const char *value)
@@ -166,12 +196,34 @@ static const httpd_uri_t uri_favicon_ico = {
     .uri = "/favicon.ico", .method = HTTP_GET, .handler = handler_asset,
     .user_ctx = (void *)&s_favicon_ico
 };
+static const httpd_uri_t uri_barlow_latin_500 = {
+    .uri = "/fonts/barlow-latin-500.woff2", .method = HTTP_GET, .handler = handler_asset,
+    .user_ctx = (void *)&s_barlow_latin_500
+};
+static const httpd_uri_t uri_barlow_latin_600 = {
+    .uri = "/fonts/barlow-latin-600.woff2", .method = HTTP_GET, .handler = handler_asset,
+    .user_ctx = (void *)&s_barlow_latin_600
+};
+static const httpd_uri_t uri_barlow_latin_ext_500 = {
+    .uri = "/fonts/barlow-latin-ext-500.woff2", .method = HTTP_GET, .handler = handler_asset,
+    .user_ctx = (void *)&s_barlow_latin_ext_500
+};
+static const httpd_uri_t uri_barlow_latin_ext_600 = {
+    .uri = "/fonts/barlow-latin-ext-600.woff2", .method = HTTP_GET, .handler = handler_asset,
+    .user_ctx = (void *)&s_barlow_latin_ext_600
+};
+static const httpd_uri_t uri_barlow_condensed_latin_600 = {
+    .uri = "/fonts/barlow-condensed-latin-600.woff2", .method = HTTP_GET, .handler = handler_asset,
+    .user_ctx = (void *)&s_barlow_condensed_latin_600
+};
 
 esp_err_t pwa_assets_register(httpd_handle_t server)
 {
     static const httpd_uri_t *const routes[] = {
         &uri_index, &uri_panel_css, &uri_app_js, &uri_manifest, &uri_icon_192, &uri_icon_512,
-        &uri_favicon_svg, &uri_favicon_ico, &uri_tablet, &uri_theme_css, &uri_tablet_css, &uri_tablet_js
+        &uri_favicon_svg, &uri_favicon_ico, &uri_tablet, &uri_theme_css, &uri_tablet_css, &uri_tablet_js,
+        &uri_barlow_latin_500, &uri_barlow_latin_600, &uri_barlow_latin_ext_500, &uri_barlow_latin_ext_600,
+        &uri_barlow_condensed_latin_600
     };
     return http_api_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }

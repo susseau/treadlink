@@ -15,9 +15,15 @@ target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/theme.cs
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/tablet.css.gz" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/tablet.js.gz" BINARY)
 
-# App manifest and icons are embedded as they are: each is under 16 KB, PNG is already compressed
+# App manifest, icons and fonts are embedded as they are: the manifest and favicons are small,
+# PNG and woff2 are already compressed
 target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/manifest.webmanifest" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/icon-192.png" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/icon-512.png" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/favicon.svg" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/favicon.ico" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/tablet/fonts/barlow-latin-500.woff2" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/tablet/fonts/barlow-latin-600.woff2" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/tablet/fonts/barlow-latin-ext-500.woff2" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/tablet/fonts/barlow-latin-ext-600.woff2" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/web/tablet/fonts/barlow-condensed-latin-600.woff2" BINARY)
