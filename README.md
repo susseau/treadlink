@@ -35,7 +35,8 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 - **Treadmill control** — set speed, incline, start/stop via FTMS Control
   Point from the web UI
 - **WiFi web UI** — responsive single-page interface for configuration and
-  live data. The tablet page is at /tablet; the old panel stays at /.
+  live data. The old panel stays at /; the tablet page is at /tablet.
+  During a workout it shows the live numbers.
   To change the tablet colors, edit components/web_server/web/tablet/theme.css.
   Each color has a light and a dark value.
 - **Speed unit support** — km/h and mph throughout
@@ -505,6 +506,7 @@ tools/
 ├── headless_chrome.mjs  # Runs a page in a headless Chrome for the tests
 ├── tablet_harness.mjs   # Opens the tablet page in Chrome with a substituted status
 ├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
+├── tablet_workout.test.mjs # Tests of the workout screen
 ├── tablet_colors.test.mjs # Fails when a tablet color is outside theme.css
 ├── cmake_reconfigure.py # Forces a CMake reconfigure after component CMake changes
 ├── cmake_cache_guard.py # Decides whether the CMake cache is stale

@@ -44,9 +44,9 @@ function WatchIcon() {
     </svg>`;
 }
 
-function ButtonIcon({ children }) {
+function LucideIcon({ size, children }) {
   return html`
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" ...${ROUND_LINES}>
+    <svg width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" ...${ROUND_LINES}>
       ${children}
     </svg>`;
 }
@@ -54,7 +54,7 @@ function ButtonIcon({ children }) {
 // "moon" from Lucide
 function MoonIcon() {
   return html`
-    <${ButtonIcon}>
+    <${LucideIcon} size=${24}>
       <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />
     <//>`;
 }
@@ -62,7 +62,7 @@ function MoonIcon() {
 // "sun" from Lucide
 function SunIcon() {
   return html`
-    <${ButtonIcon}>
+    <${LucideIcon} size=${24}>
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2v2" />
       <path d="M12 20v2" />
@@ -72,5 +72,23 @@ function SunIcon() {
       <path d="M20 12h2" />
       <path d="m6.34 17.66-1.41 1.41" />
       <path d="m19.07 4.93-1.41 1.41" />
+    <//>`;
+}
+
+// "timer" from Lucide
+function TimerIcon() {
+  return html`
+    <${LucideIcon} size=${26}>
+      <line x1="10" x2="14" y1="2" y2="2" />
+      <line x1="12" x2="15" y1="14" y2="11" />
+      <circle cx="12" cy="14" r="8" />
+    <//>`;
+}
+
+// "flag" from Lucide
+function FlagIcon() {
+  return html`
+    <${LucideIcon} size=${26}>
+      <path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />
     <//>`;
 }

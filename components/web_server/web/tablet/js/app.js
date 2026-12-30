@@ -1,5 +1,6 @@
 const CLOCK_CHECK_MS = 1000;
 
+let lastStatus = {};
 let connections = {};
 let clock = currentClock();
 
@@ -8,6 +9,7 @@ startStatusPolling({ onStatus: showStatus, onSilence: showSilence });
 setInterval(updateClock, CLOCK_CHECK_MS);
 
 function showStatus(status) {
+  lastStatus = status;
   connections = connectionStates(status);
   renderApp();
 }
@@ -38,14 +40,15 @@ function switchTheme() {
 // A rendering bug must not stop the caller, e.g. status polling
 function renderApp() {
   try {
-    const header = html`
+    const page = html`
       <${Header}
         connections=${connections}
         theme=${currentTheme()}
         onToggleTheme=${switchTheme}
         clock=${clock}
-      />`;
-    preact.render(header, document.getElementById('app'));
+      />
+      ${isWorkoutShown(lastStatus) && html`<${WorkoutScreen} status=${lastStatus} />`}`;
+    preact.render(page, document.getElementById('app'));
   } catch (error) {
     console.error('Tablet page render failed', error);
   }

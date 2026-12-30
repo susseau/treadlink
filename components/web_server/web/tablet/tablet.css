@@ -73,3 +73,60 @@ body {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+
+/* The rest of the 1024 × 640 px screen under the 56 px header; its parts are placed against it */
+.workout {
+  position: relative;
+  width: 1024px;
+  height: 584px;
+  font-variant-numeric: tabular-nums;
+}
+
+.workout-strip {
+  position: absolute;
+  top: 82px;
+  left: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 960px;
+  height: 48px;
+}
+
+.strip-number {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.strip-value {
+  color: var(--ink);
+  font-size: 38px;
+  font-weight: 600;
+}
+
+.big-number {
+  position: absolute;
+  top: 328px;
+  width: 392px;
+  height: 128px;
+  font-size: 160px;
+  font-weight: 600;
+  line-height: 0.8;
+}
+
+.heart-rate {
+  left: 100px;
+  color: var(--live);
+  text-align: right;
+}
+
+.heart-rate-missing {
+  color: var(--muted);
+}
+
+.step-remaining {
+  left: 532px;
+  color: var(--ink);
+}

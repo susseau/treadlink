@@ -56,6 +56,7 @@ typedef struct {
     uint8_t repeat;       // 1-based; 0 outside a group
     uint8_t repeat_count; // 0 outside a group
     uint32_t remaining_s; // of the whole workout
+    uint32_t duration_s;  // of the whole plan; 0 in idle
     uint32_t step_remaining_s;
     bool has_next;
     workout_step_t next_step; // valid only with has_next
