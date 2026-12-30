@@ -21,6 +21,7 @@ typedef struct {
     uint32_t now_ms;
     uint16_t elapsed_s;
     uint32_t distance_m;
+    bool belt_stopped;  // sent with every packet
     harness_speed_command_t speed_commands[HARNESS_MAX_RECORDED];
     int speed_command_count;
     int stop_count;

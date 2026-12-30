@@ -1,6 +1,6 @@
 // Proves the workout screen of the tablet page in components/web_server/web/tablet: its title, its
-// numbers, their colors and places, in a headless Chrome with a substituted /api/status. The harness
-// removes its temporary directory after each page.
+// numbers, their colors and places, and its end button, in a headless Chrome with a substituted
+// /api/status and /api/workout/stop. The harness removes its temporary directory after each page.
 // Run: node --test tools/tablet_workout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -23,6 +23,13 @@ const RUNNING = {
     step_remaining_s: 45,
   },
 };
+const IDLE = withWorkout({
+  state: 'idle',
+  remaining_s: null,
+  duration_s: null,
+  distance_m: null,
+  step_remaining_s: null,
+});
 const RUNNING_NUMBERS = {
   'Tętno': '142',
   'Do końca fazy': '0:45',
@@ -75,13 +82,7 @@ test('liczby widać w stanach treningu', async () => {
 
   const { workout, ...withoutWorkout } = RUNNING;
   const statusesWithoutNumbers = {
-    idle: withWorkout({
-      state: 'idle',
-      remaining_s: null,
-      duration_s: null,
-      distance_m: null,
-      step_remaining_s: null,
-    }),
+    idle: IDLE,
     armed: withWorkout({ state: 'armed', remaining_s: 3000, distance_m: 0 }),
     'no workout field': withoutWorkout,
   };
@@ -234,6 +235,178 @@ test('długa nazwa nie nachodzi na wskaźniki', async () => {
   assert.ok(height < 2 * fontSize, `the title is ${height} px high, more than one line of ${fontSize} px`);
 });
 
+test('pierwsze dotknięcie pyta', async () => {
+  const shown = await openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    page.window.tapEndButton();
+    await page.wait(100);
+    return {
+      label: page.window.readEndButtonLabel(),
+      background: page.window.readEndButtonBackground(),
+      stops: page.stopRequests.length,
+    };
+  });
+  assert.deepEqual(shown, { label: 'Na pewno?', background: 'rgb(207, 63, 27)', stops: 0 });
+});
+
+test('drugie dotknięcie kończy trening', async () => {
+  // The fifth request starts about 4 s after the first one, so after the second tap
+  const replies = [RUNNING, RUNNING, RUNNING, RUNNING, IDLE];
+  const shown = await openPage(replies, async (page) => {
+    await page.reply(1);
+    page.window.tapEndButton();
+    await page.wait(2900);
+    page.window.tapEndButton();
+    await page.reply(5);
+    return { stops: page.stopRequests.length, numbers: page.window.readNumbers() };
+  });
+  assert.deepEqual(shown, { stops: 1, numbers: {} });
+});
+
+test('po 3 s przycisk wraca', async () => {
+  const shown = await openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    page.window.tapEndButton();
+    await page.wait(3100);
+    const labelAfterPause = page.window.readEndButtonLabel();
+    page.window.tapEndButton();
+    await page.wait(100);
+    return {
+      labelAfterPause,
+      labelAfterNextTap: page.window.readEndButtonLabel(),
+      stops: page.stopRequests.length,
+    };
+  });
+  assert.deepEqual(shown, { labelAfterPause: 'Zakończ', labelAfterNextTap: 'Na pewno?', stops: 0 });
+});
+
+test('trzecie dotknięcie nie wysyła drugiego stopu', async () => {
+  const stops = await openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    page.window.tapEndButton();
+    await page.wait(10);
+    page.window.tapEndButton();
+    // Shorter than the answer to the stop takes
+    await page.wait(10);
+    page.window.tapEndButton();
+    await page.wait(100);
+    return page.stopRequests.length;
+  });
+  assert.equal(stops, 1);
+});
+
+test('nieudane Zakończ mówi o tym', async () => {
+  const expectedFailures = [
+    { stopReply: 'error', failsAfterMs: 20 },
+    { stopReply: 'offline', failsAfterMs: 20 },
+    { stopReply: 'hang', failsAfterMs: 3000 },
+  ];
+  for (const { stopReply, failsAfterMs } of expectedFailures) {
+    const { waitedMs, ...labels } = await openPage([RUNNING], async (page) => {
+      await page.reply(1);
+      page.window.tapEndButton();
+      await page.wait(100);
+      page.window.tapEndButton();
+      while (page.stopRequests[0]?.endedAt === undefined) await page.wait(10);
+      await page.wait(100);
+      const labelAfterFailure = page.window.readEndButtonLabel();
+      await page.wait(3100);
+      const [{ startedAt, endedAt }] = page.stopRequests;
+      return {
+        waitedMs: endedAt - startedAt,
+        labelAfterFailure,
+        labelAfterPause: page.window.readEndButtonLabel(),
+      };
+    }, { stopReplies: [stopReply] });
+    assert.deepEqual(labels, { labelAfterFailure: 'Nie udało się', labelAfterPause: 'Zakończ' }, stopReply);
+    assert.ok(Math.abs(waitedMs - failsAfterMs) <= 50, `${stopReply}: failed after ${waitedMs} ms`);
+  }
+});
+
+test('przycisk wraca, gdy ekran zostaje po udanym stopie', async () => {
+  const shown = await openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    page.window.tapEndButton();
+    await page.wait(100);
+    page.window.tapEndButton();
+    while (page.stopRequests[0]?.endedAt === undefined) await page.wait(10);
+    const labelAfterStop = page.window.readEndButtonLabel();
+    await page.wait(3100);
+    return {
+      labelAfterStop,
+      labelAfterPause: page.window.readEndButtonLabel(),
+      stops: page.stopRequests.length,
+    };
+  }, { stopReplies: [{}] });
+  assert.deepEqual(shown, { labelAfterStop: 'Na pewno?', labelAfterPause: 'Zakończ', stops: 1 });
+});
+
+test('dotknięcie po błędzie znowu pyta', async () => {
+  const shown = await openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    page.window.tapEndButton();
+    await page.wait(100);
+    page.window.tapEndButton();
+    await page.wait(100);
+    const labelAfterFailure = page.window.readEndButtonLabel();
+    page.window.tapEndButton();
+    await page.wait(10);
+    const labelAfterNextTap = page.window.readEndButtonLabel();
+    const stopsBeforeConfirming = page.stopRequests.length;
+    page.window.tapEndButton();
+    await page.wait(100);
+    return {
+      labelAfterFailure,
+      labelAfterNextTap,
+      stopsBeforeConfirming,
+      stopsAfterConfirming: page.stopRequests.length,
+    };
+  }, { stopReplies: ['error', {}] });
+  assert.deepEqual(shown, {
+    labelAfterFailure: 'Nie udało się',
+    labelAfterNextTap: 'Na pewno?',
+    stopsBeforeConfirming: 1,
+    stopsAfterConfirming: 2,
+  });
+});
+
+test('nowy status nie kasuje pytania', async () => {
+  const replies = [45, 44, 43].map((step_remaining_s) => withWorkout({ step_remaining_s }));
+  const { label, numbers } = await openPage(replies, async (page) => {
+    await page.reply(1);
+    page.window.tapEndButton();
+    await page.reply(3);
+    return { label: page.window.readEndButtonLabel(), numbers: page.window.readNumbers() };
+  });
+  assertNumbers(numbers, { 'Do końca fazy': '0:43' });
+  assert.equal(label, 'Na pewno?');
+});
+
+test('Zakończ widać tylko w trwającym treningu', async () => {
+  const expectedLabels = {
+    running: 'Zakończ',
+    hr_lost: 'Zakończ',
+    hr_high: 'Zakończ',
+    finished: null,
+    stopped: null,
+  };
+  for (const [state, expectedLabel] of Object.entries(expectedLabels)) {
+    const label = await openPage([withWorkout({ state })], async (page) => {
+      await page.reply(1);
+      return page.window.readEndButtonLabel();
+    });
+    assert.equal(label, expectedLabel, state);
+  }
+});
+
+test('Zakończ stoi tak jak w projekcie', async () => {
+  const box = await openPage([RUNNING], async (page) => {
+    await page.reply(1);
+    return page.window.readEndButtonBox();
+  });
+  assertBox(box, { x: 518, y: 528, width: 294, height: 96 }, 'Zakończ');
+});
+
 function withWorkout(changes) {
   return { ...RUNNING, workout: { ...RUNNING.workout, ...changes } };
 }
@@ -259,20 +432,21 @@ function numbersFor(status) {
   });
 }
 
-function openPage(replies, runScenario) {
+function openPage(replies, runScenario, { stopReplies } = {}) {
   // The harness puts beforeLoad into the page as source code, so its functions are joined as text
   const installers = [
     installNumberReaders,
     installKilometerMarkerReader,
     installWifiLabelReader,
     installTitleReaders,
+    installEndButtonControls,
   ];
-  const helpers = [findNumber, visibleNumbers, shownText];
+  const helpers = [findNumber, visibleNumbers, findEndButton, isVisible, shownText];
   const beforeLoad = `() => {
 ${[...installers, ...helpers].join('\n')}
 ${installers.map((install) => `${install.name}();`).join('\n')}
 }`;
-  return withTabletPage({ replies, beforeLoad }, runScenario);
+  return withTabletPage({ replies, stopReplies, beforeLoad }, runScenario);
 }
 
 // Compares only the expected labels, so a test names just the numbers it is about
@@ -351,6 +525,30 @@ function installTitleReaders() {
   };
 }
 
+function installEndButtonControls() {
+  window.tapEndButton = () => findEndButton().click();
+
+  // null when the page does not show the button
+  window.readEndButtonLabel = () => {
+    const button = document.querySelector('main button');
+    return button && isVisible(button) ? shownText(button) : null;
+  };
+
+  window.readEndButtonBackground = () => getComputedStyle(findEndButton()).backgroundColor;
+
+  window.readEndButtonBox = () => {
+    const { x, y, width, height } = findEndButton().getBoundingClientRect();
+    return { x, y, width, height };
+  };
+}
+
+// Its text changes, so it is found as the only button of the workout screen
+function findEndButton() {
+  const button = document.querySelector('main button');
+  if (!button || !isVisible(button)) throw new Error('The workout screen has no end button');
+  return button;
+}
+
 function findNumber(label) {
   const number = visibleNumbers().find((element) => element.getAttribute('aria-label') === label);
   if (!number) throw new Error(`The page has no number labeled "${label}"`);
@@ -358,8 +556,11 @@ function findNumber(label) {
 }
 
 function visibleNumbers() {
-  return [...document.querySelectorAll('[role="group"][aria-label]')].filter((element) =>
-    element.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+  return [...document.querySelectorAll('[role="group"][aria-label]')].filter(isVisible);
+}
+
+function isVisible(element) {
+  return element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
 }
 
 // innerText puts line breaks between the items of a flex row
