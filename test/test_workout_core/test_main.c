@@ -367,13 +367,9 @@ static void test_time_up_finishes_with_min(void)
 static void test_stop_slows_running_belt_to_minimum(void)
 {
     harness_start_running(&HARNESS_TEN_MINUTE_PLAN, 3.0f);
-    int commands_before = harness.speed_command_count;
 
-    workout_stop(&harness.workout);
+    stop_and_assert_slowed_to_minimum();
 
-    TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, harness_status().state);
-    TEST_ASSERT_EQUAL_INT(commands_before + 1, harness.speed_command_count);
-    harness_assert_speed_command(commands_before, 1.6f, true);
     TEST_ASSERT_EQUAL_INT(0, harness.stop_count);
 }
 

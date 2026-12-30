@@ -5,7 +5,7 @@
 // Run: node --test tools/tablet_workout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { withTabletPage } from './tablet_harness.mjs';
+import { pageSetup, withTabletPage } from './tablet_harness.mjs';
 
 const RUNNING = {
   wifi_state: 'connected',
@@ -508,7 +508,6 @@ function layoutIn(windowSize) {
 }
 
 function openPage(replies, runScenario, options = {}) {
-  // The harness puts beforeLoad into the page as source code, so its functions are joined as text
   const installers = [
     installNumberReaders,
     installKilometerMarkerReader,
@@ -518,10 +517,7 @@ function openPage(replies, runScenario, options = {}) {
     installLayoutReader,
   ];
   const helpers = [boxOf, findNumber, visibleNumbers, findEndButton, isVisible, shownText];
-  const beforeLoad = `() => {
-${[...installers, ...helpers].join('\n')}
-${installers.map((install) => `${install.name}();`).join('\n')}
-}`;
+  const beforeLoad = pageSetup(helpers, installers);
   return withTabletPage({ replies, beforeLoad, ...options }, runScenario);
 }
 

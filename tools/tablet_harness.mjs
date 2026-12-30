@@ -58,6 +58,13 @@ export async function withTabletPage(
   }
 }
 
+// Builds beforeLoad, which goes into the page as source code, so its functions are joined as text.
+// The installers run in the given order and can call the helpers by name.
+export function pageSetup(helpers, installers) {
+  const calls = installers.map((install) => `(${install})();`);
+  return `() => { ${[...helpers, ...calls].join('\n')} }`;
+}
+
 function servedFiles({ windowSize, runScenario, ...pageOptions }) {
   return new Map([
     ['/scenario', { type: 'text/html', content: scenarioPage(windowSize, runScenario) }],

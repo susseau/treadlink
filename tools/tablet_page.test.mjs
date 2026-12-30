@@ -4,7 +4,7 @@
 // Run: node --test tools/tablet_page.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { withTabletPage } from './tablet_harness.mjs';
+import { pageSetup, withTabletPage } from './tablet_harness.mjs';
 
 const CONNECTED = {
   wifi_state: 'connected',
@@ -571,6 +571,13 @@ test('wejście w pełny ekran i wyjście z niego przelicza skalę', async () => 
   assert.deepEqual(widths, [24, 48, 24]);
 });
 
+// Only a mobile Chrome obeys this tag, and the harness runs a desktop one, so the test reads the tag
+test('strona nie pozwala Chrome oddalić się po zwężeniu okna', async () => {
+  const viewport = await openPage([CONNECTED], (page) =>
+    page.window.document.querySelector('meta[name="viewport"]').content);
+  assert.match(viewport, /(^|[\s,])minimum-scale=1(,|$)/);
+});
+
 test('błąd scenariusza dociera do testu z przyczyną', async () => {
   const throwAtOnce = () => {
     throw new Error('thrown at once');
@@ -622,13 +629,6 @@ function openThemedPage({ prepareStorage = () => {}, ...options }, runScenario) 
     [prepareStorage, installThemeControls, installFullScreenControls],
   );
   return withTabletPage({ replies: [CONNECTED], beforeLoad, ...options }, runScenario);
-}
-
-// The harness puts beforeLoad into the page as source code, so its functions are joined as text.
-// The installers run in the given order and can call the helpers by name.
-function pageSetup(helpers, installers) {
-  const calls = installers.map((install) => `(${install})();`);
-  return `() => { ${[...helpers, ...calls].join('\n')} }`;
 }
 
 function assertGapsAtLeast(requests, minimumMs) {

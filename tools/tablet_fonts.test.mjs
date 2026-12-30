@@ -5,7 +5,7 @@
 // Run: node --test tools/tablet_fonts.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { withTabletPage } from './tablet_harness.mjs';
+import { pageSetup, withTabletPage } from './tablet_harness.mjs';
 
 const RUNNING = {
   wifi_state: 'connected',
@@ -167,13 +167,9 @@ function longStepLayout(seconds) {
 }
 
 function openPage(options, runScenario) {
-  // The harness puts beforeLoad into the page as source code, so its functions are joined as text
   const installers = [installFontReaders, installTextReaders, installLayoutReaders];
   const helpers = [textBox, findNumber, findInnermost, isVisible];
-  const beforeLoad = `() => {
-${[...installers, ...helpers].join('\n')}
-${installers.map((install) => `${install.name}();`).join('\n')}
-}`;
+  const beforeLoad = pageSetup(helpers, installers);
   return withTabletPage({ ...options, beforeLoad }, runScenario);
 }
 

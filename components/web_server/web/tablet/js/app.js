@@ -48,6 +48,7 @@ function renderApp() {
         title=${pageTitle(lastStatus)}
         connections=${connections}
         fullScreen=${fullScreenState()}
+        onToggleFullScreen=${toggleFullScreen}
         theme=${currentTheme()}
         onToggleTheme=${switchTheme}
         clock=${clock}

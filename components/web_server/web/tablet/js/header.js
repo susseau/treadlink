@@ -11,7 +11,7 @@ const STATE_NAMES = {
 };
 
 // connections is empty until the first status arrives, and has only wifi when no status ever came
-function Header({ title, connections, fullScreen, theme, onToggleTheme, clock }) {
+function Header({ title, connections, fullScreen, onToggleFullScreen, theme, onToggleTheme, clock }) {
   const shown = INDICATORS.filter(({ device }) => device in connections);
   return html`
     <header class="header">
@@ -22,7 +22,8 @@ function Header({ title, connections, fullScreen, theme, onToggleTheme, clock })
             <${Indicator} key=${device} name=${name} Icon=${Icon} state=${connections[device]} />`)}
         </div>
         <div class="switches-and-clock">
-          ${fullScreen !== 'unavailable' && html`<${FullScreenSwitch} isOn=${fullScreen === 'on'} />`}
+          ${fullScreen !== 'unavailable' && html`
+            <${FullScreenSwitch} isOn=${fullScreen === 'on'} onToggle=${onToggleFullScreen} />`}
           <${ThemeSwitch} theme=${theme} onToggle=${onToggleTheme} />
           <div class="clock">${clock}</div>
         </div>
@@ -43,13 +44,13 @@ function Indicator({ name, Icon, state }) {
     </div>`;
 }
 
-function FullScreenSwitch({ isOn }) {
+function FullScreenSwitch({ isOn, onToggle }) {
   return html`
     <button
       type="button"
       class="header-switch"
       aria-label=${isOn ? 'Wyłącz pełny ekran' : 'Włącz pełny ekran'}
-      onClick=${toggleFullScreen}
+      onClick=${onToggle}
     >
       <${isOn ? MinimizeIcon : MaximizeIcon} />
     </button>`;
