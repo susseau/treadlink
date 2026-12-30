@@ -17,8 +17,11 @@
 #define JUMP_LOG_FRAGMENT "skok do"
 #define UNCONFIRMED_JUMP_LOG "Brak potwierdzenia skoku prędkości w 30 s"
 
-// A 117-137 for 60 s, then B 138-148: at 6.0 km/h and 127 bpm the jump targets 9.2 km/h
-// and boosts to 10.8 km/h. T0 in the comments is the tick of the step boundary.
+// Without a point in the memory near the middle of the range the jump is only estimated
+static const speed_point_t FAST_RANGE_POINT = { .hr_bpm = 143.0f, .speed_kmh = 9.2f };
+
+// A 117-137 for 60 s, then B 138-148: at 6.0 km/h the remembered point gives the target
+// 9.2 km/h and the boost to 10.8 km/h. T0 in the comments is the tick of the step boundary.
 static const workout_plan_t BASE_PLAN = {
     .steps = {
         { .hr_low = 117, .hr_high = 137, .duration_s = FIRST_STEP_S },
@@ -51,9 +54,23 @@ static float belt_kmh;
 static bool belt_follows_commands;
 static int seen_command_count;
 
+static void remember_only(speed_point_t point)
+{
+    hr_speed_memory_t memory = { 0 };
+    hr_speed_memory_put(&memory, point);
+    workout_load_memory(&harness.workout, &memory);
+}
+
+static void forget_all_points(void)
+{
+    hr_speed_memory_t memory = { 0 };
+    workout_load_memory(&harness.workout, &memory);
+}
+
 void setUp(void)
 {
     harness_reset();
+    remember_only(FAST_RANGE_POINT);
     belt_kmh = SPEED_KMH;
     belt_follows_commands = true;
     seen_command_count = 0;
@@ -262,6 +279,40 @@ static void test_direct_mode_skips_boost(void)
     assert_trace_phase_between(140, 145, WORKOUT_TRACE_PHASE_REGULATOR);
 }
 
+// The run of 2026-12-29: the estimate was 10.8 km/h, while 7.1 km/h was enough for this range
+static void test_estimated_rise_is_limited_and_has_no_boost(void)
+{
+    forget_all_points();
+    start_running_at(&BASE_PLAN, 6.6f);
+    hold_belt_at(6.6f);
+    feed_seconds(FIRST_STEP_S - 1, 122);
+    let_belt_follow_from(6.6f);
+    int first_step_command_count = harness.speed_command_count;
+
+    feed_seconds(1, 122);
+    TEST_ASSERT_EQUAL_INT(first_step_command_count + 1, harness.speed_command_count);
+    harness_assert_speed_command(first_step_command_count, 7.6f, false);
+    harness_assert_last_log('I', "Krok 2: skok do 7.6 km/h, źródło: oszacowanie");
+
+    feed_seconds(74, 122);
+    TEST_ASSERT_EQUAL_INT(first_step_command_count + 1, harness.speed_command_count);
+}
+
+// The middle of 143 bpm is 3 bpm above the average, so the estimate of 6.6 km/h stays below the limit
+static void test_small_estimated_rise_is_not_limited(void)
+{
+    forget_all_points();
+    start_running_at(&BASE_PLAN, SPEED_KMH);
+    hold_belt_at(SPEED_KMH);
+    feed_seconds(FIRST_STEP_S - 1, 140);
+    int first_step_command_count = harness.speed_command_count;
+
+    feed_seconds(1, 140);
+
+    TEST_ASSERT_EQUAL_INT(first_step_command_count + 1, harness.speed_command_count);
+    harness_assert_speed_command(first_step_command_count, 6.6f, false);
+}
+
 static void test_down_goes_straight(void)
 {
     start_running_at(&DOWN_PLAN, 9.0f);
@@ -293,9 +344,10 @@ static void test_down_ends_when_average_crosses_center(void)
     harness_assert_speed_command(1, 5.8f, false);
 }
 
-// The target 8.0 km/h is above the belt speed, so the lower range still boosts
+// The remembered 8.0 km/h is above the belt speed, so the lower range still boosts
 static void test_lower_range_can_boost(void)
 {
+    remember_only((speed_point_t){ .hr_bpm = 127.0f, .speed_kmh = 8.0f });
     workout_plan_t plan = DOWN_PLAN;
     plan.steps[1].hr_low = 116;
     start_running_at(&plan, SPEED_KMH);
@@ -322,6 +374,7 @@ static void test_limit_off_grid_is_never_exceeded(void)
     assert_no_command_above(10.06f);
 
     setUp();
+    remember_only((speed_point_t){ .hr_bpm = 143.0f, .speed_kmh = 11.2f });
     start_running_with_speed_max(&BASE_PLAN, 8.0f, OFF_GRID_MAX_KMH);
     feed_seconds(FIRST_STEP_S, HR_BPM);
     TEST_ASSERT_EQUAL_INT(1, harness.speed_command_count);
@@ -620,7 +673,7 @@ static void test_jump_is_logged(void)
     start_base_jump();
 
     TEST_ASSERT_EQUAL_INT(1, harness.log_count);
-    harness_assert_last_log('I', "Krok 2: skok do 9.2 km/h, źródło: oszacowanie");
+    harness_assert_last_log('I', "Krok 2: skok do 9.2 km/h, źródło: pamięć");
 }
 
 // A row is written before the jump advances in its tick, so it shows the phase that ends there
@@ -645,6 +698,8 @@ int main(void)
     RUN_TEST(test_boost_then_target_then_regulator);
     RUN_TEST(test_target_when_average_reaches_center);
     RUN_TEST(test_direct_mode_skips_boost);
+    RUN_TEST(test_estimated_rise_is_limited_and_has_no_boost);
+    RUN_TEST(test_small_estimated_rise_is_not_limited);
     RUN_TEST(test_down_goes_straight);
     RUN_TEST(test_down_ends_when_average_crosses_center);
     RUN_TEST(test_lower_range_can_boost);

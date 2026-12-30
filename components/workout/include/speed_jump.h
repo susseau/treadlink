@@ -7,7 +7,8 @@
 // Speed jump at a step change: an approach of at most 60 s at the target speed,
 // or at a boost speed 1.5 times further from the current one, then 15 s of
 // settling at the target speed. The approach ends early once the average heart
-// rate reaches the middle of the new range. All speeds in km/h.
+// rate reaches the middle of the new range. An estimated target rises by at most
+// 1 km/h and has no boost. All speeds in km/h.
 // No ESP-IDF dependency; the caller passes time in ms.
 
 typedef enum {
@@ -19,6 +20,7 @@ typedef enum {
 typedef struct {
     speed_point_t current;    // average hr and telemetry speed
     speed_point_t reference;  // the target speed is computed from this point
+    bool is_estimated;        // no point measured in the new range, the reference is only the current one
     float center_bpm;         // middle of the new range
     float speed_min_kmh;
     float speed_max_kmh;

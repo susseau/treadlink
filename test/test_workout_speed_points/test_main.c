@@ -15,14 +15,15 @@
 #define CUT_STEP_S 300
 #define MIN_KMH 1.6f
 #define PREVIOUS_STEP_SOURCE "poprzednie powtórzenie"
-#define STEP_C_ESTIMATE_LOG "Krok 3: skok do 11.0 km/h, źródło: oszacowanie"
+#define STEP_C_ESTIMATE_LOG "Krok 3: skok do 7.4 km/h, źródło: oszacowanie"
 
 #define STEP_A { .hr_low = 138, .hr_high = 148, .duration_s = LONG_STEP_S }
 #define STEP_B { .hr_low = 115, .hr_high = 138, .duration_s = SHORT_STEP_S }
 #define STEP_C { .hr_low = 138, .hr_high = 148, .duration_s = SHORT_STEP_S }
 
 // A leaves the point 142 bpm at 9.5 km/h, so C with the middle at 143 bpm targets 9.7 km/h.
-// Estimated from B alone, 120 bpm at 6.4 km/h, C targets 11.0 km/h.
+// Estimated from B alone, 120 bpm at 6.4 km/h, C targets 7.4 km/h: an
+// estimate rises by at most 1 km/h.
 static const workout_plan_t BASE_PLAN = {
     .steps = { STEP_A, STEP_B, STEP_C }, .step_count = 3, .jump = WORKOUT_JUMP_DIRECT,
 };
@@ -102,7 +103,7 @@ static void assert_last_speed_command(float speed_kmh)
 static void assert_step_c_is_estimated(void)
 {
     harness_assert_last_log('I', STEP_C_ESTIMATE_LOG);
-    assert_last_speed_command(11.0f);
+    assert_last_speed_command(7.4f);
 }
 
 static hr_speed_memory_t take_saved_memory(void)
@@ -370,8 +371,8 @@ static void assert_cut_step_saved_nothing(void)
 {
     assert_nothing_to_save();
     run_next_workout_to_step_c();
-    harness_assert_last_log('I', "Krok 2: skok do 11.0 km/h, źródło: oszacowanie");
-    assert_last_speed_command(11.0f);
+    harness_assert_last_log('I', "Krok 2: skok do 7.4 km/h, źródło: oszacowanie");
+    assert_last_speed_command(7.4f);
 }
 
 static void test_next_workout_uses_memory(void)

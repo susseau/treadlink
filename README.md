@@ -400,6 +400,9 @@ The web interface provides:
   estimates the speed for its middle and goes there at once instead of
   creeping. Upwards it overshoots that speed for at most 60 s, until the
   heart rate reaches the middle of the range; downwards it goes straight.
+  While it has no remembered speed for the range, the way up is careful: at
+  most 1 km/h faster and no overshoot, then the regulator adds the rest. The
+  first entry into a new range can therefore take over 3 minutes.
   A workout with `jump` set to `direct` never overshoots. A speed change on
   the console ends the jump.
 - **Remembers your speeds** — a step of at least 3 minutes that ends inside
