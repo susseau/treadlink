@@ -349,6 +349,8 @@ The web interface provides:
   }
   ```
 
+  - `name` — optional, up to 63 bytes (a longer one is cut); the tablet shows it
+    during the workout
   - `jump` — how the speed goes up when a step changes the range: `boost`
     (the default) overshoots the target speed for a moment so the heart rate
     rises faster, `direct` goes straight to the target speed

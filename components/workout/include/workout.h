@@ -50,6 +50,7 @@ typedef struct {
 
 typedef struct {
     workout_state_t state;
+    char name[WORKOUT_NAME_SIZE]; // of the plan; empty without a name and in idle
     uint8_t step;         // 1-based; 0 in idle
     uint8_t step_count;   // 0 in idle
     uint8_t hr_low;       // of the current step

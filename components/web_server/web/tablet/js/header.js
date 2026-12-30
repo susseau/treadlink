@@ -11,11 +11,11 @@ const STATE_NAMES = {
 };
 
 // connections is empty until the first status arrives, and has only wifi when no status ever came
-function Header({ connections, theme, onToggleTheme, clock }) {
+function Header({ title, connections, theme, onToggleTheme, clock }) {
   const shown = INDICATORS.filter(({ device }) => device in connections);
   return html`
     <header class="header">
-      <h1 class="header-title">Trening na dziś</h1>
+      <h1 class="header-title">${title}</h1>
       <div class="header-side">
         <div class="indicators">
           ${shown.map(({ device, name, Icon }) => html`

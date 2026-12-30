@@ -7,6 +7,7 @@
 #define WORKOUT_ID_TEXT_SIZE 17
 
 static bool add_workout_id(cJSON *obj, uint64_t workout_id);
+static bool add_workout_name(cJSON *obj, const char *name);
 static bool add_workout_fields(cJSON *obj, const workout_status_t *status);
 static bool add_idle_workout_fields(cJSON *obj);
 static bool add_repeat_fields(cJSON *obj, const workout_status_t *status);
@@ -18,6 +19,7 @@ cJSON *api_json_workout(const workout_status_t *status, uint64_t workout_id, uns
     cJSON *obj = cJSON_CreateObject();
     if (!cJSON_AddStringToObject(obj, "state", workout_state_name(status->state))
         || !add_workout_id(obj, workout_id)
+        || !add_workout_name(obj, status->name)
         || !add_workout_fields(obj, status)
         || !cJSON_AddNumberToObject(obj, "trace_rows", trace_rows)) {
         cJSON_Delete(obj);
@@ -34,6 +36,13 @@ static bool add_workout_id(cJSON *obj, uint64_t workout_id)
     char text[WORKOUT_ID_TEXT_SIZE];
     snprintf(text, sizeof(text), "%016" PRIx64, workout_id);
     return cJSON_AddStringToObject(obj, "id", text);
+}
+
+static bool add_workout_name(cJSON *obj, const char *name)
+{
+    if (name[0] == '\0') return cJSON_AddNullToObject(obj, "name");
+
+    return cJSON_AddStringToObject(obj, "name", name);
 }
 
 // An idle workout has no zone, time, target or step yet, so the panel gets nulls

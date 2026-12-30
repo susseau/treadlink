@@ -9,6 +9,13 @@ function isWorkoutShown(status) {
   return STATES_WITH_NUMBERS.includes(status.workout?.state);
 }
 
+function pageTitle(status) {
+  if (!isWorkoutShown(status)) return 'Trening na dziś';
+
+  // The device sends null for a workout without a name
+  return status.workout.name?.trim() || 'Trening';
+}
+
 function workoutValues(status) {
   const { remaining_s, duration_s, step_remaining_s, distance_m } = status.workout;
   // The treadmill keeps sending its last speed after a stop

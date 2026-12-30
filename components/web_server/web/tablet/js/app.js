@@ -42,6 +42,7 @@ function renderApp() {
   try {
     const page = html`
       <${Header}
+        title=${pageTitle(lastStatus)}
         connections=${connections}
         theme=${currentTheme()}
         onToggleTheme=${switchTheme}
