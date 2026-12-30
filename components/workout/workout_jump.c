@@ -8,7 +8,7 @@
 #define LOG_TEXT_SIZE 96
 
 // Point the target speed of a jump is computed from, and where it comes from
-typedef struct { speed_point_t point; const char *source; } jump_reference_t;
+typedef struct { speed_point_t point; const char *source; bool is_estimated; } jump_reference_t;
 
 static float step_center_bpm(const workout_step_t *step);
 static jump_reference_t jump_reference(const workout_t *w, speed_point_t current);
@@ -31,6 +31,7 @@ void workout_jump_start(workout_t *w, uint32_t now_ms)
     speed_jump_start_t start = {
         .current = current,
         .reference = reference.point,
+        .is_estimated = reference.is_estimated,
         .center_bpm = step_center_bpm(step),
         .speed_min_kmh = w->limits.speed_min_kmh,
         .speed_max_kmh = w->limits.speed_max_kmh,
@@ -57,7 +58,7 @@ static jump_reference_t jump_reference(const workout_t *w, speed_point_t current
     if (hr_speed_memory_find(&w->memory, step_center_bpm(step), &remembered)) {
         return (jump_reference_t){ .point = remembered, .source = "pamięć" };
     }
-    return (jump_reference_t){ .point = current, .source = "oszacowanie" };
+    return (jump_reference_t){ .point = current, .source = "oszacowanie", .is_estimated = true };
 }
 
 static void log_jump(workout_t *w, const char *source)

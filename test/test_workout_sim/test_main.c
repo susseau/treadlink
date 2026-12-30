@@ -12,6 +12,11 @@
 #define START_KMH 6.0f
 #define START_HR_BPM 90.0f
 #define SEED_COUNT 20
+#define FIRST_FAST_STEP 2
+// Nothing is remembered yet, so the speed rises by 1 km/h and the regulator adds the rest
+#define FIRST_FAST_ENTRY_LIMIT_S 200
+#define FAST_HR_HIGH_BPM 148
+#define NOISE_BPM 2.0f
 #define STEP_COUNT 7
 #define RUN_END_S 2460  // the 40 min workout with a margin for the belt start
 
@@ -25,7 +30,7 @@
 
 typedef struct {
     float speed_max_kmh;
-    uint32_t fast_entry_limit_s;  // to 138-148
+    uint32_t fast_entry_limit_s;  // to 138-148, from the second fast step on
     uint32_t easy_entry_limit_s;  // to 115-138
 } speed_limit_case_t;
 
@@ -46,14 +51,20 @@ static const speed_limit_case_t SPEED_LIMIT_CASES[] = { { 11.0f, 75, 60 }, { 10.
 void setUp(void) {}
 void tearDown(void) {}
 
-static runner_sim_params_t runner_params(uint32_t seed)
+// Heart rate line of a runner: 5 bpm per km/h is the fit to the runs of December 2026 before
+// the multi-step workouts, the run of 2026-12-29 showed about twice as much
+typedef struct { float hr_rest_bpm, hr_per_kmh; } heart_line_t;
+static const heart_line_t USUAL_HEART = { 96.0f, 5.0f };
+static const heart_line_t STRONG_HEART = { 53.5f, 11.0f };
+
+static runner_sim_params_t runner_params(heart_line_t heart, uint32_t seed)
 {
     return (runner_sim_params_t){
-        .hr_rest_bpm = 96.0f,
-        .hr_per_kmh = 5.0f,
+        .hr_rest_bpm = heart.hr_rest_bpm,
+        .hr_per_kmh = heart.hr_per_kmh,
         .tau_rise_s = 65.0f,
         .tau_fall_s = 35.0f,
-        .noise_bpm = 2.0f,
+        .noise_bpm = NOISE_BPM,
         .hr_refresh_ms = 5000,
         .treadmill_delay_ms = 3000,
         .seed = seed,
@@ -77,11 +88,11 @@ static void begin_step_run(trial_t *trial, uint8_t step)
     workout_sim_measure(&trial->sim, &step_run->metrics);
 }
 
-static void start_trial(trial_t *trial, float speed_max_kmh, uint32_t seed)
+static void start_trial(trial_t *trial, float speed_max_kmh, runner_sim_params_t params)
 {
     memset(trial, 0, sizeof(*trial));
     workout_sim_runner_t runner = {
-        .params = runner_params(seed), .speed_kmh = START_KMH, .hr_bpm = START_HR_BPM,
+        .params = params, .speed_kmh = START_KMH, .hr_bpm = START_HR_BPM,
     };
     workout_sim_init(&trial->sim, &runner);
 
@@ -122,21 +133,25 @@ static void assert_step_entered_in_time(const trial_t *trial, uint8_t step, uint
     TEST_ASSERT_LESS_OR_EQUAL_UINT32_MESSAGE(entry_limit_s, entry_time_s, step_name);
 }
 
+static uint32_t entry_limit_s(const speed_limit_case_t *limit_case, uint8_t step)
+{
+    if (step == FIRST_FAST_STEP) return FIRST_FAST_ENTRY_LIMIT_S;
+    return is_fast_step(step) ? limit_case->fast_entry_limit_s : limit_case->easy_entry_limit_s;
+}
+
 static void assert_trial(const speed_limit_case_t *limit_case, uint32_t seed)
 {
     char trial_name[40];
     snprintf(trial_name, sizeof(trial_name), "limit %.1f seed %u",
              (double)limit_case->speed_max_kmh, (unsigned)seed);
     trial_t trial;
-    start_trial(&trial, limit_case->speed_max_kmh, seed);
+    start_trial(&trial, limit_case->speed_max_kmh, runner_params(USUAL_HEART, seed));
 
     run_trial(&trial);
 
     assert_all_steps_finished(&trial, trial_name);
     for (uint8_t step = 2; step <= STEP_COUNT; step++) {
-        uint32_t entry_limit_s = is_fast_step(step) ? limit_case->fast_entry_limit_s
-                                                    : limit_case->easy_entry_limit_s;
-        assert_step_entered_in_time(&trial, step, entry_limit_s, trial_name);
+        assert_step_entered_in_time(&trial, step, entry_limit_s(limit_case, step), trial_name);
     }
 }
 
@@ -149,9 +164,27 @@ void test_hr_enters_range_after_each_step_change(void)
     }
 }
 
+// A full estimated jump took this runner to 11 km/h and well above the range
+void test_first_fast_step_does_not_overshoot(void)
+{
+    for (uint32_t seed = 1; seed <= SEED_COUNT; seed++) {
+        trial_t trial;
+        start_trial(&trial, 11.0f, runner_params(STRONG_HEART, seed));
+        uint8_t highest_hr_bpm = 0;
+        while (trial.sim.now_s < RUN_END_S && trial.status.step <= FIRST_FAST_STEP) {
+            trial.status = workout_sim_run_second(&trial.sim);
+            uint8_t hr_bpm = runner_sim_hr_bpm(&trial.sim.runner);
+            if (trial.status.step == FIRST_FAST_STEP && hr_bpm > highest_hr_bpm) highest_hr_bpm = hr_bpm;
+        }
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT8(138, highest_hr_bpm);
+        TEST_ASSERT_LESS_OR_EQUAL_UINT8(FAST_HR_HIGH_BPM + (uint8_t)NOISE_BPM, highest_hr_bpm);
+    }
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_hr_enters_range_after_each_step_change);
+    RUN_TEST(test_first_fast_step_does_not_overshoot);
     return UNITY_END();
 }

@@ -1,4 +1,5 @@
 #include "speed_jump.h"
+#include <math.h>
 #include "hr_regulator.h"
 
 #define APPROACH_MS 60000
@@ -6,19 +7,21 @@
 // Heart rate change expected from 1 km/h of speed
 #define BPM_PER_KMH 5.0f
 #define BOOST_FACTOR 1.5f
+// The real heart rate change per km/h differs between runs several times over, so a full
+// estimated jump can overshoot the range for minutes; the regulator adds the missing speed
+#define MAX_ESTIMATED_RISE_KMH 1.0f
 
+static float wanted_speed_kmh(const speed_jump_start_t *start);
 static speed_jump_stage_t first_stage(const speed_jump_start_t *start, float target_kmh);
 static bool is_approach_over(const speed_jump_t *jump, const speed_jump_cycle_t *cycle);
 static bool start_settling(speed_jump_t *jump, uint32_t now_ms);
 
-// The boost counts from the target already rounded and limited, not from the raw estimate
+// The boost counts from the target already rounded and limited, not from the raw speed
 void speed_jump_start(speed_jump_t *jump, const speed_jump_start_t *start,
                       uint32_t now_ms)
 {
     hr_reg_speed_limits_t limits = { .min_kmh = start->speed_min_kmh, .max_kmh = start->speed_max_kmh };
-    float estimate_kmh = start->reference.speed_kmh +
-                         (start->center_bpm - start->reference.hr_bpm) / BPM_PER_KMH;
-    float target_kmh = hr_reg_round_speed(estimate_kmh, limits);
+    float target_kmh = hr_reg_round_speed(wanted_speed_kmh(start), limits);
     float current_kmh = start->current.speed_kmh;
 
     *jump = (speed_jump_t){
@@ -31,6 +34,15 @@ void speed_jump_start(speed_jump_t *jump, const speed_jump_start_t *start,
     };
 }
 
+static float wanted_speed_kmh(const speed_jump_start_t *start)
+{
+    float speed_kmh = start->reference.speed_kmh +
+                      (start->center_bpm - start->reference.hr_bpm) / BPM_PER_KMH;
+    if (!start->is_estimated) return speed_kmh;
+
+    return fminf(speed_kmh, start->current.speed_kmh + MAX_ESTIMATED_RISE_KMH);
+}
+
 // Without a distance to the center there is nothing to approach
 static speed_jump_stage_t first_stage(const speed_jump_start_t *start, float target_kmh)
 {
@@ -38,7 +50,7 @@ static speed_jump_stage_t first_stage(const speed_jump_start_t *start, float tar
     if (hr_bpm == start->center_bpm) return SPEED_JUMP_STAGE_SETTLING;
 
     bool goes_up = target_kmh > start->current.speed_kmh;
-    bool boosts = start->allows_boost && goes_up && hr_bpm < start->center_bpm;
+    bool boosts = start->allows_boost && !start->is_estimated && goes_up && hr_bpm < start->center_bpm;
     return boosts ? SPEED_JUMP_STAGE_BOOST_APPROACH : SPEED_JUMP_STAGE_TARGET_APPROACH;
 }
 
