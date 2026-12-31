@@ -305,6 +305,17 @@ test('po udanym łączeniu limit 15 s nic nie zgłasza', async () => {
   assert.deepEqual(afterLimit.problems, []);
 });
 
+test('bieżnia połączona w trakcie szukania kończy je bez łączenia z obcą', async () => {
+  const { screen, scans, connections } = await finishedSearch({
+    replies: [MISSING, CONNECTED],
+    scanResultsReplies: [[OTHER]],
+  });
+  assert.equal(scans, 1);
+  assert.equal(connections, 0);
+  assertButton(screen, { label: 'Rozpocznij', isDisabled: false });
+  assert.deepEqual(screen.problems, []);
+});
+
 test('połączenie bieżni zostawia powód odmowy startu', async () => {
   const problems = await openFetchedPlan([CONNECTED, MISSING, CONNECTED], async (page) => {
     page.window.tapButton('Rozpocznij');

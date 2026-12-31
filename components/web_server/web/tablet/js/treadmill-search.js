@@ -47,7 +47,9 @@ class TreadmillFinder {
     this.currentSearch = search;
     this.changeState('searching');
     const outcome = await searchTreadmill(() => {
-      if (this.currentSearch === search) this.startConnecting();
+      const isWanted = this.currentSearch === search;
+      if (isWanted) this.startConnecting();
+      return isWanted;
     });
     // The treadmill can connect, or the screen can go away, before the search ends
     if (this.currentSearch !== search) return;
@@ -89,7 +91,8 @@ class TreadmillFinder {
 
 // Connects the saved treadmill, or the only one found when the saved one is not among the results.
 // Returns 'connecting', 'not_found', 'several' or 'failed'. Calls onConnecting() once, just before it
-// asks the device to connect.
+// asks the device to connect. When that returns false, nobody waits for this search any more, and it ends
+// as 'failed' without connecting: the device would save the treadmill as the user's one.
 async function searchTreadmill(onConnecting) {
   // Without the saved address it is not known which treadmill belongs to the user
   const config = await readFromDevice('/api/config');
@@ -126,7 +129,8 @@ function waitUntil(time) {
 }
 
 async function connectTreadmill({ addr, addr_type, name }, onConnecting) {
-  onConnecting();
+  if (!onConnecting()) return 'failed';
+
   const { ok } = await postToDevice('/api/connect', { addr, addr_type, name });
   return ok ? 'connecting' : 'failed';
 }
