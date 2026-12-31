@@ -164,6 +164,52 @@ static void test_normal_retried_once_then_warns(void)
     TEST_ASSERT_EQUAL_STRING("Bieżnia nie przyjęła prędkości 9.0 km/h", log_texts[0]);
 }
 
+// The belt ignores the speed while the regulator sends it again every 10 s, before the retry times out
+static void test_speed_repeated_every_10s_still_warns(void)
+{
+    for (uint32_t now_ms = 0; now_ms < 30000; now_ms += 500) {
+        report_moving_belt(1.6f);
+        if (now_ms % 10000 == 0) {
+            cmdq_push(&queue, speed_command(2.5f, CMDQ_NORMAL), now_ms);
+        }
+        cmdq_tick(&queue, now_ms);
+        cmdq_on_write_done(&queue, now_ms + 50);
+    }
+
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(1, log_count);
+    TEST_ASSERT_EQUAL_CHAR('W', log_levels[0]);
+    TEST_ASSERT_EQUAL_STRING("Bieżnia nie przyjęła prędkości 2.5 km/h", log_texts[0]);
+}
+
+// A repeat before the first timeout must not use up the retry
+static void test_speed_repeated_at_once_is_still_retried(void)
+{
+    cmdq_push(&queue, speed_command(9.0f, CMDQ_NORMAL), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_push(&queue, speed_command(9.0f, CMDQ_NORMAL), 1000);
+    cmdq_on_write_done(&queue, 1050);
+    cmdq_tick(&queue, 7000);
+
+    TEST_ASSERT_EQUAL_INT(3, write_count);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+}
+
+// A different speed is a new command with its own retry
+static void test_new_speed_after_retry_gets_own_retry(void)
+{
+    cmdq_push(&queue, speed_command(9.0f, CMDQ_NORMAL), 0);
+    cmdq_on_write_done(&queue, 50);
+    cmdq_tick(&queue, 6000);
+    cmdq_on_write_done(&queue, 6050);
+    cmdq_push(&queue, speed_command(9.5f, CMDQ_NORMAL), 10000);
+    cmdq_on_write_done(&queue, 10050);
+    cmdq_tick(&queue, 16000);
+
+    TEST_ASSERT_EQUAL_INT(4, write_count);
+    assert_speed_write(3, 9.5f);
+    TEST_ASSERT_EQUAL_INT(0, log_count);
+}
+
 static void test_newer_speed_replaces_waiting_normal(void)
 {
     cmdq_push(&queue, speed_command(5.0f, CMDQ_NORMAL), 0);
@@ -926,6 +972,9 @@ int main(void)
     RUN_TEST(test_safety_goes_before_waiting_normal);
     RUN_TEST(test_safety_retried_every_6s_until_confirmed);
     RUN_TEST(test_normal_retried_once_then_warns);
+    RUN_TEST(test_speed_repeated_every_10s_still_warns);
+    RUN_TEST(test_speed_repeated_at_once_is_still_retried);
+    RUN_TEST(test_new_speed_after_retry_gets_own_retry);
     RUN_TEST(test_newer_speed_replaces_waiting_normal);
     RUN_TEST(test_new_safety_replaces_waiting_safety);
     RUN_TEST(test_normal_rejected_while_safety_unconfirmed);

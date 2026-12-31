@@ -412,12 +412,17 @@ The web interface provides:
 ## Heart-rate regulation
 
 - **Starts from your speed** — when the belt starts, TreadLink keeps the
-  speed set on the console and regulates from there; it sends no speed
-  command at the start.
+  speed set on the console and regulates from there. The first correction
+  comes with the first heart-rate readings.
+- **Gets going quickly** — while the average heart rate is below the range,
+  a belt slower than 2.5 km/h goes to 2.5 km/h in one step. From there up to
+  5 km/h it speeds up by up to 0.5 km/h every 10 s. This also applies after a
+  slowdown. The maximum speed from the settings still holds.
 - **Pulls towards the middle of the range** — every 5 s TreadLink compares
   the average heart rate with the middle of the range (±2 bpm counts as on
-  target) and corrects the speed at most every 15 s: by 0.1 km/h while the
-  heart rate is inside the range, by up to 0.5 km/h outside it.
+  target). Apart from getting going, it corrects the speed at most every
+  15 s: by 0.1 km/h while the heart rate is inside the range, by up to
+  0.5 km/h outside it.
 - **Follows you** — a speed change on the console, or the return after a
   lost or too high heart rate, becomes the new starting point.
 - **Jumps on a step change** — when a step brings a new range, TreadLink

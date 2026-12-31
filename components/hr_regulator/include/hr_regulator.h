@@ -6,7 +6,9 @@
 // Heart rate -> treadmill speed regulator: incremental PI towards the middle of
 // the range, with a +-2 bpm zone around it counted as no error. Commands go at
 // most every 15 s and change speed by at most 0.1 km/h with the average heart
-// rate in range, 0.5 km/h outside it. All speeds in km/h.
+// rate in range, 0.5 km/h outside it. The ramp (average heart rate below the
+// range, speed below 5 km/h) has two exceptions: it speeds up every 10 s, and
+// from below 2.5 km/h it goes to 2.5 km/h in one step. All speeds in km/h.
 // No ESP-IDF dependency; the caller passes time in ms.
 
 #define HR_REG_SAMPLE_CAPACITY 64
@@ -19,9 +21,12 @@ typedef struct {
     float center_zone_bpm;          // 2: error within +-zone counts as 0
     float kp_kmh_per_bpm;           // proportional gain on the error change
     float ki_kmh_per_bpm_s;         // integral gain on error x time
-    uint32_t command_gap_ms;        // 15000: min time between commands
+    uint32_t command_gap_ms;        // 15000: min time between commands, except speeding up in the ramp
     float step_in_range_kmh;        // 0.1: max |command| with average HR in range
-    float step_out_of_range_kmh;    // 0.5: max |command| outside the range
+    float step_out_of_range_kmh;    // 0.5: max |command| outside the range, except the first ramp step
+    float ramp_first_kmh;           // 2.5: speed the ramp enters in one step
+    float ramp_end_kmh;             // 5.0: no ramp from this speed up
+    uint32_t ramp_gap_ms;           // 10000: min time before speeding up in the ramp
 } hr_reg_params_t;
 
 typedef struct { float dv_p_kmh; float dv_i_kmh; } hr_reg_cycle_t;
