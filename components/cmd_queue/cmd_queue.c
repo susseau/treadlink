@@ -1,4 +1,5 @@
 #include "cmd_queue.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -84,6 +85,24 @@ static void log_rejected_speed(const cmdq_t *q, float speed_kmh)
     q->io.log('W', text, q->io.ctx);
 }
 
+static bool is_same_speed(const cmdq_command_t *a, const cmdq_command_t *b)
+{
+    return a->kind == CMDQ_SET_SPEED && b->kind == CMDQ_SET_SPEED
+        && fabsf(a->speed_kmh - b->speed_kmh) < SPEED_MIN_DIFFERENCE_KMH;
+}
+
+// The regulator repeats a speed the treadmill ignores before its retry times out. Counting
+// attempts from zero each time would never reach the warning
+static uint8_t count_timed_out_attempts(const cmdq_t *q, const cmdq_command_t *cmd)
+{
+    if (q->speed_slot.waiting && is_same_speed(&q->speed_slot.cmd, cmd)) {
+        return q->speed_slot.attempts_made;
+    }
+    const cmdq_track_t *track = &q->main_track;
+    // The last attempt still has time to be confirmed
+    return track->tracking && is_same_speed(&track->tracked, cmd) ? track->tracked_attempts - 1 : 0;
+}
+
 void cmdq_push(cmdq_t *q, cmdq_command_t cmd, uint32_t now_ms)
 {
     if (cmd.kind == CMDQ_SET_SPEED && cmd.priority == CMDQ_NORMAL && is_safety_pending(q)) {
@@ -96,7 +115,7 @@ void cmdq_push(cmdq_t *q, cmdq_command_t cmd, uint32_t now_ms)
         q->other_slot.waiting = false;
         q->incline_track.tracking = false;
     } else {
-        fill_slot(normal_slot_of(q, cmd.kind), cmd, 0);
+        fill_slot(normal_slot_of(q, cmd.kind), cmd, count_timed_out_attempts(q, &cmd));
     }
     send_next(q, now_ms);
 }

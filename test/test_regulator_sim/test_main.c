@@ -15,6 +15,7 @@
 #define KA1_MEAN_FROM_S 960
 #define KA4_DURATION_S 600
 #define RAMP_SEED_COUNT 20
+#define SPEED_MIN_KMH 1.6f
 #define SLOWDOWN_AT_S 60
 #define SLOWDOWN_HR_BPM 165.0f  // above the 150 bpm limit of the workout, so the belt drops to the minimum
 
@@ -105,7 +106,7 @@ static void start_workout(measured_sim_t *measured, const scenario_t *scenario, 
         .step_count = 1,
     };
     workout_limits_t limits = {
-        .speed_max_kmh = 11.0f, .speed_min_kmh = 1.6f, .hr_max_bpm = scenario->hr_max_bpm,
+        .speed_max_kmh = 11.0f, .speed_min_kmh = SPEED_MIN_KMH, .hr_max_bpm = scenario->hr_max_bpm,
     };
     TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, workout_sim_start(&measured->sim, &plan, &limits));
     measured->metrics = init_metrics(scenario);
@@ -265,8 +266,8 @@ static void note_ramp_second(ramp_t *ramp, const workout_sim_t *sim)
 // down at the minimum: an earlier low reading would come from before the slowdown
 static void note_slowdown_second(ramp_t *ramp, const workout_sim_t *sim)
 {
-    if (runner_sim_speed_kmh(&sim->runner) <= 1.6f + FLOAT_TOLERANCE) ramp->belt_reached_min = true;
-    if (ramp->belt_reached_min && runner_sim_hr_bpm(&sim->runner) < 115) {
+    if (runner_sim_speed_kmh(&sim->runner) <= SPEED_MIN_KMH + FLOAT_TOLERANCE) ramp->belt_reached_min = true;
+    if (ramp->belt_reached_min && runner_sim_hr_bpm(&sim->runner) < RAMP_AFTER_SLOWDOWN_SCENARIO.hr_low) {
         ramp->started = true;
         ramp->started_at_s = sim->now_s;
     }
