@@ -36,16 +36,19 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
   Point from the web UI
 - **WiFi web UI** — responsive single-page interface for configuration and
   live data. The old panel stays at /; the tablet page is at /tablet.
-  During a workout it shows the live numbers. The page is designed for
-  1024 × 640 px and shrinks to fit a smaller browser window; a button in its
-  top bar turns the full screen on and off.
+  Before a workout it fetches today's workout from the Garmin service and starts
+  it; during the workout it shows the live numbers. Without a connected
+  treadmill, "Szukaj bieżni" (find the treadmill) connects the saved one or the
+  only one found; when it finds several, choose yours in the old panel. The page
+  is designed for 1024 × 640 px and shrinks to fit a smaller browser window;
+  a button in its top bar turns the full screen on and off.
   To change the tablet colors, edit components/web_server/web/tablet/theme.css.
   Each color has a light and a dark value.
 - **Speed unit support** — km/h and mph throughout
 - **Simulated data** — diagnostics mode to test Garmin integration without a treadmill
 - **Status LED** — blink patterns indicate connection state
 - **Persistent config** — NVS storage for treadmill address, WiFi
-  credentials, cadence settings
+  credentials, cadence settings, the address of the Garmin service
 
 ## Hardware
 
@@ -299,7 +302,8 @@ the service has no login.
 
 The first time, go in this order: deploy the service, add the proxy, sign in,
 and enter the service address, such as `https://garmin.example.com`, in the
-panel settings under "Adres usługi Garmin".
+panel settings under "Adres usługi Garmin". The address is saved on the device
+and works in every browser and on `/tablet`.
 
 Sign in on a computer with a web browser, Go, `jq` and ssh access to the NAS:
 
@@ -371,9 +375,9 @@ The web interface provides:
   "Pobierz z Garmina" in the same place fetches today's Garmin Coach run from
   the `garmin-sync` service and shows it in the preview without starting it.
   Enter the address of the service in the settings under "Adres usługi
-  Garmin"; it is saved at once, in this browser only and separately for each
-  address of the panel. A failed fetch clears the steps field, so an earlier
-  workout cannot be mistaken for today's:
+  Garmin"; it is saved at once on the device, so it works in every browser and
+  on `/tablet`. A failed fetch clears the steps field, so an earlier workout
+  cannot be mistaken for today's:
 
   | Message | What to do |
   | --- | --- |
@@ -520,8 +524,12 @@ tools/
 ├── headless_chrome.mjs  # Runs a page in a headless Chrome for the tests
 ├── mobile_chrome.mjs    # The same in a Chrome that acts like the one on a tablet
 ├── tablet_harness.mjs   # Opens the tablet page in Chrome with a substituted status
+├── tablet_harness_page.mjs # The part of the harness that runs in the browser
 ├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
 ├── tablet_workout.test.mjs # Tests of the workout screen
+├── tablet_before_workout.test.mjs # Tests of fetching and starting a workout
+├── tablet_plan.test.mjs # Tests of the plan: phases, limits, start, wait
+├── tablet_treadmill_search.test.mjs # Tests of finding and connecting the treadmill
 ├── tablet_fonts.test.mjs # Tests that the tablet fonts come from the device
 ├── tablet_colors.test.mjs # Fails when a tablet color is outside theme.css
 ├── cmake_reconfigure.py # Forces a CMake reconfigure after component CMake changes

@@ -1,5 +1,5 @@
 // Tests the conversion of a Garmin workout into device steps: the order of steps, repeat groups,
-// the last rest of a group, the device limits and the reason of every refusal.
+// the kind of a step, the last rest of a group, the device limits and the reason of every refusal.
 // Nothing to clean up: the server with the examples is closed by t.Cleanup.
 // Run: go -C garmin-sync test ./internal/workout
 package workout_test
@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -23,18 +24,16 @@ const (
 	accessToken = "access-1"
 	workoutUUID = "00000000-0000-4000-8000-000000000026"
 
-	tempoJSON = `[{"hr_low":115,"hr_high":138,"duration_s":600},{"repeat":2,"steps":[{"hr_low":138,"hr_high":148,"duration_s":480},{"hr_low":107,"hr_high":122,"duration_s":180}]},{"hr_low":138,"hr_high":148,"duration_s":480},{"hr_low":115,"hr_high":138,"duration_s":600}]`
+	tempoJSON = `[{"hr_low":115,"hr_high":138,"duration_s":600,"kind":"warmup"},{"repeat":2,"steps":[{"hr_low":138,"hr_high":148,"duration_s":480,"kind":"interval"},{"hr_low":107,"hr_high":122,"duration_s":180,"kind":"recovery"}]},{"hr_low":138,"hr_high":148,"duration_s":480,"kind":"interval"},{"hr_low":115,"hr_high":138,"duration_s":600,"kind":"cooldown"}]`
+)
 
-	step60JSON  = `{"hr_low":115,"hr_high":138,"duration_s":60}`
-	step120JSON = `{"hr_low":115,"hr_high":138,"duration_s":120}`
-	step180JSON = `{"hr_low":115,"hr_high":138,"duration_s":180}`
-	step480JSON = `{"hr_low":115,"hr_high":138,"duration_s":480}`
-	step600JSON = `{"hr_low":115,"hr_high":138,"duration_s":600}`
-
-	allRestsJSON = `[` + step600JSON +
-		`,{"repeat":3,"steps":[` + step480JSON + `,` + step180JSON + `]},` + step600JSON + `]`
-	lastRestSkippedJSON = `[` + step600JSON +
-		`,{"repeat":2,"steps":[` + step480JSON + `,` + step180JSON + `]},` + step480JSON + `,` + step600JSON + `]`
+var (
+	allRestsJSON = `[` + stepJSON("warmup", 600) +
+		`,{"repeat":3,"steps":[` + stepJSON("interval", 480) + `,` + stepJSON("recovery", 180) + `]},` +
+		stepJSON("cooldown", 600) + `]`
+	lastRestSkippedJSON = `[` + stepJSON("warmup", 600) +
+		`,{"repeat":2,"steps":[` + stepJSON("interval", 480) + `,` + stepJSON("recovery", 180) + `]},` +
+		stepJSON("interval", 480) + `,` + stepJSON("cooldown", 600) + `]`
 )
 
 // conversion is a workout the device can run and the JSON of its steps.
@@ -46,6 +45,7 @@ type conversion struct {
 func TestConvert(t *testing.T) {
 	t.Run("tempo from the spec", tempoFromTheSpec)
 	t.Run("base from the spec", baseFromTheSpec)
+	t.Run("unknown step type", unknownStepType)
 	t.Run("last rest stays", lastRestStays)
 	t.Run("last rest is skipped", lastRestIsSkipped)
 	t.Run("last rest of type rest", lastRestOfTypeRest)
@@ -67,7 +67,17 @@ func tempoFromTheSpec(t *testing.T) {
 }
 
 func baseFromTheSpec(t *testing.T) {
-	assertConverted(t, conversion{example(t, "base.json"), `[{"hr_low":115,"hr_high":138,"duration_s":2580}]`})
+	assertConverted(t, conversion{
+		example(t, "base.json"),
+		`[{"hr_low":115,"hr_high":138,"duration_s":2580,"kind":"interval"}]`,
+	})
+}
+
+func unknownStepType(t *testing.T) {
+	assertConverted(t, conversion{
+		workoutOf(timedStep("other", 480)),
+		`[{"hr_low":115,"hr_high":138,"duration_s":480}]`,
+	})
 }
 
 func lastRestStays(t *testing.T) {
@@ -101,7 +111,8 @@ func lastRestIsSkipped(t *testing.T) {
 func lastRestOfTypeRest(t *testing.T) {
 	assertConverted(t, conversion{
 		workoutLasting(1140, repeat(2, interval(480), rest(180))),
-		`[{"repeat":1,"steps":[` + step480JSON + `,` + step180JSON + `]},` + step480JSON + `]`,
+		`[{"repeat":1,"steps":[` + stepJSON("interval", 480) + `,` + stepJSON("rest", 180) + `]},` +
+			stepJSON("interval", 480) + `]`,
 	})
 }
 
@@ -109,11 +120,11 @@ func groupWithoutRestAtTheEnd(t *testing.T) {
 	runConversions(t, map[string]conversion{
 		"last step is an interval": {
 			workoutOf(repeat(2, interval(480), interval(180))),
-			`[{"repeat":2,"steps":[` + step480JSON + `,` + step180JSON + `]}]`,
+			`[{"repeat":2,"steps":[` + stepJSON("interval", 480) + `,` + stepJSON("interval", 180) + `]}]`,
 		},
 		"only a recovery": {
 			workoutOf(repeat(2, recovery(180))),
-			`[{"repeat":2,"steps":[` + step180JSON + `]}]`,
+			`[{"repeat":2,"steps":[` + stepJSON("recovery", 180) + `]}]`,
 		},
 	})
 }
@@ -121,8 +132,9 @@ func groupWithoutRestAtTheEnd(t *testing.T) {
 func restInTheMiddle(t *testing.T) {
 	assertConverted(t, conversion{
 		workoutLasting(1500, repeat(2, interval(480), recovery(60), interval(120), recovery(180))),
-		`[{"repeat":1,"steps":[` + step480JSON + `,` + step60JSON + `,` + step120JSON + `,` + step180JSON + `]},` +
-			step480JSON + `,` + step60JSON + `,` + step120JSON + `]`,
+		`[{"repeat":1,"steps":[` + stepJSON("interval", 480) + `,` + stepJSON("recovery", 60) + `,` +
+			stepJSON("interval", 120) + `,` + stepJSON("recovery", 180) + `]},` +
+			stepJSON("interval", 480) + `,` + stepJSON("recovery", 60) + `,` + stepJSON("interval", 120) + `]`,
 	})
 }
 
@@ -130,11 +142,11 @@ func singleRepetition(t *testing.T) {
 	runConversions(t, map[string]conversion{
 		"skipped rest leaves no group": {
 			workoutLasting(480, repeat(1, interval(480), recovery(180))),
-			`[` + step480JSON + `]`,
+			`[` + stepJSON("interval", 480) + `]`,
 		},
 		"flag false keeps the group": {
 			workoutLasting(480, withSkipLastRest(false, repeat(1, interval(480), recovery(180)))),
-			`[{"repeat":1,"steps":[` + step480JSON + `,` + step180JSON + `]}]`,
+			`[{"repeat":1,"steps":[` + stepJSON("interval", 480) + `,` + stepJSON("recovery", 180) + `]}]`,
 		},
 	})
 }
@@ -142,14 +154,14 @@ func singleRepetition(t *testing.T) {
 func rounding(t *testing.T) {
 	assertConverted(t, conversion{
 		workoutOf(withRange(114.5, 138.4, interval(479.6))),
-		`[` + step480JSON + `]`,
+		`[` + stepJSON("interval", 480) + `]`,
 	})
 }
 
 func zeroLowerBound(t *testing.T) {
 	assertConverted(t, conversion{
 		workoutOf(withRange(0, 100, interval(480))),
-		`[{"hr_low":0,"hr_high":100,"duration_s":480}]`,
+		`[{"hr_low":0,"hr_high":100,"duration_s":480,"kind":"interval"}]`,
 	})
 }
 
@@ -266,11 +278,12 @@ func skippedRestIsOutsideTheLimits(t *testing.T) {
 	runConversions(t, map[string]conversion{
 		"8400 s before the skip and 7200 s after": {
 			workoutOf(repeat(2, interval(3000), recovery(1200))),
-			`[{"repeat":1,"steps":[{"hr_low":115,"hr_high":138,"duration_s":3000},{"hr_low":115,"hr_high":138,"duration_s":1200}]},{"hr_low":115,"hr_high":138,"duration_s":3000}]`,
+			`[{"repeat":1,"steps":[` + stepJSON("interval", 3000) + `,` + stepJSON("recovery", 1200) + `]},` +
+				stepJSON("interval", 3000) + `]`,
 		},
 		"65 steps before the skip and 64 after": {
 			workoutOf(steps...),
-			`[` + strings.Repeat(step60JSON+`,`, 63) + step60JSON + `]`,
+			`[` + strings.Repeat(stepJSON("interval", 60)+`,`, 63) + stepJSON("interval", 60) + `]`,
 		},
 	})
 }
@@ -327,6 +340,11 @@ func assertRefused(t *testing.T, source garmin.Workout, reason string) {
 	if refusal.Reason != reason {
 		t.Errorf("reason = %s, want %s", refusal.Reason, reason)
 	}
+}
+
+// stepJSON is the expected JSON of a step built by timedStep.
+func stepJSON(kind string, seconds int) string {
+	return fmt.Sprintf(`{"hr_low":115,"hr_high":138,"duration_s":%d,"kind":%q}`, seconds, kind)
 }
 
 func workoutOf(steps ...garmin.Step) garmin.Workout {

@@ -1,27 +1,48 @@
 async function loadConfig() {
   try {
-    const r = await fetch('/api/config');
-    if (!r.ok) return;
-    const c = await r.json();
-    $('cfg-factor').value = c.cadence_factor;
-    $('cfg-offset').value = c.cadence_offset;
-    $('cfg-speed-max').value = c.speed_max_kmh.toFixed(1);
-    $('cfg-speed-min').value = c.speed_min_kmh.toFixed(1);
-    $('cfg-hr-max').value = c.hr_max_bpm;
-    $('cfg-wifi-mode').value = c.wifi_mode;
-    $('cfg-ssid').value = c.wifi_ssid || '';
-    $('cfg-pass').value = '';
-    $('cfg-ota-token').value = '';
-    $('cfg-ota-current').value = '';
-    $('cfg-ota-disable').checked = false;
-    $('ota-current-fields').style.display = c.ota_token_set ? '' : 'none';
-    $('cfg-ota-token').placeholder = c.ota_token_set
-      ? 'Nowy token OTA — puste pole zachowa obecny'
-      : 'Token OTA nieustawiony — OTA wyłączone';
-    $('cfg-mph').checked = c.speed_is_mph;
-    $('cfg-auto').checked = c.auto_connect;
-    toggleStaFields();
-  } catch(e) {}
+    const config = await fetchConfig();
+    showConfig(config);
+    // Only on the page load: a later refresh must not undo the section folded or opened by hand
+    $('wk-steps-details').open = config.garmin_url !== '';
+  } catch(e) {
+    console.warn('Settings not read', e);
+  }
+}
+
+async function refreshConfig() {
+  try {
+    showConfig(await fetchConfig());
+  } catch(e) {
+    console.warn('Settings not read', e);
+  }
+}
+
+async function fetchConfig() {
+  const r = await fetch('/api/config');
+  if (!r.ok) throw new Error('GET /api/config answered ' + r.status);
+  return r.json();
+}
+
+function showConfig(c) {
+  $('cfg-factor').value = c.cadence_factor;
+  $('cfg-offset').value = c.cadence_offset;
+  $('cfg-speed-max').value = c.speed_max_kmh.toFixed(1);
+  $('cfg-speed-min').value = c.speed_min_kmh.toFixed(1);
+  $('cfg-hr-max').value = c.hr_max_bpm;
+  $('cfg-wifi-mode').value = c.wifi_mode;
+  $('cfg-ssid').value = c.wifi_ssid || '';
+  $('cfg-pass').value = '';
+  $('cfg-ota-token').value = '';
+  $('cfg-ota-current').value = '';
+  $('cfg-ota-disable').checked = false;
+  $('ota-current-fields').style.display = c.ota_token_set ? '' : 'none';
+  $('cfg-ota-token').placeholder = c.ota_token_set
+    ? 'Nowy token OTA — puste pole zachowa obecny'
+    : 'Token OTA nieustawiony — OTA wyłączone';
+  $('cfg-mph').checked = c.speed_is_mph;
+  $('cfg-auto').checked = c.auto_connect;
+  $('cfg-garmin-url').value = c.garmin_url;
+  toggleStaFields();
 }
 
 async function saveConfig() {
@@ -60,7 +81,7 @@ async function saveConfig() {
       showToast('Zły obecny token OTA', false);
     } else {
       showToast(r.ok ? 'Settings saved' : 'Save failed', r.ok);
-      if (r.ok) loadConfig();
+      if (r.ok) refreshConfig();
     }
   } catch(e) { showToast('Save failed', false); }
 }

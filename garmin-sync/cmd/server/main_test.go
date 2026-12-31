@@ -50,7 +50,7 @@ const (
 		"expires_at": "2099-01-01T00:00:00Z",
 		"refreshed_at": "2026-12-23T09:30:00Z"
 	}`
-	baseWorkoutJSON = `{"name":"Baza","date":"2026-12-23","steps":[{"hr_low":115,"hr_high":138,"duration_s":2580}]}`
+	baseWorkoutJSON = `{"name":"Baza","date":"2026-12-23","steps":[{"hr_low":115,"hr_high":138,"duration_s":2580,"kind":"interval"}]}`
 )
 
 func TestServer(t *testing.T) {

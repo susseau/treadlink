@@ -42,8 +42,8 @@ cJSON *api_json_control_status(bool has_control, bool connected);
 cJSON *api_json_workout(const workout_status_t *status, uint64_t workout_id, unsigned trace_rows);
 // Takes ownership of workout (attached under "workout"); NULL workout or OOM -> NULL
 cJSON *api_json_status(const api_status_t *status, cJSON *workout);
-// Panel settings; never contains wifi_pass; NULL when out of memory
-cJSON *api_json_config(const treadlink_config_t *config, bool ota_token_set);
+// Panel settings; never contains wifi_pass; garmin_url "" = no address; NULL when out of memory
+cJSON *api_json_config(const treadlink_config_t *config, bool ota_token_set, const char *garmin_url);
 // Fills update from the POST /api/config body; false when a limit is malformed
 // (speed_* not a number, hr_max_bpm not an integer) -> invalid_limits
 bool api_json_config_update(const cJSON *json, settings_update_t *update);

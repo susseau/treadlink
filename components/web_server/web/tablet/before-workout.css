@@ -1,0 +1,234 @@
+/* The rest of #app under the 56 px header; its parts are placed against it */
+.before-workout {
+  position: relative;
+  width: 1024px;
+  height: 584px;
+}
+
+.message-title,
+.message-detail {
+  position: absolute;
+  left: 112px;
+  width: 800px;
+  margin: 0;
+  text-align: center;
+}
+
+.message-title {
+  top: 164px;
+  color: var(--ink);
+  font-size: 64px;
+  font-weight: 600;
+}
+
+.message-detail {
+  top: 252px;
+  color: var(--muted);
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.plan-name {
+  position: absolute;
+  top: 36px;
+  left: 32px;
+  max-width: 744px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 56px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-duration {
+  position: absolute;
+  top: 32px;
+  right: 32px;
+  color: var(--ink);
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 68px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-source {
+  position: absolute;
+  top: 110px;
+  left: 32px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 26px;
+}
+
+/* The padding makes the place to touch 48 px high and leaves the text where .plan-source has it */
+.plan-refresh {
+  top: 99px;
+  padding: 11px 0;
+  border: 0;
+  /* Safari rounds buttons by default */
+  border-radius: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.plan-refresh:disabled {
+  cursor: default;
+}
+
+.plan-phases {
+  position: absolute;
+  /* Under it are the lengths of the phases, the button and the limits */
+  bottom: 240px;
+  left: 32px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Exactly the block; the numbers are placed over and under it */
+.plan-phase {
+  position: relative;
+  flex: none;
+}
+
+.phase-block {
+  box-sizing: border-box;
+  height: 76px;
+  padding-top: 26px;
+  background: var(--target);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+}
+
+.phase-block-run {
+  height: 150px;
+  padding-top: 16px;
+  background: var(--targetInk);
+  color: var(--bg);
+}
+
+.phase-number {
+  position: absolute;
+  left: 50%;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 28px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.phase-range {
+  bottom: calc(100% + 6px);
+  color: var(--targetInk);
+}
+
+.phase-length {
+  top: calc(100% + 8px);
+  color: var(--ink);
+}
+
+.before-workout .corner-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.before-workout-locked .corner-value {
+  color: var(--muted);
+}
+
+.plan-problem,
+.belt-instruction,
+.belt-explanation {
+  position: absolute;
+  left: 212px;
+  width: 600px;
+  margin: 0;
+  text-align: center;
+}
+
+/* Two lines reach just above the button */
+.plan-problem {
+  top: 392px;
+  color: var(--warn);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 34px;
+}
+
+.belt-instruction {
+  top: 392px;
+  color: var(--ink);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.belt-explanation {
+  top: 438px;
+  color: var(--muted);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.main-button {
+  position: absolute;
+  top: 472px;
+  left: 212px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 600px;
+  height: 96px;
+  padding: 0;
+  border: 0;
+  /* Safari rounds buttons by default */
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--bg);
+  font-family: inherit;
+  font-size: 30px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.main-button-start {
+  background: var(--targetInk);
+}
+
+/* Two buttons side by side in the place of one */
+.main-button-search,
+.main-button-locked {
+  width: 294px;
+}
+
+.main-button-locked {
+  left: 518px;
+}
+
+.main-button-cancel {
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.main-button:disabled {
+  border: 2px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  cursor: default;
+}

@@ -67,6 +67,13 @@ typedef enum {
 config_model_ota_token_change_t config_model_ota_token_change(const char *stored, const char *current,
                                                               const char *posted, bool disable);
 
+#define GARMIN_URL_MAX_LEN 128
+
+// "" (no address) or http:// or https:// with at least one character after it: up to
+// GARMIN_URL_MAX_LEN printable ASCII characters without spaces, '?' and '#', because the pages
+// append the path of the workout. The panel checks the host and the port.
+bool config_model_garmin_url_valid(const char *url);
+
 #define CONFIG_MAC_TEXT_SIZE 18
 
 // "AA:BB:CC:DD:EE:FF" -> addr in NimBLE order (addr[0] = last byte).

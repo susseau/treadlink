@@ -96,7 +96,18 @@ func readStep(source garmin.Step) (timedStep, error) {
 		hrHigh:    int(high),
 		durationS: math.Round(*source.EndValue),
 		isRest:    source.StepType == "recovery" || source.StepType == "rest",
+		kind:      readKind(source.StepType),
 	}, nil
+}
+
+// readKind is empty for a type outside the contract with the panel, so the step has no kind.
+func readKind(stepType string) string {
+	switch stepType {
+	case "warmup", "interval", "recovery", "rest", "cooldown":
+		return stepType
+	default:
+		return ""
+	}
 }
 
 // withoutSkippedRests drops the last rest of a group when Garmin says so. Without the flag, the
@@ -140,7 +151,12 @@ func itemsOf(blocks []block) []Item {
 	for _, b := range blocks {
 		steps := make([]Step, 0, len(b.steps))
 		for _, step := range b.steps {
-			steps = append(steps, Step{HRLow: step.hrLow, HRHigh: step.hrHigh, DurationS: int(step.durationS)})
+			steps = append(steps, Step{
+				HRLow:     step.hrLow,
+				HRHigh:    step.hrHigh,
+				DurationS: int(step.durationS),
+				Kind:      step.kind,
+			})
 		}
 		if b.repeat > 0 {
 			items = append(items, Item{Repeat: b.repeat, Steps: steps})

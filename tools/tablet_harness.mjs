@@ -1,5 +1,6 @@
 // Opens the tablet page from components/web_server/web/tablet in a headless Chrome with a substituted
-// /api/status, /api/workout/stop, clock, tab visibility and full screen, and runs a test scenario on it.
+// device API, Garmin service, clock, tab visibility and full screen, and runs a test scenario on it.
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -9,11 +10,53 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dumpDom } from './headless_chrome.mjs';
 import { withMobilePage } from './mobile_chrome.mjs';
+import {
+  createEndpoints,
+  delayedAnswer,
+  findEndpoint,
+  nextLoad,
+  playScenario,
+  publishRequests,
+  recordErrors,
+  scenarioInterface,
+  scenarioResult,
+  settleWith,
+  substituteClock,
+  substituteFetch,
+  substituteFullScreen,
+  substituteVisibility,
+  todayWorkoutUrls,
+  wait,
+} from './tablet_harness_page.mjs';
+
+// Helpers for pageSetup. findButton and readButtons need visibleInMain and shownText, visibleInMain needs
+// isVisible, and the installer installButtonControls needs findButton and boxOf.
+export {
+  boxOf,
+  findButton,
+  installButtonControls,
+  isVisible,
+  readButtons,
+  shownText,
+  visibleInMain,
+} from './tablet_harness_page.mjs';
 
 const TOOLS_DIR = fileURLToPath(new URL('.', import.meta.url));
 const WEB_DIR = fileURLToPath(new URL('../components/web_server/web', import.meta.url));
 const TABLET_DIR = path.join(WEB_DIR, 'tablet');
 const VIRTUAL_TIME_MS = 30_000;
+
+const DEFAULT_REPLIES = {
+  stopReplies: [{}],
+  configReplies: [
+    { garmin_url: 'http://garmin.test', hr_max_bpm: 175, speed_max_kmh: 11, treadmill_addr: '' },
+  ],
+  todayReplies: [{}],
+  startReplies: [{}],
+  scanReplies: [{}],
+  scanResultsReplies: [[]],
+  connectReplies: [{}],
+};
 
 const BUNDLE_PROGRAM = `
 import sys
@@ -28,22 +71,26 @@ const tabletScript = execFileSync('python3', ['-c', BUNDLE_PROGRAM, TOOLS_DIR, T
 
 // Runs runScenario(page) in the browser and returns its result, which must fit in JSON.
 // replies are the next answers of /api/status and the last one repeats: a status object, 'error',
-// 'offline', 'not-json' or 'hang'. stopReplies are the same for /api/workout/stop. beforeLoad runs in
-// the page before its scripts, on every load. windowSize is the size at the start, without the bars of
-// the browser. fullScreen is the answer to a request for it: 'allowed', 'rejected' or 'unavailable'.
+// 'offline', 'not-json', 'hang' or a refusal(). The same go for /api/workout/stop in stopReplies,
+// /api/config in configReplies, /api/workout/start in startReplies, /api/scan in scanReplies,
+// /api/scan/results in scanResultsReplies, /api/connect in connectReplies and /api/workout/today of the
+// Garmin service in todayReplies. beforeLoad runs in the page before its scripts, on every load. windowSize is
+// the size at the start, without the bars of the browser. fullScreen is the answer to a request for it:
+// 'allowed', 'rejected' or 'unavailable'.
 export async function withTabletPage(
   {
-    replies,
-    stopReplies = [{}],
     beforeLoad = () => {},
     missingFiles = [],
     prefersDark = false,
     windowSize = { width: 1024, height: 640 },
     fullScreen = 'allowed',
+    ...replies
   },
   runScenario,
 ) {
-  const files = servedFiles({ replies, stopReplies, beforeLoad, windowSize, fullScreen, runScenario });
+  const files = servedFiles({
+    ...DEFAULT_REPLIES, ...replies, beforeLoad, windowSize, fullScreen, runScenario,
+  });
   missingFiles.forEach((file) => files.delete(`/${file}`));
   return withServer(files, async (address, userDataDir) => {
     const options = { virtualTimeMs: VIRTUAL_TIME_MS, prefersDark };
@@ -54,7 +101,7 @@ export async function withTabletPage(
 // Runs runSteps(page) of mobile_chrome.mjs on the tablet page with the same reply to each status request
 export function withMobileTabletPage({ status, windowSize }, runSteps) {
   const files = servedFiles({
-    replies: [status], stopReplies: [{}], beforeLoad: () => {}, windowSize, fullScreen: 'allowed',
+    ...DEFAULT_REPLIES, replies: [status], beforeLoad: () => {}, windowSize, fullScreen: 'allowed',
   });
   return withServer(files, (address, userDataDir) =>
     withMobilePage({ url: `${address}/tablet`, userDataDir, windowSize }, runSteps));
@@ -73,6 +120,11 @@ async function withServer(files, usePage) {
   }
 }
 
+// An answer with a 4xx or 5xx status and a JSON body, for any list of replies
+export function refusal(status, body) {
+  return { refusal: { status, body } };
+}
+
 // Builds beforeLoad, which goes into the page as source code, so its functions are joined as text.
 // The installers run in the given order and can call the helpers by name.
 export function pageSetup(helpers, installers) {
@@ -80,16 +132,34 @@ export function pageSetup(helpers, installers) {
   return `() => { ${[...helpers, ...calls].join('\n')} }`;
 }
 
+// Compares only the expected sides, to within 1 px
+export function assertBox(box, expected, label) {
+  for (const [side, value] of Object.entries(expected)) {
+    const isClose = Math.abs(box[side] - value) <= 1;
+    assert.ok(isClose, `${label}: ${side} is ${box[side]} px instead of ${value} px`);
+  }
+}
+
+// screen.buttons come from readButtons
+export function assertButton(screen, expected) {
+  const button = screen.buttons.find(({ label }) => label === expected.label);
+  assert.deepEqual(button, expected, `buttons: ${JSON.stringify(screen.buttons)}`);
+}
+
 function servedFiles({ windowSize, runScenario, ...pageOptions }) {
   return new Map([
     ['/scenario', { type: 'text/html', content: scenarioPage(windowSize, runScenario) }],
     ['/tablet', { type: 'text/html', content: tabletPage(pageOptions) }],
-    ['/theme.css', { type: 'text/css', content: readFile(TABLET_DIR, 'theme.css') }],
-    ['/tablet.css', { type: 'text/css', content: readFile(TABLET_DIR, 'tablet.css') }],
     ['/tablet.js', { type: 'text/javascript', content: tabletScript }],
     ['/favicon.svg', { type: 'image/svg+xml', content: readFile(WEB_DIR, 'favicon.svg') }],
+    ...styleFiles(),
     ...fontFiles(),
   ]);
+}
+
+function styleFiles() {
+  return fs.readdirSync(TABLET_DIR).filter((name) => name.endsWith('.css')).map((name) =>
+    [`/${name}`, { type: 'text/css', content: readFile(TABLET_DIR, name) }]);
 }
 
 function fontFiles() {
@@ -126,12 +196,17 @@ function readResult(dom) {
   return result.value;
 }
 
-function tabletPage({ replies, stopReplies, beforeLoad, fullScreen }) {
+function tabletPage({ beforeLoad, fullScreen, ...replies }) {
   const page = readFile(TABLET_DIR, 'tablet.html');
   if (!page.includes('<head>')) throw new Error('tablet.html has no <head> for the test script');
-  const input = JSON.stringify({ replies, stopReplies }).replaceAll('<', '\\u003c');
+  const input = JSON.stringify(replies).replaceAll('<', '\\u003c');
   const substitutes = [
     substituteFetch,
+    createEndpoints,
+    todayWorkoutUrls,
+    publishRequests,
+    findEndpoint,
+    delayedAnswer,
     settleWith,
     substituteClock,
     substituteVisibility,
@@ -159,165 +234,4 @@ function scenarioPage({ width, height }, runScenario) {
 <script type="application/json" id="result"></script>
 <script>${[playScenario, scenarioResult, scenarioInterface, nextLoad, wait].join('\n')}
 playScenario(${runScenario});</script>`;
-}
-
-// The functions from here to recordErrors run in the tablet page before its scripts, so they can use
-// only each other, their arguments and the browser. Each adds its part to window.harness.
-
-// fetch is replaced here and not on the server, because Chrome's virtual time stops during a request
-function substituteFetch({ replies, stopReplies }) {
-  const REPLY_DELAY_MS = 20;
-  // performance.now() is off by a random 0.1 ms, so a pause of exactly 1000 ms could read as 999.9.
-  // The browser's own Date also keeps running when a scenario stops the page's clock.
-  const BrowserDate = Date;
-  const endpoints = {
-    'GET /api/status': { replies, requests: [] },
-    'POST /api/workout/stop': { replies: stopReplies, requests: [] },
-  };
-  window.harness.requests = endpoints['GET /api/status'].requests;
-  window.harness.stopRequests = endpoints['POST /api/workout/stop'].requests;
-
-  window.fetch = (url, { method = 'GET', signal } = {}) => {
-    const endpoint = endpoints[`${method} ${new URL(url, location.href).pathname}`];
-    if (!endpoint) throw new Error(`The test has no answer for ${method} ${url}`);
-
-    const { requests } = endpoint;
-    const reply = endpoint.replies[Math.min(requests.length, endpoint.replies.length - 1)];
-    const request = { startedAt: BrowserDate.now() };
-    requests.push(request);
-    return new Promise((resolve, reject) => {
-      const answer = setTimeout(() => {
-        if (reply === 'hang') return;
-        request.endedAt = BrowserDate.now();
-        settleWith(reply, resolve, reject);
-      }, REPLY_DELAY_MS);
-      signal?.addEventListener('abort', () => {
-        if (request.endedAt !== undefined) return;
-        clearTimeout(answer);
-        request.endedAt = BrowserDate.now();
-        reject(signal.reason);
-      });
-    });
-  };
-}
-
-function settleWith(reply, resolve, reject) {
-  if (reply === 'offline') reject(new TypeError('Failed to fetch'));
-  else if (reply === 'error') resolve(new Response('', { status: 500 }));
-  else if (reply === 'not-json') resolve(new Response('<html>'));
-  else resolve(Response.json(reply));
-}
-
-function substituteClock() {
-  const BrowserDate = Date;
-  let stoppedTime;
-
-  window.Date = class extends BrowserDate {
-    constructor(...values) {
-      super(...(values.length === 0 ? [window.Date.now()] : values));
-    }
-
-    static now() {
-      return stoppedTime ?? BrowserDate.now();
-    }
-  };
-  window.harness.setClock = (time) => {
-    const [hours, minutes] = time.split(':').map(Number);
-    stoppedTime = new BrowserDate().setHours(hours, minutes, 0, 0);
-  };
-}
-
-function substituteVisibility() {
-  let isHidden = false;
-
-  Object.defineProperty(document, 'hidden', { get: () => isHidden });
-  Object.defineProperty(document, 'visibilityState', { get: () => (isHidden ? 'hidden' : 'visible') });
-  window.harness.setHidden = (hidden) => {
-    isHidden = hidden;
-    document.dispatchEvent(new Event('visibilitychange'));
-  };
-}
-
-// The browser gives the full screen only after a real touch, which a scenario cannot make
-function substituteFullScreen(answer) {
-  let fullScreenElement = null;
-
-  Object.defineProperty(document, 'fullscreenEnabled', { get: () => answer !== 'unavailable' });
-  Object.defineProperty(document, 'fullscreenElement', { get: () => fullScreenElement });
-  Element.prototype.requestFullscreen = async function requestFullscreen() {
-    if (answer !== 'allowed') throw new TypeError('The test rejects the full screen');
-    changeTo(this);
-  };
-  document.exitFullscreen = async () => changeTo(null);
-  window.harness.leaveFullScreen = () => changeTo(null);
-
-  function changeTo(element) {
-    fullScreenElement = element;
-    document.dispatchEvent(new Event('fullscreenchange'));
-  }
-}
-
-function recordErrors() {
-  const errors = [];
-  window.harness.errors = errors;
-  console.error = (...values) => errors.push(values.map(String).join(' '));
-}
-
-// The functions from here on run in the page around the tablet page, so they can use only each other,
-// their arguments and the browser
-
-async function playScenario(runScenario) {
-  const frame = document.querySelector('iframe');
-  await nextLoad(frame);
-  const result = await scenarioResult(runScenario, scenarioInterface(frame));
-  document.getElementById('result').textContent = result.replaceAll('<', '\\u003c');
-  // Chrome would otherwise keep the page polling until the virtual time runs out
-  frame.remove();
-}
-
-// Returns JSON, so that a result that does not fit in JSON is reported like any other scenario error
-async function scenarioResult(runScenario, page) {
-  try {
-    return JSON.stringify({ value: await runScenario(page) });
-  } catch (error) {
-    return JSON.stringify({ error: String(error?.stack ?? error) });
-  }
-}
-
-function scenarioInterface(frame) {
-  // Longer than drawing a reply takes, shorter than the pause before the next request
-  const DRAWING_MS = 100;
-  return {
-    get window() { return frame.contentWindow; },
-    get requests() { return frame.contentWindow.harness.requests; },
-    get stopRequests() { return frame.contentWindow.harness.stopRequests; },
-    get errors() { return frame.contentWindow.harness.errors; },
-    setClock: (time) => frame.contentWindow.harness.setClock(time),
-    setHidden: (hidden) => frame.contentWindow.harness.setHidden(hidden),
-    leaveFullScreen: () => frame.contentWindow.harness.leaveFullScreen(),
-    wait,
-    resize(width, height) {
-      frame.style.width = `${width}px`;
-      frame.style.height = `${height}px`;
-      // The browser sends it with the next drawn frame, which Chrome's virtual time can skip
-      frame.contentWindow.dispatchEvent(new Event('resize'));
-    },
-    async reply(number) {
-      while (frame.contentWindow.harness.requests[number - 1]?.endedAt === undefined) await wait(10);
-      await wait(DRAWING_MS);
-    },
-    async reload() {
-      const loaded = nextLoad(frame);
-      frame.contentWindow.location.reload();
-      await loaded;
-    },
-  };
-}
-
-function nextLoad(frame) {
-  return new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
-}
-
-function wait(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }

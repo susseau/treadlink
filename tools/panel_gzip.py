@@ -25,6 +25,7 @@ panel_files = [
     (os.path.join(tablet_dir, "tablet.html"), os.path.join(panel_build_dir, "tablet.html.gz")),
     (os.path.join(tablet_dir, "theme.css"), os.path.join(panel_build_dir, "theme.css.gz")),
     (os.path.join(tablet_dir, "tablet.css"), os.path.join(panel_build_dir, "tablet.css.gz")),
+    (os.path.join(tablet_dir, "before-workout.css"), os.path.join(panel_build_dir, "before-workout.css.gz")),
     (tablet_js, os.path.join(panel_build_dir, "tablet.js.gz")),
 ]
 

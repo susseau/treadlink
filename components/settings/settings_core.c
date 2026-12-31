@@ -15,23 +15,24 @@ static void load_config(settings_core_t *core)
     config_model_from_blob(blob, len, &core->config);
 }
 
-static void load_ota_token(settings_core_t *core)
+// A missing or unreadable value gives ""
+static void load_text(const settings_io_t *io, const char *key, char *text, size_t size)
 {
-    memset(core->ota_token, 0, sizeof(core->ota_token));
+    memset(text, 0, size);
     size_t len = 0;
-    if (core->io.blob_get(core->io.ctx, SETTINGS_KEY_OTA_TOKEN, core->ota_token,
-                          sizeof(core->ota_token), &len) != SETTINGS_IO_OK) {
-        core->ota_token[0] = '\0';
+    if (io->blob_get(io->ctx, key, text, size, &len) != SETTINGS_IO_OK) {
+        text[0] = '\0';
     }
     // A stored value without its terminator must not run past the buffer
-    core->ota_token[sizeof(core->ota_token) - 1] = '\0';
+    text[size - 1] = '\0';
 }
 
 void settings_core_load(settings_core_t *core, const settings_io_t *io)
 {
     core->io = *io;
     load_config(core);
-    load_ota_token(core);
+    load_text(io, SETTINGS_KEY_OTA_TOKEN, core->ota_token, sizeof(core->ota_token));
+    load_text(io, SETTINGS_KEY_GARMIN_URL, core->garmin_url, sizeof(core->garmin_url));
 }
 
 bool settings_core_ota_enabled(const settings_core_t *core)
@@ -162,7 +163,7 @@ static settings_status_t token_change_status(config_model_ota_token_change_t cha
 }
 
 static bool save_config_blob(settings_core_t *core, const treadlink_config_t *config);
-static bool save_token(settings_core_t *core, const char *token);
+static bool save_text(settings_core_t *core, const char *key, const char *text);
 static bool is_wifi_changed(const treadlink_config_t *stored, const treadlink_config_t *config);
 
 static settings_result_t save_update(settings_core_t *core, const treadlink_config_t *config,
@@ -172,7 +173,7 @@ static settings_result_t save_update(settings_core_t *core, const treadlink_conf
     if (!save_config_blob(core, config)) {
         return result;
     }
-    if (token->changed && !save_token(core, token->value)) {
+    if (token->changed && !save_text(core, SETTINGS_KEY_OTA_TOKEN, token->value)) {
         // The old blob goes back so the stored config and token stay the pair kept in RAM
         result.restore_failed = !save_config_blob(core, &core->config);
         return result;
@@ -192,9 +193,9 @@ static bool save_config_blob(settings_core_t *core, const treadlink_config_t *co
     return core->io.blob_set(core->io.ctx, SETTINGS_KEY_CONFIG, config, sizeof(*config)) == SETTINGS_IO_OK;
 }
 
-static bool save_token(settings_core_t *core, const char *token)
+static bool save_text(settings_core_t *core, const char *key, const char *text)
 {
-    return core->io.blob_set(core->io.ctx, SETTINGS_KEY_OTA_TOKEN, token, strlen(token) + 1) == SETTINGS_IO_OK;
+    return core->io.blob_set(core->io.ctx, key, text, strlen(text) + 1) == SETTINGS_IO_OK;
 }
 
 static bool is_wifi_changed(const treadlink_config_t *stored, const treadlink_config_t *config)
@@ -215,6 +216,18 @@ settings_status_t settings_core_save_treadmill(settings_core_t *core, const sett
         return SETTINGS_SAVE_FAILED;
     }
     core->config = config;
+    return SETTINGS_OK;
+}
+
+settings_status_t settings_core_save_garmin_url(settings_core_t *core, const char *url)
+{
+    if (!config_model_garmin_url_valid(url)) {
+        return SETTINGS_INVALID_SETTINGS;
+    }
+    if (!save_text(core, SETTINGS_KEY_GARMIN_URL, url)) {
+        return SETTINGS_SAVE_FAILED;
+    }
+    snprintf(core->garmin_url, sizeof(core->garmin_url), "%s", url);
     return SETTINGS_OK;
 }
 

@@ -1,9 +1,11 @@
+// Loading, merging and saving the settings on an in-memory store; setUp resets it, nothing else to clean up.
+// Run: pio test -e native -f test_settings
 #include <string.h>
 #include <unity.h>
 #include "settings_core.h"
 
 #define FLOAT_TOLERANCE 0.001f
-#define FAKE_ENTRY_COUNT 2
+#define FAKE_ENTRY_COUNT 3
 #define FAKE_VALUE_MAX 600
 #define FAKE_WRITE_MAX 8
 #define FAKE_FAILURE_MAX 2
@@ -665,6 +667,67 @@ static void test_load_unknown_wifi_mode_still_allows_other_changes(void)
     TEST_ASSERT_TRUE(reload_from_store().config.auto_connect);
 }
 
+static void test_garmin_url_survives_reload(void)
+{
+    treadlink_config_t config = sta_config();
+    store_put(SETTINGS_KEY_CONFIG, &config, sizeof(config));
+    store_put_token("secret-token");
+    load_core();
+    settings_core_t before = s_core;
+
+    settings_status_t status = settings_core_save_garmin_url(&s_core, "https://garmin.example.com");
+
+    TEST_ASSERT_EQUAL_INT(SETTINGS_OK, status);
+    TEST_ASSERT_EQUAL_STRING("https://garmin.example.com", s_core.garmin_url);
+    assert_ram_unchanged(&before);
+    settings_core_t reloaded = reload_from_store();
+    TEST_ASSERT_EQUAL_STRING("https://garmin.example.com", reloaded.garmin_url);
+    TEST_ASSERT_EQUAL_MEMORY(&before.config, &reloaded.config, sizeof(before.config));
+    TEST_ASSERT_EQUAL_STRING("secret-token", reloaded.ota_token);
+}
+
+static void test_missing_garmin_url_is_empty(void)
+{
+    load_default_config();
+
+    TEST_ASSERT_EQUAL_STRING("", s_core.garmin_url);
+}
+
+static void test_empty_garmin_url_clears_the_address(void)
+{
+    load_default_config();
+    TEST_ASSERT_EQUAL_INT(SETTINGS_OK, settings_core_save_garmin_url(&s_core, "https://garmin.example.com"));
+
+    settings_status_t status = settings_core_save_garmin_url(&s_core, "");
+
+    TEST_ASSERT_EQUAL_INT(SETTINGS_OK, status);
+    TEST_ASSERT_EQUAL_STRING("", s_core.garmin_url);
+    TEST_ASSERT_EQUAL_STRING("", reload_from_store().garmin_url);
+}
+
+static void test_failed_garmin_url_save_keeps_the_old_one(void)
+{
+    load_default_config();
+    TEST_ASSERT_EQUAL_INT(SETTINGS_OK, settings_core_save_garmin_url(&s_core, "https://garmin.example.com"));
+    fail_write(SETTINGS_KEY_GARMIN_URL, 2);
+
+    settings_status_t status = settings_core_save_garmin_url(&s_core, "http://192.168.1.10:8080");
+
+    TEST_ASSERT_EQUAL_INT(SETTINGS_SAVE_FAILED, status);
+    TEST_ASSERT_EQUAL_STRING("https://garmin.example.com", s_core.garmin_url);
+}
+
+static void test_invalid_garmin_url_is_not_saved(void)
+{
+    load_default_config();
+
+    settings_status_t status = settings_core_save_garmin_url(&s_core, "ftp://a");
+
+    TEST_ASSERT_EQUAL_INT(SETTINGS_INVALID_SETTINGS, status);
+    TEST_ASSERT_EQUAL_size_t(0, s_store.write_count);
+    TEST_ASSERT_EQUAL_STRING("", s_core.garmin_url);
+}
+
 static int s_first_calls;
 static int s_second_calls;
 static treadlink_config_t s_notified_config;
@@ -771,6 +834,11 @@ int main(void)
     RUN_TEST(test_save_treadmill_failure_keeps_ram);
     RUN_TEST(test_save_treadmill_truncates_long_name);
     RUN_TEST(test_load_unknown_wifi_mode_still_allows_other_changes);
+    RUN_TEST(test_garmin_url_survives_reload);
+    RUN_TEST(test_missing_garmin_url_is_empty);
+    RUN_TEST(test_empty_garmin_url_clears_the_address);
+    RUN_TEST(test_failed_garmin_url_save_keeps_the_old_one);
+    RUN_TEST(test_invalid_garmin_url_is_not_saved);
     RUN_TEST(test_subscribers_add_rejects_fifth);
     RUN_TEST(test_subscribers_notified_once_with_new_config);
     RUN_TEST(test_subscribers_not_notified_after_rejection);

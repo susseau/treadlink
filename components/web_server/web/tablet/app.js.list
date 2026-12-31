@@ -6,8 +6,16 @@ js/theme.js
 js/fullscreen.js
 js/header.js
 js/workout-values.js
+js/device-requests.js
 js/end-button.js
 js/workout-screen.js
+js/today-workout.js
+js/saved-plan.js
+js/plan-phases.js
+js/message-screen.js
+js/plan-screen.js
+js/treadmill-search.js
+js/before-workout.js
 js/status-poll.js
 js/fit-to-window.js
 js/app.js

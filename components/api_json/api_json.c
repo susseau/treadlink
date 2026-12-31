@@ -48,11 +48,12 @@ cJSON *api_json_status(const api_status_t *status, cJSON *workout)
     return obj;
 }
 
-cJSON *api_json_config(const treadlink_config_t *config, bool ota_token_set)
+cJSON *api_json_config(const treadlink_config_t *config, bool ota_token_set, const char *garmin_url)
 {
     cJSON *obj = cJSON_CreateObject();
     if (!add_config_fields(obj, config)
-        || !cJSON_AddBoolToObject(obj, "ota_token_set", ota_token_set)) {
+        || !cJSON_AddBoolToObject(obj, "ota_token_set", ota_token_set)
+        || !cJSON_AddStringToObject(obj, "garmin_url", garmin_url)) {
         cJSON_Delete(obj);
         return NULL;
     }

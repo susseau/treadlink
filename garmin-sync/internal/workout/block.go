@@ -14,6 +14,7 @@ type timedStep struct {
 	hrHigh    int
 	durationS float64
 	isRest    bool
+	kind      string
 }
 
 func totalDurationS(blocks []block) float64 {

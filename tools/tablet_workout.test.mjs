@@ -5,7 +5,15 @@
 // Run: node --test tools/tablet_workout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pageSetup, withMobileTabletPage, withTabletPage } from './tablet_harness.mjs';
+import {
+  assertBox,
+  boxOf,
+  isVisible,
+  pageSetup,
+  shownText,
+  withMobileTabletPage,
+  withTabletPage,
+} from './tablet_harness.mjs';
 
 const RUNNING = {
   wifi_state: 'connected',
@@ -82,17 +90,18 @@ test('liczby widać w stanach treningu', async () => {
   }
 
   const { workout, ...withoutWorkout } = RUNNING;
-  const statusesWithoutNumbers = {
-    idle: IDLE,
-    armed: withWorkout({ state: 'armed', remaining_s: 3000, distance_m: 0 }),
-    'no workout field': withoutWorkout,
-  };
+  const statusesWithoutNumbers = { idle: IDLE, 'no workout field': withoutWorkout };
   for (const [name, status] of Object.entries(statusesWithoutNumbers)) {
-    const shown = await openPage([status], async (page) => {
-      await page.reply(1);
-      return { numbers: page.window.readNumbers(), wifiLabel: page.window.readWifiLabel() };
-    });
+    const shown = await numbersAndWifiLabelFor(status);
     assert.deepEqual(shown, { numbers: {}, wifiLabel: 'Wi-Fi: połączone' }, name);
+  }
+
+  // The screen of an armed workout has a number of its own, the duration of the plan
+  const armedStatus = withWorkout({ state: 'armed', remaining_s: 3000, distance_m: 0 });
+  const armed = await numbersAndWifiLabelFor(armedStatus);
+  assert.equal(armed.wifiLabel, 'Wi-Fi: połączone', 'armed');
+  for (const label of Object.keys(RUNNING_NUMBERS)) {
+    assert.equal(armed.numbers[label], undefined, `armed: ${label}`);
   }
 });
 
@@ -528,6 +537,13 @@ function numbersFor(status) {
   });
 }
 
+function numbersAndWifiLabelFor(status) {
+  return openPage([status], async (page) => {
+    await page.reply(1);
+    return { numbers: page.window.readNumbers(), wifiLabel: page.window.readWifiLabel() };
+  });
+}
+
 function layoutIn(windowSize) {
   return openPage([RUNNING], async (page) => {
     await page.reply(1);
@@ -553,13 +569,6 @@ function openPage(replies, runScenario, options = {}) {
 function assertNumbers(numbers, expected, message = 'numbers on the page') {
   const compared = Object.keys(expected).map((label) => [label, numbers[label]]);
   assert.deepEqual(Object.fromEntries(compared), expected, message);
-}
-
-function assertBox(box, expected, label) {
-  for (const [side, value] of Object.entries(expected)) {
-    const isClose = Math.abs(box[side] - value) <= 1;
-    assert.ok(isClose, `${label}: ${side} is ${box[side]} px instead of ${value} px`);
-  }
 }
 
 // The functions from here on run in the page before its scripts, so they can use only the browser and
@@ -649,11 +658,6 @@ function installLayoutReader() {
   };
 }
 
-function boxOf(element) {
-  const { x, y, width, height } = element.getBoundingClientRect();
-  return { x, y, width, height };
-}
-
 // Its text changes, so it is found as the only button of the workout screen
 function findEndButton() {
   const button = document.querySelector('main button');
@@ -669,13 +673,4 @@ function findNumber(label) {
 
 function visibleNumbers() {
   return [...document.querySelectorAll('[role="group"][aria-label]')].filter(isVisible);
-}
-
-function isVisible(element) {
-  return element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-}
-
-// innerText puts line breaks between the items of a flex row
-function shownText(element) {
-  return element.innerText.trim().replace(/\s+/g, ' ');
 }

@@ -17,6 +17,8 @@ extern const uint8_t theme_css_gz_start[] asm("_binary_theme_css_gz_start");
 extern const uint8_t theme_css_gz_end[] asm("_binary_theme_css_gz_end");
 extern const uint8_t tablet_css_gz_start[] asm("_binary_tablet_css_gz_start");
 extern const uint8_t tablet_css_gz_end[] asm("_binary_tablet_css_gz_end");
+extern const uint8_t before_workout_css_gz_start[] asm("_binary_before_workout_css_gz_start");
+extern const uint8_t before_workout_css_gz_end[] asm("_binary_before_workout_css_gz_end");
 extern const uint8_t tablet_js_gz_start[] asm("_binary_tablet_js_gz_start");
 extern const uint8_t tablet_js_gz_end[] asm("_binary_tablet_js_gz_end");
 extern const uint8_t manifest_start[] asm("_binary_manifest_webmanifest_start");
@@ -71,6 +73,10 @@ static const pwa_asset_t s_theme_css = {
 };
 static const pwa_asset_t s_tablet_css = {
     .start = tablet_css_gz_start, .end = tablet_css_gz_end,
+    .content_type = "text/css", .cache_control = "no-cache", .content_encoding = "gzip"
+};
+static const pwa_asset_t s_before_workout_css = {
+    .start = before_workout_css_gz_start, .end = before_workout_css_gz_end,
     .content_type = "text/css", .cache_control = "no-cache", .content_encoding = "gzip"
 };
 static const pwa_asset_t s_tablet_js = {
@@ -172,6 +178,10 @@ static const httpd_uri_t uri_tablet_css = {
     .uri = "/tablet.css", .method = HTTP_GET, .handler = handler_asset,
     .user_ctx = (void *)&s_tablet_css
 };
+static const httpd_uri_t uri_before_workout_css = {
+    .uri = "/before-workout.css", .method = HTTP_GET, .handler = handler_asset,
+    .user_ctx = (void *)&s_before_workout_css
+};
 static const httpd_uri_t uri_tablet_js = {
     .uri = "/tablet.js", .method = HTTP_GET, .handler = handler_asset,
     .user_ctx = (void *)&s_tablet_js
@@ -221,7 +231,8 @@ esp_err_t pwa_assets_register(httpd_handle_t server)
 {
     static const httpd_uri_t *const routes[] = {
         &uri_index, &uri_panel_css, &uri_app_js, &uri_manifest, &uri_icon_192, &uri_icon_512,
-        &uri_favicon_svg, &uri_favicon_ico, &uri_tablet, &uri_theme_css, &uri_tablet_css, &uri_tablet_js,
+        &uri_favicon_svg, &uri_favicon_ico, &uri_tablet, &uri_theme_css, &uri_tablet_css,
+        &uri_before_workout_css, &uri_tablet_js,
         &uri_barlow_latin_500, &uri_barlow_latin_600, &uri_barlow_latin_ext_500, &uri_barlow_latin_ext_600,
         &uri_barlow_condensed_latin_600
     };

@@ -26,14 +26,14 @@ select_tests() {
       tools/tablet-probe/* | tools/tablet_probe_*) run_each tools/tablet_probe_*.test.mjs tools/tablet-probe/*_test.py ;;
       tools/cmake_*) run_each tools/cmake_*_test.py ;;
       tools/headless_chrome.mjs) tablet_tests; run_each tools/panel_layout.test.mjs ;;
-      tools/mobile_chrome.mjs | tools/tablet_harness.mjs) tablet_tests ;;
+      tools/mobile_chrome.mjs | tools/tablet_harness.mjs | tools/tablet_harness_page.mjs) tablet_tests ;;
       tools/*.test.mjs | tools/*_test.mjs | tools/*_test.py) run_each "$file" ;;
       tools/panel_*) panel_tests ;;
     esac
   done
 }
 
-tablet_tests() { run_each tools/tablet_{page,workout,fonts,colors}.test.mjs; }
+tablet_tests() { run_each tools/tablet_{page,workout,before_workout,plan,treadmill_search,fonts,colors}.test.mjs; }
 panel_tests() { run_each tools/panel_*.test.mjs tools/panel_wake_lock_test.mjs tools/panel_bundle_test.py tools/pwa_assets_test.py; }
 
 # native_test <directory> — a changed test directory runs alone; a deleted one has nothing to run.

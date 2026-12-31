@@ -1,6 +1,9 @@
 const CLOCK_CHECK_MS = 1000;
+const NO_STATUS = {};
+// Outside the screens, because connecting the treadmill can begin during a workout and last after it
+const treadmillFinder = new TreadmillFinder();
 
-let lastStatus = {};
+let lastStatus = NO_STATUS;
 let connections = {};
 let clock = currentClock();
 
@@ -13,6 +16,7 @@ document.addEventListener('fullscreenchange', renderApp);
 
 function showStatus(status) {
   lastStatus = status;
+  treadmillFinder.followStatus(status);
   connections = connectionStates(status);
   renderApp();
 }
@@ -53,9 +57,17 @@ function renderApp() {
         onToggleTheme=${switchTheme}
         clock=${clock}
       />
-      ${isWorkoutShown(lastStatus) && html`<${WorkoutScreen} status=${lastStatus} />`}`;
+      ${currentScreen()}`;
     preact.render(page, document.getElementById('app'));
   } catch (error) {
     console.error('Tablet page render failed', error);
   }
+}
+
+// Until the first status it is not known whether a workout is running
+function currentScreen() {
+  if (lastStatus === NO_STATUS) return null;
+
+  if (isWorkoutShown(lastStatus)) return html`<${WorkoutScreen} status=${lastStatus} />`;
+  return html`<${BeforeWorkout} status=${lastStatus} treadmillFinder=${treadmillFinder} />`;
 }

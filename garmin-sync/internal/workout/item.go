@@ -5,9 +5,10 @@ import "encoding/json"
 
 // Step is one heart rate range held for a time.
 type Step struct {
-	HRLow     int `json:"hr_low"`
-	HRHigh    int `json:"hr_high"`
-	DurationS int `json:"duration_s"`
+	HRLow     int    `json:"hr_low"`
+	HRHigh    int    `json:"hr_high"`
+	DurationS int    `json:"duration_s"`
+	Kind      string `json:"kind,omitempty"`
 }
 
 // Item is a step, or a group of steps when Repeat is above zero.

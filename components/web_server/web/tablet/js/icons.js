@@ -153,3 +153,58 @@ function GaugeIcon() {
       <path d="M3.34 19a10 10 0 1 1 17.32 0" />
     <//>`;
 }
+
+// "heart" from Lucide
+function HeartIcon() {
+  return html`
+    <${LucideIcon} size=${24}>
+      <path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" />
+    <//>`;
+}
+
+// "download" from Lucide
+function DownloadIcon() {
+  return html`
+    <${LucideIcon} size=${32}>
+      <path d="M12 15V3" />
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="m7 10 5 5 5-5" />
+    <//>`;
+}
+
+// "refresh-cw" from Lucide
+function RefreshIcon() {
+  return html`
+    <${LucideIcon} size=${32}>
+      <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+      <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+      <path d="M8 16H3v5" />
+    <//>`;
+}
+
+// "play" from Lucide
+function PlayIcon() {
+  return html`
+    <${LucideIcon} size=${32}>
+      <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />
+    <//>`;
+}
+
+// "x" from Lucide
+function CancelIcon() {
+  return html`
+    <${LucideIcon} size=${32}>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    <//>`;
+}
+
+// "search" from Lucide
+function SearchIcon() {
+  return html`
+    <${LucideIcon} size=${32}>
+      <path d="m21 21-4.34-4.34" />
+      <circle cx="11" cy="11" r="8" />
+    <//>`;
+}
