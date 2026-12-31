@@ -15,13 +15,18 @@ zera, więc obraz ma aktualną wersję; ustawienia urządzenia zostają.
 1. **Wybierz drogę:** USB przy pierwszym wgraniu, po zmianie `partitions.csv`,
    gdy urządzenie nie odpowiada w sieci albo nikt nie zna tokenu OTA; w
    pozostałych przypadkach Wi-Fi.
-2. **Wgraj przez Wi-Fi:** `tools/flash/wifi.sh [host]`. Host bierze
+2. **Sprawdź, co nadpiszesz:** `curl -fsS http://<host>/api/status` podaje
+   działającą wersję w polu `version`. Końcówka `-g<commit>` to próbny build:
+   gdy `git merge-base --is-ancestor <commit> HEAD` zwraca kod inny niż 0,
+   wgranie usunie z urządzenia zmiany innego brancha. Powiedz użytkownikowi,
+   które, i zapytaj o zgodę.
+3. **Wgraj przez Wi-Fi:** `tools/flash/wifi.sh [host]`. Host bierze
    z argumentu albo `~/.config/treadlink/host`, token z `TREADLINK_OTA_TOKEN`
    albo `~/.config/treadlink/ota-token`. Urządzenie odpowiada na
    `tread.local` (nazwa z `CONFIG_TREADLINK_HOSTNAME`), więc to dobry host.
    Kod 2 z `Missing`/`Empty <plik>`: zapytaj użytkownika o adres albo token
    i zapisz go w tym pliku (token z `chmod 600`), potem ponów.
-3. **Odczytaj wynik Wi-Fi:**
+4. **Odczytaj wynik Wi-Fi:**
    - `Running <wersja>`: gotowe; urządzenie zatrzyma obraz po 30 s pracy z
      siecią, log pokaże `Firmware confirmed`.
    - `Device already runs <wersja>`: nic nowego do wgrania; zacommituj zmianę.
@@ -35,8 +40,8 @@ zera, więc obraz ma aktualną wersję; ustawienia urządzenia zostają.
      transfer; ponów, a przy powtórce wgraj przez USB.
    - `Device does not run <wersja>`: obraz nie wystartował i urządzenie
      wróciło do poprzedniego; przeczytaj `http://<host>/api/log`.
-4. **Wgraj przez USB:** poproś użytkownika o podłączenie urządzenia kablem USB
+5. **Wgraj przez USB:** poproś użytkownika o podłączenie urządzenia kablem USB
    do tego komputera i uruchom `tools/flash/usb.sh`; przy kilku portach
    szeregowych dodaj `--upload-port /dev/ttyACM0`.
-5. **Sprawdź wersję:** `curl -fsS http://<host>/api/status` podaje działającą
+6. **Sprawdź wersję:** `curl -fsS http://<host>/api/status` podaje działającą
    wersję w polu `version`.
