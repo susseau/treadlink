@@ -1,4 +1,4 @@
-// Parser of the workout plan body; setUp clears the plan, nothing else to clean up.
+// Parser of the workout plan body and writer of the plan response; setUp clears the plan, nothing else to clean up.
 // Run: pio test -e native -f test_workout_plan_json
 #include <string.h>
 #include <unity.h>
@@ -188,6 +188,35 @@ static void test_long_name_is_cut_at_character_boundary(void)
     TEST_ASSERT_EQUAL_STRING(SIXTY_TWO_LETTERS, s_plan.name);
 }
 
+static const workout_plan_t TWO_STEP_PLAN = {
+    .steps = {
+        { .hr_low = 115, .hr_high = 138, .duration_s = 420 },
+        { .hr_low = 138, .hr_high = 148, .duration_s = 480 },
+    },
+    .step_count = 2,
+};
+static const char TWO_STEP_TEXT[] =
+    "{\"id\":\"00000000000000aa\",\"steps\":["
+    "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420},"
+    "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480}]}";
+
+static void test_plan_is_written_with_its_id(void)
+{
+    char text[sizeof(TWO_STEP_TEXT)];
+
+    size_t length = workout_plan_json_write(&TWO_STEP_PLAN, 0xaa, text, sizeof(text));
+
+    TEST_ASSERT_EQUAL_size_t(strlen(TWO_STEP_TEXT), length);
+    TEST_ASSERT_EQUAL_STRING(TWO_STEP_TEXT, text);
+}
+
+static void test_plan_without_room_for_nul_is_not_written(void)
+{
+    char text[sizeof(TWO_STEP_TEXT) - 1];
+
+    TEST_ASSERT_EQUAL_size_t(0, workout_plan_json_write(&TWO_STEP_PLAN, 0xaa, text, sizeof(text)));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -204,5 +233,7 @@ int main(void)
     RUN_TEST(test_missing_name_is_empty);
     RUN_TEST(test_name_of_other_type_is_empty);
     RUN_TEST(test_long_name_is_cut_at_character_boundary);
+    RUN_TEST(test_plan_is_written_with_its_id);
+    RUN_TEST(test_plan_without_room_for_nul_is_not_written);
     return UNITY_END();
 }

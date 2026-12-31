@@ -1,4 +1,4 @@
-// HTTP API of the workout: start, status and trace download; setUp resets the fakes, nothing else to clean up.
+// HTTP API of the workout: start, status, plan and trace download; setUp resets the fakes, nothing else to clean up.
 // Run: pio test -e native -f test_workout_api
 #include <stdio.h>
 #include <string.h>
@@ -88,6 +88,12 @@ workout_status_t workout_service_get_status(void)
 
 uint64_t workout_service_workout_id(void)
 {
+    return s_workout_id;
+}
+
+uint64_t workout_service_copy_plan(workout_plan_t *plan)
+{
+    if (s_workout_id != 0) *plan = harness.workout.plan;
     return s_workout_id;
 }
 
@@ -292,6 +298,27 @@ static void test_status_holds_workout_id(void)
     cJSON_Delete(status);
 }
 
+static void test_plan_without_workout_is_not_found(void)
+{
+    http_fakes_get("/api/workout/plan");
+
+    http_fakes_assert_response("404 Not Found", "{\"error\":\"no_workout\"}");
+}
+
+static void test_plan_of_started_workout_is_sent(void)
+{
+    post_start(PLAN(STEP(115, 138, 420) "," STEP(138, 148, 480)));
+    assert_armed();
+    s_workout_id = 0xaa;
+
+    http_fakes_get("/api/workout/plan");
+
+    http_fakes_assert_response("200 OK",
+                               "{\"id\":\"00000000000000aa\",\"steps\":["
+                               "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420},"
+                               "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480}]}");
+}
+
 static void test_trace_download_holds_every_row(void)
 {
     static char expected[sizeof(s_download)];
@@ -353,6 +380,8 @@ int main(void)
     RUN_TEST(test_invalid_ranges_are_refused_when_idle);
     RUN_TEST(test_error_order);
     RUN_TEST(test_status_holds_workout_id);
+    RUN_TEST(test_plan_without_workout_is_not_found);
+    RUN_TEST(test_plan_of_started_workout_is_sent);
     RUN_TEST(test_trace_download_holds_every_row);
     RUN_TEST(test_empty_trace_download_holds_header_only);
     RUN_TEST(test_trace_read_without_rows_aborts_download);
