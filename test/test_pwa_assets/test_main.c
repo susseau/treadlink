@@ -24,6 +24,7 @@ EMBED("app_js_gz", "app.js.gz");
 EMBED("tablet_html_gz", "tablet.html.gz");
 EMBED("theme_css_gz", "theme.css.gz");
 EMBED("tablet_css_gz", "tablet.css.gz");
+EMBED("before_workout_css_gz", "before-workout.css.gz");
 EMBED("tablet_js_gz", "tablet.js.gz");
 EMBED("manifest_webmanifest", "manifest.webmanifest");
 EMBED("icon_192_png", "icon-192.png");
@@ -59,7 +60,13 @@ static void test_tablet_page_files(void)
     assert_fresh_gzip_file("/tablet", "tablet.html.gz", "text/html");
     assert_fresh_gzip_file("/theme.css", "theme.css.gz", "text/css");
     assert_fresh_gzip_file("/tablet.css", "tablet.css.gz", "text/css");
+    assert_fresh_gzip_file("/before-workout.css", "before-workout.css.gz", "text/css");
     assert_fresh_gzip_file("/tablet.js", "tablet.js.gz", "text/javascript");
+}
+
+static void test_each_embedded_file_has_one_route(void)
+{
+    TEST_ASSERT_EQUAL_size_t(18, http_fakes_route_count());
 }
 
 static void test_panel_files_stay_at_their_addresses(void)
@@ -98,6 +105,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_tablet_page_files);
+    RUN_TEST(test_each_embedded_file_has_one_route);
     RUN_TEST(test_panel_files_stay_at_their_addresses);
     RUN_TEST(test_icon_is_sent_as_is_and_cached_for_a_day);
     RUN_TEST(test_fonts_are_sent_as_they_are_and_cached_for_a_day);

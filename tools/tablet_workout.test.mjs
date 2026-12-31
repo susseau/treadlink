@@ -82,17 +82,26 @@ test('liczby widać w stanach treningu', async () => {
   }
 
   const { workout, ...withoutWorkout } = RUNNING;
-  const statusesWithoutNumbers = {
-    idle: IDLE,
-    armed: withWorkout({ state: 'armed', remaining_s: 3000, distance_m: 0 }),
-    'no workout field': withoutWorkout,
-  };
+  const statusesWithoutNumbers = { idle: IDLE, 'no workout field': withoutWorkout };
   for (const [name, status] of Object.entries(statusesWithoutNumbers)) {
     const shown = await openPage([status], async (page) => {
       await page.reply(1);
       return { numbers: page.window.readNumbers(), wifiLabel: page.window.readWifiLabel() };
     });
     assert.deepEqual(shown, { numbers: {}, wifiLabel: 'Wi-Fi: połączone' }, name);
+  }
+
+  // The screen of an armed workout has a number of its own, the duration of the plan
+  const armed = await openPage(
+    [withWorkout({ state: 'armed', remaining_s: 3000, distance_m: 0 })],
+    async (page) => {
+      await page.reply(1);
+      return { numbers: page.window.readNumbers(), wifiLabel: page.window.readWifiLabel() };
+    },
+  );
+  assert.equal(armed.wifiLabel, 'Wi-Fi: połączone', 'armed');
+  for (const label of Object.keys(RUNNING_NUMBERS)) {
+    assert.equal(armed.numbers[label], undefined, `armed: ${label}`);
   }
 });
 
