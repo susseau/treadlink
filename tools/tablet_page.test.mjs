@@ -571,6 +571,26 @@ test('wejście w pełny ekran i wyjście z niego przelicza skalę', async () => 
   assert.deepEqual(widths, [24, 48, 24]);
 });
 
+test('usługą treningów w teście jest tylko adres z ustawień', async () => {
+  const answers = await withTabletPage({ replies: [CONNECTED] }, async (page) => {
+    const urls = [
+      'http://garmin.test/api/workout/today',
+      'http://other.test/api/workout/today',
+      'http://garmin.test/other/api/workout/today',
+    ];
+    const isAnswered = (url) => {
+      try {
+        page.window.fetch(url);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    return urls.map(isAnswered);
+  });
+  assert.deepEqual(answers, [true, false, false]);
+});
+
 test('błąd scenariusza dociera do testu z przyczyną', async () => {
   const throwAtOnce = () => {
     throw new Error('thrown at once');

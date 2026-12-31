@@ -7,10 +7,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   assertBox,
+  assertButton,
   boxOf,
   findButton,
+  installButtonControls,
   isVisible,
   pageSetup,
+  readButtons,
   refusal,
   shownText,
   visibleInMain,
@@ -456,8 +459,8 @@ function finishedSearch(options) {
 
 // Runs runScenario(page) after the first status, with the plan already fetched
 function openFetchedPlan(replies, runScenario, options = {}) {
-  const helpers = [findButton, visibleInMain, isVisible, boxOf, shownText];
-  const beforeLoad = pageSetup(helpers, [installScreenReaders, installButtonControl, installRequestWaits]);
+  const helpers = [findButton, readButtons, visibleInMain, isVisible, boxOf, shownText];
+  const beforeLoad = pageSetup(helpers, [installScreenReaders, installButtonControls, installRequestWaits]);
   const pageOptions = {
     replies,
     configReplies: [NONE_SAVED],
@@ -477,11 +480,6 @@ function openFetchedPlan(replies, runScenario, options = {}) {
   return withTabletPage({ ...pageOptions, ...options }, scenario);
 }
 
-function assertButton(screen, expected) {
-  const button = screen.buttons.find(({ label }) => label === expected.label);
-  assert.deepEqual(button, expected, `buttons: ${JSON.stringify(screen.buttons)}`);
-}
-
 // The functions from here on run in the page before its scripts, so they can use only the browser and
 // each other. Scenarios run in the browser too and cannot reach the functions of this file, so the
 // installers put the readers, the control and the waits on the window.
@@ -490,12 +488,9 @@ function installScreenReaders() {
   window.readScreen = () => ({
     // An alert can stay in the page without a text, and then it shows no problem
     problems: visibleInMain('[role="alert"]').map(shownText).filter((text) => text !== ''),
-    buttons: visibleInMain('button')
-      .map((button) => ({ label: shownText(button), isDisabled: button.disabled })),
+    buttons: readButtons(),
     paragraphs: visibleInMain('p').map(shownText),
   });
-
-  window.readButtonBox = (label) => boxOf(findButton(label));
 
   window.readLimitColors = () => Object.fromEntries(
     visibleInMain('[role="group"][aria-label^="Limit "]').map((limit) => {
@@ -504,11 +499,6 @@ function installScreenReaders() {
       return [limit.getAttribute('aria-label'), getComputedStyle(value).color];
     }),
   );
-}
-
-function installButtonControl() {
-  // A disabled button ignores click(), just as it ignores a touch
-  window.tapButton = (label) => findButton(label).click();
 }
 
 function installRequestWaits() {

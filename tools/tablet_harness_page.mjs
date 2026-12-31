@@ -35,11 +35,18 @@ export function createEndpoints({ replies, ...otherReplies }) {
     config: { replies: configReplies, requests: [] },
     start: { replies: startReplies, requests: [] },
     stop: { replies: stopReplies, requests: [] },
-    today: { replies: todayReplies, requests: [] },
+    today: { replies: todayReplies, requests: [], urls: todayWorkoutUrls(configReplies) },
     scan: { replies: scanReplies, requests: [] },
     scanResults: { replies: scanResultsReplies, requests: [] },
     connect: { replies: connectReplies, requests: [] },
   };
+}
+
+// The service answers only under the addresses that the device gives in its settings
+export function todayWorkoutUrls(configReplies) {
+  return configReplies
+    .filter((config) => config.garmin_url)
+    .map((config) => `${config.garmin_url.replace(/\/+$/, '')}/api/workout/today`);
 }
 
 export function publishRequests(endpoints) {
@@ -67,8 +74,7 @@ export function findEndpoint(endpoints, method, url) {
     };
     return deviceEndpoints[`${method} ${pathname}`];
   }
-  // The address of the Garmin service can have a path of its own
-  const isTodayWorkout = method === 'GET' && pathname.endsWith('/api/workout/today');
+  const isTodayWorkout = method === 'GET' && endpoints.today.urls.includes(url);
   return isTodayWorkout ? endpoints.today : undefined;
 }
 
@@ -224,6 +230,19 @@ export function findButton(label) {
   const button = visibleInMain('button').find((element) => shownText(element) === label);
   if (!button) throw new Error(`The page has no button "${label}"`);
   return button;
+}
+
+export function readButtons() {
+  return visibleInMain('button')
+    .map((button) => ({ label: shownText(button), isDisabled: button.disabled }));
+}
+
+// An installer for pageSetup
+export function installButtonControls() {
+  // A disabled button ignores click(), just as it ignores a touch
+  window.tapButton = (label) => findButton(label).click();
+
+  window.readButtonBox = (label) => boxOf(findButton(label));
 }
 
 export function visibleInMain(selector) {

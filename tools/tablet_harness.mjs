@@ -25,11 +25,21 @@ import {
   substituteFetch,
   substituteFullScreen,
   substituteVisibility,
+  todayWorkoutUrls,
   wait,
 } from './tablet_harness_page.mjs';
 
-// Helpers for pageSetup. findButton needs visibleInMain and shownText, and visibleInMain needs isVisible.
-export { boxOf, findButton, isVisible, shownText, visibleInMain } from './tablet_harness_page.mjs';
+// Helpers for pageSetup. findButton and readButtons need visibleInMain and shownText, visibleInMain needs
+// isVisible, and the installer installButtonControls needs findButton and boxOf.
+export {
+  boxOf,
+  findButton,
+  installButtonControls,
+  isVisible,
+  readButtons,
+  shownText,
+  visibleInMain,
+} from './tablet_harness_page.mjs';
 
 const TOOLS_DIR = fileURLToPath(new URL('.', import.meta.url));
 const WEB_DIR = fileURLToPath(new URL('../components/web_server/web', import.meta.url));
@@ -130,6 +140,12 @@ export function assertBox(box, expected, label) {
   }
 }
 
+// screen.buttons come from readButtons
+export function assertButton(screen, expected) {
+  const button = screen.buttons.find(({ label }) => label === expected.label);
+  assert.deepEqual(button, expected, `buttons: ${JSON.stringify(screen.buttons)}`);
+}
+
 function servedFiles({ windowSize, runScenario, ...pageOptions }) {
   return new Map([
     ['/scenario', { type: 'text/html', content: scenarioPage(windowSize, runScenario) }],
@@ -187,6 +203,7 @@ function tabletPage({ beforeLoad, fullScreen, ...replies }) {
   const substitutes = [
     substituteFetch,
     createEndpoints,
+    todayWorkoutUrls,
     publishRequests,
     findEndpoint,
     delayedAnswer,

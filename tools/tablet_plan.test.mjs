@@ -9,8 +9,10 @@ import {
   assertBox,
   boxOf,
   findButton,
+  installButtonControls,
   isVisible,
   pageSetup,
+  readButtons,
   refusal,
   shownText,
   visibleInMain,
@@ -414,6 +416,7 @@ function openPage(replies, runScenario, options = {}) {
     readLimits,
     readProblems,
     findButton,
+    readButtons,
     findText,
     shownTexts,
     boxOf,
@@ -421,7 +424,7 @@ function openPage(replies, runScenario, options = {}) {
     isVisible,
     shownText,
   ];
-  const beforeLoad = pageSetup(helpers, [installPlanReader, installBoxReaders, installButtonControl]);
+  const beforeLoad = pageSetup(helpers, [installPlanReader, installTextBoxReader, installButtonControls]);
   const pageOptions = { replies, todayReplies: [PLAN], startReplies: [{ status: 'armed' }], beforeLoad };
   return withTabletPage({ ...pageOptions, ...options }, runScenario);
 }
@@ -464,21 +467,13 @@ function installPlanReader() {
       limits: readLimits(),
       texts: shownTexts(document.querySelector('main')),
       problems: readProblems(),
-      buttons: visibleInMain('button')
-        .map((button) => ({ label: shownText(button), isDisabled: button.disabled })),
+      buttons: readButtons(),
     };
   };
 }
 
-function installBoxReaders() {
+function installTextBoxReader() {
   window.readTextBox = (text) => boxOf(findText(text));
-
-  window.readButtonBox = (label) => boxOf(findButton(label));
-}
-
-function installButtonControl() {
-  // A disabled button ignores click(), just as it ignores a touch
-  window.tapButton = (label) => findButton(label).click();
 }
 
 // The texts of a phase have no labels, so they are told apart by their form: 115–138 is the heart rate
