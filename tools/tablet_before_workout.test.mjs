@@ -18,6 +18,17 @@ const CONNECTED = {
   belt_stopped: false,
 };
 const IDLE = { ...CONNECTED, workout: { state: 'idle', name: null, duration_s: null } };
+const RUNNING = {
+  ...CONNECTED,
+  workout: {
+    state: 'running',
+    name: 'Interwały 3 × 8 min',
+    remaining_s: 2999,
+    duration_s: 3000,
+    distance_m: 2,
+    step_remaining_s: 419,
+  },
+};
 const PLAN = {
   name: 'Interwały 3 × 8 min',
   date: '2026-12-31',
@@ -121,6 +132,39 @@ test('po odmowie startu można spróbować ponownie', async () => {
   assert.equal(starts, 2);
 });
 
+test('po udanym starcie przycisk czeka na zmianę stanu najwyżej 3 s', async () => {
+  assert.deepEqual(await startLockFor({ status: 'armed' }), {
+    afterTap: { label: 'Rozpocznij', isDisabled: true },
+    beforeLimit: { label: 'Rozpocznij', isDisabled: true },
+    afterLimit: { label: 'Rozpocznij', isDisabled: false },
+    starts: 1,
+  });
+});
+
+test('start bez odpowiedzi blokuje przycisk do limitu żądania', async () => {
+  assert.deepEqual(await startLockFor('hang'), {
+    afterTap: { label: 'Rozpocznij', isDisabled: true },
+    beforeLimit: { label: 'Rozpocznij', isDisabled: true },
+    afterLimit: { label: 'Rozpocznij', isDisabled: false },
+    starts: 1,
+  });
+});
+
+test('zmiana stanu odblokowuje przycisk przed upływem 3 s', async () => {
+  const replies = [IDLE, armedWith('Interwały 3 × 8 min'), IDLE];
+  const { screen, elapsed } = await openPage(replies, async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.window.tapButton('Rozpocznij');
+    await page.reply(3);
+    const elapsedMs = page.requests[2].endedAt - page.startRequests[0].startedAt;
+    return { screen: page.window.readScreen(), elapsed: elapsedMs };
+  });
+  assert.ok(elapsed < 2500, `the state changed ${elapsed} ms after the start`);
+  assertButton(screen, { label: 'Rozpocznij', isDisabled: false });
+});
+
 test('bez adresu usługi nie ma żądania', async () => {
   for (const configReply of [configWith(''), 'offline']) {
     const { screen, configReads, fetches } = await openPage([IDLE], async (page) => {
@@ -141,18 +185,36 @@ test('bez adresu usługi nie ma żądania', async () => {
 });
 
 test('obcy trening nie dostaje danych planu', async () => {
-  const { fetched, armed } = await screensBeforeAndAfterArming(PLAN, 'Interwały');
+  const { fetched, armed } = await screensBeforeAndAfterArming(PLAN, armedWith('Interwały'));
   assertTexts(fetched, ['Interwały 3 × 8 min']);
   assertTexts(armed, ['Interwały']);
   assert.equal(armed.duration, '50:00');
-  assert.deepEqual(armed.texts.filter((text) => text.includes('pobrano')), []);
+  assertNoFetchTime(armed);
+});
+
+test('ta sama nazwa z innym czasem to obcy trening', async () => {
+  const { armed } = await screensBeforeAndAfterArming(PLAN, armedWith('Interwały 3 × 8 min', 1800));
+  assertTexts(armed, ['Interwały 3 × 8 min']);
+  assert.equal(armed.duration, '30:00');
+  assertNoFetchTime(armed);
+});
+
+test('trening bez nazwy i bez planu na tablecie ma nazwę zastępczą', async () => {
+  const screen = await openPage([armedWith(null, 1800)], async (page) => {
+    await page.reply(1);
+    return page.window.readScreen();
+  });
+  assertTexts(screen, ['Trening']);
+  assert.equal(screen.duration, '30:00');
+  assertNoFetchTime(screen);
+  assert.deepEqual(screen.buttons, []);
 });
 
 test('ucięta nazwa pasuje do planu', async () => {
   // The device keeps 63 B of a name, which would cut the two bytes of ż in half
   const nameOnDevice = 'a'.repeat(62);
   const plan = { ...PLAN, name: `${nameOnDevice}żółw` };
-  const { armed } = await screensBeforeAndAfterArming(plan, nameOnDevice);
+  const { armed } = await screensBeforeAndAfterArming(plan, armedWith(nameOnDevice));
   assertTexts(armed, [`${nameOnDevice}żółw`, 'Z Garmina, pobrano o 18:40']);
 });
 
@@ -171,18 +233,7 @@ test('długi trening mieści się w limicie urządzenia', async () => {
 });
 
 test('z pobrania do ekranu treningu', async () => {
-  const running = {
-    ...CONNECTED,
-    workout: {
-      state: 'running',
-      name: 'Interwały 3 × 8 min',
-      remaining_s: 2999,
-      duration_s: 3000,
-      distance_m: 2,
-      step_remaining_s: 419,
-    },
-  };
-  const replies = [IDLE, armedWith('Interwały 3 × 8 min'), running];
+  const replies = [IDLE, armedWith('Interwały 3 × 8 min'), RUNNING];
   const { screen, starts } = await openPage(replies, async (page) => {
     await page.reply(1);
     page.window.tapButton('Pobierz trening');
@@ -195,6 +246,29 @@ test('z pobrania do ekranu treningu', async () => {
   assert.equal(starts, 1);
   assert.ok(screen.numberLabels.includes('Tętno'), `numbers: ${screen.numberLabels.join(', ')}`);
   assertButton(screen, { label: 'Zakończ', isDisabled: false });
+});
+
+test('po treningu wraca pobrany plan', async () => {
+  const { during, after, fetches } = await openPage([IDLE, RUNNING, IDLE], async (page) => {
+    page.setClock('18:40');
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.setClock('19:35');
+    await page.reply(2);
+    const workoutScreen = page.window.readScreen();
+    await page.reply(3);
+    return {
+      during: workoutScreen,
+      after: page.window.readScreen(),
+      fetches: page.todayRequests.length,
+    };
+  });
+  assert.ok(during.numberLabels.includes('Tętno'), `numbers: ${during.numberLabels.join(', ')}`);
+  assertTexts(after, ['Interwały 3 × 8 min', 'Z Garmina, pobrano o 18:40']);
+  assert.equal(after.duration, '50:00');
+  assertButton(after, { label: 'Rozpocznij', isDisabled: false });
+  assert.equal(fetches, 1);
 });
 
 test('przed pierwszym statusem nic nie widać', async () => {
@@ -224,8 +298,8 @@ function configWith(garmin_url) {
   return { garmin_url, hr_max_bpm: 175, speed_max_kmh: 11, treadmill_addr: '' };
 }
 
-function armedWith(name) {
-  return { ...CONNECTED, workout: { state: 'armed', name, duration_s: 3000 } };
+function armedWith(name, duration_s = 3000) {
+  return { ...CONNECTED, workout: { state: 'armed', name, duration_s } };
 }
 
 // Fetches the workout, starts it and returns the bodies of the start requests
@@ -240,9 +314,29 @@ function startedWorkoutBodies(workout) {
   }, { todayReplies: [workout] });
 }
 
-// Fetches the plan at 18:40, then the device reports an armed workout with the given name
-function screensBeforeAndAfterArming(plan, armedName) {
-  return openPage([IDLE, armedWith(armedName)], async (page) => {
+// Starts the fetched plan while the status stays idle, and reads the start button around the 3 s limit.
+// Taps it again just before the limit, which a locked button has to ignore.
+function startLockFor(startReply) {
+  return openPage([IDLE], async (page) => {
+    const readStartButton = () => page.window.readScreen().buttons[0];
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.window.tapButton('Rozpocznij');
+    // Shorter than the answer to the start takes
+    await page.wait(10);
+    const afterTap = readStartButton();
+    await page.wait(2790);
+    const beforeLimit = readStartButton();
+    page.window.tapButton('Rozpocznij');
+    await page.wait(500);
+    return { afterTap, beforeLimit, afterLimit: readStartButton(), starts: page.startRequests.length };
+  }, { startReplies: [startReply] });
+}
+
+// Fetches the plan at 18:40, then the device reports the given armed status
+function screensBeforeAndAfterArming(plan, armedStatus) {
+  return openPage([IDLE, armedStatus], async (page) => {
     page.setClock('18:40');
     await page.reply(1);
     page.window.tapButton('Pobierz trening');
@@ -264,6 +358,10 @@ function assertTexts(screen, expectedTexts) {
   for (const text of expectedTexts) {
     assert.ok(screen.texts.includes(text), `no "${text}" among: ${screen.texts.join(' | ')}`);
   }
+}
+
+function assertNoFetchTime(screen) {
+  assert.deepEqual(screen.texts.filter((text) => text.includes('pobrano')), []);
 }
 
 function assertButton(screen, expected) {
