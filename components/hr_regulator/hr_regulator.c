@@ -37,7 +37,7 @@ static bool try_compute_due_command(const hr_reg_t *reg, const hr_reg_input_t *i
                                     float *command_kmh);
 static bool is_ramp(const hr_reg_t *reg, const hr_reg_input_t *in, float average_bpm);
 static bool is_below_ramp_first(const hr_reg_t *reg, float current_kmh);
-static bool try_enter_ramp(const hr_reg_t *reg, const hr_reg_input_t *in, float *command_kmh);
+static bool try_compute_ramp_first_command(const hr_reg_t *reg, const hr_reg_input_t *in, float *command_kmh);
 static bool try_compute_limited_command(const hr_reg_t *reg, const hr_reg_input_t *in, float average_bpm,
                                         float *command_kmh);
 static bool is_command_gap_over(const hr_reg_t *reg, uint32_t now_ms, uint32_t gap_ms);
@@ -170,7 +170,7 @@ static bool try_compute_due_command(const hr_reg_t *reg, const hr_reg_input_t *i
 {
     bool in_ramp = is_ramp(reg, in, average_bpm);
     bool has_change = in_ramp && is_below_ramp_first(reg, in->current_kmh)
-        ? try_enter_ramp(reg, in, command_kmh)
+        ? try_compute_ramp_first_command(reg, in, command_kmh)
         : try_compute_limited_command(reg, in, average_bpm, command_kmh);
     if (!has_change) {
         return false;
@@ -191,7 +191,7 @@ static bool is_below_ramp_first(const hr_reg_t *reg, float current_kmh)
 }
 
 // false when the speed limits leave less than one 0.1 km/h step of change
-static bool try_enter_ramp(const hr_reg_t *reg, const hr_reg_input_t *in, float *command_kmh)
+static bool try_compute_ramp_first_command(const hr_reg_t *reg, const hr_reg_input_t *in, float *command_kmh)
 {
     hr_reg_speed_limits_t limits = { .min_kmh = in->floor_kmh, .max_kmh = in->max_kmh };
     *command_kmh = hr_reg_round_speed(reg->params.ramp_first_kmh, limits);
