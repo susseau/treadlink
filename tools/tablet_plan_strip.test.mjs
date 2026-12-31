@@ -117,6 +117,48 @@ test('nieudane pobranie planu jest ponawiane', async () => {
   assert.deepEqual(blocks, { afterFailure: 0, afterNextStatus: 7 });
 });
 
+test('kolejne pobranie planu czeka na koniec poprzedniego', async () => {
+  const shown = await openPage([RUNNING_IN_STEP_4], async (page) => {
+    await page.reply(2);
+    const whilePending = {
+      isPending: page.planRequests[0].endedAt === undefined,
+      requests: page.planRequests.length,
+    };
+    // The page gives up the first request after 3 s and a status comes about every second
+    await page.reply(5);
+    return {
+      whilePending,
+      afterTimeout: { requests: page.planRequests.length, blocks: page.window.countBlocks() },
+    };
+  }, { planReplies: ['hang', PLAN] });
+  assert.deepEqual(shown, {
+    whilePending: { isPending: true, requests: 1 },
+    afterTimeout: { requests: 2, blocks: 7 },
+  });
+});
+
+test('plan nowego treningu czeka na koniec poprzedniego pobrania', async () => {
+  const replies = [RUNNING_IN_STEP_4, withWorkout({ id: OTHER_WORKOUT_ID })];
+  const shown = await openPage(replies, async (page) => {
+    await page.reply(2);
+    const whilePending = {
+      isPending: page.planRequests[0].endedAt === undefined,
+      requests: page.planRequests.length,
+      blocks: page.window.countBlocks(),
+    };
+    // The page gives up the first request after 3 s and a status comes about every second
+    await page.reply(5);
+    return {
+      whilePending,
+      afterTimeout: { requests: page.planRequests.length, blocks: page.window.countBlocks() },
+    };
+  }, { planReplies: ['hang', { id: OTHER_WORKOUT_ID, steps: STEPS }] });
+  assert.deepEqual(shown, {
+    whilePending: { isPending: true, requests: 1, blocks: 0 },
+    afterTimeout: { requests: 2, blocks: 7 },
+  });
+});
+
 test('plan innego treningu nie trafia na pasek', async () => {
   const shown = await openPage([RUNNING_IN_STEP_4], async (page) => {
     await page.reply(1);
@@ -154,6 +196,39 @@ test('status bez id nie pobiera planu', async () => {
     return { requests: page.planRequests.length, heartRate: page.window.readHeartRate() };
   });
   assert.deepEqual(shown, { requests: 0, heartRate: '142' });
+});
+
+test('status bez id usuwa pobrany plan', async () => {
+  const replies = [RUNNING_IN_STEP_4, withWorkout({ id: undefined })];
+  const shown = await openPage(replies, async (page) => {
+    await page.reply(1);
+    const blocksWithId = page.window.countBlocks();
+    await page.reply(2);
+    return {
+      blocksWithId,
+      blocksWithoutId: page.window.countBlocks(),
+      heartRate: page.window.readHeartRate(),
+    };
+  });
+  assert.deepEqual(shown, { blocksWithId: 7, blocksWithoutId: 0, heartRate: '142' });
+});
+
+test('krok spoza planu ukrywa tylko pasek', async () => {
+  const outsidePlan = withWorkout({ step: 8 });
+  const replies = [outsidePlan, { ...outsidePlan, hr_bpm: 143 }];
+  const shown = await openPage(replies, async (page) => {
+    await page.reply(1);
+    const requests = page.planRequests.length;
+    // The new heart rate shows that the screen is still drawn after the plan came
+    await page.reply(2);
+    return {
+      requests,
+      blocks: page.window.countBlocks(),
+      heartRate: page.window.readHeartRate(),
+      errors: page.errors,
+    };
+  });
+  assert.deepEqual(shown, { requests: 1, blocks: 0, heartRate: '143', errors: [] });
 });
 
 test('koniec treningu wypełnia pasek', async () => {
