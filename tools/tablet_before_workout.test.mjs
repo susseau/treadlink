@@ -1,11 +1,11 @@
 // Proves the screens before a workout of the tablet page in components/web_server/web/tablet: fetching
-// today's workout from the Garmin service, showing its plan and starting it on the device, in a headless
-// Chrome with a substituted device and service. The harness removes its temporary directory after each
-// page.
+// today's workout from the Garmin service or the reason why it failed, showing its plan and starting it on
+// the device, in a headless Chrome with a substituted device and service. The harness removes its
+// temporary directory after each page.
 // Run: node --test tools/tablet_before_workout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pageSetup, withTabletPage } from './tablet_harness.mjs';
+import { pageSetup, refusal, withTabletPage } from './tablet_harness.mjs';
 
 const CONNECTED = {
   wifi_state: 'connected',
@@ -60,6 +60,7 @@ const PLAN_FOR_DEVICE = {
   ],
 };
 const DEVICE_BODY_LIMIT_B = 4096;
+const SERVICE_SILENT = 'Usługa treningów nie odpowiada. Sprawdź, czy NAS jest włączony.';
 
 test('przed pobraniem jest zaproszenie', async () => {
   const { screen, fetches } = await openPage([IDLE], async (page) => {
@@ -167,21 +168,103 @@ test('zmiana stanu odblokowuje przycisk przed upływem 3 s', async () => {
 
 test('bez adresu usługi nie ma żądania', async () => {
   for (const configReply of [configWith(''), 'offline']) {
-    const { screen, configReads, fetches } = await openPage([IDLE], async (page) => {
+    const requestCounts = await openPage([IDLE], async (page) => {
       await page.reply(1);
       page.window.tapButton('Pobierz trening');
       await page.wait(200);
-      return {
-        screen: page.window.readScreen(),
-        configReads: page.configRequests.length,
-        fetches: page.todayRequests.length,
-      };
+      return { configReads: page.configRequests.length, fetches: page.todayRequests.length };
     }, { configReplies: [configReply] });
     const message = `config: ${JSON.stringify(configReply)}`;
-    assert.deepEqual({ configReads, fetches }, { configReads: 1, fetches: 0 }, message);
-    assertTexts(screen, ['Gotowy do pobrania']);
-    assertButton(screen, { label: 'Pobierz trening', isDisabled: false });
+    assert.deepEqual(requestCounts, { configReads: 1, fetches: 0 }, message);
   }
+});
+
+test('nieudane pobranie podaje przyczynę', async () => {
+  const cases = [
+    {
+      reply: refusal(503, { error: 'login_required' }),
+      detail: 'Zaloguj się ponownie do Garmina na komputerze',
+    },
+    { reply: refusal(502, { error: 'garmin_error' }), detail: 'Garmin nie odpowiada, spróbuj później' },
+    { reply: unsupportedWorkout('no_hr_range'), detail: 'Trening ma krok bez zakresu tętna' },
+    { reply: unsupportedWorkout('not_timed'), detail: 'Trening ma krok bez czasu trwania' },
+    { reply: unsupportedWorkout('too_short'), detail: 'Krok albo trening jest za krótki' },
+    { reply: unsupportedWorkout('too_long'), detail: 'Trening jest dłuższy niż 2 godziny' },
+    { reply: unsupportedWorkout('too_many_steps'), detail: 'Trening ma ponad 64 kroki' },
+    { reply: unsupportedWorkout('no_details'), detail: 'Garmin nie podał kroków treningu' },
+    { reply: unsupportedWorkout('bad_structure'), detail: 'Nieznany układ kroków treningu' },
+    {
+      reply: refusal(422, { error: 'unsupported_workout' }),
+      detail: 'TreadLink nie obsługuje tego treningu',
+    },
+    { reply: unsupportedWorkout('other'), detail: 'TreadLink nie obsługuje tego treningu' },
+    { reply: 'offline', detail: SERVICE_SILENT },
+    { reply: 'not-json', detail: SERVICE_SILENT },
+    { reply: {}, detail: SERVICE_SILENT },
+    { reply: refusal(500, { error: 'unknown_error' }), detail: SERVICE_SILENT },
+  ];
+  for (const { reply, detail } of cases) {
+    const { screen } = await fetchAt1842({ todayReplies: [reply] });
+    assertFetchFailure(screen, detail);
+  }
+});
+
+test('usługa bez odpowiedzi kończy się po 20 s', async () => {
+  const { screen, request } = await openPage([IDLE], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(20_500);
+    return { screen: page.window.readScreen(), request: page.todayRequests[0] };
+  }, { todayReplies: ['hang'] });
+  const duration = request.endedAt - request.startedAt;
+  assert.ok(Math.abs(duration - 20_000) <= 100, `the request took ${duration} ms`);
+  assertFetchFailure(screen, SERVICE_SILENT);
+});
+
+test('bez adresu usługi jest prośba o wpisanie', async () => {
+  const { screen, fetches } = await fetchAt1842({ configReplies: [configWith('')] });
+  assertFetchFailure(screen, 'Wpisz adres usługi Garmin w ustawieniach starego panelu.');
+  assert.equal(fetches, 0);
+});
+
+test('bez ustawień urządzenia jest inny powód', async () => {
+  const { screen } = await fetchAt1842({ configReplies: ['offline'] });
+  assertFetchFailure(screen, 'Brak połączenia z TreadLink.');
+});
+
+test('ponowienie pobiera plan', async () => {
+  const { beforeRetry, afterRetry } = await retryFetch({ todayReplies: ['offline', PLAN] });
+  assertButton(beforeRetry, { label: 'Spróbuj ponownie', isDisabled: false });
+  assertPlan(afterRetry);
+});
+
+test('adres wpisany po błędzie działa bez odświeżania', async () => {
+  const { beforeRetry, afterRetry, fetchesBeforeRetry, urls } = await retryFetch({
+    configReplies: [configWith(''), configWith('http://garmin.test')],
+  });
+  assertButton(beforeRetry, { label: 'Spróbuj ponownie', isDisabled: false });
+  assert.equal(fetchesBeforeRetry, 0);
+  assert.deepEqual(urls, ['http://garmin.test/api/workout/today']);
+  assertPlan(afterRetry);
+});
+
+test('dzień bez treningu', async () => {
+  for (const error of ['rest_day', 'no_workout']) {
+    const { screen } = await fetchAt1842({ todayReplies: [refusal(404, { error })] });
+    assertTexts(screen, [
+      'Dziś bez treningu',
+      'W Garminie nie ma planu na dziś. Sprawdzono o 18:42.',
+    ]);
+    assertButton(screen, { label: 'Sprawdź ponownie', isDisabled: false });
+  }
+});
+
+test('sprawdzenie ponownie pobiera nowy plan', async () => {
+  const { beforeRetry, afterRetry } = await retryFetch({
+    todayReplies: [refusal(404, { error: 'rest_day' }), PLAN],
+  });
+  assertButton(beforeRetry, { label: 'Sprawdź ponownie', isDisabled: false });
+  assertPlan(afterRetry);
 });
 
 test('obcy trening nie dostaje danych planu', async () => {
@@ -302,6 +385,39 @@ function armedWith(name, duration_s = 3000) {
   return { ...CONNECTED, workout: { state: 'armed', name, duration_s } };
 }
 
+function unsupportedWorkout(reason) {
+  return refusal(422, { error: 'unsupported_workout', reason });
+}
+
+function fetchAt1842(options) {
+  return openPage([IDLE], async (page) => {
+    page.setClock('18:42');
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    return { screen: page.window.readScreen(), fetches: page.todayRequests.length };
+  }, options);
+}
+
+// Fetches the workout and taps the only button of the screen that follows, whatever its label is
+function retryFetch(options) {
+  return openPage([IDLE], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    const beforeRetry = page.window.readScreen();
+    const fetchesBeforeRetry = page.todayRequests.length;
+    page.window.tapButton(beforeRetry.buttons[0].label);
+    await page.wait(200);
+    return {
+      beforeRetry,
+      fetchesBeforeRetry,
+      afterRetry: page.window.readScreen(),
+      urls: page.todayRequests.map(({ url }) => url),
+    };
+  }, options);
+}
+
 // Fetches the workout, starts it and returns the bodies of the start requests
 function startedWorkoutBodies(workout) {
   return openPage([IDLE], async (page) => {
@@ -358,6 +474,16 @@ function assertTexts(screen, expectedTexts) {
   for (const text of expectedTexts) {
     assert.ok(screen.texts.includes(text), `no "${text}" among: ${screen.texts.join(' | ')}`);
   }
+}
+
+function assertFetchFailure(screen, detail) {
+  assertTexts(screen, ['Nie udało się pobrać', detail]);
+  assertButton(screen, { label: 'Spróbuj ponownie', isDisabled: false });
+}
+
+function assertPlan(screen) {
+  assertTexts(screen, ['Interwały 3 × 8 min']);
+  assertButton(screen, { label: 'Rozpocznij', isDisabled: false });
 }
 
 function assertNoFetchTime(screen) {
