@@ -1,5 +1,12 @@
-// How long the start button waits for the workout to begin after the device accepted it
-const START_WAIT_MS = 3000;
+// How long the tapped button waits for the new state of the workout after the device accepted the command
+const NEW_STATE_WAIT_MS = 3000;
+const START_PROBLEMS = {
+  invalid_workout: 'Trening odrzucony: sprawdź limit tętna',
+  no_control: 'Brak sterowania bieżnią',
+  workout_active: 'Trening już trwa',
+  body_too_large: 'Trening jest za długi dla urządzenia',
+  no_connection: 'Brak połączenia z TreadLink',
+};
 // WORKOUT_NAME_SIZE in components/workout/include/workout_plan.h without the byte that ends the text
 const DEVICE_NAME_LIMIT_B = 63;
 
@@ -26,10 +33,13 @@ class BeforeWorkout extends preact.Component {
     super(props);
     // failure is the last answer without a workout, with the time it came, or null.
     // config is the last answer with the settings, or null before it and after a failed reading.
-    this.state = { isFetching: false, isStarting: false, failure: null, config: null };
+    // command is the start or the cancel that locks its button, or null.
+    // problem says why the last command failed, or is empty.
+    this.state = { isFetching: false, failure: null, config: null, command: null, problem: '' };
     this.planSource = NO_PLAN;
     this.fetchPlan = this.fetchPlan.bind(this);
     this.startWorkout = this.startWorkout.bind(this);
+    this.cancelWorkout = this.cancelWorkout.bind(this);
   }
 
   componentDidMount() {
@@ -39,7 +49,7 @@ class BeforeWorkout extends preact.Component {
   componentDidUpdate(previousProps) {
     this.readLimitsOfNewPlan();
     const hasSameState = previousProps.status.workout?.state === this.props.status.workout?.state;
-    if (!hasSameState && this.state.isStarting) this.unlockStart();
+    if (!hasSameState) this.finishCommand('');
   }
 
   componentWillUnmount() {
@@ -47,17 +57,28 @@ class BeforeWorkout extends preact.Component {
     clearTimeout(this.unlockTimer);
   }
 
-  render({ status }, { isStarting, config }) {
+  render({ status }, { command, problem, config }) {
     const limits = limitTexts(config);
+    const isSending = command !== null;
     if (status.workout?.state === 'armed') {
-      return html`<${PlanScreen} plan=${armedPlan(status.workout)} limits=${limits} />`;
+      return html`
+        <${PlanScreen}
+          plan=${armedPlan(status.workout)}
+          limits=${limits}
+          problem=${problem}
+          isWaiting=${true}
+          isCancelling=${isSending}
+          onCancel=${this.cancelWorkout}
+        />`;
     }
     if (fetchedPlan) {
       return html`
         <${PlanScreen}
           plan=${shownPlan(fetchedPlan)}
           limits=${limits}
-          isStarting=${isStarting}
+          problem=${problem}
+          isWaiting=${false}
+          isStarting=${isSending}
           onStart=${this.startWorkout}
         />`;
     }
@@ -113,23 +134,35 @@ class BeforeWorkout extends preact.Component {
   }
 
   async startWorkout() {
-    this.setState({ isStarting: true });
-    const { ok, error } = await postToDevice('/api/workout/start', workoutForDevice(fetchedPlan.workout));
-    // A status with the new state can come before the answer and unlock the button itself
-    if (this.isUnmounted || !this.state.isStarting) return;
+    const workout = workoutForDevice(fetchedPlan.workout);
+    const { isRefused, error } = await this.sendCommand('/api/workout/start', workout);
+    if (!isRefused) return;
 
-    if (ok) {
-      this.unlockTimer = setTimeout(() => this.unlockStart(), START_WAIT_MS);
-      return;
-    }
-    this.unlockStart();
+    this.finishCommand(START_PROBLEMS[error] ?? 'Nie udało się rozpocząć treningu');
     // The device refuses a plan above its limits, so they may have changed since they were read
     if (error === 'invalid_workout') this.refreshConfig();
   }
 
-  unlockStart() {
+  async cancelWorkout() {
+    const { isRefused } = await this.sendCommand('/api/workout/stop');
+    if (isRefused) this.finishCommand('Nie udało się anulować');
+  }
+
+  // The button stays locked after an accepted command, and the caller finishes a refused one
+  async sendCommand(path, body) {
+    const command = { path };
+    this.setState({ command, problem: '' });
+    const { ok, error } = await postToDevice(path, body);
+    // A status with the new state can come before the answer and finish the command itself
+    if (this.isUnmounted || this.state.command !== command) return { isRefused: false, error: null };
+
+    if (ok) this.unlockTimer = setTimeout(() => this.finishCommand(''), NEW_STATE_WAIT_MS);
+    return { isRefused: !ok, error };
+  }
+
+  finishCommand(problem) {
     clearTimeout(this.unlockTimer);
-    this.setState({ isStarting: false });
+    this.setState({ command: null, problem });
   }
 }
 

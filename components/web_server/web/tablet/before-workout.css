@@ -127,6 +127,41 @@
   font-variant-numeric: tabular-nums;
 }
 
+.plan-problem,
+.belt-instruction,
+.belt-explanation {
+  position: absolute;
+  left: 212px;
+  width: 600px;
+  margin: 0;
+  text-align: center;
+}
+
+/* Two lines reach just above the button */
+.plan-problem {
+  top: 392px;
+  color: var(--warn);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 34px;
+}
+
+.belt-instruction {
+  top: 392px;
+  color: var(--ink);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.belt-explanation {
+  top: 438px;
+  color: var(--muted);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1;
+}
+
 .main-button {
   position: absolute;
   top: 472px;
@@ -152,6 +187,12 @@
 
 .main-button-start {
   background: var(--targetInk);
+}
+
+.main-button-cancel {
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  color: var(--ink);
 }
 
 .main-button:disabled {

@@ -190,3 +190,12 @@ function PlayIcon() {
       <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />
     <//>`;
 }
+
+// "x" from Lucide
+function CancelIcon() {
+  return html`
+    <${LucideIcon} size=${32}>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    <//>`;
+}

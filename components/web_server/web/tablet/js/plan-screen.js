@@ -1,6 +1,6 @@
-// plan.fetchedAt is empty for a workout that did not come from this tablet. Without onStart the
-// workout is already started, so there is no button. limits are ready texts.
-function PlanScreen({ plan, limits, isStarting, onStart }) {
+// plan.fetchedAt is empty for a workout that did not come from this tablet. isWaiting means that the
+// workout is started and waits for the belt. limits are ready texts, and so is problem, empty without one.
+function PlanScreen({ plan, limits, problem, isWaiting, isStarting, onStart, isCancelling, onCancel }) {
   return html`
     <main class="before-workout">
       <h2 class="plan-name">${plan.name}</h2>
@@ -8,14 +8,11 @@ function PlanScreen({ plan, limits, isStarting, onStart }) {
       ${plan.fetchedAt && html`<p class="plan-source">Z Garmina, pobrano o ${plan.fetchedAt}</p>`}
       <${PlanPhases} steps=${plan.steps} />
       <${PlanLimits} ...${limits} />
-      ${onStart && html`
-        <${MainButton}
-          class="main-button main-button-start"
-          Icon=${PlayIcon}
-          label="Rozpocznij"
-          isDisabled=${isStarting}
-          onTap=${onStart}
-        />`}
+      ${problem && html`<p class="plan-problem" role="alert">${problem}</p>`}
+      ${isWaiting && !problem && html`<${BeltInstruction} />`}
+      ${isWaiting
+        ? html`<${CancelButton} isDisabled=${isCancelling} onTap=${onCancel} />`
+        : html`<${StartButton} isDisabled=${isStarting} onTap=${onStart} />`}
     </main>`;
 }
 
@@ -41,4 +38,32 @@ function PlanLimits({ hrMaxBpm, speedMaxKmh }) {
   return html`
     <${CornerNumber} side="left" label="Limit tętna" Icon=${HeartIcon} value=${hrMaxBpm} unit="maks. bpm" />
     <${CornerNumber} side="right" label="Limit prędkości" Icon=${GaugeIcon} value=${speedMaxKmh} unit="maks. km/h" />`;
+}
+
+function BeltInstruction() {
+  return html`
+    <p class="belt-instruction">Uruchom pas na bieżni</p>
+    <p class="belt-explanation">Czas ruszy razem z pasem</p>`;
+}
+
+function CancelButton({ isDisabled, onTap }) {
+  return html`
+    <${MainButton}
+      class="main-button main-button-cancel"
+      Icon=${CancelIcon}
+      label="Anuluj"
+      isDisabled=${isDisabled}
+      onTap=${onTap}
+    />`;
+}
+
+function StartButton({ isDisabled, onTap }) {
+  return html`
+    <${MainButton}
+      class="main-button main-button-start"
+      Icon=${PlayIcon}
+      label="Rozpocznij"
+      isDisabled=${isDisabled}
+      onTap=${onTap}
+    />`;
 }
