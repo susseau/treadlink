@@ -42,16 +42,16 @@ class BeforeWorkout extends preact.Component {
     // command is the start or the cancel that locks its button, or null.
     // problem says why the last command, the last fetching of a newer plan or the last search for the
     // treadmill failed, or is empty.
-    // treadmill is the last state from the TreadmillFinder.
+    // treadmill is the last state from the TreadmillFinder, which outlives this screen.
     this.state = {
-      isFetching: false, failure: null, config: null, command: null, problem: '', treadmill: 'missing',
+      isFetching: false,
+      failure: null,
+      config: null,
+      command: null,
+      problem: '',
+      treadmill: props.treadmillFinder.state,
     };
     this.planSource = NO_PLAN;
-    this.treadmillFinder = new TreadmillFinder({
-      onStateChange: (treadmill) => this.setState({ treadmill }),
-      onSearchFailure: (reason) => this.showProblem(SEARCH_PROBLEMS[reason]),
-      onConnected: () => this.clearSearchProblem(),
-    });
     this.fetchPlan = this.fetchPlan.bind(this);
     this.startWorkout = this.startWorkout.bind(this);
     this.cancelWorkout = this.cancelWorkout.bind(this);
@@ -60,20 +60,23 @@ class BeforeWorkout extends preact.Component {
 
   componentDidMount() {
     this.readLimitsOfNewPlan();
-    this.treadmillFinder.followStatus(this.props.status);
+    this.props.treadmillFinder.watch({
+      onStateChange: (treadmill) => this.setState({ treadmill }),
+      onSearchFailure: (reason) => this.showProblem(SEARCH_PROBLEMS[reason]),
+      onConnected: () => this.clearSearchProblem(),
+    });
   }
 
   componentDidUpdate(previousProps) {
     this.readLimitsOfNewPlan();
     const hasSameState = previousProps.status.workout?.state === this.props.status.workout?.state;
     if (!hasSameState) this.finishCommand('');
-    this.treadmillFinder.followStatus(this.props.status);
   }
 
   componentWillUnmount() {
     this.isUnmounted = true;
     clearTimeout(this.unlockTimer);
-    this.treadmillFinder.stop();
+    this.props.treadmillFinder.unwatch();
   }
 
   render({ status }) {
@@ -208,7 +211,7 @@ class BeforeWorkout extends preact.Component {
 
   searchForTreadmill() {
     this.setState({ problem: '' });
-    this.treadmillFinder.search();
+    this.props.treadmillFinder.search();
   }
 
   clearSearchProblem() {

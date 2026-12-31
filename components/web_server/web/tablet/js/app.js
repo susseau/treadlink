@@ -1,5 +1,7 @@
 const CLOCK_CHECK_MS = 1000;
 const NO_STATUS = {};
+// Outside the screens, because connecting the treadmill can begin during a workout and last after it
+const treadmillFinder = new TreadmillFinder();
 
 let lastStatus = NO_STATUS;
 let connections = {};
@@ -14,6 +16,7 @@ document.addEventListener('fullscreenchange', renderApp);
 
 function showStatus(status) {
   lastStatus = status;
+  treadmillFinder.followStatus(status);
   connections = connectionStates(status);
   renderApp();
 }
@@ -65,6 +68,6 @@ function renderApp() {
 function currentScreen() {
   if (lastStatus === NO_STATUS) return null;
 
-  const Screen = isWorkoutShown(lastStatus) ? WorkoutScreen : BeforeWorkout;
-  return html`<${Screen} status=${lastStatus} />`;
+  if (isWorkoutShown(lastStatus)) return html`<${WorkoutScreen} status=${lastStatus} />`;
+  return html`<${BeforeWorkout} status=${lastStatus} treadmillFinder=${treadmillFinder} />`;
 }

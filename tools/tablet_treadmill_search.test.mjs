@@ -20,6 +20,18 @@ const MISSING = {
 };
 const RECONNECTING = { ...MISSING, reconnecting: true };
 const CONNECTED = { ...MISSING, treadmill_connected: true };
+const RUNNING = {
+  ...MISSING,
+  workout: {
+    state: 'running',
+    name: 'Spokojny bieg',
+    remaining_s: 1200,
+    duration_s: 1800,
+    distance_m: 1500,
+    step_remaining_s: 1200,
+  },
+};
+const RUNNING_RECONNECTING = { ...RUNNING, reconnecting: true };
 const PLAN = {
   name: 'Spokojny bieg',
   date: '2026-12-31',
@@ -244,6 +256,63 @@ test('samoczynne łączenie blokuje szukanie najwyżej 15 s', async () => {
   assertButton(beforeLimit, { label: 'Łączenie…', isDisabled: true });
   assertButton(afterLimit, { label: 'Szukaj bieżni', isDisabled: false });
   assert.deepEqual(afterLimit.problems, []);
+});
+
+test('limit samoczynnego łączenia mija także w trakcie treningu', async () => {
+  // Statuses come about every second, so the workout lasts longer than the 15 s limit
+  const replies = [MISSING, ...Array(17).fill(RUNNING_RECONNECTING), RECONNECTING];
+  const { workoutButtons, screen } = await openFetchedPlan(replies, async (page) => {
+    await page.reply(18);
+    const workoutScreen = page.window.readScreen();
+    await page.reply(19);
+    return { workoutButtons: workoutScreen.buttons, screen: page.window.readScreen() };
+  });
+  assert.ok(!workoutButtons.some(({ label }) => label === 'Rozpocznij'), 'the workout has the plan screen');
+  assertButton(screen, { label: 'Szukaj bieżni', isDisabled: false });
+  assert.deepEqual(screen.problems, []);
+});
+
+test('po krótkim treningu samoczynne łączenie blokuje szukanie tylko przez resztę 15 s', async () => {
+  const replies = [MISSING, ...Array(5).fill(RUNNING_RECONNECTING), RECONNECTING];
+  const { beforeLimit, afterLimit } = await openFetchedPlan(replies, async (page) => {
+    await page.reply(2);
+    const waitSinceReconnecting = (milliseconds) =>
+      page.wait(page.requests[1].endedAt + milliseconds - Date.now());
+    await waitSinceReconnecting(14_800);
+    const lockedScreen = page.window.readScreen();
+    await waitSinceReconnecting(15_300);
+    return { beforeLimit: lockedScreen, afterLimit: page.window.readScreen() };
+  });
+  assertButton(beforeLimit, { label: 'Łączenie…', isDisabled: true });
+  assertButton(afterLimit, { label: 'Szukaj bieżni', isDisabled: false });
+  assert.deepEqual(afterLimit.problems, []);
+});
+
+test('trening nie wydłuża łączenia zaczętego przyciskiem', async () => {
+  // The connection is sent about 2.4 s after the first status, so between the third and the fourth one
+  const replies = [MISSING, MISSING, MISSING, ...Array(3).fill(RUNNING_RECONNECTING), RECONNECTING];
+  const { beforeLimit, afterLimit } = await openFetchedPlan(replies, async (page) => {
+    page.window.tapButton('Szukaj bieżni');
+    await page.window.waitForRequest(page.connectRequests, 1);
+    await page.wait(14_800);
+    const lockedScreen = page.window.readScreen();
+    await page.wait(500);
+    return { beforeLimit: lockedScreen, afterLimit: page.window.readScreen() };
+  }, { configReplies: [MINE_SAVED], scanResultsReplies: [[MINE]] });
+  assertButton(beforeLimit, { label: 'Łączenie…', isDisabled: true });
+  assertButton(afterLimit, { label: 'Szukaj bieżni', isDisabled: false });
+  assert.deepEqual(afterLimit.problems, [CONNECTING_FAILED]);
+});
+
+test('trening rozpoczęty w trakcie szukania kończy je bez łączenia', async () => {
+  const { screen, scans, connections } = await finishedSearch({
+    replies: [MISSING, RUNNING, MISSING],
+    scanResultsReplies: [[OTHER]],
+  });
+  assert.equal(scans, 1);
+  assert.equal(connections, 0);
+  assertButton(screen, { label: 'Szukaj bieżni', isDisabled: false });
+  assert.deepEqual(screen.problems, []);
 });
 
 test('koniec samoczynnego łączenia oddaje przycisk', async () => {

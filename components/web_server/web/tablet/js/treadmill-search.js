@@ -7,22 +7,32 @@ const RESULTS_READINGS = 6;
 const CONNECTING_LIMIT_MS = 15_000;
 
 // Knows what happens while no treadmill is connected, from the statuses and from its own searches.
-// onStateChange(state) gets 'missing', 'searching' or 'connecting'. onSearchFailure(reason) gets
-// 'not_found', 'several' or 'failed', and only for a search, not when the device connects by itself.
-// onConnected() is called when a status shows a newly connected treadmill.
+// state is 'missing', 'searching' or 'connecting'. It has to follow the statuses of a workout too, because
+// the limit of connecting also runs while the screen with the search is away.
 class TreadmillFinder {
-  constructor({ onStateChange, onSearchFailure, onConnected }) {
-    this.onStateChange = onStateChange;
-    this.onSearchFailure = onSearchFailure;
-    this.onConnected = onConnected;
+  constructor() {
     this.state = 'missing';
+    // The screen with the search, or null while it is away
+    this.watcher = null;
     this.isConnected = false;
     this.isReconnecting = false;
     // The last search, until its connecting ends, or null
     this.currentSearch = null;
   }
 
-  // The same status can come many times
+  // onStateChange(state) gets each new state. onSearchFailure(reason) gets 'not_found', 'several' or
+  // 'failed', and only for a search, not when the device connects by itself. onConnected() is called
+  // when a status shows a newly connected treadmill.
+  watch({ onStateChange, onSearchFailure, onConnected }) {
+    this.watcher = { onStateChange, onSearchFailure, onConnected };
+  }
+
+  // Connecting goes on without the screen, but nobody waits for a treadmill that is not found yet
+  unwatch() {
+    this.watcher = null;
+    if (this.state === 'searching') this.finish();
+  }
+
   followStatus({ treadmill_connected, reconnecting }) {
     const wasConnected = this.isConnected;
     const wasReconnecting = this.isReconnecting;
@@ -32,7 +42,7 @@ class TreadmillFinder {
 
     if (this.isConnected && !wasConnected) {
       this.finish();
-      this.onConnected();
+      this.watcher?.onConnected();
       return;
     }
     // A search ends by its own result or its own limit
@@ -59,12 +69,6 @@ class TreadmillFinder {
     else if (this.state === 'searching') this.startConnecting();
   }
 
-  // Ends without any further call to the owner
-  stop() {
-    clearTimeout(this.connectingTimer);
-    this.currentSearch = null;
-  }
-
   startConnecting() {
     this.changeState('connecting');
     this.connectingTimer = setTimeout(() => {
@@ -75,17 +79,18 @@ class TreadmillFinder {
 
   failSearch(reason) {
     this.finish();
-    this.onSearchFailure(reason);
+    this.watcher?.onSearchFailure(reason);
   }
 
   finish() {
-    this.stop();
+    clearTimeout(this.connectingTimer);
+    this.currentSearch = null;
     this.changeState('missing');
   }
 
   changeState(state) {
     this.state = state;
-    this.onStateChange(state);
+    this.watcher?.onStateChange(state);
   }
 }
 
