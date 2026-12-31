@@ -1,3 +1,5 @@
+// Settings module on a fake NVS: saves and change notices; setUp resets the fake, nothing else to clean up.
+// Run: pio test -e native -f test_settings_api
 #include <stdio.h>
 #include <string.h>
 #include <unity.h>
@@ -193,6 +195,27 @@ static void test_save_treadmill_failure_notifies_nobody(void)
     TEST_ASSERT_EQUAL_INT(0, s_calls);
 }
 
+static void test_saved_garmin_url_is_returned(void)
+{
+    char url[GARMIN_URL_MAX_LEN + 1];
+
+    settings_status_t status = settings_save_garmin_url("https://garmin.example.com");
+    settings_garmin_url(url, sizeof(url));
+
+    TEST_ASSERT_EQUAL_INT(SETTINGS_OK, status);
+    TEST_ASSERT_EQUAL_STRING("https://garmin.example.com", url);
+}
+
+static void test_garmin_url_save_notifies_nobody(void)
+{
+    settings_on_change(record_change);
+
+    settings_status_t status = settings_save_garmin_url("https://garmin.example.com");
+
+    TEST_ASSERT_EQUAL_INT(SETTINGS_OK, status);
+    TEST_ASSERT_EQUAL_INT(0, s_calls);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -202,5 +225,7 @@ int main(void)
     RUN_TEST(test_apply_save_failure_notifies_nobody);
     RUN_TEST(test_save_treadmill_notifies_once_with_new_config);
     RUN_TEST(test_save_treadmill_failure_notifies_nobody);
+    RUN_TEST(test_saved_garmin_url_is_returned);
+    RUN_TEST(test_garmin_url_save_notifies_nobody);
     return UNITY_END();
 }

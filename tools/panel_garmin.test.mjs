@@ -1,5 +1,5 @@
 // Tests fetching today's Garmin workout into the steps preview, its refusal messages and the
-// saved service address in the panel from components/web_server/web: index.html with the js/
+// service address saved on the device in the panel from components/web_server/web: index.html with the js/
 // scripts from app.js.list. Nothing to clean up: the panel runs on a fake DOM.
 // Run: node --test tools/panel_garmin.test.mjs
 import assert from 'node:assert/strict';
@@ -20,8 +20,26 @@ const YESTERDAY_WORKOUT = {
   steps: [{ hr_low: 138, hr_high: 148, duration_s: 480 }],
 };
 
-const URL_KEY = 'treadlink-garmin-url';
+// Answer of GET /api/config without the service address
+const DEVICE_CONFIG = {
+  treadmill_addr: '',
+  treadmill_name: '',
+  auto_connect: true,
+  cadence_factor: 1.4,
+  cadence_offset: 120,
+  speed_is_mph: false,
+  wifi_mode: 1,
+  wifi_ssid: 'dom',
+  speed_max_kmh: 11,
+  speed_min_kmh: 1.6,
+  hr_max_bpm: 175,
+  ota_token_set: false,
+  garmin_url: '',
+};
+
 const NO_CONNECTION = 'Brak połączenia z usługą Garmin';
+const INVALID_URL = 'Nieprawidłowy adres usługi Garmin';
+const URL_NOT_SAVED = 'Nie udało się zapisać adresu usługi Garmin';
 
 // Lets respond(options) answer today's workout of the Garmin service, rejects the same request
 // sent to any other address and leaves the requests to the device pending
@@ -74,11 +92,46 @@ function manualTimers() {
   };
 }
 
-function mapStorage(saved) {
-  return {
-    getItem: (key) => saved.get(key) ?? null,
-    setItem: (key, value) => saved.set(key, value),
+// Answers the device requests listed in answers, e.g. 'GET /api/config', and leaves others pending
+function deviceFetch(requests, answers) {
+  return (url, options) => {
+    const method = options?.method ?? 'GET';
+    requests.push({ url, method, body: options?.body });
+    const respond = answers[`${method} ${url}`];
+    return respond ? respond() : new Promise(() => {});
   };
+}
+
+function postsTo(requests, url) {
+  return requests.filter((request) => request.url === url && request.method === 'POST');
+}
+
+// Types the address into the settings and saves it; respond answers POST /api/garmin-url
+async function saveTypedUrl(typed, respond) {
+  const requests = [];
+  const panel = loadPanel({
+    URL,
+    fetch: deviceFetch(requests, { 'POST /api/garmin-url': respond }),
+  });
+  panel.getElementById('cfg-garmin-url').value = typed;
+  await panel.context.saveGarminUrl();
+  return { panel, requests };
+}
+
+function assertUrlPostedOnce(requests, url) {
+  const bodies = postsTo(requests, '/api/garmin-url').map(({ body }) => JSON.parse(body));
+  assert.deepEqual(bodies, [{ url }]);
+}
+
+// The script loads the settings on its own; the fake answers settle before the next macrotask
+async function loadPanelWithConfig(config) {
+  const panel = loadPanel({
+    fetch: deviceFetch([], { 'GET /api/config': jsonAnswer(200, config) }),
+  });
+  // Open, so that a section left untouched does not pass for a closed one
+  panel.getElementById('wk-steps-details').open = config.garmin_url === '';
+  await new Promise((resolve) => { setImmediate(resolve); });
+  return panel;
 }
 
 // The service address is typed in and the steps field holds yesterday's valid workout
@@ -271,48 +324,62 @@ test('przyciski w trakcie pobierania', async () => {
   }
 });
 
-test('adres zapisuje się od razu', () => {
-  const requests = [];
-  const saved = new Map();
-  const panel = loadPanel({
-    fetch: garminServiceFetch(requests, jsonAnswer(200, BASE_WORKOUT)),
-    localStorage: mapStorage(saved),
-  });
-  panel.getElementById('cfg-garmin-url').value = 'https://garmin.example.com// ';
+test('adres zapisuje się na urządzeniu', async () => {
+  const { panel, requests } = await saveTypedUrl(
+    'https://garmin.example.com// ',
+    jsonAnswer(200, { status: 'saved' }),
+  );
 
-  panel.context.saveGarminUrl();
-
-  assert.equal(saved.get(URL_KEY), 'https://garmin.example.com');
+  assertUrlPostedOnce(requests, 'https://garmin.example.com');
   assert.equal(panel.getElementById('cfg-garmin-url').value, 'https://garmin.example.com');
   assert.equal(panel.getElementById('wk-steps-details').open, true);
-  const configPosts = requests.filter(
-    ({ url, options }) => url === '/api/config' && options?.method === 'POST',
-  );
-  assert.equal(configPosts.length, 0);
+  assert.equal(postsTo(requests, '/api/config').length, 0);
 });
 
-test('adres wraca po przeładowaniu', () => {
-  const restored = loadPanel({ localStorage: mapStorage(new Map([[URL_KEY, SERVICE_URL]])) });
+test('adres wraca z urządzenia', async () => {
+  const restored = await loadPanelWithConfig({ ...DEVICE_CONFIG, garmin_url: SERVICE_URL });
   assert.equal(restored.getElementById('cfg-garmin-url').value, SERVICE_URL);
   assert.equal(restored.getElementById('wk-steps-details').open, true);
 
-  const empty = loadPanel({ localStorage: mapStorage(new Map()) });
+  const empty = await loadPanelWithConfig({ ...DEVICE_CONFIG, garmin_url: '' });
+  assert.equal(empty.getElementById('cfg-garmin-url').value, '');
   assert.equal(empty.getElementById('wk-steps-details').open, false);
 });
 
-test('zablokowany localStorage', async () => {
-  const refuse = () => { throw new Error('storage is blocked'); };
-  const panel = loadPanel({
-    fetch: garminServiceFetch([], jsonAnswer(200, BASE_WORKOUT)),
-    localStorage: { getItem: refuse, setItem: refuse },
-  });
-  panel.getElementById('cfg-garmin-url').value = SERVICE_URL;
-  panel.context.saveGarminUrl();
+test('odmowa zapisu adresu ma komunikat', async () => {
+  const refusals = [
+    ['invalid_settings', jsonAnswer(400, { error: 'invalid_settings' }), INVALID_URL],
+    ['save_failed', jsonAnswer(500, { error: 'save_failed' }), URL_NOT_SAVED],
+    ['rejected fetch', async () => { throw new TypeError('Failed to fetch'); }, URL_NOT_SAVED],
+  ];
+  for (const [label, respond, message] of refusals) {
+    const { panel } = await saveTypedUrl(SERVICE_URL, respond);
+    assert.equal(panel.getElementById('toast').textContent, message, label);
+  }
+});
 
-  await panel.context.fetchGarminWorkout();
+test('panel nie wysyła adresu, którego przeglądarka nie otworzy', async () => {
+  const unopenable = [
+    'garmin.example.com',
+    'http://192.168.1.256',
+    'https://@',
+    'https://nas:abc',
+    'https://user:haslo@nas',
+  ];
+  for (const url of unopenable) {
+    const { panel, requests } = await saveTypedUrl(url, jsonAnswer(200, { status: 'saved' }));
+    assert.equal(postsTo(requests, '/api/garmin-url').length, 0, url);
+    assert.equal(panel.getElementById('toast').textContent, INVALID_URL, url);
+  }
+});
 
-  assert.equal(previewRows(panel)[0], 'Baza · 2026-12-23');
-  assert.equal(panel.getElementById('wk-steps-start').disabled, false);
+test('panel przyjmuje adres IPv6', async () => {
+  const { requests } = await saveTypedUrl(
+    'http://[fd00::10]:8080',
+    jsonAnswer(200, { status: 'saved' }),
+  );
+
+  assertUrlPostedOnce(requests, 'http://[fd00::10]:8080');
 });
 
 test('strona wiąże pole z zapisem', () => {

@@ -1,3 +1,5 @@
+// Layout, defaults and validation of the stored settings; pure functions, nothing to clean up.
+// Run: pio test -e native -f test_config_model
 #include <math.h>
 #include <string.h>
 #include <unity.h>
@@ -230,6 +232,44 @@ static void test_ota_token_disable_needs_current(void)
     TEST_ASSERT_EQUAL(OTA_TOKEN_CLEAR, config_model_ota_token_change("", "", "", true));
 }
 
+// "http://aaa…" of the given length, at most 199 characters
+static const char *garmin_url_of_length(size_t length)
+{
+    static char url[200];
+    TEST_ASSERT_LESS_THAN_size_t(sizeof(url), length);
+    memset(url, 'a', length);
+    memcpy(url, "http://", 7);
+    url[length] = '\0';
+    return url;
+}
+
+static void test_garmin_url_accepts_http_addresses(void)
+{
+    static const char *const addresses[] = {
+        "", "http://192.168.1.10:8080", "https://garmin.example.com", "http://nas:65535/garmin/",
+        "http://[fd00::10]:8080",
+    };
+
+    for (size_t i = 0; i < sizeof(addresses) / sizeof(addresses[0]); i++) {
+        TEST_ASSERT_TRUE_MESSAGE(config_model_garmin_url_valid(addresses[i]), addresses[i]);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(config_model_garmin_url_valid(garmin_url_of_length(128)), "128 characters");
+}
+
+static void test_garmin_url_rejects_other_texts(void)
+{
+    static const char *const texts[] = {
+        "garmin.example.com", "ftp://a", "http://", "https://", "https://a b",
+        "https://\xC5\xBC.pl",   // "ż" in UTF-8
+        "https://a.pl?b=1", "https://a.pl/#b",
+    };
+
+    for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
+        TEST_ASSERT_FALSE_MESSAGE(config_model_garmin_url_valid(texts[i]), texts[i]);
+    }
+    TEST_ASSERT_FALSE_MESSAGE(config_model_garmin_url_valid(garmin_url_of_length(129)), "129 characters");
+}
+
 static void test_parse_mac_reverses_byte_order(void)
 {
     const uint8_t expected[6] = {0x01, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA};
@@ -308,6 +348,8 @@ int main(void)
     RUN_TEST(test_ota_token_change_first_token_needs_no_current);
     RUN_TEST(test_ota_token_change_of_stored_token_needs_current);
     RUN_TEST(test_ota_token_disable_needs_current);
+    RUN_TEST(test_garmin_url_accepts_http_addresses);
+    RUN_TEST(test_garmin_url_rejects_other_texts);
     RUN_TEST(test_parse_mac_reverses_byte_order);
     RUN_TEST(test_parse_mac_accepts_lowercase);
     RUN_TEST(test_parse_mac_rejects_short);

@@ -31,22 +31,31 @@ static void test_config_keeps_panel_keys(void)
 {
     const treadlink_config_t config = base_config();
 
-    const char *printed = print_and_delete(api_json_config(&config, false));
+    const char *printed = print_and_delete(api_json_config(&config, false, "https://garmin.example.com"));
 
     TEST_ASSERT_EQUAL_STRING(
         "{\"treadmill_addr\":\"AA:BB:CC:DD:EE:FF\",\"treadmill_name\":\"Centr\","
         "\"auto_connect\":true,\"cadence_factor\":1.4,\"cadence_offset\":120,"
         "\"speed_is_mph\":false,\"wifi_mode\":1,\"wifi_ssid\":\"Dom\","
         "\"speed_max_kmh\":11,\"speed_min_kmh\":1.6,\"hr_max_bpm\":175,"
-        "\"ota_token_set\":false}",
+        "\"ota_token_set\":false,\"garmin_url\":\"https://garmin.example.com\"}",
         printed);
+}
+
+static void test_config_without_garmin_url_has_empty_text(void)
+{
+    const treadlink_config_t config = base_config();
+
+    const char *printed = print_and_delete(api_json_config(&config, false, ""));
+
+    TEST_ASSERT_NOT_NULL(strstr(printed, "\"ota_token_set\":false,\"garmin_url\":\"\"}"));
 }
 
 static void test_config_omits_wifi_password(void)
 {
     const treadlink_config_t config = base_config();
 
-    cJSON *obj = api_json_config(&config, false);
+    cJSON *obj = api_json_config(&config, false, "");
     TEST_ASSERT_NOT_NULL(obj);
     TEST_ASSERT_NULL(cJSON_GetObjectItem(obj, "wifi_pass"));
     const char *printed = print_and_delete(obj);
@@ -62,7 +71,7 @@ static void test_config_escapes_name_and_ssid(void)
     strcpy(config.treadmill_name, name);
     strcpy(config.wifi_ssid, ssid);
 
-    cJSON *parsed = print_and_parse(api_json_config(&config, false));
+    cJSON *parsed = print_and_parse(api_json_config(&config, false, ""));
 
     const cJSON *name_item = cJSON_GetObjectItemCaseSensitive(parsed, "treadmill_name");
     const cJSON *ssid_item = cJSON_GetObjectItemCaseSensitive(parsed, "wifi_ssid");
@@ -88,7 +97,7 @@ static void test_config_rounds_numbers(void)
     config.speed_max_kmh = 12.34f;
     config.speed_min_kmh = 1.66f;
 
-    cJSON *parsed = print_and_parse(api_json_config(&config, false));
+    cJSON *parsed = print_and_parse(api_json_config(&config, false, ""));
 
     assert_config_number(parsed, "cadence_factor", 1.46);
     assert_config_number(parsed, "cadence_offset", 118.3);
@@ -219,6 +228,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_config_keeps_panel_keys);
+    RUN_TEST(test_config_without_garmin_url_has_empty_text);
     RUN_TEST(test_config_omits_wifi_password);
     RUN_TEST(test_config_escapes_name_and_ssid);
     RUN_TEST(test_config_rounds_numbers);
