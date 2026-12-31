@@ -7,10 +7,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   assertBox,
+  assertButton,
   boxOf,
   findButton,
+  installButtonControls,
   isVisible,
   pageSetup,
+  readButtons,
   refusal,
   shownText,
   visibleInMain,
@@ -215,6 +218,10 @@ test('nieudane pobranie podaje przyczynę', async () => {
     { reply: 'offline', detail: SERVICE_SILENT },
     { reply: 'not-json', detail: SERVICE_SILENT },
     { reply: {}, detail: SERVICE_SILENT },
+    {
+      reply: { ...PLAN, steps: [{ repeat: 65, steps: [{ hr_low: 115, hr_high: 138, duration_s: 60 }] }] },
+      detail: SERVICE_SILENT,
+    },
     { reply: refusal(500, { error: 'unknown_error' }), detail: SERVICE_SILENT },
   ];
   for (const { reply, detail } of cases) {
@@ -477,7 +484,12 @@ test('uszkodzony zapis nie psuje strony', async () => {
       const plan = JSON.parse(saved);
       return JSON.stringify({ ...plan, workout: { ...plan.workout, steps: [null] } });
     };
-    const damages = [() => '{', () => 'null', () => '{"workout":{}}', withEmptyStep];
+    const withTooManyRepeats = (saved) => {
+      const plan = JSON.parse(saved);
+      const steps = [{ repeat: 65, steps: [{ hr_low: 115, hr_high: 138, duration_s: 60 }] }];
+      return JSON.stringify({ ...plan, workout: { ...plan.workout, steps } });
+    };
+    const damages = [() => '{', () => 'null', () => '{"workout":{}}', withEmptyStep, withTooManyRepeats];
     const results = [];
     for (const damage of damages) {
       await page.reply(1);
@@ -490,7 +502,7 @@ test('uszkodzony zapis nie psuje strony', async () => {
     }
     return results;
   });
-  assert.equal(reloads.length, 4);
+  assert.equal(reloads.length, 5);
   for (const { damagedText, screen, errors } of reloads) {
     assertInvitation(screen);
     assert.deepEqual(errors, [], `saved plan: ${damagedText}`);
@@ -802,6 +814,7 @@ function openPage(replies, runScenario, { prepareStorage = () => {}, ...options 
   const helpers = [
     boxOf,
     findButton,
+    readButtons,
     findText,
     visibleTexts,
     visibleInMain,
@@ -842,11 +855,6 @@ function assertNoFetchTime(screen) {
   assert.deepEqual(screen.texts.filter((text) => text.includes('pobrano')), []);
 }
 
-function assertButton(screen, expected) {
-  const button = screen.buttons.find(({ label }) => label === expected.label);
-  assert.deepEqual(button, expected, `buttons: ${JSON.stringify(screen.buttons)}`);
-}
-
 // The functions from here on run in the page before its scripts, so they can use only the browser and
 // each other. Scenarios run in the browser too and cannot reach the functions of this file, so the
 // installers put the readers and controls on the window.
@@ -861,8 +869,7 @@ function installScreenReaders() {
       duration: duration ? shownText(duration) : null,
       numberLabels: numbers.map((element) => element.getAttribute('aria-label')),
       phaseCount: visibleInMain('ol[aria-label="Fazy treningu"] > li').length,
-      buttons: visibleInMain('button')
-        .map((button) => ({ label: shownText(button), isDisabled: button.disabled })),
+      buttons: readButtons(),
     };
   };
 
@@ -874,13 +881,6 @@ function installScreenReaders() {
     line.selectNodeContents(findText(text));
     return boxOf(line);
   };
-}
-
-function installButtonControls() {
-  // A disabled button ignores click(), just as it ignores a touch
-  window.tapButton = (label) => findButton(label).click();
-
-  window.readButtonBox = (label) => boxOf(findButton(label));
 }
 
 function installStorageControls() {

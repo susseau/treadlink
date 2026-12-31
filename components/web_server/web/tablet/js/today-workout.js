@@ -1,5 +1,7 @@
 // Longer than the 15 s after which the service itself answers with an error
 const SERVICE_TIMEOUT_MS = 20_000;
+// The same as WORKOUT_MAX_STEPS in the firmware
+const MAX_STEPS = 64;
 
 const FREE_DAY_ERRORS = ['rest_day', 'no_workout'];
 const FREE_DAY = 'W Garminie nie ma planu na dziś.';
@@ -55,7 +57,13 @@ function describeRefusal(body) {
 // separate sets of scripts. It leaves out the jump, which the service never sends.
 function hasWorkoutShape(workout) {
   return isFilledList(workout?.steps)
-    && workout.steps.every((item) => (isStepGroup(item) ? hasGroupShape(item) : hasStepShape(item)));
+    && workout.steps.every((item) => (isStepGroup(item) ? hasGroupShape(item) : hasStepShape(item)))
+    && countSteps(workout.steps) <= MAX_STEPS;
+}
+
+// Multiplies instead of expanding the groups, because a damaged repeat can be huge
+function countSteps(items) {
+  return items.reduce((sum, item) => sum + (isStepGroup(item) ? item.repeat * item.steps.length : 1), 0);
 }
 
 function isFilledList(list) {
