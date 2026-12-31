@@ -27,38 +27,49 @@ export function substituteFetch(replies) {
   };
 }
 
-export function createEndpoints({ replies, stopReplies, configReplies, todayReplies, startReplies }) {
+export function createEndpoints({ replies, ...otherReplies }) {
+  const { stopReplies, configReplies, todayReplies, startReplies } = otherReplies;
+  const { scanReplies, scanResultsReplies, connectReplies } = otherReplies;
   return {
     status: { replies, requests: [] },
     config: { replies: configReplies, requests: [] },
     start: { replies: startReplies, requests: [] },
     stop: { replies: stopReplies, requests: [] },
     today: { replies: todayReplies, requests: [] },
+    scan: { replies: scanReplies, requests: [] },
+    scanResults: { replies: scanResultsReplies, requests: [] },
+    connect: { replies: connectReplies, requests: [] },
   };
 }
 
-export function publishRequests({ status, config, start, stop, today }) {
-  window.harness.requests = status.requests;
-  window.harness.configRequests = config.requests;
-  window.harness.startRequests = start.requests;
-  window.harness.stopRequests = stop.requests;
-  window.harness.todayRequests = today.requests;
+export function publishRequests(endpoints) {
+  window.harness.requests = endpoints.status.requests;
+  window.harness.configRequests = endpoints.config.requests;
+  window.harness.startRequests = endpoints.start.requests;
+  window.harness.stopRequests = endpoints.stop.requests;
+  window.harness.todayRequests = endpoints.today.requests;
+  window.harness.scanRequests = endpoints.scan.requests;
+  window.harness.scanResultsRequests = endpoints.scanResults.requests;
+  window.harness.connectRequests = endpoints.connect.requests;
 }
 
-export function findEndpoint({ status, config, start, stop, today }, method, url) {
+export function findEndpoint(endpoints, method, url) {
   const { origin, pathname } = new URL(url, location.href);
   if (origin === location.origin) {
     const deviceEndpoints = {
-      'GET /api/status': status,
-      'GET /api/config': config,
-      'POST /api/workout/start': start,
-      'POST /api/workout/stop': stop,
+      'GET /api/status': endpoints.status,
+      'GET /api/config': endpoints.config,
+      'POST /api/workout/start': endpoints.start,
+      'POST /api/workout/stop': endpoints.stop,
+      'POST /api/scan': endpoints.scan,
+      'GET /api/scan/results': endpoints.scanResults,
+      'POST /api/connect': endpoints.connect,
     };
     return deviceEndpoints[`${method} ${pathname}`];
   }
   // The address of the Garmin service can have a path of its own
   const isTodayWorkout = method === 'GET' && pathname.endsWith('/api/workout/today');
-  return isTodayWorkout ? today : undefined;
+  return isTodayWorkout ? endpoints.today : undefined;
 }
 
 export function delayedAnswer(reply, signal, recordEnd) {
@@ -173,6 +184,9 @@ export function scenarioInterface(frame) {
     get todayRequests() { return frame.contentWindow.harness.todayRequests; },
     get startRequests() { return frame.contentWindow.harness.startRequests; },
     get stopRequests() { return frame.contentWindow.harness.stopRequests; },
+    get scanRequests() { return frame.contentWindow.harness.scanRequests; },
+    get scanResultsRequests() { return frame.contentWindow.harness.scanResultsRequests; },
+    get connectRequests() { return frame.contentWindow.harness.connectRequests; },
     get errors() { return frame.contentWindow.harness.errors; },
     setClock: (time, dayOffset) => frame.contentWindow.harness.setClock(time, dayOffset),
     setHidden: (hidden) => frame.contentWindow.harness.setHidden(hidden),

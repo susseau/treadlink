@@ -37,9 +37,11 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 - **WiFi web UI** — responsive single-page interface for configuration and
   live data. The old panel stays at /; the tablet page is at /tablet.
   Before a workout it fetches today's workout from the Garmin service and starts
-  it; during the workout it shows the live numbers. The page is designed for
-  1024 × 640 px and shrinks to fit a smaller browser window; a button in its
-  top bar turns the full screen on and off.
+  it; during the workout it shows the live numbers. Without a connected
+  treadmill, "Szukaj bieżni" (find the treadmill) connects the saved one or the
+  only one found; when it finds several, choose yours in the old panel. The page
+  is designed for 1024 × 640 px and shrinks to fit a smaller browser window;
+  a button in its top bar turns the full screen on and off.
   To change the tablet colors, edit components/web_server/web/tablet/theme.css.
   Each color has a light and a dark value.
 - **Speed unit support** — km/h and mph throughout
@@ -527,6 +529,7 @@ tools/
 ├── tablet_workout.test.mjs # Tests of the workout screen
 ├── tablet_before_workout.test.mjs # Tests of fetching and starting a workout
 ├── tablet_plan.test.mjs # Tests of the phases and the limits on the plan screen
+├── tablet_treadmill_search.test.mjs # Tests of finding and connecting the treadmill
 ├── tablet_fonts.test.mjs # Tests that the tablet fonts come from the device
 ├── tablet_colors.test.mjs # Fails when a tablet color is outside theme.css
 ├── cmake_reconfigure.py # Forces a CMake reconfigure after component CMake changes

@@ -144,6 +144,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.before-workout-locked .corner-value {
+  color: var(--muted);
+}
+
 .plan-problem,
 .belt-instruction,
 .belt-explanation {
@@ -204,6 +208,16 @@
 
 .main-button-start {
   background: var(--targetInk);
+}
+
+/* Two buttons side by side in the place of one */
+.main-button-search,
+.main-button-locked {
+  width: 294px;
+}
+
+.main-button-locked {
+  left: 518px;
 }
 
 .main-button-cancel {

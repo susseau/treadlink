@@ -14,6 +14,7 @@ js/saved-plan.js
 js/plan-phases.js
 js/message-screen.js
 js/plan-screen.js
+js/treadmill-search.js
 js/before-workout.js
 js/status-poll.js
 js/fit-to-window.js

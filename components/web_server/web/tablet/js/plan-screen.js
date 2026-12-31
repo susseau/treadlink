@@ -1,13 +1,20 @@
+const SEARCH_LABELS = {
+  missing: 'Szukaj bieżni',
+  searching: 'Szukanie…',
+  connecting: 'Łączenie…',
+};
+
 // plan.fetchedAt is empty for a workout that did not come from this tablet. isWaiting means that the
 // workout is started and waits for the belt. limits are ready texts, and so is problem, empty without one.
-// isRefreshing means that a newer plan is being fetched.
+// isRefreshing means that a newer plan is being fetched. treadmill is 'connected', 'missing', 'searching'
+// or 'connecting', and matters only before the start.
 function PlanScreen(props) {
-  const { plan, limits, problem, isWaiting, isCancelling, onCancel } = props;
-  const { isStarting, onStart, isRefreshing, onRefresh } = props;
+  const { plan, limits, problem, isWaiting, isStarting, isRefreshing, onRefresh, treadmill } = props;
   // Starting a plan that is about to change, or changing the one that starts, would mix two workouts
   const isBusy = isStarting || isRefreshing;
+  const isLocked = !isWaiting && treadmill !== 'connected';
   return html`
-    <main class="before-workout">
+    <main class=${isLocked ? 'before-workout before-workout-locked' : 'before-workout'}>
       <h2 class="plan-name">${plan.name}</h2>
       <div class="plan-duration" role="group" aria-label="Czas treningu">${formatDuration(plan.durationS)}</div>
       ${isWaiting
@@ -17,9 +24,7 @@ function PlanScreen(props) {
       <${PlanLimits} ...${limits} />
       ${problem && html`<p class="plan-problem" role="alert">${problem}</p>`}
       ${isWaiting && !problem && html`<${BeltInstruction} />`}
-      ${isWaiting
-        ? html`<${CancelButton} isDisabled=${isCancelling} onTap=${onCancel} />`
-        : html`<${StartButton} isDisabled=${isBusy} onTap=${onStart} />`}
+      <${PlanButtons} ...${props} isBusy=${isBusy} />
     </main>`;
 }
 
@@ -64,6 +69,14 @@ function BeltInstruction() {
     <p class="belt-explanation">Czas ruszy razem z pasem</p>`;
 }
 
+function PlanButtons({ isWaiting, isCancelling, onCancel, treadmill, onSearch, isBusy, onStart }) {
+  if (isWaiting) return html`<${CancelButton} isDisabled=${isCancelling} onTap=${onCancel} />`;
+  if (treadmill === 'connected') return html`<${StartButton} isDisabled=${isBusy} onTap=${onStart} />`;
+  return html`
+    <${SearchButton} treadmill=${treadmill} onTap=${onSearch} />
+    <${LockedStartButton} />`;
+}
+
 function CancelButton({ isDisabled, onTap }) {
   return html`
     <${MainButton}
@@ -84,4 +97,20 @@ function StartButton({ isDisabled, onTap }) {
       isDisabled=${isDisabled}
       onTap=${onTap}
     />`;
+}
+
+function SearchButton({ treadmill, onTap }) {
+  return html`
+    <${MainButton}
+      class="main-button main-button-search"
+      Icon=${SearchIcon}
+      label=${SEARCH_LABELS[treadmill]}
+      isDisabled=${treadmill !== 'missing'}
+      onTap=${onTap}
+    />`;
+}
+
+function LockedStartButton() {
+  return html`
+    <${MainButton} class="main-button main-button-locked" Icon=${PlayIcon} label="Rozpocznij" isDisabled=${true} />`;
 }

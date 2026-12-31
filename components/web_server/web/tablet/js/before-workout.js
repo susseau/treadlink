@@ -7,6 +7,14 @@ const START_PROBLEMS = {
   body_too_large: 'Trening jest za długi dla urządzenia',
   no_connection: 'Brak połączenia z TreadLink',
 };
+// How long connecting locks the search. The device waits for the treadmill without end, and a scan ends
+// that waiting, so after a failed search the button has to be tapped again.
+const CONNECTING_LIMIT_MS = 15_000;
+const SEARCH_PROBLEMS = {
+  failed: 'Nie udało się połączyć z bieżnią',
+  not_found: 'Nie znaleziono bieżni. Sprawdź, czy jest włączona.',
+  several: 'Znaleziono kilka bieżni. Wybierz swoją w starym panelu.',
+};
 // WORKOUT_NAME_SIZE in components/workout/include/workout_plan.h without the byte that ends the text
 const DEVICE_NAME_LIMIT_B = 63;
 
@@ -35,27 +43,38 @@ class BeforeWorkout extends preact.Component {
     // or null.
     // config is the last answer with the settings, or null before it and after a failed reading.
     // command is the start or the cancel that locks its button, or null.
-    // problem says why the last command or the last fetching of a newer plan failed, or is empty.
-    this.state = { isFetching: false, failure: null, config: null, command: null, problem: '' };
+    // problem says why the last command, the last fetching of a newer plan or the last search for the
+    // treadmill failed, or is empty.
+    // treadmill is what happens while no treadmill is connected: 'missing', 'searching' or 'connecting'.
+    this.state = {
+      isFetching: false, failure: null, config: null, command: null, problem: '', treadmill: 'missing',
+    };
     this.planSource = NO_PLAN;
+    // The search started with the button, until its connecting ends, or null
+    this.currentSearch = null;
     this.fetchPlan = this.fetchPlan.bind(this);
     this.startWorkout = this.startWorkout.bind(this);
     this.cancelWorkout = this.cancelWorkout.bind(this);
+    this.searchForTreadmill = this.searchForTreadmill.bind(this);
   }
 
   componentDidMount() {
     this.readLimitsOfNewPlan();
+    if (isReconnecting(this.props.status)) this.startConnecting('');
   }
 
   componentDidUpdate(previousProps) {
     this.readLimitsOfNewPlan();
     const hasSameState = previousProps.status.workout?.state === this.props.status.workout?.state;
     if (!hasSameState) this.finishCommand('');
+    this.followTreadmill(previousProps.status);
   }
 
   componentWillUnmount() {
     this.isUnmounted = true;
+    this.currentSearch = null;
     clearTimeout(this.unlockTimer);
+    clearTimeout(this.connectingTimer);
   }
 
   render({ status }) {
@@ -79,7 +98,7 @@ class BeforeWorkout extends preact.Component {
   }
 
   renderTodayPlan(plan) {
-    const { command, problem, config, isFetching } = this.state;
+    const { command, problem, config, isFetching, treadmill } = this.state;
     return html`
       <${PlanScreen}
         plan=${shownPlan(plan)}
@@ -90,6 +109,8 @@ class BeforeWorkout extends preact.Component {
         onStart=${this.startWorkout}
         isRefreshing=${isFetching}
         onRefresh=${this.fetchPlan}
+        treadmill=${this.props.status.treadmill_connected ? 'connected' : treadmill}
+        onSearch=${this.searchForTreadmill}
       />`;
   }
 
@@ -146,8 +167,12 @@ class BeforeWorkout extends preact.Component {
       this.setState({ failure });
       return;
     }
+    this.showProblem(answer.message);
+  }
+
+  showProblem(problem) {
     // While the workout waits for the belt, the reason would take the place of the instruction
-    if (this.props.status.workout?.state !== 'armed') this.setState({ problem: answer.message });
+    if (this.props.status.workout?.state !== 'armed') this.setState({ problem });
   }
 
   async startWorkout() {
@@ -181,6 +206,64 @@ class BeforeWorkout extends preact.Component {
     clearTimeout(this.unlockTimer);
     this.setState({ command: null, problem });
   }
+
+  followTreadmill(previousStatus) {
+    const { status } = this.props;
+    if (status.treadmill_connected && !previousStatus.treadmill_connected) {
+      this.finishConnecting();
+      if (isSearchProblem(this.state.problem)) this.setState({ problem: '' });
+      return;
+    }
+    // A search started with the button ends by its own result or its own limit
+    if (this.currentSearch || isReconnecting(status) === isReconnecting(previousStatus)) return;
+
+    if (isReconnecting(status)) this.startConnecting('');
+    else this.finishConnecting();
+  }
+
+  async searchForTreadmill() {
+    const search = {};
+    this.currentSearch = search;
+    this.setState({ treadmill: 'searching', problem: '' });
+    const startConnecting = () => {
+      if (this.currentSearch === search) this.startConnecting(SEARCH_PROBLEMS.failed);
+    };
+    const outcome = await searchTreadmill(startConnecting);
+    // The treadmill can connect, or the screen can go away, before the search ends
+    if (this.currentSearch !== search) return;
+
+    if (outcome !== 'connecting') {
+      this.finishConnecting();
+      this.showProblem(SEARCH_PROBLEMS[outcome]);
+    } else if (this.state.treadmill === 'searching') {
+      // The device refused the scan, because it already has the treadmill
+      startConnecting();
+    }
+  }
+
+  // problemAfterLimit is empty when the device connects by itself
+  startConnecting(problemAfterLimit) {
+    this.setState({ treadmill: 'connecting' });
+    this.connectingTimer = setTimeout(() => {
+      this.finishConnecting();
+      if (problemAfterLimit) this.showProblem(problemAfterLimit);
+    }, CONNECTING_LIMIT_MS);
+  }
+
+  finishConnecting() {
+    clearTimeout(this.connectingTimer);
+    this.currentSearch = null;
+    this.setState({ treadmill: 'missing' });
+  }
+}
+
+// The device tries to connect the saved treadmill by itself
+function isReconnecting({ treadmill_connected, reconnecting }) {
+  return reconnecting && !treadmill_connected;
+}
+
+function isSearchProblem(problem) {
+  return Object.values(SEARCH_PROBLEMS).includes(problem);
 }
 
 function updateFetchedPlan(answer, requestedAt) {

@@ -199,3 +199,12 @@ function CancelIcon() {
       <path d="m6 6 12 12" />
     <//>`;
 }
+
+// "search" from Lucide
+function SearchIcon() {
+  return html`
+    <${LucideIcon} size=${32}>
+      <path d="m21 21-4.34-4.34" />
+      <circle cx="11" cy="11" r="8" />
+    <//>`;
+}
