@@ -154,6 +154,20 @@ test('bieżnia, która milczy, oddaje przycisk', async () => {
   assert.equal(scans, 2);
 });
 
+test('nowe szukanie usuwa komunikat poprzedniego', async () => {
+  const { failed, searching } = await openFetchedPlan([MISSING], async (page) => {
+    page.window.tapButton('Szukaj bieżni');
+    await page.wait(200);
+    const screen = page.window.readScreen();
+    page.window.tapButton('Szukaj bieżni');
+    await page.wait(200);
+    return { failed: screen, searching: page.window.readScreen() };
+  }, { scanReplies: ['offline', {}] });
+  assert.deepEqual(failed.problems, [CONNECTING_FAILED]);
+  assertButton(searching, { label: 'Szukanie…', isDisabled: true });
+  assert.deepEqual(searching.problems, []);
+});
+
 test('połączenie bez odpowiedzi to już łączenie', async () => {
   const { sent, afterTimeout } = await openFetchedPlan([MISSING], async (page) => {
     page.window.tapButton('Szukaj bieżni');
@@ -205,6 +219,17 @@ test('czekanie na pas ma tylko Anuluj', async () => {
   }
 });
 
+test('wynik szukania nie zastępuje instrukcji o pasie', async () => {
+  const armedStatus = { ...MISSING, workout: { state: 'armed', name: 'Spokojny bieg', duration_s: 1800 } };
+  const { screen, reads } = await finishedSearch({
+    replies: [MISSING, armedStatus],
+    scanResultsReplies: [[]],
+  });
+  assert.equal(reads, 6);
+  assert.deepEqual(screen.problems, []);
+  assert.ok(screen.paragraphs.includes('Uruchom pas na bieżni'), `paragraphs: ${screen.paragraphs}`);
+});
+
 test('samoczynne łączenie blokuje szukanie najwyżej 15 s', async () => {
   const { atStart, beforeLimit, afterLimit } = await openFetchedPlan([RECONNECTING], async (page) => {
     const waitSinceFirstStatus = (milliseconds) =>
@@ -232,6 +257,20 @@ test('koniec samoczynnego łączenia oddaje przycisk', async () => {
   assert.deepEqual(after.problems, []);
 });
 
+test('kolejne samoczynne łączenie znowu blokuje szukanie', async () => {
+  const replies = [RECONNECTING, MISSING, RECONNECTING];
+  const { first, between, second } = await openFetchedPlan(replies, async (page) => {
+    const firstScreen = page.window.readScreen();
+    await page.reply(2);
+    const missingScreen = page.window.readScreen();
+    await page.reply(3);
+    return { first: firstScreen, between: missingScreen, second: page.window.readScreen() };
+  });
+  assertButton(first, { label: 'Łączenie…', isDisabled: true });
+  assertButton(between, { label: 'Szukaj bieżni', isDisabled: false });
+  assertButton(second, { label: 'Łączenie…', isDisabled: true });
+});
+
 test('połączona bieżnia przywraca Rozpocznij', async () => {
   const { failed, connected, startButton } = await openFetchedPlan([MISSING, CONNECTED], async (page) => {
     page.window.tapButton('Szukaj bieżni');
@@ -248,6 +287,31 @@ test('połączona bieżnia przywraca Rozpocznij', async () => {
   assertButton(connected, { label: 'Rozpocznij', isDisabled: false });
   assertBox(startButton, { x: 212, y: 528, width: 600, height: 96 }, 'Rozpocznij');
   assert.deepEqual(connected.problems, []);
+});
+
+test('po udanym łączeniu limit 15 s nic nie zgłasza', async () => {
+  // The connection is sent about 2.4 s after the first status, so between the third and the fourth one
+  const replies = [MISSING, MISSING, MISSING, CONNECTED];
+  const { connecting, afterLimit } = await openFetchedPlan(replies, async (page) => {
+    page.window.tapButton('Szukaj bieżni');
+    await page.window.waitForRequest(page.connectRequests, 1);
+    await page.wait(100);
+    const screen = page.window.readScreen();
+    await page.wait(15_300);
+    return { connecting: screen, afterLimit: page.window.readScreen() };
+  }, { configReplies: [MINE_SAVED], scanResultsReplies: [[MINE]] });
+  assertButton(connecting, { label: 'Łączenie…', isDisabled: true });
+  assertButton(afterLimit, { label: 'Rozpocznij', isDisabled: false });
+  assert.deepEqual(afterLimit.problems, []);
+});
+
+test('połączenie bieżni zostawia powód odmowy startu', async () => {
+  const problems = await openFetchedPlan([CONNECTED, MISSING, CONNECTED], async (page) => {
+    page.window.tapButton('Rozpocznij');
+    await page.reply(3);
+    return page.window.readScreen().problems;
+  }, { startReplies: [refusal(409, { error: 'no_control' })] });
+  assert.deepEqual(problems, ['Brak sterowania bieżnią']);
 });
 
 test('odmowa skanu przy połączonej bieżni to nie błąd', async () => {
@@ -326,6 +390,7 @@ function installScreenReaders() {
     problems: visibleInMain('[role="alert"]').map(shownText).filter((text) => text !== ''),
     buttons: visibleInMain('button')
       .map((button) => ({ label: shownText(button), isDisabled: button.disabled })),
+    paragraphs: visibleInMain('p').map(shownText),
   });
 
   window.readButtonBox = (label) => boxOf(findButton(label));
