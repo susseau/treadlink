@@ -1,7 +1,7 @@
 // Proves the screens before a workout of the tablet page in components/web_server/web/tablet: fetching
-// today's workout from the Garmin service or the reason why it failed, showing its plan and starting it on
-// the device, in a headless Chrome with a substituted device and service. The harness removes its
-// temporary directory after each page.
+// today's workout from the Garmin service or the reason why it failed, showing its plan, keeping it until
+// midnight also after a reload, fetching it again and starting it on the device, in a headless Chrome with
+// a substituted device and service. The harness removes its temporary directory after each page.
 // Run: node --test tools/tablet_before_workout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -59,6 +59,11 @@ const PLAN_FOR_DEVICE = {
     { hr_low: 115, hr_high: 138, duration_s: 600 },
   ],
 };
+const OTHER_PLAN = {
+  name: 'Spokojny bieg',
+  date: '2026-12-31',
+  steps: [{ kind: 'interval', hr_low: 115, hr_high: 138, duration_s: 1800 }],
+};
 const DEVICE_BODY_LIMIT_B = 4096;
 const SERVICE_SILENT = 'Usługa treningów nie odpowiada. Sprawdź, czy NAS jest włączony.';
 
@@ -67,8 +72,7 @@ test('przed pobraniem jest zaproszenie', async () => {
     await page.reply(1);
     return { screen: page.window.readScreen(), fetches: page.todayRequests.length };
   });
-  assertTexts(screen, ['Gotowy do pobrania', 'Dzisiejszy trening z Garmina']);
-  assertButton(screen, { label: 'Pobierz trening', isDisabled: false });
+  assertInvitation(screen);
   assert.equal(fetches, 0);
 });
 
@@ -384,6 +388,172 @@ test('po treningu wraca pobrany plan', async () => {
   assert.equal(fetches, 1);
 });
 
+test('plan wraca po odświeżeniu', async () => {
+  const { screen, fetchesAfterReload } = await openPage([IDLE], async (page) => {
+    page.setClock('18:40');
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    await page.reload();
+    await page.reply(1);
+    return { screen: page.window.readScreen(), fetchesAfterReload: page.todayRequests.length };
+  });
+  assertPlan(screen);
+  assertTexts(screen, ['Z Garmina, pobrano o 18:40']);
+  assert.equal(screen.duration, '50:00');
+  assert.equal(screen.phaseCount, 8);
+  assert.equal(fetchesAfterReload, 0);
+});
+
+test('odświeżenie w oczekiwaniu na pas zostawia fazy', async () => {
+  const replies = [IDLE, armedWith('Interwały 3 × 8 min')];
+  const screen = await openPage(replies, async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.reply(2);
+    await page.reload();
+    // The replies start from the first one after a reload, so the second one is armed again
+    await page.reply(2);
+    return page.window.readScreen();
+  });
+  assertButton(screen, { label: 'Anuluj', isDisabled: false });
+  assert.equal(screen.phaseCount, 8);
+});
+
+test('wczorajszy plan nie wraca', async () => {
+  const { fetched, reloaded } = await openPage([IDLE], async (page) => {
+    page.setClock('18:40', -1);
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    const beforeReload = page.window.readScreen();
+    // The clock goes back to the real time, so to the next day
+    await page.reload();
+    await page.reply(1);
+    return { fetched: beforeReload, reloaded: page.window.readScreen() };
+  });
+  assertPlan(fetched);
+  assertInvitation(reloaded);
+});
+
+test('plan znika po północy', async () => {
+  const { beforeMidnight, afterMidnight } = await screensAroundMidnight(PLAN);
+  assertPlan(beforeMidnight);
+  assertInvitation(afterMidnight);
+});
+
+test('pobranie przez północ nie daje planu na nowy dzień', async () => {
+  const { screen, fetches } = await openPage([IDLE], async (page) => {
+    page.setClock('23:59');
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    page.setClock('00:01', 1);
+    await page.wait(200);
+    return { screen: page.window.readScreen(), fetches: page.todayRequests.length };
+  });
+  assertInvitation(screen);
+  assert.equal(fetches, 1);
+});
+
+test('dzień bez treningu znika po północy', async () => {
+  const { beforeMidnight, afterMidnight } = await screensAroundMidnight(refusal(404, { error: 'rest_day' }));
+  assertTexts(beforeMidnight, ['Dziś bez treningu']);
+  assertInvitation(afterMidnight);
+});
+
+test('uszkodzony zapis nie psuje strony', async () => {
+  const reloads = await openPage([IDLE], async (page) => {
+    const withEmptyStep = (saved) => {
+      const plan = JSON.parse(saved);
+      return JSON.stringify({ ...plan, workout: { ...plan.workout, steps: [null] } });
+    };
+    const damages = [() => '{', () => 'null', () => '{"workout":{}}', withEmptyStep];
+    const results = [];
+    for (const damage of damages) {
+      await page.reply(1);
+      page.window.tapButton('Pobierz trening');
+      await page.wait(200);
+      const damagedText = page.window.damageSavedPlan(damage);
+      await page.reload();
+      await page.reply(1);
+      results.push({ damagedText, screen: page.window.readScreen(), errors: [...page.errors] });
+    }
+    return results;
+  });
+  assert.equal(reloads.length, 4);
+  for (const { damagedText, screen, errors } of reloads) {
+    assertInvitation(screen);
+    assert.deepEqual(errors, [], `saved plan: ${damagedText}`);
+  }
+});
+
+test('bez pamięci przeglądarki plan działa do odświeżenia', async () => {
+  const screen = await openPage([IDLE], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    // The page draws the screen again with each status
+    await page.reply(page.requests.length + 1);
+    return page.window.readScreen();
+  }, { prepareStorage: () => blockStorage('getItem', 'setItem') });
+  assertPlan(screen);
+});
+
+test('ponowne pobranie zmienia plan', async () => {
+  const { during, after } = await refetchAt1855({ todayReplies: [PLAN, OTHER_PLAN] });
+  assertButton(during, { label: 'Pobieranie…', isDisabled: true });
+  assertButton(during, { label: 'Rozpocznij', isDisabled: true });
+  assertTexts(after, ['Spokojny bieg']);
+  assert.equal(after.duration, '30:00');
+  assertButton(after, { label: 'Z Garmina, pobrano o 18:55', isDisabled: false });
+  assertButton(after, { label: 'Rozpocznij', isDisabled: false });
+});
+
+test('nieudane ponowne pobranie zostawia plan', async () => {
+  const { after } = await refetchAt1855({ todayReplies: [PLAN, 'offline'] });
+  assertPlan(after);
+  assertTexts(after, [SERVICE_SILENT]);
+  assertButton(after, { label: 'Z Garmina, pobrano o 18:40', isDisabled: false });
+});
+
+test('odwołany trening znika', async () => {
+  const { after, afterReload } = await refetchAt1855({
+    todayReplies: [PLAN, refusal(404, { error: 'rest_day' })],
+  });
+  assertTexts(after, ['Dziś bez treningu']);
+  assertInvitation(afterReload);
+});
+
+test('nieudane kasowanie zapisu nie psuje strony', async () => {
+  for (const error of ['rest_day', 'no_workout']) {
+    const { after, afterReload, errors } = await refetchAt1855({
+      todayReplies: [PLAN, refusal(404, { error })],
+      prepareStorage: () => blockStorage('removeItem'),
+    });
+    assertTexts(after, ['Dziś bez treningu']);
+    assertInvitation(afterReload);
+    assert.deepEqual(errors, [], error);
+  }
+});
+
+test('zapis nie do ruszenia nie psuje strony', async () => {
+  const { refetched, afterNextStatus, errors } = await openPage([IDLE], async (page) => {
+    page.setClock('18:40');
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.window.blockStorage('removeItem', 'setItem');
+    page.window.tapButton('Z Garmina, pobrano o 18:40');
+    await page.wait(200);
+    const afterRefetch = page.window.readScreen();
+    await page.reply(page.requests.length + 1);
+    return { refetched: afterRefetch, afterNextStatus: page.window.readScreen(), errors: page.errors };
+  }, { todayReplies: [PLAN, refusal(404, { error: 'rest_day' })] });
+  assertTexts(refetched, ['Dziś bez treningu']);
+  assertTexts(afterNextStatus, ['Dziś bez treningu']);
+  assert.deepEqual(errors, []);
+});
+
 test('przed pierwszym statusem nic nie widać', async () => {
   const mainCounts = await openPage(['hang', IDLE], async (page) => {
     const countMains = () => page.window.document.querySelectorAll('main').length;
@@ -449,6 +619,46 @@ function retryFetch(options) {
   }, options);
 }
 
+// Fetches the workout at 18:42 and reads the screen again at the first status of the next day
+function screensAroundMidnight(todayReply) {
+  return openPage([IDLE], async (page) => {
+    page.setClock('18:42');
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    const beforeMidnight = page.window.readScreen();
+    page.setClock('00:01', 1);
+    await page.reply(page.requests.length + 1);
+    return { beforeMidnight, afterMidnight: page.window.readScreen() };
+  }, { todayReplies: [todayReply] });
+}
+
+// Fetches the plan at 18:40 and again at 18:55, then reloads the page. errors come from both loads.
+function refetchAt1855(options) {
+  return openPage([IDLE], async (page) => {
+    page.setClock('18:40');
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.setClock('18:55');
+    page.window.tapButton('Z Garmina, pobrano o 18:40');
+    // Shorter than the answer with the address of the service takes
+    await page.wait(10);
+    const during = page.window.readScreen();
+    await page.wait(200);
+    const after = page.window.readScreen();
+    const errorsBeforeReload = [...page.errors];
+    await page.reload();
+    await page.reply(1);
+    return {
+      during,
+      after,
+      afterReload: page.window.readScreen(),
+      errors: [...errorsBeforeReload, ...page.errors],
+    };
+  }, options);
+}
+
 // Fetches the workout, starts it and returns the bodies of the start requests
 function startedWorkoutBodies(workout) {
   return openPage([IDLE], async (page) => {
@@ -465,7 +675,8 @@ function startedWorkoutBodies(workout) {
 // Taps it again just before the limit, which a locked button has to ignore.
 function startLockFor(startReply) {
   return openPage([IDLE], async (page) => {
-    const readStartButton = () => page.window.readScreen().buttons[0];
+    const readStartButton = () =>
+      page.window.readScreen().buttons.find(({ label }) => label === 'Rozpocznij');
     await page.reply(1);
     page.window.tapButton('Pobierz trening');
     await page.wait(200);
@@ -494,9 +705,22 @@ function screensBeforeAndAfterArming(plan, armedStatus) {
   }, { todayReplies: [plan] });
 }
 
-function openPage(replies, runScenario, options = {}) {
-  const helpers = [boxOf, findButton, findText, visibleButtons, visibleTexts, visibleInMain, shownText];
-  const beforeLoad = pageSetup(helpers, [installScreenReaders, installButtonControls]);
+// prepareStorage runs in the page before its scripts, on every load
+function openPage(replies, runScenario, { prepareStorage = () => {}, ...options } = {}) {
+  const helpers = [
+    boxOf,
+    findButton,
+    findText,
+    visibleButtons,
+    visibleTexts,
+    visibleInMain,
+    shownText,
+    blockStorage,
+  ];
+  const beforeLoad = pageSetup(
+    helpers,
+    [prepareStorage, installScreenReaders, installButtonControls, installStorageControls],
+  );
   const pageOptions = { replies, todayReplies: [PLAN], startReplies: [{ status: 'armed' }], beforeLoad };
   return withTabletPage({ ...pageOptions, ...options }, runScenario);
 }
@@ -505,6 +729,11 @@ function assertTexts(screen, expectedTexts) {
   for (const text of expectedTexts) {
     assert.ok(screen.texts.includes(text), `no "${text}" among: ${screen.texts.join(' | ')}`);
   }
+}
+
+function assertInvitation(screen) {
+  assertTexts(screen, ['Gotowy do pobrania', 'Dzisiejszy trening z Garmina']);
+  assertButton(screen, { label: 'Pobierz trening', isDisabled: false });
 }
 
 function assertFetchFailure(screen, detail) {
@@ -546,6 +775,7 @@ function installScreenReaders() {
       // null when the page does not show the duration
       duration: duration ? shownText(duration) : null,
       numberLabels: numbers.map((element) => element.getAttribute('aria-label')),
+      phaseCount: visibleInMain('ol[aria-label="Fazy treningu"] > li').length,
       buttons: visibleButtons()
         .map((button) => ({ label: shownText(button), isDisabled: button.disabled })),
     };
@@ -559,6 +789,30 @@ function installButtonControls() {
   window.tapButton = (label) => findButton(label).click();
 
   window.readButtonBox = (label) => boxOf(findButton(label));
+}
+
+function installStorageControls() {
+  const PLAN_STORAGE_KEY = 'treadlink-tablet-plan';
+
+  window.blockStorage = blockStorage;
+
+  // Saves and returns what damage(saved) makes of the saved text
+  window.damageSavedPlan = (damage) => {
+    const saved = localStorage.getItem(PLAN_STORAGE_KEY);
+    if (!saved) throw new Error(`The page saved no plan under ${PLAN_STORAGE_KEY}`);
+
+    const damagedText = damage(saved);
+    localStorage.setItem(PLAN_STORAGE_KEY, damagedText);
+    return damagedText;
+  };
+}
+
+function blockStorage(...methods) {
+  for (const method of methods) {
+    Storage.prototype[method] = () => {
+      throw new DOMException(`The test blocks ${method}`, 'SecurityError');
+    };
+  }
 }
 
 function boxOf(element) {

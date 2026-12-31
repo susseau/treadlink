@@ -220,7 +220,7 @@ test('Anuluj wraca do planu', async () => {
   assert.equal(screen.name, 'Interwały 3 × 8 min');
   assert.equal(screen.phases.length, 8);
   assert.deepEqual(waitingTextsOf(screen), []);
-  assert.deepEqual(screen.buttons, [{ label: 'Rozpocznij', isDisabled: false }]);
+  assert.deepEqual(commandButtonsOf(screen), [{ label: 'Rozpocznij', isDisabled: false }]);
 });
 
 test('drugie dotknięcie Anuluj nic nie wysyła', async () => {
@@ -304,7 +304,7 @@ test('odmowa startu ma powód', async () => {
   for (const { reply, reason } of cases) {
     const { screen, startButton } = await refusedStart(reply);
     assert.deepEqual(problemTextsOf(screen), [reason]);
-    assert.deepEqual(screen.buttons, [{ label: 'Rozpocznij', isDisabled: false }], reason);
+    assert.deepEqual(commandButtonsOf(screen), [{ label: 'Rozpocznij', isDisabled: false }], reason);
     const [{ box }] = screen.problems;
     const end = box.y + box.height;
     assert.ok(end <= startButton.y, `"${reason}" ends at ${end} px, below ${startButton.y} px`);
@@ -419,6 +419,11 @@ function openPage(replies, runScenario, options = {}) {
 
 function waitingTextsOf({ texts }) {
   return texts.filter((text) => WAITING_TEXTS.includes(text));
+}
+
+// Without the button that fetches the plan again, which tablet_before_workout.test.mjs is about
+function commandButtonsOf({ buttons }) {
+  return buttons.filter(({ label }) => !label.startsWith('Z Garmina, pobrano o '));
 }
 
 function problemTextsOf({ problems }) {
