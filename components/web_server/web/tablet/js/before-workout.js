@@ -47,7 +47,7 @@ class BeforeWorkout extends preact.Component {
     clearTimeout(this.unlockTimer);
   }
 
-  render({ status }, { isFetching, isStarting, failure, config }) {
+  render({ status }, { isStarting, config }) {
     const limits = limitTexts(config);
     if (status.workout?.state === 'armed') {
       return html`<${PlanScreen} plan=${armedPlan(status.workout)} limits=${limits} />`;
@@ -61,6 +61,11 @@ class BeforeWorkout extends preact.Component {
           onStart=${this.startWorkout}
         />`;
     }
+    return this.renderMessage();
+  }
+
+  renderMessage() {
+    const { isFetching, failure } = this.state;
     const { title, detail, Icon, action } = failure ? failureMessage(failure) : INVITATION;
     return html`
       <${MessageScreen}
@@ -79,10 +84,10 @@ class BeforeWorkout extends preact.Component {
     if (source === this.planSource) return;
 
     this.planSource = source;
-    if (source !== NO_PLAN) this.readConfig();
+    if (source !== NO_PLAN) this.refreshConfig();
   }
 
-  async readConfig() {
+  async refreshConfig() {
     const config = await readFromDevice('/api/config');
     if (!this.isUnmounted) this.setState({ config });
     return config;
@@ -91,7 +96,8 @@ class BeforeWorkout extends preact.Component {
   async fetchPlan() {
     this.setState({ isFetching: true });
     // Read each time, because the address can change in the old panel while this page is open
-    const answer = await requestWorkoutFromGarmin(await this.readConfig());
+    const config = await this.refreshConfig();
+    const answer = await requestWorkoutFromGarmin(config);
     const answeredAt = currentClock();
     if (answer.ok) {
       fetchedPlan = { workout: answer.workout, fetchedAt: answeredAt };
@@ -115,7 +121,7 @@ class BeforeWorkout extends preact.Component {
     }
     this.unlockStart();
     // The device refuses a plan above its limits, so they may have changed since they were read
-    if (error === 'invalid_workout') this.readConfig();
+    if (error === 'invalid_workout') this.refreshConfig();
   }
 
   unlockStart() {
