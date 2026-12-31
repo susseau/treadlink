@@ -1,7 +1,8 @@
-function WorkoutScreen({ status }) {
+function WorkoutScreen({ status, record }) {
   const values = workoutValues(status);
   return html`
     <main class="workout">
+      <${PlanStrip} steps=${record.steps} workout=${status.workout} />
       <div class="workout-strip">
         <${StripNumber} label="Od startu" Icon=${TimerIcon} value=${`${values.sinceStart} / ${values.planDuration}`} />
         <${StripNumber} label="Do końca treningu" Icon=${FlagIcon} value=${values.remaining} />

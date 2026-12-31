@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "workout_plan.h"
 
 // Parses the POST /api/workout/start body {"name", "jump", "steps":[<step or group>, ...]} and
@@ -10,3 +11,8 @@
 // ranges and times are left to workout_plan_is_valid. A wrong name is no error: it is cut or left
 // empty. No ESP-IDF dependency.
 bool workout_plan_json_parse(const char *text, size_t length, workout_plan_t *plan);
+
+// Writes the GET /api/workout/plan response {"id", "steps":[{"hr_low","hr_high","duration_s"}, ...]} with
+// the groups already expanded. Returns the length without the NUL, or 0 when the text with its NUL does
+// not fit in size. Uses no heap.
+size_t workout_plan_json_write(const workout_plan_t *plan, uint64_t id, char *buf, size_t size);

@@ -37,7 +37,9 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 - **WiFi web UI** — responsive single-page interface for configuration and
   live data. The old panel stays at /; the tablet page is at /tablet.
   Before a workout it fetches today's workout from the Garmin service and starts
-  it; during the workout it shows the live numbers. Without a connected
+  it; during the workout it shows the live numbers under a strip of the whole
+  plan: one block per phase with its minutes, filled up to the present moment.
+  The strip comes back after the page is refreshed. Without a connected
   treadmill, "Szukaj bieżni" (find the treadmill) connects the saved one or the
   only one found; when it finds several, choose yours in the old panel. The page
   is designed for 1024 × 640 px and shrinks to fit a smaller browser window;
@@ -366,6 +368,19 @@ The web interface provides:
     30 s, the whole workout 60–7200 s, the body up to 4096 bytes (a longer one
     gets 413)
 
+  `GET /api/workout/plan` returns the plan of the last started workout, with its
+  groups expanded, until TreadLink restarts. The `id` is the same as in
+  `/api/status`:
+
+  ```json
+  {
+    "id": "00000000000000aa",
+    "steps": [{ "hr_low": 115, "hr_high": 138, "duration_s": 420 }]
+  }
+  ```
+
+  Before the first workout it answers 404 with `{"error":"no_workout"}`.
+
   In the panel, paste the JSON under "Trening z kroków (JSON)" in the workout
   card. A preview shows the steps and groups, the number of steps, the total
   time and the kind of jump; then press "Rozpocznij z kroków". The panel
@@ -527,6 +542,7 @@ tools/
 ├── tablet_harness_page.mjs # The part of the harness that runs in the browser
 ├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
 ├── tablet_workout.test.mjs # Tests of the workout screen
+├── tablet_plan_strip.test.mjs # Tests of the plan strip above the workout numbers
 ├── tablet_before_workout.test.mjs # Tests of fetching and starting a workout
 ├── tablet_plan.test.mjs # Tests of the plan: phases, limits, start, wait
 ├── tablet_treadmill_search.test.mjs # Tests of finding and connecting the treadmill

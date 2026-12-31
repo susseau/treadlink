@@ -33,7 +33,7 @@ select_tests() {
   done
 }
 
-tablet_tests() { run_each tools/tablet_{page,workout,before_workout,plan,treadmill_search,fonts,colors}.test.mjs; }
+tablet_tests() { run_each tools/tablet_{page,workout,plan_strip,before_workout,plan,treadmill_search,fonts,colors}.test.mjs; }
 panel_tests() { run_each tools/panel_*.test.mjs tools/panel_wake_lock_test.mjs tools/panel_bundle_test.py tools/pwa_assets_test.py; }
 
 # native_test <directory> — a changed test directory runs alone; a deleted one has nothing to run.

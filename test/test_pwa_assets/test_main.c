@@ -63,7 +63,7 @@ static void test_tablet_page_files(void)
     assert_fresh_gzip_file("/tablet.css", "tablet.css.gz", "text/css");
     assert_fresh_gzip_file("/before-workout.css", "before-workout.css.gz", "text/css");
     assert_fresh_gzip_file("/workout-chart.css", "workout-chart.css.gz", "text/css");
-    assert_fresh_gzip_file("/tablet.js","tablet.js.gz", "text/javascript");
+    assert_fresh_gzip_file("/tablet.js", "tablet.js.gz", "text/javascript");
 }
 
 static void test_each_embedded_file_has_one_route(void)

@@ -56,6 +56,8 @@ const DEFAULT_REPLIES = {
   scanReplies: [{}],
   scanResultsReplies: [[]],
   connectReplies: [{}],
+  planReplies: ['error'],
+  traceReplies: ['error'],
 };
 
 const BUNDLE_PROGRAM = `
@@ -71,9 +73,10 @@ const tabletScript = execFileSync('python3', ['-c', BUNDLE_PROGRAM, TOOLS_DIR, T
 
 // Runs runScenario(page) in the browser and returns its result, which must fit in JSON.
 // replies are the next answers of /api/status and the last one repeats: a status object, 'error',
-// 'offline', 'not-json', 'hang' or a refusal(). The same go for /api/workout/stop in stopReplies,
-// /api/config in configReplies, /api/workout/start in startReplies, /api/scan in scanReplies,
-// /api/scan/results in scanResultsReplies, /api/connect in connectReplies and /api/workout/today of the
+// 'offline', 'not-json', 'hang', a refusal() or { text: '…' } for a body that is not JSON. The same go for
+// /api/workout/stop in stopReplies, /api/config in configReplies, /api/workout/start in startReplies,
+// /api/scan in scanReplies, /api/scan/results in scanResultsReplies, /api/connect in connectReplies,
+// /api/workout/plan in planReplies, /api/workout/trace in traceReplies and /api/workout/today of the
 // Garmin service in todayReplies. beforeLoad runs in the page before its scripts, on every load. windowSize is
 // the size at the start, without the bars of the browser. fullScreen is the answer to a request for it:
 // 'allowed', 'rejected' or 'unavailable'.

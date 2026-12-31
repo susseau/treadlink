@@ -1,10 +1,6 @@
-#include <inttypes.h>
 #include <math.h>
-#include <stdio.h>
 #include "api_json.h"
-
-// 16 hex digits and the terminator
-#define WORKOUT_ID_TEXT_SIZE 17
+#include "workout_id_text.h"
 
 static bool add_workout_id(cJSON *obj, uint64_t workout_id);
 static bool add_workout_name(cJSON *obj, const char *name);
@@ -28,13 +24,12 @@ cJSON *api_json_workout(const workout_status_t *status, uint64_t workout_id, uns
     return obj;
 }
 
-// Text, not a number: a JSON number holds only 53 bits exactly
 static bool add_workout_id(cJSON *obj, uint64_t workout_id)
 {
     if (workout_id == 0) return cJSON_AddNullToObject(obj, "id");
 
     char text[WORKOUT_ID_TEXT_SIZE];
-    snprintf(text, sizeof(text), "%016" PRIx64, workout_id);
+    write_workout_id_text(workout_id, text);
     return cJSON_AddStringToObject(obj, "id", text);
 }
 

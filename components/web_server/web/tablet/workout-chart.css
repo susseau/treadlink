@@ -1,0 +1,62 @@
+/* Placed against .workout, which begins under the 56 px header */
+.plan-strip {
+  position: absolute;
+  top: 26px;
+  left: 32px;
+  display: flex;
+  /* The same as PHASE_GAP_PX in js/plan-phases.js */
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The mark of the present moment and the minutes are placed against it */
+.plan-block {
+  position: relative;
+  flex: none;
+  height: 14px;
+}
+
+.plan-block-past {
+  background: var(--muted);
+}
+
+.plan-block-current {
+  background: var(--targetInk);
+}
+
+.plan-block-future {
+  background: var(--target);
+}
+
+.plan-block-fill {
+  height: 100%;
+  background: var(--live);
+}
+
+.plan-now {
+  position: absolute;
+  top: -22px;
+  width: 4px;
+  height: 40px;
+  /* Its middle is at the end of the fill */
+  margin-left: -2px;
+  background: var(--ink);
+}
+
+.plan-minutes {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1;
+  transform: translateX(-50%);
+}
+
+.plan-block-current .plan-minutes {
+  color: var(--ink);
+  font-weight: 600;
+}
