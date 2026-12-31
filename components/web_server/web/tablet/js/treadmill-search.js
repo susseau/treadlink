@@ -2,6 +2,91 @@ const RESULTS_PAUSE_MS = 2000;
 // The scan takes 10 s, so only the last reading, 12 s after its start, has the whole list
 const RESULTS_READINGS = 6;
 
+// How long connecting locks the search. The device waits for the treadmill without end, and a scan ends
+// that waiting, so after a failed search the button has to be tapped again.
+const CONNECTING_LIMIT_MS = 15_000;
+
+// Knows what happens while no treadmill is connected, from the statuses and from its own searches.
+// onStateChange(state) gets 'missing', 'searching' or 'connecting'. onSearchFailure(reason) gets
+// 'not_found', 'several' or 'failed', and only for a search, not when the device connects by itself.
+// onConnected() is called when a status shows a newly connected treadmill.
+class TreadmillFinder {
+  constructor({ onStateChange, onSearchFailure, onConnected }) {
+    this.onStateChange = onStateChange;
+    this.onSearchFailure = onSearchFailure;
+    this.onConnected = onConnected;
+    this.state = 'missing';
+    this.isConnected = false;
+    this.isReconnecting = false;
+    // The last search, until its connecting ends, or null
+    this.currentSearch = null;
+  }
+
+  // The same status can come many times
+  followStatus({ treadmill_connected, reconnecting }) {
+    const wasConnected = this.isConnected;
+    const wasReconnecting = this.isReconnecting;
+    this.isConnected = treadmill_connected;
+    // The device tries to connect the saved treadmill by itself
+    this.isReconnecting = reconnecting && !treadmill_connected;
+
+    if (this.isConnected && !wasConnected) {
+      this.finish();
+      this.onConnected();
+      return;
+    }
+    // A search ends by its own result or its own limit
+    if (this.currentSearch || this.isReconnecting === wasReconnecting) return;
+
+    if (this.isReconnecting) this.startConnecting();
+    else this.finish();
+  }
+
+  async search() {
+    const search = {};
+    this.currentSearch = search;
+    this.changeState('searching');
+    const outcome = await searchTreadmill(() => {
+      if (this.currentSearch === search) this.startConnecting();
+    });
+    // The treadmill can connect, or the screen can go away, before the search ends
+    if (this.currentSearch !== search) return;
+
+    if (outcome !== 'connecting') this.failSearch(outcome);
+    // The device refused the scan, because it already has the treadmill
+    else if (this.state === 'searching') this.startConnecting();
+  }
+
+  // Ends without any further call to the owner
+  stop() {
+    clearTimeout(this.connectingTimer);
+    this.currentSearch = null;
+  }
+
+  startConnecting() {
+    this.changeState('connecting');
+    this.connectingTimer = setTimeout(() => {
+      if (this.currentSearch) this.failSearch('failed');
+      else this.finish();
+    }, CONNECTING_LIMIT_MS);
+  }
+
+  failSearch(reason) {
+    this.finish();
+    this.onSearchFailure(reason);
+  }
+
+  finish() {
+    this.stop();
+    this.changeState('missing');
+  }
+
+  changeState(state) {
+    this.state = state;
+    this.onStateChange(state);
+  }
+}
+
 // Connects the saved treadmill, or the only one found when the saved one is not among the results.
 // Returns 'connecting', 'not_found', 'several' or 'failed'. Calls onConnecting() once, just before it
 // asks the device to connect.

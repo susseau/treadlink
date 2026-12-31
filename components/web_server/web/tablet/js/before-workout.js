@@ -7,9 +7,6 @@ const START_PROBLEMS = {
   body_too_large: 'Trening jest za długi dla urządzenia',
   no_connection: 'Brak połączenia z TreadLink',
 };
-// How long connecting locks the search. The device waits for the treadmill without end, and a scan ends
-// that waiting, so after a failed search the button has to be tapped again.
-const CONNECTING_LIMIT_MS = 15_000;
 const SEARCH_PROBLEMS = {
   failed: 'Nie udało się połączyć z bieżnią',
   not_found: 'Nie znaleziono bieżni. Sprawdź, czy jest włączona.',
@@ -45,13 +42,16 @@ class BeforeWorkout extends preact.Component {
     // command is the start or the cancel that locks its button, or null.
     // problem says why the last command, the last fetching of a newer plan or the last search for the
     // treadmill failed, or is empty.
-    // treadmill is what happens while no treadmill is connected: 'missing', 'searching' or 'connecting'.
+    // treadmill is the last state from the TreadmillFinder.
     this.state = {
       isFetching: false, failure: null, config: null, command: null, problem: '', treadmill: 'missing',
     };
     this.planSource = NO_PLAN;
-    // The search started with the button, until its connecting ends, or null
-    this.currentSearch = null;
+    this.treadmillFinder = new TreadmillFinder({
+      onStateChange: (treadmill) => this.setState({ treadmill }),
+      onSearchFailure: (reason) => this.showProblem(SEARCH_PROBLEMS[reason]),
+      onConnected: () => this.clearSearchProblem(),
+    });
     this.fetchPlan = this.fetchPlan.bind(this);
     this.startWorkout = this.startWorkout.bind(this);
     this.cancelWorkout = this.cancelWorkout.bind(this);
@@ -60,21 +60,20 @@ class BeforeWorkout extends preact.Component {
 
   componentDidMount() {
     this.readLimitsOfNewPlan();
-    if (isReconnecting(this.props.status)) this.startConnecting('');
+    this.treadmillFinder.followStatus(this.props.status);
   }
 
   componentDidUpdate(previousProps) {
     this.readLimitsOfNewPlan();
     const hasSameState = previousProps.status.workout?.state === this.props.status.workout?.state;
     if (!hasSameState) this.finishCommand('');
-    this.followTreadmill(previousProps.status);
+    this.treadmillFinder.followStatus(this.props.status);
   }
 
   componentWillUnmount() {
     this.isUnmounted = true;
-    this.currentSearch = null;
     clearTimeout(this.unlockTimer);
-    clearTimeout(this.connectingTimer);
+    this.treadmillFinder.stop();
   }
 
   render({ status }) {
@@ -207,59 +206,14 @@ class BeforeWorkout extends preact.Component {
     this.setState({ command: null, problem });
   }
 
-  followTreadmill(previousStatus) {
-    const { status } = this.props;
-    if (status.treadmill_connected && !previousStatus.treadmill_connected) {
-      this.finishConnecting();
-      if (isSearchProblem(this.state.problem)) this.setState({ problem: '' });
-      return;
-    }
-    // A search started with the button ends by its own result or its own limit
-    if (this.currentSearch || isReconnecting(status) === isReconnecting(previousStatus)) return;
-
-    if (isReconnecting(status)) this.startConnecting('');
-    else this.finishConnecting();
+  searchForTreadmill() {
+    this.setState({ problem: '' });
+    this.treadmillFinder.search();
   }
 
-  async searchForTreadmill() {
-    const search = {};
-    this.currentSearch = search;
-    this.setState({ treadmill: 'searching', problem: '' });
-    const startConnecting = () => {
-      if (this.currentSearch === search) this.startConnecting(SEARCH_PROBLEMS.failed);
-    };
-    const outcome = await searchTreadmill(startConnecting);
-    // The treadmill can connect, or the screen can go away, before the search ends
-    if (this.currentSearch !== search) return;
-
-    if (outcome !== 'connecting') {
-      this.finishConnecting();
-      this.showProblem(SEARCH_PROBLEMS[outcome]);
-    } else if (this.state.treadmill === 'searching') {
-      // The device refused the scan, because it already has the treadmill
-      startConnecting();
-    }
+  clearSearchProblem() {
+    if (isSearchProblem(this.state.problem)) this.setState({ problem: '' });
   }
-
-  // problemAfterLimit is empty when the device connects by itself
-  startConnecting(problemAfterLimit) {
-    this.setState({ treadmill: 'connecting' });
-    this.connectingTimer = setTimeout(() => {
-      this.finishConnecting();
-      if (problemAfterLimit) this.showProblem(problemAfterLimit);
-    }, CONNECTING_LIMIT_MS);
-  }
-
-  finishConnecting() {
-    clearTimeout(this.connectingTimer);
-    this.currentSearch = null;
-    this.setState({ treadmill: 'missing' });
-  }
-}
-
-// The device tries to connect the saved treadmill by itself
-function isReconnecting({ treadmill_connected, reconnecting }) {
-  return reconnecting && !treadmill_connected;
 }
 
 function isSearchProblem(problem) {
