@@ -111,7 +111,9 @@ async function postGarminUrl(url) {
     });
     if (r.ok) return {ok: true};
     const {error} = await r.json();
-    return {ok: false, message: error === 'invalid_settings' ? GARMIN_URL_INVALID : GARMIN_URL_NOT_SAVED};
+    // The device refuses a very long address by the size of the body, before it checks the address
+    const isUrlRefused = error === 'invalid_settings' || error === 'body_too_large';
+    return {ok: false, message: isUrlRefused ? GARMIN_URL_INVALID : GARMIN_URL_NOT_SAVED};
   } catch(e) {
     console.warn('Garmin service address not saved', e);
     return {ok: false, message: GARMIN_URL_NOT_SAVED};

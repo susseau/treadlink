@@ -123,15 +123,23 @@ function assertUrlPostedOnce(requests, url) {
   assert.deepEqual(bodies, [{ url }]);
 }
 
-// The script loads the settings on its own; the fake answers settle before the next macrotask
+// The script loads the settings on its own
 async function loadPanelWithConfig(config) {
   const panel = loadPanel({
-    fetch: deviceFetch([], { 'GET /api/config': jsonAnswer(200, config) }),
+    fetch: deviceFetch([], {
+      'GET /api/config': jsonAnswer(200, config),
+      'POST /api/config': jsonAnswer(200, { status: 'saved' }),
+    }),
   });
   // Open, so that a section left untouched does not pass for a closed one
   panel.getElementById('wk-steps-details').open = config.garmin_url === '';
-  await new Promise((resolve) => { setImmediate(resolve); });
+  await deviceAnswersSettled();
   return panel;
+}
+
+// The fake answers settle before the next macrotask
+function deviceAnswersSettled() {
+  return new Promise((resolve) => { setImmediate(resolve); });
 }
 
 // The service address is typed in and the steps field holds yesterday's valid workout
@@ -346,9 +354,29 @@ test('adres wraca z urządzenia', async () => {
   assert.equal(empty.getElementById('wk-steps-details').open, false);
 });
 
+test('zapis ustawień nie zwija ani nie rozwija sekcji kroków', async () => {
+  const sectionsSetByHand = [
+    { garminUrl: '', open: true },
+    { garminUrl: SERVICE_URL, open: false },
+  ];
+  for (const { garminUrl, open } of sectionsSetByHand) {
+    const panel = await loadPanelWithConfig({ ...DEVICE_CONFIG, garmin_url: garminUrl });
+    panel.getElementById('wk-steps-details').open = open;
+    panel.getElementById('cfg-pass').value = 'nowe-haslo';
+
+    await panel.context.saveConfig();
+    await deviceAnswersSettled();
+
+    // The cleared password shows that the settings were read again after the save
+    assert.equal(panel.getElementById('cfg-pass').value, '', garminUrl);
+    assert.equal(panel.getElementById('wk-steps-details').open, open, garminUrl);
+  }
+});
+
 test('odmowa zapisu adresu ma komunikat', async () => {
   const refusals = [
     ['invalid_settings', jsonAnswer(400, { error: 'invalid_settings' }), INVALID_URL],
+    ['body_too_large', jsonAnswer(413, { error: 'body_too_large' }), INVALID_URL],
     ['save_failed', jsonAnswer(500, { error: 'save_failed' }), URL_NOT_SAVED],
     ['rejected fetch', async () => { throw new TypeError('Failed to fetch'); }, URL_NOT_SAVED],
   ];
