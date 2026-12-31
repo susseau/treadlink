@@ -192,7 +192,7 @@ test('za długi tekst ma własny komunikat', async () => {
 
   assert.equal(
     panel.getElementById('toast').textContent,
-    'Trening jest za długi: skróć tekst do 4096 bajtów',
+    'Trening jest za długi: skróć tekst do 6144 bajtów',
   );
   assert.equal(saved.size, 0);
 });

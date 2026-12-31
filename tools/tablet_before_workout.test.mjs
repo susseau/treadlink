@@ -57,27 +57,12 @@ const PLAN = {
     { kind: 'cooldown', hr_low: 115, hr_high: 138, duration_s: 600 },
   ],
 };
-const PLAN_FOR_DEVICE = {
-  name: 'Interwały 3 × 8 min',
-  date: '2026-12-31',
-  steps: [
-    { hr_low: 115, hr_high: 138, duration_s: 420 },
-    {
-      repeat: 3,
-      steps: [
-        { hr_low: 138, hr_high: 148, duration_s: 480 },
-        { hr_low: 115, hr_high: 138, duration_s: 180 },
-      ],
-    },
-    { hr_low: 115, hr_high: 138, duration_s: 600 },
-  ],
-};
 const OTHER_PLAN = {
   name: 'Spokojny bieg',
   date: '2026-12-31',
   steps: [{ kind: 'interval', hr_low: 115, hr_high: 138, duration_s: 1800 }],
 };
-const DEVICE_BODY_LIMIT_B = 4096;
+const DEVICE_BODY_LIMIT_B = 6144;
 const SERVICE_SILENT = 'Usługa treningów nie odpowiada. Sprawdź, czy NAS jest włączony.';
 
 test('przed pobraniem jest zaproszenie', async () => {
@@ -127,10 +112,10 @@ test('w trakcie pobierania przycisk jest nieaktywny', async () => {
   assert.equal(fetches, 1);
 });
 
-test('Rozpocznij wysyła plan bez rodzaju kroków', async () => {
+test('Rozpocznij wysyła plan z rodzajami kroków', async () => {
   const bodies = await startedWorkoutBodies(PLAN);
   assert.equal(bodies.length, 1);
-  assert.deepEqual(JSON.parse(bodies[0]), PLAN_FOR_DEVICE);
+  assert.deepEqual(JSON.parse(bodies[0]), PLAN);
   assert.doesNotMatch(bodies[0], /\n|[{,:[] /, 'the body has indentation');
 });
 
@@ -385,15 +370,11 @@ test('ucięta nazwa pasuje do planu', async () => {
 test('długi trening mieści się w limicie urządzenia', async () => {
   const step = { kind: 'interval', hr_low: 138, hr_high: 148, duration_s: 110 };
   const longWorkout = { name: 'Długi trening', date: '2026-12-31', steps: Array(64).fill(step) };
-  assert.ok(
-    Buffer.byteLength(JSON.stringify(longWorkout)) > DEVICE_BODY_LIMIT_B,
-    'the workout fits in the limit even with the kinds of its steps',
-  );
 
   const [body] = await startedWorkoutBodies(longWorkout);
   const size = Buffer.byteLength(body);
   assert.ok(size <= DEVICE_BODY_LIMIT_B, `the body has ${size} B`);
-  assert.equal(JSON.parse(body).steps.length, 64);
+  assert.equal(JSON.parse(body).steps.filter(({ kind }) => kind === 'interval').length, 64);
 });
 
 test('z pobrania do ekranu treningu', async () => {

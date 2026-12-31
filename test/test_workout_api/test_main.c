@@ -12,6 +12,8 @@
 
 #define STEP(hr_low, hr_high, duration_s) \
     "{\"hr_low\":" #hr_low ",\"hr_high\":" #hr_high ",\"duration_s\":" #duration_s "}"
+#define KIND_STEP(hr_low, hr_high, duration_s, kind) \
+    "{\"hr_low\":" #hr_low ",\"hr_high\":" #hr_high ",\"duration_s\":" #duration_s ",\"kind\":\"" kind "\"}"
 #define PLAN(steps) "{\"steps\":[" steps "]}"
 
 // The example of README.md
@@ -149,7 +151,7 @@ static void post_start(const char *text)
 
 static void post_padded_example(size_t length)
 {
-    static char body[4097 + 1];
+    static char body[6145 + 1];
     memset(body, ' ', length);
     memcpy(body, EXAMPLE_BODY, strlen(EXAMPLE_BODY));
     body[length] = '\0';
@@ -208,14 +210,14 @@ static void test_body_in_parts_is_joined(void)
     assert_armed();
 }
 
-static void test_body_of_4096_bytes_is_accepted(void)
+static void test_body_of_6144_bytes_is_accepted(void)
 {
-    post_padded_example(4096);
+    post_padded_example(6144);
     assert_armed();
 
     harness_reset();
-    post_padded_example(4097);
-    assert_response("413 Content Too Large", "{\"error\":\"body_too_large\"}", "4097 bytes");
+    post_padded_example(6145);
+    assert_response("413 Content Too Large", "{\"error\":\"body_too_large\"}", "6145 bytes");
     TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, harness_status().state);
     TEST_ASSERT_EQUAL_size_t(0, http_fakes_read_calls());
 }
@@ -315,8 +317,31 @@ static void test_plan_of_started_workout_is_sent(void)
 
     http_fakes_assert_response("200 OK",
                                "{\"id\":\"00000000000000aa\",\"steps\":["
-                               "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420},"
-                               "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480}]}");
+                               "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":null},"
+                               "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":null}]}");
+}
+
+static void test_plan_of_started_workout_keeps_step_kinds(void)
+{
+    post_start(PLAN(KIND_STEP(115, 138, 420, "warmup") ","
+                    "{\"repeat\":2,\"steps\":[" KIND_STEP(138, 148, 480, "interval") ","
+                    KIND_STEP(107, 122, 60, "rest") "]},"
+                    KIND_STEP(115, 138, 180, "recovery") "," KIND_STEP(115, 138, 600, "cooldown")));
+    assert_armed();
+    s_workout_id = 0xaa;
+
+    http_fakes_get("/api/workout/plan");
+
+    http_fakes_assert_response(
+        "200 OK",
+        "{\"id\":\"00000000000000aa\",\"steps\":["
+        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":\"warmup\"},"
+        "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":\"interval\"},"
+        "{\"hr_low\":107,\"hr_high\":122,\"duration_s\":60,\"kind\":\"rest\"},"
+        "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":\"interval\"},"
+        "{\"hr_low\":107,\"hr_high\":122,\"duration_s\":60,\"kind\":\"rest\"},"
+        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":180,\"kind\":\"recovery\"},"
+        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":600,\"kind\":\"cooldown\"}]}");
 }
 
 static void test_trace_download_holds_every_row(void)
@@ -373,7 +398,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_valid_body_arms_workout);
     RUN_TEST(test_body_in_parts_is_joined);
-    RUN_TEST(test_body_of_4096_bytes_is_accepted);
+    RUN_TEST(test_body_of_6144_bytes_is_accepted);
     RUN_TEST(test_empty_body_is_invalid_workout);
     RUN_TEST(test_cut_body_starts_nothing);
     RUN_TEST(test_repeated_timeouts_reject_body);
@@ -382,6 +407,7 @@ int main(void)
     RUN_TEST(test_status_holds_workout_id);
     RUN_TEST(test_plan_without_workout_is_not_found);
     RUN_TEST(test_plan_of_started_workout_is_sent);
+    RUN_TEST(test_plan_of_started_workout_keeps_step_kinds);
     RUN_TEST(test_trace_download_holds_every_row);
     RUN_TEST(test_empty_trace_download_holds_header_only);
     RUN_TEST(test_trace_read_without_rows_aborts_download);

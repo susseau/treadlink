@@ -10,13 +10,13 @@ import { assertBox, boxOf, isVisible, pageSetup, shownText, withTabletPage } fro
 const WORKOUT_ID = '00000000000000aa';
 const OTHER_WORKOUT_ID = '00000000000000bb';
 const STEPS = [
-  { hr_low: 115, hr_high: 138, duration_s: 420 },
-  { hr_low: 138, hr_high: 148, duration_s: 480 },
-  { hr_low: 115, hr_high: 138, duration_s: 180 },
-  { hr_low: 138, hr_high: 148, duration_s: 480 },
-  { hr_low: 115, hr_high: 138, duration_s: 180 },
-  { hr_low: 138, hr_high: 148, duration_s: 480 },
-  { hr_low: 115, hr_high: 138, duration_s: 600 },
+  { hr_low: 115, hr_high: 138, duration_s: 420, kind: 'warmup' },
+  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
+  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery' },
+  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
+  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery' },
+  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
+  { hr_low: 115, hr_high: 138, duration_s: 600, kind: 'cooldown' },
 ];
 const PLAN = { id: WORKOUT_ID, steps: STEPS };
 const RUNNING_IN_STEP_4 = {
@@ -55,8 +55,29 @@ test('pasek pokazuje cały plan', async () => {
   assertBox(boxes[0], { x: 32 }, 'block 1');
   const last = boxes.at(-1);
   assertBox({ end: last.x + last.width }, { end: 992 }, 'block 7');
-  boxes.forEach((box, index) => assertBox(box, { y: 82, height: 14 }, `block ${index + 1}`));
   assert.equal(minutes, '7 8 3 8 3 8 10');
+});
+
+test('biegi są wyższe', async () => {
+  const boxes = await openPage([RUNNING_IN_STEP_4], async (page) => {
+    await page.reply(1);
+    return page.window.readBlockBoxes();
+  });
+  const run = { y: 66, height: 30 };
+  const other = { y: 82, height: 14 };
+  const expectedBoxes = [other, run, other, run, other, run, other];
+  assert.equal(boxes.length, 7);
+  expectedBoxes.forEach((expected, index) => assertBox(boxes[index], expected, `block ${index + 1}`));
+});
+
+test('plan bez rodzajów ma równe bloki', async () => {
+  const steps = STEPS.map((step) => ({ ...step, kind: null }));
+  const boxes = await openPage([RUNNING_IN_STEP_4], async (page) => {
+    await page.reply(1);
+    return page.window.readBlockBoxes();
+  }, { planReplies: [{ id: WORKOUT_ID, steps }] });
+  assert.equal(boxes.length, 7);
+  boxes.forEach((box, index) => assertBox(box, { y: 82, height: 14 }, `block ${index + 1}`));
 });
 
 test('bieżąca faza jest wypełniona do teraz', async () => {
