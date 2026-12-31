@@ -31,3 +31,6 @@ tmp/
 graphify-out/
 __pycache__/
 tools/tablet-probe/apk/
+
+# aby — worktree i artefakty runtime
+.aby/backlog.json
