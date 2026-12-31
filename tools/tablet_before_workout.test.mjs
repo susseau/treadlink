@@ -183,6 +183,26 @@ test('zmiana stanu odblokowuje przycisk przed upływem 3 s', async () => {
   assertButton(screen, { label: 'Rozpocznij', isDisabled: false });
 });
 
+test('tuż po treningu dotknięcie Rozpocznij nie uruchamia go od nowa', async () => {
+  const result = await openPage([IDLE, RUNNING, IDLE], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.reply(3);
+    page.window.tapButton('Rozpocznij');
+    await page.wait(200);
+    const early = { screen: page.window.readScreen(), starts: page.startRequests.length };
+    await page.wait(3000);
+    const later = page.window.readScreen();
+    page.window.tapButton('Rozpocznij');
+    await page.wait(200);
+    return { early, later, starts: page.startRequests.length };
+  });
+  assertButton(result.early.screen, { label: 'Rozpocznij', isDisabled: true });
+  assert.equal(result.early.starts, 0);
+  assertButton(result.later, { label: 'Rozpocznij', isDisabled: false });
+  assert.equal(result.starts, 1);
+});
+
 test('bez adresu usługi nie ma żądania', async () => {
   for (const configReply of [configWith(''), 'offline']) {
     const requestCounts = await openPage([IDLE], async (page) => {
@@ -392,6 +412,8 @@ test('po treningu wraca pobrany plan', async () => {
     await page.reply(2);
     const workoutScreen = page.window.readScreen();
     await page.reply(3);
+    // "Rozpocznij" is locked for 3 s after a workout
+    await page.wait(3000);
     return {
       during: workoutScreen,
       after: page.window.readScreen(),

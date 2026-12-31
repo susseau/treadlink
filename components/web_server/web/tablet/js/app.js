@@ -4,6 +4,8 @@ const NO_STATUS = {};
 const treadmillFinder = new TreadmillFinder();
 
 let lastStatus = NO_STATUS;
+// Whether the status before the last one still showed the workout screen
+let wasWorkoutShown = false;
 let connections = {};
 let clock = currentClock();
 
@@ -15,6 +17,7 @@ setInterval(updateClock, CLOCK_CHECK_MS);
 document.addEventListener('fullscreenchange', renderApp);
 
 function showStatus(status) {
+  wasWorkoutShown = isWorkoutShown(lastStatus);
   lastStatus = status;
   treadmillFinder.followStatus(status);
   connections = connectionStates(status);
@@ -69,5 +72,10 @@ function currentScreen() {
   if (lastStatus === NO_STATUS) return null;
 
   if (isWorkoutShown(lastStatus)) return html`<${WorkoutScreen} status=${lastStatus} />`;
-  return html`<${BeforeWorkout} status=${lastStatus} treadmillFinder=${treadmillFinder} />`;
+  return html`
+    <${BeforeWorkout}
+      status=${lastStatus}
+      treadmillFinder=${treadmillFinder}
+      isRightAfterWorkout=${wasWorkoutShown}
+    />`;
 }

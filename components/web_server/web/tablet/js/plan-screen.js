@@ -7,7 +7,7 @@ const SEARCH_LABELS = {
 // plan.fetchedAt is empty for a workout that did not come from this tablet. isWaiting means that the
 // workout is started and waits for the belt. limits are ready texts, and so is problem, empty without one.
 // isRefreshing means that a newer plan is being fetched. treadmill is 'connected', 'missing', 'searching'
-// or 'connecting', and matters only before the start.
+// or 'connecting', and matters only before the start. isStartLocked blocks only the start.
 function PlanScreen(props) {
   const { plan, limits, problem, isWaiting, isStarting, isRefreshing, treadmill } = props;
   // Starting a plan that is about to change, or changing the one that starts, would mix two workouts
@@ -75,9 +75,12 @@ function BeltInstruction() {
     <p class="belt-explanation">Czas ruszy razem z pasem</p>`;
 }
 
-function PlanButtons({ isWaiting, isCancelling, onCancel, treadmill, onSearch, isBusy, onStart }) {
+function PlanButtons(props) {
+  const { isWaiting, isCancelling, onCancel, treadmill, onSearch, isBusy, isStartLocked, onStart } = props;
   if (isWaiting) return html`<${CancelButton} isDisabled=${isCancelling} onTap=${onCancel} />`;
-  if (treadmill === 'connected') return html`<${StartButton} isDisabled=${isBusy} onTap=${onStart} />`;
+  if (treadmill === 'connected') {
+    return html`<${StartButton} isDisabled=${isBusy || isStartLocked} onTap=${onStart} />`;
+  }
   return html`
     <${SearchButton} treadmill=${treadmill} onTap=${onSearch} />
     <${LockedStartButton} />`;

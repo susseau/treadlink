@@ -1,5 +1,7 @@
 // How long the tapped button waits for the new state of the workout after the device accepted the command
 const NEW_STATE_WAIT_MS = 3000;
+// "Rozpocznij" appears in the place of "Zakończ", so a late tap meant for the end would start the workout again
+const START_LOCK_AFTER_WORKOUT_MS = 3000;
 const START_PROBLEMS = {
   invalid_workout: 'Trening odrzucony: sprawdź limit tętna',
   no_control: 'Brak sterowania bieżnią',
@@ -42,6 +44,7 @@ class BeforeWorkout extends preact.Component {
     // command is the start or the cancel that locks its button, or null.
     // problem says why the last command, the last fetching of a newer plan or the last search for the
     // treadmill failed, or is empty.
+    // isStartLocked is true for a while after a workout.
     // treadmill is the last state from the TreadmillFinder, which outlives this screen.
     this.state = {
       isFetching: false,
@@ -49,6 +52,7 @@ class BeforeWorkout extends preact.Component {
       config: null,
       command: null,
       problem: '',
+      isStartLocked: props.isRightAfterWorkout,
       treadmill: props.treadmillFinder.state,
     };
     this.planSource = NO_PLAN;
@@ -59,6 +63,9 @@ class BeforeWorkout extends preact.Component {
   }
 
   componentDidMount() {
+    if (this.state.isStartLocked) {
+      this.startLockTimer = setTimeout(() => this.setState({ isStartLocked: false }), START_LOCK_AFTER_WORKOUT_MS);
+    }
     this.readLimitsOfNewPlan();
     this.props.treadmillFinder.watch({
       onStateChange: (treadmill) => this.setState({ treadmill }),
@@ -76,6 +83,7 @@ class BeforeWorkout extends preact.Component {
   componentWillUnmount() {
     this.isUnmounted = true;
     clearTimeout(this.unlockTimer);
+    clearTimeout(this.startLockTimer);
     this.props.treadmillFinder.unwatch();
   }
 
@@ -100,7 +108,7 @@ class BeforeWorkout extends preact.Component {
   }
 
   renderTodayPlan(plan) {
-    const { command, problem, config, isFetching, treadmill } = this.state;
+    const { command, problem, config, isFetching, isStartLocked, treadmill } = this.state;
     return html`
       <${PlanScreen}
         plan=${shownPlan(plan)}
@@ -108,6 +116,7 @@ class BeforeWorkout extends preact.Component {
         problem=${problem}
         isWaiting=${false}
         isStarting=${command !== null}
+        isStartLocked=${isStartLocked}
         onStart=${this.startWorkout}
         isRefreshing=${isFetching}
         onRefresh=${this.fetchPlan}
