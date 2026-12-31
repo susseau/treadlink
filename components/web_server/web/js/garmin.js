@@ -31,11 +31,15 @@ async function fetchGarminWorkout() {
 
   setGarminFetching(true);
   const answer = await requestGarminWorkout(url);
-  // A refusal clears the field, so an earlier workout cannot pass for today's.
-  // No indentation: the device accepts at most 4096 B, and 64 indented steps are longer
-  $('wk-steps-json').value = answer.ok ? JSON.stringify(answer.workout) : '';
+  // A refusal clears the field, so an earlier workout cannot pass for today's
+  $('wk-steps-json').value = answer.ok ? stringifyForDevice(answer.workout) : '';
   setGarminFetching(false);
   if (!answer.ok) showToast(answer.message, false);
+}
+
+// The device accepts at most 4096 B, and 64 steps are longer with indentation or with their kind
+function stringifyForDevice(workout) {
+  return JSON.stringify(workout, (key, value) => key === 'kind' ? undefined : value);
 }
 
 function readGarminUrl() {
