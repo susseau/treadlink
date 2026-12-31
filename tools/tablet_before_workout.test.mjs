@@ -267,6 +267,36 @@ test('sprawdzenie ponownie pobiera nowy plan', async () => {
   assertPlan(afterRetry);
 });
 
+test('w trakcie ponowienia zostaje powód, a przycisk jest nieaktywny', async () => {
+  const cases = [
+    { reply: 'offline', texts: ['Nie udało się pobrać', SERVICE_SILENT] },
+    {
+      reply: refusal(404, { error: 'rest_day' }),
+      texts: ['Dziś bez treningu', 'W Garminie nie ma planu na dziś. Sprawdzono o 18:42.'],
+    },
+  ];
+  for (const { reply, texts } of cases) {
+    const { afterRetry, urls } = await retryFetch({ todayReplies: [reply, 'hang'] });
+    assert.equal(urls.length, 2);
+    assertTexts(afterRetry, texts);
+    assertButton(afterRetry, { label: 'Pobieranie…', isDisabled: true });
+  }
+});
+
+test('godzina sprawdzenia nie idzie za zegarem', async () => {
+  const screen = await openPage([IDLE], async (page) => {
+    page.setClock('18:42');
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.setClock('18:50');
+    // The page draws the screen again with each status
+    await page.reply(page.requests.length + 1);
+    return page.window.readScreen();
+  }, { todayReplies: [refusal(404, { error: 'rest_day' })] });
+  assertTexts(screen, ['W Garminie nie ma planu na dziś. Sprawdzono o 18:42.']);
+});
+
 test('obcy trening nie dostaje danych planu', async () => {
   const { fetched, armed } = await screensBeforeAndAfterArming(PLAN, armedWith('Interwały'));
   assertTexts(fetched, ['Interwały 3 × 8 min']);
@@ -399,9 +429,10 @@ function fetchAt1842(options) {
   }, options);
 }
 
-// Fetches the workout and taps the only button of the screen that follows, whatever its label is
+// Fetches the workout at 18:42 and taps the only button of the screen that follows, whatever its label is
 function retryFetch(options) {
   return openPage([IDLE], async (page) => {
+    page.setClock('18:42');
     await page.reply(1);
     page.window.tapButton('Pobierz trening');
     await page.wait(200);
