@@ -600,6 +600,24 @@ test('zapis nie do ruszenia nie psuje strony', async () => {
   assert.deepEqual(errors, []);
 });
 
+test('nieudany zapis nowszego planu nie przywraca starszego', async () => {
+  const { refetched, afterReload } = await openPage([IDLE], async (page) => {
+    page.setClock('18:40');
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.window.blockStorage('setItem');
+    page.window.tapButton('Z Garmina, pobrano o 18:40');
+    await page.wait(200);
+    const afterRefetch = page.window.readScreen();
+    await page.reload();
+    await page.reply(1);
+    return { refetched: afterRefetch, afterReload: page.window.readScreen() };
+  }, { todayReplies: [PLAN, OTHER_PLAN] });
+  assertTexts(refetched, ['Spokojny bieg']);
+  assertInvitation(afterReload);
+});
+
 test('przed pierwszym statusem nic nie widać', async () => {
   const mainCounts = await openPage(['hang', IDLE], async (page) => {
     const countMains = () => page.window.document.querySelectorAll('main').length;

@@ -4,7 +4,14 @@ const PLAN_STORAGE_KEY = 'treadlink-tablet-plan';
 // answer, because a request sent before midnight asked for the workout of the old day.
 function savePlan(workout, requestedAt) {
   const savedPlan = { workout, date: localDate(requestedAt), fetchedAt: currentClock() };
-  writePlanText(JSON.stringify(savedPlan));
+  try {
+    localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(savedPlan));
+  } catch (error) {
+    // Blocked or full storage only costs the plan after a reload; the page works on without it.
+    // An older plan must not come back then in place of this one.
+    console.warn('Tablet plan not saved', error);
+    forgetPlan();
+  }
   return savedPlan;
 }
 
@@ -19,18 +26,17 @@ function forgetPlan() {
     localStorage.removeItem(PLAN_STORAGE_KEY);
   } catch (error) {
     console.warn('Tablet plan not removed', error);
-    // When this fails too, the plan goes away only from the memory of the page, and after a reload
-    // it can come back until the end of the day
-    writePlanText('');
+    emptySavedPlan();
   }
 }
 
-function writePlanText(text) {
+function emptySavedPlan() {
   try {
-    localStorage.setItem(PLAN_STORAGE_KEY, text);
+    localStorage.setItem(PLAN_STORAGE_KEY, '');
   } catch (error) {
-    // Blocked or full storage only costs the plan after a reload; the page works on without it
-    console.warn('Tablet plan not saved', error);
+    // The plan goes away only from the memory of the page, and after a reload it can come back until
+    // the end of the day
+    console.warn('Tablet plan not emptied', error);
   }
 }
 
