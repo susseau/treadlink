@@ -81,6 +81,7 @@ export function settleWith(reply, resolve, reject) {
   if (reply === 'offline') reject(new TypeError('Failed to fetch'));
   else if (reply === 'error') resolve(new Response('', { status: 500 }));
   else if (reply === 'not-json') resolve(new Response('<html>'));
+  else if (reply?.refusal) resolve(Response.json(reply.refusal.body, { status: reply.refusal.status }));
   else resolve(Response.json(reply));
 }
 

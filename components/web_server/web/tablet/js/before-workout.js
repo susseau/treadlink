@@ -7,12 +7,20 @@ const DEVICE_NAME_LIMIT_B = 63;
 // while the same plan has to come back after it.
 let fetchedPlan = null;
 
+const INVITATION = {
+  title: 'Gotowy do pobrania',
+  detail: 'Dzisiejszy trening z Garmina',
+  Icon: DownloadIcon,
+  action: 'Pobierz trening',
+};
+
 // Chooses the screen for the time without a running workout. A class, because the vendored Preact
 // comes without hooks.
 class BeforeWorkout extends preact.Component {
   constructor(props) {
     super(props);
-    this.state = { isFetching: false, isStarting: false };
+    // failure is the last answer without a workout, with the time it came, or null
+    this.state = { isFetching: false, isStarting: false, failure: null };
     this.fetchPlan = this.fetchPlan.bind(this);
     this.startWorkout = this.startWorkout.bind(this);
   }
@@ -27,7 +35,7 @@ class BeforeWorkout extends preact.Component {
     clearTimeout(this.unlockTimer);
   }
 
-  render({ status }, { isFetching, isStarting }) {
+  render({ status }, { isFetching, isStarting, failure }) {
     if (status.workout?.state === 'armed') {
       return html`<${PlanScreen} plan=${armedPlan(status.workout, fetchedPlan)} />`;
     }
@@ -35,12 +43,13 @@ class BeforeWorkout extends preact.Component {
       return html`
         <${PlanScreen} plan=${shownPlan(fetchedPlan)} isStarting=${isStarting} onStart=${this.startWorkout} />`;
     }
+    const { title, detail, Icon, action } = failure ? failureMessage(failure) : INVITATION;
     return html`
       <${MessageScreen}
-        title="Gotowy do pobrania"
-        detail="Dzisiejszy trening z Garmina"
-        Icon=${DownloadIcon}
-        action=${isFetching ? 'Pobieranie…' : 'Pobierz trening'}
+        title=${title}
+        detail=${detail}
+        Icon=${Icon}
+        action=${isFetching ? 'Pobieranie…' : action}
         isBusy=${isFetching}
         onAction=${this.fetchPlan}
       />`;
@@ -49,10 +58,11 @@ class BeforeWorkout extends preact.Component {
   async fetchPlan() {
     this.setState({ isFetching: true });
     const answer = await requestWorkoutFromGarmin();
-    if (answer.ok) fetchedPlan = { workout: answer.workout, fetchedAt: currentClock() };
+    const answeredAt = currentClock();
+    if (answer.ok) fetchedPlan = { workout: answer.workout, fetchedAt: answeredAt };
     if (this.isUnmounted) return;
 
-    this.setState({ isFetching: false });
+    this.setState({ isFetching: false, failure: answer.ok ? null : { ...answer, answeredAt } });
   }
 
   async startWorkout() {
@@ -74,7 +84,24 @@ class BeforeWorkout extends preact.Component {
 // Reads the address each time, because it can change in the old panel while this page is open
 async function requestWorkoutFromGarmin() {
   const config = await readFromDevice('/api/config');
-  return config?.garmin_url ? requestTodayWorkout(config.garmin_url) : { ok: false };
+  if (!config) return { ok: false, isFreeDay: false, message: 'Brak połączenia z TreadLink.' };
+  if (!config.garmin_url) {
+    const message = 'Wpisz adres usługi Garmin w ustawieniach starego panelu.';
+    return { ok: false, isFreeDay: false, message };
+  }
+  return requestTodayWorkout(config.garmin_url);
+}
+
+function failureMessage({ isFreeDay, message, answeredAt }) {
+  if (isFreeDay) {
+    return {
+      title: 'Dziś bez treningu',
+      detail: `${message} Sprawdzono o ${answeredAt}.`,
+      Icon: RefreshIcon,
+      action: 'Sprawdź ponownie',
+    };
+  }
+  return { title: 'Nie udało się pobrać', detail: message, Icon: RefreshIcon, action: 'Spróbuj ponownie' };
 }
 
 // The device accepts at most 4096 B, and 64 steps with their kinds are longer
