@@ -58,35 +58,39 @@ class BeforeWorkout extends preact.Component {
     clearTimeout(this.unlockTimer);
   }
 
-  render({ status }, { command, problem, config, isFetching }) {
-    const limits = limitTexts(config);
-    const isSending = command !== null;
-    if (status.workout?.state === 'armed') {
-      return html`
-        <${PlanScreen}
-          plan=${armedPlan(status.workout)}
-          limits=${limits}
-          problem=${problem}
-          isWaiting=${true}
-          isCancelling=${isSending}
-          onCancel=${this.cancelWorkout}
-        />`;
-    }
+  render({ status }) {
+    if (status.workout?.state === 'armed') return this.renderArmedPlan();
+
     const plan = todayPlan();
-    if (plan) {
-      return html`
-        <${PlanScreen}
-          plan=${shownPlan(plan)}
-          limits=${limits}
-          problem=${problem}
-          isWaiting=${false}
-          isStarting=${isSending}
-          onStart=${this.startWorkout}
-          isRefreshing=${isFetching}
-          onRefresh=${this.fetchPlan}
-        />`;
-    }
-    return this.renderMessage();
+    return plan ? this.renderTodayPlan(plan) : this.renderMessage();
+  }
+
+  renderArmedPlan() {
+    const { command, problem, config } = this.state;
+    return html`
+      <${PlanScreen}
+        plan=${armedPlan(this.props.status.workout)}
+        limits=${limitTexts(config)}
+        problem=${problem}
+        isWaiting=${true}
+        isCancelling=${command !== null}
+        onCancel=${this.cancelWorkout}
+      />`;
+  }
+
+  renderTodayPlan(plan) {
+    const { command, problem, config, isFetching } = this.state;
+    return html`
+      <${PlanScreen}
+        plan=${shownPlan(plan)}
+        limits=${limitTexts(config)}
+        problem=${problem}
+        isWaiting=${false}
+        isStarting=${command !== null}
+        onStart=${this.startWorkout}
+        isRefreshing=${isFetching}
+        onRefresh=${this.fetchPlan}
+      />`;
   }
 
   renderMessage() {
