@@ -184,23 +184,33 @@ test('zmiana stanu odblokowuje przycisk przed upływem 3 s', async () => {
 });
 
 test('tuż po treningu dotknięcie Rozpocznij nie uruchamia go od nowa', async () => {
-  const result = await openPage([IDLE, RUNNING, IDLE], async (page) => {
+  const replies = [IDLE, RUNNING, IDLE];
+  const { locked, startsWhileLocked, unlocked, startsAfterUnlock } = await openPage(replies, async (page) => {
     await page.reply(1);
     page.window.tapButton('Pobierz trening');
     await page.reply(3);
     page.window.tapButton('Rozpocznij');
-    await page.wait(200);
-    const early = { screen: page.window.readScreen(), starts: page.startRequests.length };
-    await page.wait(3000);
-    const later = page.window.readScreen();
+    // Just before the end of the 3 s lock
+    await page.wait(2700);
+    const lockedScreen = page.window.readScreen();
+    page.window.tapButton('Rozpocznij');
+    await page.wait(100);
+    const earlyStarts = page.startRequests.length;
+    await page.wait(400);
+    const unlockedScreen = page.window.readScreen();
     page.window.tapButton('Rozpocznij');
     await page.wait(200);
-    return { early, later, starts: page.startRequests.length };
+    return {
+      locked: lockedScreen,
+      startsWhileLocked: earlyStarts,
+      unlocked: unlockedScreen,
+      startsAfterUnlock: page.startRequests.length,
+    };
   });
-  assertButton(result.early.screen, { label: 'Rozpocznij', isDisabled: true });
-  assert.equal(result.early.starts, 0);
-  assertButton(result.later, { label: 'Rozpocznij', isDisabled: false });
-  assert.equal(result.starts, 1);
+  assertButton(locked, { label: 'Rozpocznij', isDisabled: true });
+  assert.equal(startsWhileLocked, 0);
+  assertButton(unlocked, { label: 'Rozpocznij', isDisabled: false });
+  assert.equal(startsAfterUnlock, 1);
 });
 
 test('bez adresu usługi nie ma żądania', async () => {
