@@ -2,57 +2,79 @@
 // substitutes for the device and the browser in the tablet page and the player of a test scenario.
 
 // The functions from here to recordErrors run in the tablet page before its scripts, so they can use
-// only each other, their arguments and the browser. Each adds its part to window.harness.
+// only each other, their arguments and the browser. Each part of the harness they make for a scenario
+// goes to window.harness.
 
 // fetch is replaced here and not on the server, because Chrome's virtual time stops during a request
-export function substituteFetch({ replies, stopReplies, configReplies, todayReplies, startReplies }) {
-  const REPLY_DELAY_MS = 20;
+export function substituteFetch(replies) {
   // performance.now() is off by a random 0.1 ms, so a pause of exactly 1000 ms could read as 999.9.
   // The browser's own Date also keeps running when a scenario stops the page's clock.
   const BrowserDate = Date;
-  const endpoints = {
-    'GET /api/status': { replies, requests: [] },
-    'GET /api/config': { replies: configReplies, requests: [] },
-    'POST /api/workout/start': { replies: startReplies, requests: [] },
-    'POST /api/workout/stop': { replies: stopReplies, requests: [] },
-  };
-  const todayWorkout = { replies: todayReplies, requests: [] };
-  window.harness.requests = endpoints['GET /api/status'].requests;
-  window.harness.configRequests = endpoints['GET /api/config'].requests;
-  window.harness.startRequests = endpoints['POST /api/workout/start'].requests;
-  window.harness.stopRequests = endpoints['POST /api/workout/stop'].requests;
-  window.harness.todayRequests = todayWorkout.requests;
-
-  function findEndpoint(method, url) {
-    const { origin, pathname } = new URL(url, location.href);
-    if (origin === location.origin) return endpoints[`${method} ${pathname}`];
-    // The address of the Garmin service can have a path of its own
-    const isTodayWorkout = method === 'GET' && pathname.endsWith('/api/workout/today');
-    return isTodayWorkout ? todayWorkout : undefined;
-  }
+  const endpoints = createEndpoints(replies);
+  publishRequests(endpoints);
 
   window.fetch = (url, { method = 'GET', body, signal } = {}) => {
-    const endpoint = findEndpoint(method, url);
+    const endpoint = findEndpoint(endpoints, method, url);
     if (!endpoint) throw new Error(`The test has no answer for ${method} ${url}`);
 
     const { requests } = endpoint;
     const reply = endpoint.replies[Math.min(requests.length, endpoint.replies.length - 1)];
     const request = { url, body, startedAt: BrowserDate.now() };
     requests.push(request);
-    return new Promise((resolve, reject) => {
-      const answer = setTimeout(() => {
-        if (reply === 'hang') return;
-        request.endedAt = BrowserDate.now();
-        settleWith(reply, resolve, reject);
-      }, REPLY_DELAY_MS);
-      signal?.addEventListener('abort', () => {
-        if (request.endedAt !== undefined) return;
-        clearTimeout(answer);
-        request.endedAt = BrowserDate.now();
-        reject(signal.reason);
-      });
-    });
+    // The page can abort a request that already has its answer
+    const recordEnd = () => { request.endedAt ??= BrowserDate.now(); };
+    return delayedAnswer(reply, signal, recordEnd);
   };
+}
+
+export function createEndpoints({ replies, stopReplies, configReplies, todayReplies, startReplies }) {
+  return {
+    status: { replies, requests: [] },
+    config: { replies: configReplies, requests: [] },
+    start: { replies: startReplies, requests: [] },
+    stop: { replies: stopReplies, requests: [] },
+    today: { replies: todayReplies, requests: [] },
+  };
+}
+
+export function publishRequests({ status, config, start, stop, today }) {
+  window.harness.requests = status.requests;
+  window.harness.configRequests = config.requests;
+  window.harness.startRequests = start.requests;
+  window.harness.stopRequests = stop.requests;
+  window.harness.todayRequests = today.requests;
+}
+
+export function findEndpoint({ status, config, start, stop, today }, method, url) {
+  const { origin, pathname } = new URL(url, location.href);
+  if (origin === location.origin) {
+    const deviceEndpoints = {
+      'GET /api/status': status,
+      'GET /api/config': config,
+      'POST /api/workout/start': start,
+      'POST /api/workout/stop': stop,
+    };
+    return deviceEndpoints[`${method} ${pathname}`];
+  }
+  // The address of the Garmin service can have a path of its own
+  const isTodayWorkout = method === 'GET' && pathname.endsWith('/api/workout/today');
+  return isTodayWorkout ? today : undefined;
+}
+
+export function delayedAnswer(reply, signal, recordEnd) {
+  const REPLY_DELAY_MS = 20;
+  return new Promise((resolve, reject) => {
+    const answer = setTimeout(() => {
+      if (reply === 'hang') return;
+      recordEnd();
+      settleWith(reply, resolve, reject);
+    }, REPLY_DELAY_MS);
+    signal?.addEventListener('abort', () => {
+      clearTimeout(answer);
+      recordEnd();
+      reject(signal.reason);
+    });
+  });
 }
 
 export function settleWith(reply, resolve, reject) {

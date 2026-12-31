@@ -10,8 +10,12 @@ import { fileURLToPath } from 'node:url';
 import { dumpDom } from './headless_chrome.mjs';
 import { withMobilePage } from './mobile_chrome.mjs';
 import {
+  createEndpoints,
+  delayedAnswer,
+  findEndpoint,
   nextLoad,
   playScenario,
+  publishRequests,
   recordErrors,
   scenarioInterface,
   scenarioResult,
@@ -161,6 +165,10 @@ function tabletPage({ beforeLoad, fullScreen, ...replies }) {
   const input = JSON.stringify(replies).replaceAll('<', '\\u003c');
   const substitutes = [
     substituteFetch,
+    createEndpoints,
+    publishRequests,
+    findEndpoint,
+    delayedAnswer,
     settleWith,
     substituteClock,
     substituteVisibility,
