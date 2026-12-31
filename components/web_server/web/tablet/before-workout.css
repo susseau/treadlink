@@ -61,6 +61,23 @@
   color: var(--muted);
   font-size: 22px;
   font-weight: 500;
+  line-height: 26px;
+}
+
+/* The padding makes the place to touch 48 px high and leaves the text where .plan-source has it */
+.plan-refresh {
+  top: 99px;
+  padding: 11px 0;
+  border: 0;
+  /* Safari rounds buttons by default */
+  border-radius: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.plan-refresh:disabled {
+  cursor: default;
 }
 
 .plan-phases {

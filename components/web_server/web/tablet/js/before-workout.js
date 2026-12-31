@@ -10,9 +10,9 @@ const START_PROBLEMS = {
 // WORKOUT_NAME_SIZE in components/workout/include/workout_plan.h without the byte that ends the text
 const DEVICE_NAME_LIMIT_B = 63;
 
-// { workout, fetchedAt } or null. Outside the component, which goes away for the time of a workout,
-// while the same plan has to come back after it.
-let fetchedPlan = null;
+// The last plan as savePlan returns it, or null. Outside the component, which goes away for the time of
+// a workout, while the same plan has to come back after it. The storage is read only here, after a reload.
+let fetchedPlan = readTodayPlan();
 
 // Where the plan on the screen comes from
 const NO_PLAN = 'none';
@@ -31,10 +31,11 @@ const INVITATION = {
 class BeforeWorkout extends preact.Component {
   constructor(props) {
     super(props);
-    // failure is the last answer without a workout, with the time it came, or null.
+    // failure is the last answer without a workout, with the day of its request and the time it came,
+    // or null.
     // config is the last answer with the settings, or null before it and after a failed reading.
     // command is the start or the cancel that locks its button, or null.
-    // problem says why the last command failed, or is empty.
+    // problem says why the last command or the last fetching of a newer plan failed, or is empty.
     this.state = { isFetching: false, failure: null, config: null, command: null, problem: '' };
     this.planSource = NO_PLAN;
     this.fetchPlan = this.fetchPlan.bind(this);
@@ -57,7 +58,7 @@ class BeforeWorkout extends preact.Component {
     clearTimeout(this.unlockTimer);
   }
 
-  render({ status }, { command, problem, config }) {
+  render({ status }, { command, problem, config, isFetching }) {
     const limits = limitTexts(config);
     const isSending = command !== null;
     if (status.workout?.state === 'armed') {
@@ -71,15 +72,18 @@ class BeforeWorkout extends preact.Component {
           onCancel=${this.cancelWorkout}
         />`;
     }
-    if (fetchedPlan) {
+    const plan = todayPlan();
+    if (plan) {
       return html`
         <${PlanScreen}
-          plan=${shownPlan(fetchedPlan)}
+          plan=${shownPlan(plan)}
           limits=${limits}
           problem=${problem}
           isWaiting=${false}
           isStarting=${isSending}
           onStart=${this.startWorkout}
+          isRefreshing=${isFetching}
+          onRefresh=${this.fetchPlan}
         />`;
     }
     return this.renderMessage();
@@ -87,7 +91,7 @@ class BeforeWorkout extends preact.Component {
 
   renderMessage() {
     const { isFetching, failure } = this.state;
-    const { title, detail, Icon, action } = failure ? failureMessage(failure) : INVITATION;
+    const { title, detail, Icon, action } = isCurrent(failure) ? failureMessage(failure) : INVITATION;
     return html`
       <${MessageScreen}
         title=${title}
@@ -118,19 +122,28 @@ class BeforeWorkout extends preact.Component {
   }
 
   async fetchPlan() {
-    this.setState({ isFetching: true });
+    const requestedAt = new Date();
+    this.setState({ isFetching: true, problem: '' });
     // Read each time, because the address can change in the old panel while this page is open
     const config = await this.refreshConfig();
     const answer = await requestWorkoutFromGarmin(config);
-    const answeredAt = currentClock();
-    if (answer.ok) {
-      fetchedPlan = { workout: answer.workout, fetchedAt: answeredAt };
-      // The limits of this plan came with the address
-      this.planSource = TABLET_PLAN;
-    }
+    updateFetchedPlan(answer, requestedAt);
+    // The limits of this plan came with the address
+    if (answer.ok) this.planSource = TABLET_PLAN;
     if (this.isUnmounted) return;
 
-    this.setState({ isFetching: false, failure: answer.ok ? null : { ...answer, answeredAt } });
+    this.setState({ isFetching: false, failure: null });
+    if (!answer.ok) this.showFailure(answer, requestedAt);
+  }
+
+  showFailure(answer, requestedAt) {
+    if (!todayPlan()) {
+      const failure = { ...answer, date: localDate(requestedAt), answeredAt: currentClock() };
+      this.setState({ failure });
+      return;
+    }
+    // While the workout waits for the belt, the reason would take the place of the instruction
+    if (this.props.status.workout?.state !== 'armed') this.setState({ problem: answer.message });
   }
 
   async startWorkout() {
@@ -166,9 +179,28 @@ class BeforeWorkout extends preact.Component {
   }
 }
 
+function updateFetchedPlan(answer, requestedAt) {
+  if (answer.ok) {
+    fetchedPlan = savePlan(answer.workout, requestedAt);
+  } else if (answer.isFreeDay) {
+    fetchedPlan = null;
+    forgetPlan();
+  }
+  // Other failures keep the plan: a NAS that is silent must not take away a workout already on the tablet
+}
+
+function todayPlan() {
+  return fetchedPlan && isToday(fetchedPlan.date) ? fetchedPlan : null;
+}
+
+// A day without a workout ends at midnight, while the other failures are not about any day
+function isCurrent(failure) {
+  return failure !== null && (!failure.isFreeDay || isToday(failure.date));
+}
+
 function shownPlanSource({ workout }) {
   if (workout?.state === 'armed' && !isFetchedPlan(workout)) return DEVICE_PLAN;
-  return fetchedPlan ? TABLET_PLAN : NO_PLAN;
+  return todayPlan() ? TABLET_PLAN : NO_PLAN;
 }
 
 function limitTexts(config) {
@@ -215,7 +247,8 @@ function armedPlan(deviceWorkout) {
 }
 
 function isFetchedPlan(deviceWorkout) {
-  return fetchedPlan !== null && isSameWorkout(deviceWorkout, fetchedPlan.workout);
+  const plan = todayPlan();
+  return plan !== null && isSameWorkout(deviceWorkout, plan.workout);
 }
 
 function isSameWorkout(deviceWorkout, workout) {

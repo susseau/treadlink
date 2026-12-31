@@ -98,9 +98,11 @@ export function substituteClock() {
       return stoppedTime ?? BrowserDate.now();
     }
   };
-  window.harness.setClock = (time) => {
+  window.harness.setClock = (time, dayOffset = 0) => {
     const [hours, minutes] = time.split(':').map(Number);
-    stoppedTime = new BrowserDate().setHours(hours, minutes, 0, 0);
+    const date = new BrowserDate();
+    date.setDate(date.getDate() + dayOffset);
+    stoppedTime = date.setHours(hours, minutes, 0, 0);
   };
 }
 
@@ -172,7 +174,7 @@ export function scenarioInterface(frame) {
     get startRequests() { return frame.contentWindow.harness.startRequests; },
     get stopRequests() { return frame.contentWindow.harness.stopRequests; },
     get errors() { return frame.contentWindow.harness.errors; },
-    setClock: (time) => frame.contentWindow.harness.setClock(time),
+    setClock: (time, dayOffset) => frame.contentWindow.harness.setClock(time, dayOffset),
     setHidden: (hidden) => frame.contentWindow.harness.setHidden(hidden),
     leaveFullScreen: () => frame.contentWindow.harness.leaveFullScreen(),
     wait,
