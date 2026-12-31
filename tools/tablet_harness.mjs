@@ -1,5 +1,6 @@
 // Opens the tablet page from components/web_server/web/tablet in a headless Chrome with a substituted
 // device API, Garmin service, clock, tab visibility and full screen, and runs a test scenario on it.
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -26,6 +27,9 @@ import {
   substituteVisibility,
   wait,
 } from './tablet_harness_page.mjs';
+
+// Helpers for pageSetup. findButton needs visibleInMain and shownText, and visibleInMain needs isVisible.
+export { boxOf, findButton, isVisible, shownText, visibleInMain } from './tablet_harness_page.mjs';
 
 const TOOLS_DIR = fileURLToPath(new URL('.', import.meta.url));
 const WEB_DIR = fileURLToPath(new URL('../components/web_server/web', import.meta.url));
@@ -116,6 +120,14 @@ export function refusal(status, body) {
 export function pageSetup(helpers, installers) {
   const calls = installers.map((install) => `(${install})();`);
   return `() => { ${[...helpers, ...calls].join('\n')} }`;
+}
+
+// Compares only the expected sides, to within 1 px
+export function assertBox(box, expected, label) {
+  for (const [side, value] of Object.entries(expected)) {
+    const isClose = Math.abs(box[side] - value) <= 1;
+    assert.ok(isClose, `${label}: ${side} is ${box[side]} px instead of ${value} px`);
+  }
 }
 
 function servedFiles({ windowSize, runScenario, ...pageOptions }) {

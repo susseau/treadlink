@@ -5,7 +5,17 @@
 // Run: node --test tools/tablet_plan.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pageSetup, refusal, withTabletPage } from './tablet_harness.mjs';
+import {
+  assertBox,
+  boxOf,
+  findButton,
+  isVisible,
+  pageSetup,
+  refusal,
+  shownText,
+  visibleInMain,
+  withTabletPage,
+} from './tablet_harness.mjs';
 
 const CONNECTED = {
   wifi_state: 'connected',
@@ -110,8 +120,7 @@ test('64 fazy mieszczą się na ekranie', async () => {
     assert.deepEqual(texts, { name: '', hrRange: '', length: '' }, `phase ${index + 1}`);
   });
   const end = endOf(phases[63].box);
-  // Chrome rounds each width to 1/64 px, so 64 of them can add up to a bit more
-  assert.ok(end <= 992.5, `the last phase ends at ${end} px, after 992 px`);
+  assert.ok(end <= 992, `the last phase ends at ${end} px, after 992 px`);
 });
 
 test('limity pochodzą z urządzenia', async () => {
@@ -436,13 +445,6 @@ function assertLimits(limits, expected) {
   assert.deepEqual(Object.fromEntries(compared), expected);
 }
 
-function assertBox(box, expected, label) {
-  for (const [side, value] of Object.entries(expected)) {
-    const isClose = Math.abs(box[side] - value) <= 1;
-    assert.ok(isClose, `${label}: ${side} is ${box[side]} px instead of ${value} px`);
-  }
-}
-
 function endOf({ x, width }) {
   return x + width;
 }
@@ -512,12 +514,6 @@ function readProblems() {
     .filter(({ text }) => text !== '');
 }
 
-function findButton(label) {
-  const button = visibleInMain('button').find((element) => shownText(element) === label);
-  if (!button) throw new Error(`The page has no button "${label}"`);
-  return button;
-}
-
 function findText(text) {
   // The parts of an icon have no innerText, so elements without a text are left out first
   const element = visibleInMain('*')
@@ -535,24 +531,4 @@ function shownTexts(element) {
     if (data.trim() !== '' && isVisible(parentElement)) texts.push(data.trim());
   }
   return texts;
-}
-
-function boxOf(element) {
-  const { x, y, width, height } = element.getBoundingClientRect();
-  return { x, y, width, height };
-}
-
-function visibleInMain(selector) {
-  const main = document.querySelector('main');
-  if (!main) throw new Error('The page has no main');
-  return [...main.querySelectorAll(selector)].filter(isVisible);
-}
-
-function isVisible(element) {
-  return element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-}
-
-// innerText puts line breaks between the items of a flex row
-function shownText(element) {
-  return element.innerText.trim().replace(/\s+/g, ' ');
 }

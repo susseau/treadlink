@@ -5,7 +5,17 @@
 // Run: node --test tools/tablet_before_workout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pageSetup, refusal, withTabletPage } from './tablet_harness.mjs';
+import {
+  assertBox,
+  boxOf,
+  findButton,
+  isVisible,
+  pageSetup,
+  refusal,
+  shownText,
+  visibleInMain,
+  withTabletPage,
+} from './tablet_harness.mjs';
 
 const CONNECTED = {
   wifi_state: 'connected',
@@ -793,9 +803,9 @@ function openPage(replies, runScenario, { prepareStorage = () => {}, ...options 
     boxOf,
     findButton,
     findText,
-    visibleButtons,
     visibleTexts,
     visibleInMain,
+    isVisible,
     shownText,
     blockStorage,
   ];
@@ -837,13 +847,6 @@ function assertButton(screen, expected) {
   assert.deepEqual(button, expected, `buttons: ${JSON.stringify(screen.buttons)}`);
 }
 
-function assertBox(box, expected, label) {
-  for (const [side, value] of Object.entries(expected)) {
-    const isClose = Math.abs(box[side] - value) <= 1;
-    assert.ok(isClose, `${label}: ${side} is ${box[side]} px instead of ${value} px`);
-  }
-}
-
 // The functions from here on run in the page before its scripts, so they can use only the browser and
 // each other. Scenarios run in the browser too and cannot reach the functions of this file, so the
 // installers put the readers and controls on the window.
@@ -858,7 +861,7 @@ function installScreenReaders() {
       duration: duration ? shownText(duration) : null,
       numberLabels: numbers.map((element) => element.getAttribute('aria-label')),
       phaseCount: visibleInMain('ol[aria-label="Fazy treningu"] > li').length,
-      buttons: visibleButtons()
+      buttons: visibleInMain('button')
         .map((button) => ({ label: shownText(button), isDisabled: button.disabled })),
     };
   };
@@ -904,40 +907,13 @@ function blockStorage(...methods) {
   }
 }
 
-function boxOf(elementOrRange) {
-  const { x, y, width, height } = elementOrRange.getBoundingClientRect();
-  return { x, y, width, height };
-}
-
-function findButton(label) {
-  const button = visibleButtons().find((element) => shownText(element) === label);
-  if (!button) throw new Error(`The page has no button "${label}"`);
-  return button;
-}
-
 function findText(text) {
   const element = visibleTexts().find((candidate) => shownText(candidate) === text);
   if (!element) throw new Error(`The page has no text "${text}"`);
   return element;
 }
 
-function visibleButtons() {
-  return visibleInMain('button');
-}
-
 function visibleTexts() {
   return visibleInMain('*').filter((element) =>
     element.children.length === 0 && element.textContent.trim() !== '');
-}
-
-function visibleInMain(selector) {
-  const main = document.querySelector('main');
-  if (!main) throw new Error('The page has no main');
-  return [...main.querySelectorAll(selector)].filter((element) =>
-    element.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
-}
-
-// innerText puts line breaks between the items of a flex row
-function shownText(element) {
-  return element.innerText.trim().replace(/\s+/g, ' ');
 }

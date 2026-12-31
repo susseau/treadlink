@@ -4,13 +4,17 @@ async function loadConfig() {
     showConfig(config);
     // Only on the page load: a later refresh must not undo the section folded or opened by hand
     $('wk-steps-details').open = config.garmin_url !== '';
-  } catch(e) {}
+  } catch(e) {
+    console.warn('Settings not read', e);
+  }
 }
 
 async function refreshConfig() {
   try {
     showConfig(await fetchConfig());
-  } catch(e) {}
+  } catch(e) {
+    console.warn('Settings not read', e);
+  }
 }
 
 async function fetchConfig() {

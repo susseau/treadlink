@@ -5,7 +5,15 @@
 // Run: node --test tools/tablet_workout.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pageSetup, withMobileTabletPage, withTabletPage } from './tablet_harness.mjs';
+import {
+  assertBox,
+  boxOf,
+  isVisible,
+  pageSetup,
+  shownText,
+  withMobileTabletPage,
+  withTabletPage,
+} from './tablet_harness.mjs';
 
 const RUNNING = {
   wifi_state: 'connected',
@@ -563,13 +571,6 @@ function assertNumbers(numbers, expected, message = 'numbers on the page') {
   assert.deepEqual(Object.fromEntries(compared), expected, message);
 }
 
-function assertBox(box, expected, label) {
-  for (const [side, value] of Object.entries(expected)) {
-    const isClose = Math.abs(box[side] - value) <= 1;
-    assert.ok(isClose, `${label}: ${side} is ${box[side]} px instead of ${value} px`);
-  }
-}
-
 // The functions from here on run in the page before its scripts, so they can use only the browser and
 // each other. Scenarios run in the browser too and cannot reach the functions of this file, so the
 // installers put the readers on the window.
@@ -657,11 +658,6 @@ function installLayoutReader() {
   };
 }
 
-function boxOf(element) {
-  const { x, y, width, height } = element.getBoundingClientRect();
-  return { x, y, width, height };
-}
-
 // Its text changes, so it is found as the only button of the workout screen
 function findEndButton() {
   const button = document.querySelector('main button');
@@ -677,13 +673,4 @@ function findNumber(label) {
 
 function visibleNumbers() {
   return [...document.querySelectorAll('[role="group"][aria-label]')].filter(isVisible);
-}
-
-function isVisible(element) {
-  return element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-}
-
-// innerText puts line breaks between the items of a flex row
-function shownText(element) {
-  return element.innerText.trim().replace(/\s+/g, ' ');
 }

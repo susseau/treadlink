@@ -9,7 +9,7 @@ const SEARCH_LABELS = {
 // isRefreshing means that a newer plan is being fetched. treadmill is 'connected', 'missing', 'searching'
 // or 'connecting', and matters only before the start.
 function PlanScreen(props) {
-  const { plan, limits, problem, isWaiting, isStarting, isRefreshing, onRefresh, treadmill } = props;
+  const { plan, limits, problem, isWaiting, isStarting, isRefreshing, treadmill } = props;
   // Starting a plan that is about to change, or changing the one that starts, would mix two workouts
   const isBusy = isStarting || isRefreshing;
   const isLocked = !isWaiting && treadmill !== 'connected';
@@ -17,15 +17,21 @@ function PlanScreen(props) {
     <main class=${isLocked ? 'before-workout before-workout-locked' : 'before-workout'}>
       <h2 class="plan-name">${plan.name}</h2>
       <div class="plan-duration" role="group" aria-label="Czas treningu">${formatDuration(plan.durationS)}</div>
-      ${isWaiting
-        ? plan.fetchedAt && html`<p class="plan-source">${planSourceText(plan)}</p>`
-        : html`<${RefreshButton} plan=${plan} isRefreshing=${isRefreshing} isDisabled=${isBusy} onTap=${onRefresh} />`}
+      <${PlanSource} ...${props} isBusy=${isBusy} />
       <${PlanPhases} steps=${plan.steps} />
       <${PlanLimits} ...${limits} />
       ${problem && html`<p class="plan-problem" role="alert">${problem}</p>`}
       ${isWaiting && !problem && html`<${BeltInstruction} />`}
       <${PlanButtons} ...${props} isBusy=${isBusy} />
     </main>`;
+}
+
+function PlanSource({ plan, isWaiting, isRefreshing, isBusy, onRefresh }) {
+  if (!isWaiting) {
+    return html`
+      <${RefreshButton} plan=${plan} isRefreshing=${isRefreshing} isDisabled=${isBusy} onTap=${onRefresh} />`;
+  }
+  return plan.fetchedAt ? html`<p class="plan-source">${planSourceText(plan)}</p>` : null;
 }
 
 function RefreshButton({ plan, isRefreshing, isDisabled, onTap }) {

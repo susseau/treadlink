@@ -217,3 +217,32 @@ export function nextLoad(frame) {
 export function wait(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
+
+// The functions from here on are for the readers and controls that a test puts in the tablet page
+
+export function findButton(label) {
+  const button = visibleInMain('button').find((element) => shownText(element) === label);
+  if (!button) throw new Error(`The page has no button "${label}"`);
+  return button;
+}
+
+export function visibleInMain(selector) {
+  const main = document.querySelector('main');
+  if (!main) throw new Error('The page has no main');
+  return [...main.querySelectorAll(selector)].filter(isVisible);
+}
+
+export function isVisible(element) {
+  return element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+}
+
+// Takes a Range too
+export function boxOf(element) {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x, y, width, height };
+}
+
+// innerText puts line breaks between the items of a flex row
+export function shownText(element) {
+  return element.innerText.trim().replace(/\s+/g, ' ');
+}

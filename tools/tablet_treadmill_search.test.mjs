@@ -5,7 +5,17 @@
 // Run: node --test tools/tablet_treadmill_search.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pageSetup, refusal, withTabletPage } from './tablet_harness.mjs';
+import {
+  assertBox,
+  boxOf,
+  findButton,
+  isVisible,
+  pageSetup,
+  refusal,
+  shownText,
+  visibleInMain,
+  withTabletPage,
+} from './tablet_harness.mjs';
 
 const MISSING = {
   wifi_state: 'connected',
@@ -178,6 +188,25 @@ test('nowe szukanie usuwa komunikat poprzedniego', async () => {
   assert.deepEqual(failed.problems, [CONNECTING_FAILED]);
   assertButton(searching, { label: 'Szukanie…', isDisabled: true });
   assert.deepEqual(searching.problems, []);
+});
+
+test('limit nieudanego łączenia nie przerywa następnego', async () => {
+  const lockedScreen = await openFetchedPlan([MISSING], async (page) => {
+    page.window.tapButton('Szukaj bieżni');
+    await page.window.waitForAnswer(page.connectRequests, 1);
+    await page.wait(100);
+    page.window.tapButton('Szukaj bieżni');
+    await page.window.waitForRequest(page.connectRequests, 2);
+    // After the 15 s of the first connection and before the 15 s of the second one
+    await page.wait(page.connectRequests[0].startedAt + 15_500 - Date.now());
+    return page.window.readScreen();
+  }, {
+    configReplies: [MINE_SAVED],
+    scanResultsReplies: [[MINE]],
+    connectReplies: [refusal(500, { error: 'connect_failed' }), {}],
+  });
+  assertButton(lockedScreen, { label: 'Łączenie…', isDisabled: true });
+  assert.deepEqual(lockedScreen.problems, []);
 });
 
 test('połączenie bez odpowiedzi to już łączenie', async () => {
@@ -427,7 +456,7 @@ function finishedSearch(options) {
 
 // Runs runScenario(page) after the first status, with the plan already fetched
 function openFetchedPlan(replies, runScenario, options = {}) {
-  const helpers = [findButton, visibleInMain, boxOf, shownText];
+  const helpers = [findButton, visibleInMain, isVisible, boxOf, shownText];
   const beforeLoad = pageSetup(helpers, [installScreenReaders, installButtonControl, installRequestWaits]);
   const pageOptions = {
     replies,
@@ -451,13 +480,6 @@ function openFetchedPlan(replies, runScenario, options = {}) {
 function assertButton(screen, expected) {
   const button = screen.buttons.find(({ label }) => label === expected.label);
   assert.deepEqual(button, expected, `buttons: ${JSON.stringify(screen.buttons)}`);
-}
-
-function assertBox(box, expected, label) {
-  for (const [side, value] of Object.entries(expected)) {
-    const isClose = Math.abs(box[side] - value) <= 1;
-    assert.ok(isClose, `${label}: ${side} is ${box[side]} px instead of ${value} px`);
-  }
 }
 
 // The functions from here on run in the page before its scripts, so they can use only the browser and
@@ -499,27 +521,4 @@ function installRequestWaits() {
 
   window.waitForAnswer = (requests, number) =>
     waitUntil(() => requests[number - 1]?.endedAt !== undefined);
-}
-
-function findButton(label) {
-  const button = visibleInMain('button').find((element) => shownText(element) === label);
-  if (!button) throw new Error(`The page has no button "${label}"`);
-  return button;
-}
-
-function visibleInMain(selector) {
-  const main = document.querySelector('main');
-  if (!main) throw new Error('The page has no main');
-  return [...main.querySelectorAll(selector)].filter((element) =>
-    element.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
-}
-
-function boxOf(element) {
-  const { x, y, width, height } = element.getBoundingClientRect();
-  return { x, y, width, height };
-}
-
-// innerText puts line breaks between the items of a flex row
-function shownText(element) {
-  return element.innerText.trim().replace(/\s+/g, ' ');
 }
