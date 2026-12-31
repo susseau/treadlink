@@ -25,6 +25,16 @@ typedef struct {
     uint8_t hr_max_bpm;
 } scenario_t;
 
+// The simulation keeps a pointer to the metrics: do not copy or move this struct after start_workout
+typedef struct {
+    workout_sim_t sim;
+    run_metrics_t metrics;
+} measured_sim_t;
+
+typedef struct {
+    char text[16];
+} trial_name_t;
+
 // Climb to 5 km/h, noted from the start of the climb
 typedef struct {
     bool belt_reached_min;
@@ -72,6 +82,13 @@ static runner_sim_params_t default_sim_params(void)
     };
 }
 
+static runner_sim_params_t seeded_sim_params(uint32_t seed)
+{
+    runner_sim_params_t params = default_sim_params();
+    params.seed = seed;
+    return params;
+}
+
 static run_metrics_t init_metrics(const scenario_t *scenario)
 {
     run_metrics_t metrics;
@@ -79,10 +96,10 @@ static run_metrics_t init_metrics(const scenario_t *scenario)
     return metrics;
 }
 
-// The scenario as a one-step workout
-static void start_workout(workout_sim_t *sim, const scenario_t *scenario, const workout_sim_runner_t *runner)
+// The scenario as a one-step workout, measured from the first second
+static void start_workout(measured_sim_t *measured, const scenario_t *scenario, const workout_sim_runner_t *runner)
 {
-    workout_sim_init(sim, runner);
+    workout_sim_init(&measured->sim, runner);
     workout_plan_t plan = {
         .steps = { { .hr_low = scenario->hr_low, .hr_high = scenario->hr_high, .duration_s = scenario->duration_s } },
         .step_count = 1,
@@ -90,20 +107,20 @@ static void start_workout(workout_sim_t *sim, const scenario_t *scenario, const 
     workout_limits_t limits = {
         .speed_max_kmh = 11.0f, .speed_min_kmh = 1.6f, .hr_max_bpm = scenario->hr_max_bpm,
     };
-    TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, workout_sim_start(sim, &plan, &limits));
+    TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, workout_sim_start(&measured->sim, &plan, &limits));
+    measured->metrics = init_metrics(scenario);
+    workout_sim_measure(&measured->sim, &measured->metrics);
 }
 
 static run_metrics_t run_workout(const scenario_t *scenario, const workout_sim_runner_t *runner)
 {
-    workout_sim_t sim;
-    start_workout(&sim, scenario, runner);
-    run_metrics_t metrics = init_metrics(scenario);
-    workout_sim_measure(&sim, &metrics);
+    measured_sim_t measured;
+    start_workout(&measured, scenario, runner);
 
-    while (sim.now_s < scenario->duration_s) {
-        workout_sim_run_second(&sim);
+    while (measured.sim.now_s < scenario->duration_s) {
+        workout_sim_run_second(&measured.sim);
     }
-    return metrics;
+    return measured.metrics;
 }
 
 // The same scenario led by the step regulator; its commands are not measured
@@ -257,61 +274,62 @@ static void note_slowdown_second(ramp_t *ramp, const workout_sim_t *sim)
 
 static ramp_t run_ramp_from_start(uint32_t seed)
 {
-    workout_sim_runner_t runner = { .params = default_sim_params(), .speed_kmh = 1.6f, .hr_bpm = 89.2f };
-    runner.params.seed = seed;
-    workout_sim_t sim;
-    start_workout(&sim, &RAMP_FROM_START_SCENARIO, &runner);
-    run_metrics_t metrics = init_metrics(&RAMP_FROM_START_SCENARIO);
-    workout_sim_measure(&sim, &metrics);
+    workout_sim_runner_t runner = { .params = seeded_sim_params(seed), .speed_kmh = 1.6f, .hr_bpm = 89.2f };
+    measured_sim_t measured;
+    start_workout(&measured, &RAMP_FROM_START_SCENARIO, &runner);
+    workout_sim_t *sim = &measured.sim;
 
     ramp_t ramp = { .started = true };
-    while (sim.now_s < RAMP_FROM_START_SCENARIO.duration_s) {
-        workout_sim_run_second(&sim);
-        note_ramp_second(&ramp, &sim);
+    while (sim->now_s < RAMP_FROM_START_SCENARIO.duration_s) {
+        workout_sim_run_second(sim);
+        note_ramp_second(&ramp, sim);
     }
     return ramp;
 }
 
 static ramp_t run_ramp_after_slowdown(uint32_t seed)
 {
-    workout_sim_runner_t runner = { .params = default_sim_params(), .speed_kmh = 7.0f, .hr_bpm = 127.0f };
-    runner.params.seed = seed;
-    workout_sim_t sim;
-    start_workout(&sim, &RAMP_AFTER_SLOWDOWN_SCENARIO, &runner);
-    run_metrics_t metrics = init_metrics(&RAMP_AFTER_SLOWDOWN_SCENARIO);
-    workout_sim_measure(&sim, &metrics);
+    workout_sim_runner_t runner = { .params = seeded_sim_params(seed), .speed_kmh = 7.0f, .hr_bpm = 127.0f };
+    measured_sim_t measured;
+    start_workout(&measured, &RAMP_AFTER_SLOWDOWN_SCENARIO, &runner);
+    workout_sim_t *sim = &measured.sim;
 
-    while (sim.now_s < SLOWDOWN_AT_S) {
-        workout_sim_run_second(&sim);
+    while (sim->now_s < SLOWDOWN_AT_S) {
+        workout_sim_run_second(sim);
     }
-    sim.runner.true_hr_bpm = SLOWDOWN_HR_BPM;
+    sim->runner.true_hr_bpm = SLOWDOWN_HR_BPM;
 
     ramp_t ramp = { 0 };
-    while (sim.now_s < RAMP_AFTER_SLOWDOWN_SCENARIO.duration_s) {
-        workout_sim_run_second(&sim);
-        if (!ramp.started) note_slowdown_second(&ramp, &sim);
-        if (ramp.started) note_ramp_second(&ramp, &sim);
+    while (sim->now_s < RAMP_AFTER_SLOWDOWN_SCENARIO.duration_s) {
+        workout_sim_run_second(sim);
+        if (!ramp.started) note_slowdown_second(&ramp, sim);
+        if (ramp.started) note_ramp_second(&ramp, sim);
     }
     return ramp;
 }
 
+static trial_name_t trial_name(uint32_t seed)
+{
+    trial_name_t name;
+    snprintf(name.text, sizeof(name.text), "seed %u", (unsigned)seed);
+    return name;
+}
+
 static void assert_5_kmh_within(uint32_t limit_s, const ramp_t *ramp, uint32_t seed)
 {
-    char trial_name[16];
-    snprintf(trial_name, sizeof(trial_name), "seed %u", (unsigned)seed);
+    trial_name_t trial = trial_name(seed);
 
-    TEST_ASSERT_TRUE_MESSAGE(ramp->started, trial_name);
-    TEST_ASSERT_TRUE_MESSAGE(ramp->reached_5_kmh, trial_name);
-    TEST_ASSERT_LESS_OR_EQUAL_UINT32_MESSAGE(limit_s, ramp->time_to_5_kmh_s, trial_name);
+    TEST_ASSERT_TRUE_MESSAGE(ramp->started, trial.text);
+    TEST_ASSERT_TRUE_MESSAGE(ramp->reached_5_kmh, trial.text);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32_MESSAGE(limit_s, ramp->time_to_5_kmh_s, trial.text);
 }
 
 static void assert_hr_below_high_limit(const ramp_t *ramp, uint32_t seed)
 {
-    char trial_name[16];
-    snprintf(trial_name, sizeof(trial_name), "seed %u", (unsigned)seed);
+    trial_name_t trial = trial_name(seed);
 
-    TEST_ASSERT_TRUE_MESSAGE(ramp->started, trial_name);
-    TEST_ASSERT_LESS_OR_EQUAL_UINT8_MESSAGE(138, ramp->highest_hr_bpm, trial_name);
+    TEST_ASSERT_TRUE_MESSAGE(ramp->started, trial.text);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT8_MESSAGE(138, ramp->highest_hr_bpm, trial.text);
 }
 
 void test_ramp_from_start_reaches_5_kmh_within_70_s(void)
