@@ -1,4 +1,3 @@
-const STOP_TIMEOUT_MS = 3000;
 // How long the button waits in a phase before it goes back to its first one
 const PHASE_TIME_MS = 3000;
 // During the request the question stays, so that the button does not blink before the screen goes away
@@ -46,30 +45,16 @@ class EndButton extends preact.Component {
   async endWorkout() {
     clearTimeout(this.returnTimer);
     this.setState({ phase: 'sending' });
-    const isStopped = await requestStop();
+    const { ok } = await postToDevice('/api/workout/stop');
     if (this.isUnmounted) return;
 
     // After a successful stop the next status takes the screen away, unless the workout goes on
-    this.showForAWhile(isStopped ? 'sending' : 'failed');
+    this.showForAWhile(ok ? 'sending' : 'failed');
   }
 
   showForAWhile(phase) {
     clearTimeout(this.returnTimer);
     this.setState({ phase });
     this.returnTimer = setTimeout(() => this.setState({ phase: 'ready' }), PHASE_TIME_MS);
-  }
-}
-
-async function requestStop() {
-  const request = new AbortController();
-  const timeout = setTimeout(() => request.abort(), STOP_TIMEOUT_MS);
-  try {
-    const response = await fetch('/api/workout/stop', { method: 'POST', signal: request.signal });
-    return response.ok;
-  } catch (error) {
-    console.warn('Workout stop failed', error);
-    return false;
-  } finally {
-    clearTimeout(timeout);
   }
 }

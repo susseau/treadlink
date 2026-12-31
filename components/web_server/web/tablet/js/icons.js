@@ -153,3 +153,21 @@ function GaugeIcon() {
       <path d="M3.34 19a10 10 0 1 1 17.32 0" />
     <//>`;
 }
+
+// "download" from Lucide
+function DownloadIcon() {
+  return html`
+    <${LucideIcon} size=${32}>
+      <path d="M12 15V3" />
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="m7 10 5 5 5-5" />
+    <//>`;
+}
+
+// "play" from Lucide
+function PlayIcon() {
+  return html`
+    <${LucideIcon} size=${32}>
+      <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />
+    <//>`;
+}

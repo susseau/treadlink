@@ -1,6 +1,7 @@
 const CLOCK_CHECK_MS = 1000;
+const NO_STATUS = {};
 
-let lastStatus = {};
+let lastStatus = NO_STATUS;
 let connections = {};
 let clock = currentClock();
 
@@ -53,9 +54,17 @@ function renderApp() {
         onToggleTheme=${switchTheme}
         clock=${clock}
       />
-      ${isWorkoutShown(lastStatus) && html`<${WorkoutScreen} status=${lastStatus} />`}`;
+      ${currentScreen()}`;
     preact.render(page, document.getElementById('app'));
   } catch (error) {
     console.error('Tablet page render failed', error);
   }
+}
+
+// Until the first status it is not known whether a workout is running
+function currentScreen() {
+  if (lastStatus === NO_STATUS) return null;
+
+  const Screen = isWorkoutShown(lastStatus) ? WorkoutScreen : BeforeWorkout;
+  return html`<${Screen} status=${lastStatus} />`;
 }

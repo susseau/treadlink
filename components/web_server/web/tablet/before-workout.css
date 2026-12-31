@@ -1,0 +1,98 @@
+/* The rest of #app under the 56 px header; its parts are placed against it */
+.before-workout {
+  position: relative;
+  width: 1024px;
+  height: 584px;
+}
+
+.message-title,
+.message-detail {
+  position: absolute;
+  left: 112px;
+  width: 800px;
+  margin: 0;
+  text-align: center;
+}
+
+.message-title {
+  top: 164px;
+  color: var(--ink);
+  font-size: 64px;
+  font-weight: 600;
+}
+
+.message-detail {
+  top: 252px;
+  color: var(--muted);
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.plan-name {
+  position: absolute;
+  top: 36px;
+  left: 32px;
+  max-width: 744px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 56px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-duration {
+  position: absolute;
+  top: 32px;
+  right: 32px;
+  color: var(--ink);
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 68px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-source {
+  position: absolute;
+  top: 110px;
+  left: 32px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.main-button {
+  position: absolute;
+  top: 472px;
+  left: 212px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 600px;
+  height: 96px;
+  padding: 0;
+  border: 0;
+  /* Safari rounds buttons by default */
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--bg);
+  font-family: inherit;
+  font-size: 30px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.main-button-start {
+  background: var(--targetInk);
+}
+
+.main-button:disabled {
+  border: 2px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  cursor: default;
+}

@@ -36,7 +36,8 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
   Point from the web UI
 - **WiFi web UI** — responsive single-page interface for configuration and
   live data. The old panel stays at /; the tablet page is at /tablet.
-  During a workout it shows the live numbers. The page is designed for
+  Before a workout it fetches today's workout from the Garmin service and starts
+  it; during the workout it shows the live numbers. The page is designed for
   1024 × 640 px and shrinks to fit a smaller browser window; a button in its
   top bar turns the full screen on and off.
   To change the tablet colors, edit components/web_server/web/tablet/theme.css.
@@ -521,8 +522,10 @@ tools/
 ├── headless_chrome.mjs  # Runs a page in a headless Chrome for the tests
 ├── mobile_chrome.mjs    # The same in a Chrome that acts like the one on a tablet
 ├── tablet_harness.mjs   # Opens the tablet page in Chrome with a substituted status
+├── tablet_harness_page.mjs # The part of the harness that runs in the browser
 ├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
 ├── tablet_workout.test.mjs # Tests of the workout screen
+├── tablet_before_workout.test.mjs # Tests of fetching and starting a workout
 ├── tablet_fonts.test.mjs # Tests that the tablet fonts come from the device
 ├── tablet_colors.test.mjs # Fails when a tablet color is outside theme.css
 ├── cmake_reconfigure.py # Forces a CMake reconfigure after component CMake changes
