@@ -5,25 +5,39 @@
 // only each other, their arguments and the browser. Each adds its part to window.harness.
 
 // fetch is replaced here and not on the server, because Chrome's virtual time stops during a request
-export function substituteFetch({ replies, stopReplies }) {
+export function substituteFetch({ replies, stopReplies, configReplies, todayReplies, startReplies }) {
   const REPLY_DELAY_MS = 20;
   // performance.now() is off by a random 0.1 ms, so a pause of exactly 1000 ms could read as 999.9.
   // The browser's own Date also keeps running when a scenario stops the page's clock.
   const BrowserDate = Date;
   const endpoints = {
     'GET /api/status': { replies, requests: [] },
+    'GET /api/config': { replies: configReplies, requests: [] },
+    'POST /api/workout/start': { replies: startReplies, requests: [] },
     'POST /api/workout/stop': { replies: stopReplies, requests: [] },
   };
+  const todayWorkout = { replies: todayReplies, requests: [] };
   window.harness.requests = endpoints['GET /api/status'].requests;
+  window.harness.configRequests = endpoints['GET /api/config'].requests;
+  window.harness.startRequests = endpoints['POST /api/workout/start'].requests;
   window.harness.stopRequests = endpoints['POST /api/workout/stop'].requests;
+  window.harness.todayRequests = todayWorkout.requests;
 
-  window.fetch = (url, { method = 'GET', signal } = {}) => {
-    const endpoint = endpoints[`${method} ${new URL(url, location.href).pathname}`];
+  function findEndpoint(method, url) {
+    const { origin, pathname } = new URL(url, location.href);
+    if (origin === location.origin) return endpoints[`${method} ${pathname}`];
+    // The address of the Garmin service can have a path of its own
+    const isTodayWorkout = method === 'GET' && pathname.endsWith('/api/workout/today');
+    return isTodayWorkout ? todayWorkout : undefined;
+  }
+
+  window.fetch = (url, { method = 'GET', body, signal } = {}) => {
+    const endpoint = findEndpoint(method, url);
     if (!endpoint) throw new Error(`The test has no answer for ${method} ${url}`);
 
     const { requests } = endpoint;
     const reply = endpoint.replies[Math.min(requests.length, endpoint.replies.length - 1)];
-    const request = { startedAt: BrowserDate.now() };
+    const request = { url, body, startedAt: BrowserDate.now() };
     requests.push(request);
     return new Promise((resolve, reject) => {
       const answer = setTimeout(() => {
@@ -130,6 +144,9 @@ export function scenarioInterface(frame) {
   return {
     get window() { return frame.contentWindow; },
     get requests() { return frame.contentWindow.harness.requests; },
+    get configRequests() { return frame.contentWindow.harness.configRequests; },
+    get todayRequests() { return frame.contentWindow.harness.todayRequests; },
+    get startRequests() { return frame.contentWindow.harness.startRequests; },
     get stopRequests() { return frame.contentWindow.harness.stopRequests; },
     get errors() { return frame.contentWindow.harness.errors; },
     setClock: (time) => frame.contentWindow.harness.setClock(time),

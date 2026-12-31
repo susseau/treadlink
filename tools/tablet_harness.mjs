@@ -1,5 +1,5 @@
 // Opens the tablet page from components/web_server/web/tablet in a headless Chrome with a substituted
-// /api/status, /api/workout/stop, clock, tab visibility and full screen, and runs a test scenario on it.
+// device API, Garmin service, clock, tab visibility and full screen, and runs a test scenario on it.
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -28,6 +28,15 @@ const WEB_DIR = fileURLToPath(new URL('../components/web_server/web', import.met
 const TABLET_DIR = path.join(WEB_DIR, 'tablet');
 const VIRTUAL_TIME_MS = 30_000;
 
+const DEFAULT_REPLIES = {
+  stopReplies: [{}],
+  configReplies: [
+    { garmin_url: 'http://garmin.test', hr_max_bpm: 175, speed_max_kmh: 11, treadmill_addr: '' },
+  ],
+  todayReplies: [{}],
+  startReplies: [{}],
+};
+
 const BUNDLE_PROGRAM = `
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -41,22 +50,25 @@ const tabletScript = execFileSync('python3', ['-c', BUNDLE_PROGRAM, TOOLS_DIR, T
 
 // Runs runScenario(page) in the browser and returns its result, which must fit in JSON.
 // replies are the next answers of /api/status and the last one repeats: a status object, 'error',
-// 'offline', 'not-json' or 'hang'. stopReplies are the same for /api/workout/stop. beforeLoad runs in
-// the page before its scripts, on every load. windowSize is the size at the start, without the bars of
-// the browser. fullScreen is the answer to a request for it: 'allowed', 'rejected' or 'unavailable'.
+// 'offline', 'not-json' or 'hang'. The same go for /api/workout/stop in stopReplies, /api/config in
+// configReplies, /api/workout/start in startReplies and /api/workout/today of the Garmin service in
+// todayReplies. beforeLoad runs in the page before its scripts, on every load. windowSize is the size at
+// the start, without the bars of the browser. fullScreen is the answer to a request for it: 'allowed',
+// 'rejected' or 'unavailable'.
 export async function withTabletPage(
   {
-    replies,
-    stopReplies = [{}],
     beforeLoad = () => {},
     missingFiles = [],
     prefersDark = false,
     windowSize = { width: 1024, height: 640 },
     fullScreen = 'allowed',
+    ...replies
   },
   runScenario,
 ) {
-  const files = servedFiles({ replies, stopReplies, beforeLoad, windowSize, fullScreen, runScenario });
+  const files = servedFiles({
+    ...DEFAULT_REPLIES, ...replies, beforeLoad, windowSize, fullScreen, runScenario,
+  });
   missingFiles.forEach((file) => files.delete(`/${file}`));
   return withServer(files, async (address, userDataDir) => {
     const options = { virtualTimeMs: VIRTUAL_TIME_MS, prefersDark };
@@ -67,7 +79,7 @@ export async function withTabletPage(
 // Runs runSteps(page) of mobile_chrome.mjs on the tablet page with the same reply to each status request
 export function withMobileTabletPage({ status, windowSize }, runSteps) {
   const files = servedFiles({
-    replies: [status], stopReplies: [{}], beforeLoad: () => {}, windowSize, fullScreen: 'allowed',
+    ...DEFAULT_REPLIES, replies: [status], beforeLoad: () => {}, windowSize, fullScreen: 'allowed',
   });
   return withServer(files, (address, userDataDir) =>
     withMobilePage({ url: `${address}/tablet`, userDataDir, windowSize }, runSteps));
@@ -97,12 +109,16 @@ function servedFiles({ windowSize, runScenario, ...pageOptions }) {
   return new Map([
     ['/scenario', { type: 'text/html', content: scenarioPage(windowSize, runScenario) }],
     ['/tablet', { type: 'text/html', content: tabletPage(pageOptions) }],
-    ['/theme.css', { type: 'text/css', content: readFile(TABLET_DIR, 'theme.css') }],
-    ['/tablet.css', { type: 'text/css', content: readFile(TABLET_DIR, 'tablet.css') }],
     ['/tablet.js', { type: 'text/javascript', content: tabletScript }],
     ['/favicon.svg', { type: 'image/svg+xml', content: readFile(WEB_DIR, 'favicon.svg') }],
+    ...styleFiles(),
     ...fontFiles(),
   ]);
+}
+
+function styleFiles() {
+  return fs.readdirSync(TABLET_DIR).filter((name) => name.endsWith('.css')).map((name) =>
+    [`/${name}`, { type: 'text/css', content: readFile(TABLET_DIR, name) }]);
 }
 
 function fontFiles() {
@@ -139,10 +155,10 @@ function readResult(dom) {
   return result.value;
 }
 
-function tabletPage({ replies, stopReplies, beforeLoad, fullScreen }) {
+function tabletPage({ beforeLoad, fullScreen, ...replies }) {
   const page = readFile(TABLET_DIR, 'tablet.html');
   if (!page.includes('<head>')) throw new Error('tablet.html has no <head> for the test script');
-  const input = JSON.stringify({ replies, stopReplies }).replaceAll('<', '\\u003c');
+  const input = JSON.stringify(replies).replaceAll('<', '\\u003c');
   const substitutes = [
     substituteFetch,
     settleWith,
