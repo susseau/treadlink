@@ -88,8 +88,11 @@ class BeforeWorkout extends preact.Component {
   }
 
   async refreshConfig() {
-    const config = await readFromDevice('/api/config');
-    if (!this.isUnmounted) this.setState({ config });
+    const reading = readFromDevice('/api/config');
+    this.newestReading = reading;
+    const config = await reading;
+    // A reading that hangs can end after a newer one and would bring back old limits
+    if (!this.isUnmounted && reading === this.newestReading) this.setState({ config });
     return config;
   }
 

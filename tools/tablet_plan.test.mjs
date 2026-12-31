@@ -151,6 +151,27 @@ test('limity są świeże po odmowie startu', async () => {
   assertLimits(after.limits, { 'Limit tętna': '185 maks. bpm' });
 });
 
+test('spóźniony odczyt nie zastępuje nowszych limitów', async () => {
+  const { fresh, configReads, late } = await openPage([IDLE, RUNNING, IDLE], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.reply(3);
+    page.window.tapButton('Rozpocznij');
+    await page.wait(200);
+    const refused = page.window.readPlanScreen();
+    // The page gives up on the hanging read after 3 s
+    await page.wait(3100);
+    const hasEnded = page.configRequests.map(({ endedAt }) => endedAt !== undefined);
+    return { fresh: refused, configReads: hasEnded, late: page.window.readPlanScreen() };
+  }, {
+    configReplies: [configWithHeartRateLimit(175), 'hang', configWithHeartRateLimit(185)],
+    startReplies: [refusal(400, { error: 'invalid_workout' })],
+  });
+  assertLimits(fresh.limits, { 'Limit tętna': '185 maks. bpm' });
+  assert.deepEqual(configReads, [true, true, true]);
+  assertLimits(late.limits, { 'Limit tętna': '185 maks. bpm' });
+});
+
 test('obcy trening nie ma faz', async () => {
   const { name, duration, phases, limits } = await armedScreen();
   assert.equal(name, 'Z komputera');
