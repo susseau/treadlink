@@ -20,6 +20,8 @@ async function loadConfig() {
       : 'Token OTA nieustawiony — OTA wyłączone';
     $('cfg-mph').checked = c.speed_is_mph;
     $('cfg-auto').checked = c.auto_connect;
+    $('cfg-garmin-url').value = c.garmin_url;
+    $('wk-steps-details').open = c.garmin_url !== '';
     toggleStaFields();
   } catch(e) {}
 }

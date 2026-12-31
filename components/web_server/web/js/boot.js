@@ -7,7 +7,6 @@ simUpdateBanner();
 $('cfg-wifi-mode').addEventListener('change', toggleStaFields);
 loadConfig();
 restoreWorkoutText();
-restoreGarminUrl();
 
 let pollTimer = setInterval(poll, 1000);
 let logTimer = setInterval(pollLog, 2000);

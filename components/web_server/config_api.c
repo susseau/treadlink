@@ -9,11 +9,14 @@
 
 // Settings JSON from the panel incl. WiFi password and OTA token
 #define SETTINGS_BODY_SIZE 768
+#define GARMIN_URL_BODY_SIZE 256
 
 static esp_err_t handler_config_get(httpd_req_t *req)
 {
     treadlink_config_t config = settings_get();
-    return http_api_send_obj(req, "200 OK", api_json_config(&config, settings_ota_enabled()));
+    char garmin_url[GARMIN_URL_MAX_LEN + 1];
+    settings_garmin_url(garmin_url, sizeof(garmin_url));
+    return http_api_send_obj(req, "200 OK", api_json_config(&config, settings_ota_enabled(), garmin_url));
 }
 
 static esp_err_t send_result(httpd_req_t *req, settings_result_t result);
@@ -60,17 +63,34 @@ static esp_err_t send_result(httpd_req_t *req, settings_result_t result)
     return http_api_send_restart(req, "{\"status\":\"saved\",\"restart\":true}");
 }
 
+static esp_err_t handler_garmin_url_post(httpd_req_t *req)
+{
+    char buf[GARMIN_URL_BODY_SIZE];
+    cJSON *json = http_api_receive_json(req, buf, sizeof(buf));
+    if (!json) return ESP_OK;
+
+    // Saved straight from the JSON: a shorter buffer could cut a too long address into a valid one
+    const cJSON *url = cJSON_GetObjectItem(json, "url");
+    settings_status_t status = cJSON_IsString(url) ? settings_save_garmin_url(url->valuestring)
+                                                   : SETTINGS_INVALID_SETTINGS;
+    cJSON_Delete(json);
+    return send_result(req, (settings_result_t){.status = status});
+}
+
 static const httpd_uri_t uri_config_get = {
     .uri = "/api/config", .method = HTTP_GET, .handler = handler_config_get
 };
 static const httpd_uri_t uri_config_post = {
     .uri = "/api/config", .method = HTTP_POST, .handler = handler_config_post
 };
+static const httpd_uri_t uri_garmin_url_post = {
+    .uri = "/api/garmin-url", .method = HTTP_POST, .handler = handler_garmin_url_post
+};
 
 esp_err_t config_api_register(httpd_handle_t server)
 {
     static const httpd_uri_t *const routes[] = {
-        &uri_config_get, &uri_config_post,
+        &uri_config_get, &uri_config_post, &uri_garmin_url_post,
     };
     return http_api_register(server, routes, sizeof(routes) / sizeof(routes[0]));
 }

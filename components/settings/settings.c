@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include <stdio.h>
 
 static const char *TAG = "settings";
 
@@ -92,4 +93,19 @@ settings_status_t settings_save_treadmill(const settings_treadmill_t *treadmill)
     // Outside the lock: a subscriber may call settings_get
     settings_subscribers_notify(&subscribers, status, &config);
     return status;
+}
+
+settings_status_t settings_save_garmin_url(const char *url)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    settings_status_t status = settings_core_save_garmin_url(&s_core, url);
+    xSemaphoreGive(s_mutex);
+    return status;
+}
+
+void settings_garmin_url(char *out, size_t size)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    snprintf(out, size, "%s", s_core.garmin_url);
+    xSemaphoreGive(s_mutex);
 }

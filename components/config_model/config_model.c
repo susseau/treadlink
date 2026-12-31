@@ -22,6 +22,8 @@ _Static_assert(offsetof(treadlink_config_t, speed_max_kmh) >= sizeof(treadlink_c
 
 static bool cadence_factor_in_range(float cadence_factor);
 static bool cadence_offset_in_range(float cadence_offset);
+static bool is_printable_without_spaces(const char *text);
+static bool has_text_after_prefix(const char *text, const char *prefix);
 
 void config_model_defaults(treadlink_config_t *config)
 {
@@ -100,16 +102,34 @@ bool config_model_limits_equal(const treadlink_config_t *a, const treadlink_conf
 bool config_model_ota_token_valid(const char *token)
 {
     size_t len = strlen(token);
-    if (len < OTA_TOKEN_MIN_LEN || len > OTA_TOKEN_MAX_LEN) {
-        return false;
-    }
-    for (size_t i = 0; i < len; i++) {
-        unsigned char c = (unsigned char)token[i];
-        if (c < '!' || c > '~') {
+    return len >= OTA_TOKEN_MIN_LEN && len <= OTA_TOKEN_MAX_LEN && is_printable_without_spaces(token);
+}
+
+static bool is_printable_without_spaces(const char *text)
+{
+    for (const char *c = text; *c != '\0'; c++) {
+        if (*c < '!' || *c > '~') {
             return false;
         }
     }
     return true;
+}
+
+bool config_model_garmin_url_valid(const char *url)
+{
+    if (url[0] == '\0') {
+        return true;
+    }
+    bool has_http_scheme = has_text_after_prefix(url, "http://") || has_text_after_prefix(url, "https://");
+    bool has_query_or_fragment = strpbrk(url, "?#") != NULL;
+    return has_http_scheme && !has_query_or_fragment && strlen(url) <= GARMIN_URL_MAX_LEN
+        && is_printable_without_spaces(url);
+}
+
+static bool has_text_after_prefix(const char *text, const char *prefix)
+{
+    size_t prefix_len = strlen(prefix);
+    return strncmp(text, prefix, prefix_len) == 0 && text[prefix_len] != '\0';
 }
 
 bool config_model_ota_token_matches(const char *stored, const char *given)

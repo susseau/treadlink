@@ -7,13 +7,14 @@
 
 #define SETTINGS_KEY_CONFIG "config"
 #define SETTINGS_KEY_OTA_TOKEN "ota_token"
+#define SETTINGS_KEY_GARMIN_URL "garmin_url"
 // Largest config blob read; a newer layout over this size gives defaults after a rollback
 #define SETTINGS_BLOB_MAX 512
 
 typedef enum { SETTINGS_IO_OK, SETTINGS_IO_NOT_FOUND, SETTINGS_IO_ERROR } settings_io_status_t;
 
 // blob_get: copies the whole stored value into buf; *len = its size.
-// A value longer than cap is SETTINGS_IO_ERROR. Token is a NUL-terminated string.
+// A value longer than cap is SETTINGS_IO_ERROR. Token and Garmin address are NUL-terminated strings.
 typedef struct {
     settings_io_status_t (*blob_get)(void *ctx, const char *key, void *buf, size_t cap, size_t *len);
     settings_io_status_t (*blob_set)(void *ctx, const char *key, const void *buf, size_t len);
@@ -24,6 +25,7 @@ typedef struct {
     settings_io_t io;
     treadlink_config_t config;               // always sanitized
     char ota_token[OTA_TOKEN_MAX_LEN + 1];   // "" = OTA disabled
+    char garmin_url[GARMIN_URL_MAX_LEN + 1];   // "" = no address
 } settings_core_t;
 
 void settings_core_load(settings_core_t *core, const settings_io_t *io);
@@ -78,6 +80,10 @@ typedef struct {
 // Saves the treadmill into the config blob; RAM changes only after a successful save.
 // SETTINGS_OK or SETTINGS_SAVE_FAILED
 settings_status_t settings_core_save_treadmill(settings_core_t *core, const settings_treadmill_t *treadmill);
+
+// Saves the address of the Garmin service under its own key, "" clears it; RAM changes only after
+// a successful save. SETTINGS_OK, SETTINGS_INVALID_SETTINGS or SETTINGS_SAVE_FAILED
+settings_status_t settings_core_save_garmin_url(settings_core_t *core, const char *url);
 
 typedef void (*settings_change_cb_t)(const treadlink_config_t *config);
 #define SETTINGS_MAX_SUBSCRIBERS 4

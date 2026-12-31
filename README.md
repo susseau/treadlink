@@ -45,7 +45,7 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 - **Simulated data** — diagnostics mode to test Garmin integration without a treadmill
 - **Status LED** — blink patterns indicate connection state
 - **Persistent config** — NVS storage for treadmill address, WiFi
-  credentials, cadence settings
+  credentials, cadence settings, the address of the Garmin service
 
 ## Hardware
 
@@ -299,7 +299,8 @@ the service has no login.
 
 The first time, go in this order: deploy the service, add the proxy, sign in,
 and enter the service address, such as `https://garmin.example.com`, in the
-panel settings under "Adres usługi Garmin".
+panel settings under "Adres usługi Garmin". The address is saved on the device
+and works in every browser and on `/tablet`.
 
 Sign in on a computer with a web browser, Go, `jq` and ssh access to the NAS:
 
@@ -371,9 +372,9 @@ The web interface provides:
   "Pobierz z Garmina" in the same place fetches today's Garmin Coach run from
   the `garmin-sync` service and shows it in the preview without starting it.
   Enter the address of the service in the settings under "Adres usługi
-  Garmin"; it is saved at once, in this browser only and separately for each
-  address of the panel. A failed fetch clears the steps field, so an earlier
-  workout cannot be mistaken for today's:
+  Garmin"; it is saved at once on the device, so it works in every browser and
+  on `/tablet`. A failed fetch clears the steps field, so an earlier workout
+  cannot be mistaken for today's:
 
   | Message | What to do |
   | --- | --- |

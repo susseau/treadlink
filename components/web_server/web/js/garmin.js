@@ -17,7 +17,8 @@ const GARMIN_UNSUPPORTED_REASONS = {
 };
 
 const GARMIN_NO_CONNECTION = 'Brak połączenia z usługą Garmin';
-const GARMIN_URL_KEY = 'treadlink-garmin-url';
+const GARMIN_URL_INVALID = 'Nieprawidłowy adres usługi Garmin';
+const GARMIN_URL_NOT_SAVED = 'Nie udało się zapisać adresu usługi Garmin';
 // Longer than the 15 s after which the service itself answers garmin_error
 const GARMIN_TIMEOUT_MS = 20000;
 
@@ -72,16 +73,47 @@ function describeGarminRefusal(body) {
   return message || GARMIN_NO_CONNECTION;
 }
 
-function saveGarminUrl() {
+async function saveGarminUrl() {
   const url = readGarminUrl();
   $('cfg-garmin-url').value = url;
-  saveInBrowser(GARMIN_URL_KEY, url);
+  if (url !== '' && !canBrowserFetch(url)) {
+    showToast(GARMIN_URL_INVALID, false);
+    return;
+  }
+
+  const answer = await postGarminUrl(url);
+  if (!answer.ok) {
+    showToast(answer.message, false);
+    return;
+  }
   // Removing the address folds the section only on the next load
   if (url !== '') $('wk-steps-details').open = true;
 }
 
-function restoreGarminUrl() {
-  const url = readFromBrowser(GARMIN_URL_KEY);
-  $('cfg-garmin-url').value = url;
-  $('wk-steps-details').open = url !== '';
+// Only a browser opens the address, so its own rule for the host and the port applies;
+// a copy of that rule in the firmware would drift away from it
+function canBrowserFetch(url) {
+  try {
+    const {username, password} = new URL(url);
+    // fetch refuses an address with credentials
+    return username === '' && password === '';
+  } catch(e) {
+    return false;
+  }
+}
+
+// Resolves to {ok: true} or to {ok: false, message}
+async function postGarminUrl(url) {
+  try {
+    const r = await fetch('/api/garmin-url', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({url})
+    });
+    if (r.ok) return {ok: true};
+    const {error} = await r.json();
+    return {ok: false, message: error === 'invalid_settings' ? GARMIN_URL_INVALID : GARMIN_URL_NOT_SAVED};
+  } catch(e) {
+    console.warn('Garmin service address not saved', e);
+    return {ok: false, message: GARMIN_URL_NOT_SAVED};
+  }
 }
