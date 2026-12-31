@@ -85,7 +85,7 @@ static void test_regulator_continues_from_late_speed(void)
 
     TEST_ASSERT_EQUAL_INT(0, count_manual_changes());
     TEST_ASSERT_GREATER_THAN_INT(2, harness.speed_command_count);
-    harness_assert_speed_command(2, 2.1f, false);
+    harness_assert_speed_command(2, 2.5f, false);
 }
 
 static void test_speed_outside_both_commands_is_manual(void)

@@ -1,3 +1,6 @@
+// Heart rate regulator fed with constant heart rate: step size, command gap, speed limits and the
+// ramp below 5 km/h; setUp starts a fresh regulator, nothing else to clean up.
+// Run: pio test -e native -f test_hr_regulator
 #include <math.h>
 #include <unity.h>
 #include "hr_regulator.h"
@@ -11,6 +14,7 @@
 #define COMMAND_CAPACITY 32
 
 static hr_reg_t regulator;
+static float max_kmh;
 
 // Constant heart rate fed every second, hr_reg_step called after every sample
 typedef struct {
@@ -28,6 +32,7 @@ typedef struct {
 void setUp(void)
 {
     hr_reg_init(&regulator, &HR_REG_DEFAULT_PARAMS, HR_LOW, HR_HIGH);
+    max_kmh = MAX_KMH;
 }
 
 void tearDown(void) {}
@@ -35,7 +40,7 @@ void tearDown(void) {}
 static bool step_at(hr_reg_t *reg, uint32_t now_ms, float current_kmh, float *target_kmh)
 {
     hr_reg_input_t input = {
-        .now_ms = now_ms, .current_kmh = current_kmh, .floor_kmh = FLOOR_KMH, .max_kmh = MAX_KMH,
+        .now_ms = now_ms, .current_kmh = current_kmh, .floor_kmh = FLOOR_KMH, .max_kmh = max_kmh,
     };
     return hr_reg_step(reg, &input, target_kmh);
 }
@@ -149,7 +154,7 @@ void test_out_of_range_slow_down_clipped_to_0_5(void)
 
 void test_commands_at_least_15_s_apart(void)
 {
-    constant_run_t run = { .hr_bpm = 90, .current_kmh = 4.0f, .from_ms = 0, .duration_ms = 120000 };
+    constant_run_t run = { .hr_bpm = 90, .current_kmh = 6.0f, .from_ms = 0, .duration_ms = 120000 };
     command_t commands[COMMAND_CAPACITY];
     float final_kmh;
 
@@ -241,6 +246,84 @@ void test_last_cycle_reports_increments(void)
     TEST_ASSERT_TRUE(hr_reg_last_cycle(&regulator).dv_i_kmh > 0.0f);
 }
 
+static void assert_commands(const command_t *expected, uint8_t expected_count, const command_t *commands, uint8_t count)
+{
+    for (uint8_t i = 0; i < expected_count && i < count; i++) {
+        TEST_ASSERT_FLOAT_WITHIN(FLOAT_TOLERANCE, expected[i].kmh, commands[i].kmh);
+        TEST_ASSERT_EQUAL_UINT32(expected[i].at_ms, commands[i].at_ms);
+    }
+    TEST_ASSERT_EQUAL_UINT8(expected_count, count);
+}
+
+void test_ramp_speeds_up_every_10_s_to_5_kmh(void)
+{
+    constant_run_t run = { .hr_bpm = 90, .current_kmh = 1.6f, .from_ms = 0, .duration_ms = 70000 };
+    command_t commands[COMMAND_CAPACITY];
+    float final_kmh;
+
+    uint8_t count = follow_commands(&run, commands, &final_kmh);
+
+    const command_t expected[] = {
+        { 0, 2.5f }, { 10000, 3.0f }, { 20000, 3.5f }, { 30000, 4.0f },
+        { 40000, 4.5f }, { 50000, 5.0f }, { 65000, 5.5f },
+    };
+    assert_commands(expected, 7, commands, count);
+}
+
+void test_ramp_just_below_range_keeps_smaller_steps(void)
+{
+    constant_run_t run = { .hr_bpm = 116, .current_kmh = 1.6f, .from_ms = 0, .duration_ms = 25000 };
+    command_t commands[COMMAND_CAPACITY];
+    float final_kmh;
+
+    uint8_t count = follow_commands(&run, commands, &final_kmh);
+
+    const command_t expected[] = { { 0, 2.5f }, { 10000, 2.8f }, { 20000, 3.1f } };
+    assert_commands(expected, 3, commands, count);
+}
+
+void test_no_ramp_at_low_limit(void)
+{
+    constant_run_t run = { .hr_bpm = 117, .current_kmh = 1.6f, .from_ms = 0, .duration_ms = 20000 };
+    command_t commands[COMMAND_CAPACITY];
+    float final_kmh;
+
+    uint8_t count = follow_commands(&run, commands, &final_kmh);
+
+    const command_t expected[] = { { 0, 1.7f }, { 15000, 1.8f } };
+    assert_commands(expected, 2, commands, count);
+}
+
+void test_ramp_stops_at_max_below_2_5(void)
+{
+    max_kmh = 2.3f;
+    constant_run_t run = { .hr_bpm = 90, .current_kmh = 1.6f, .from_ms = 0, .duration_ms = 60000 };
+    command_t commands[COMMAND_CAPACITY];
+    float final_kmh;
+
+    uint8_t count = follow_commands(&run, commands, &final_kmh);
+
+    const command_t expected[] = { { 0, 2.3f } };
+    assert_commands(expected, 1, commands, count);
+}
+
+// The belt runs at 4.9 km/h whatever the regulator commands, so the next command slows it down
+void test_slowing_down_in_ramp_keeps_15_s(void)
+{
+    command_t commands[COMMAND_CAPACITY];
+    uint8_t count = 0;
+    for (uint32_t now_ms = 0; now_ms < 20000; now_ms += SAMPLE_PERIOD_MS) {
+        float current_kmh = now_ms == 0 ? 1.6f : 4.9f;
+        float target_kmh;
+        if (sample_and_step(116, now_ms, current_kmh, &target_kmh)) {
+            commands[count++] = (command_t){ .at_ms = now_ms, .kmh = target_kmh };
+        }
+    }
+
+    const command_t expected[] = { { 0, 2.5f }, { 15000, 4.4f } };
+    assert_commands(expected, 2, commands, count);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -258,5 +341,10 @@ int main(void)
     RUN_TEST(test_max_held_3_min_does_not_wind_up);
     RUN_TEST(test_resync_takes_telemetry_speed);
     RUN_TEST(test_last_cycle_reports_increments);
+    RUN_TEST(test_ramp_speeds_up_every_10_s_to_5_kmh);
+    RUN_TEST(test_ramp_just_below_range_keeps_smaller_steps);
+    RUN_TEST(test_no_ramp_at_low_limit);
+    RUN_TEST(test_ramp_stops_at_max_below_2_5);
+    RUN_TEST(test_slowing_down_in_ramp_keeps_15_s);
     return UNITY_END();
 }

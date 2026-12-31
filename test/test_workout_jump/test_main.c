@@ -523,7 +523,7 @@ static void assert_no_jump_after_return_at_min_speed(void)
     feed_seconds(50, HR_BPM);
 
     TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, harness_status().state);
-    assert_regulator_commands_within(2, MIN_SPEED_KMH, 2.1f);
+    assert_regulator_commands_within(2, MIN_SPEED_KMH, 2.5f);
 }
 
 static void test_hr_lost_ends_jump(void)
