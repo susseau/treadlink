@@ -235,6 +235,35 @@ test('drugie dotknięcie Anuluj nic nie wysyła', async () => {
   assert.equal(stops, 1);
 });
 
+test('po udanym Anuluj przycisk czeka na zmianę stanu najwyżej 3 s', async () => {
+  const { accepted, beforeLimit, afterLimit, isAnswered, stops } = await openPage([ARMED], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Anuluj');
+    await page.wait(200);
+    const afterAnswer = page.window.readPlanScreen();
+    const hasAnswer = page.stopRequests[0].endedAt !== undefined;
+    await page.wait(2600);
+    page.window.tapButton('Anuluj');
+    await page.wait(100);
+    const lockedScreen = page.window.readPlanScreen();
+    await page.wait(300);
+    return {
+      accepted: afterAnswer,
+      beforeLimit: lockedScreen,
+      afterLimit: page.window.readPlanScreen(),
+      isAnswered: hasAnswer,
+      stops: page.stopRequests.length,
+    };
+  });
+  assert.equal(isAnswered, true);
+  assert.deepEqual(accepted.buttons, [{ label: 'Anuluj', isDisabled: true }]);
+  assert.deepEqual(beforeLimit.buttons, [{ label: 'Anuluj', isDisabled: true }]);
+  assert.equal(stops, 1);
+  assert.deepEqual(afterLimit.buttons, [{ label: 'Anuluj', isDisabled: false }]);
+  assert.deepEqual(waitingTextsOf(afterLimit), WAITING_TEXTS);
+  assert.deepEqual(problemTextsOf(afterLimit), []);
+});
+
 test('nieudane Anuluj mówi o tym', async () => {
   const { failed, retried, stops } = await openPage([ARMED], async (page) => {
     await page.reply(1);
