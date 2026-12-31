@@ -11,6 +11,9 @@
 // Ki of 0.0016 climbs into a higher range no faster than the step regulator,
 // Kp from 0.03 up turns the speed back and forth on heart rate noise. The values sit
 // in the middle of the passing region.
+// The ramp gap of 10 s is longer than the 6 s the command queue first waits for a
+// confirmation. The regulator itself does not wait for one: a belt that takes over 10 s
+// to change speed gets the next command earlier, as it does after 15 s outside the ramp.
 const hr_reg_params_t HR_REG_DEFAULT_PARAMS = {
     .cycle_ms = 5000,
     .hr_window_ms = 8000,
@@ -20,13 +23,20 @@ const hr_reg_params_t HR_REG_DEFAULT_PARAMS = {
     .command_gap_ms = 15000,
     .step_in_range_kmh = 0.1f,
     .step_out_of_range_kmh = 0.5f,
+    .ramp_first_kmh = 2.5f,
+    .ramp_end_kmh = 5.0f,
+    .ramp_gap_ms = 10000,
 };
 
 static bool start_cycle(hr_reg_t *reg, uint32_t now_ms);
 static void advance_setpoint(hr_reg_t *reg, const hr_reg_input_t *in, float average_bpm);
 static float error_from_center(const hr_reg_t *reg, float average_bpm);
-static bool is_command_gap_over(const hr_reg_t *reg, uint32_t now_ms);
+static bool due_command(const hr_reg_t *reg, const hr_reg_input_t *in, float average_bpm, float *command_kmh);
+static bool is_ramp(const hr_reg_t *reg, const hr_reg_input_t *in, float average_bpm);
+static bool is_below_ramp_first(const hr_reg_t *reg, float current_kmh);
+static bool ramp_first_command(const hr_reg_t *reg, const hr_reg_input_t *in, float *command_kmh);
 static bool limited_command(const hr_reg_t *reg, const hr_reg_input_t *in, float average_bpm, float *command_kmh);
+static bool is_command_gap_over(const hr_reg_t *reg, uint32_t now_ms, uint32_t gap_ms);
 static void accept_command(hr_reg_t *reg, uint32_t now_ms, float command_kmh);
 static float round_to_step(float speed_kmh);
 static float clampf(float value, float low, float high);
@@ -65,7 +75,7 @@ bool hr_reg_step(hr_reg_t *reg, const hr_reg_input_t *in, float *target_kmh)
     }
     advance_setpoint(reg, in, average_bpm);
     float command_kmh;
-    if (!is_command_gap_over(reg, in->now_ms) || !limited_command(reg, in, average_bpm, &command_kmh)) {
+    if (!due_command(reg, in, average_bpm, &command_kmh)) {
         return false;
     }
     accept_command(reg, in->now_ms, command_kmh);
@@ -150,9 +160,37 @@ static float error_from_center(const hr_reg_t *reg, float average_bpm)
     return fabsf(error_bpm) <= reg->params.center_zone_bpm ? 0.0f : error_bpm;
 }
 
-static bool is_command_gap_over(const hr_reg_t *reg, uint32_t now_ms)
+// false when the speed should stay or the gap after the previous command is not over
+static bool due_command(const hr_reg_t *reg, const hr_reg_input_t *in, float average_bpm, float *command_kmh)
 {
-    return !reg->has_command || now_ms - reg->last_command_ms >= reg->params.command_gap_ms;
+    bool in_ramp = is_ramp(reg, in, average_bpm);
+    bool has_change = in_ramp && is_below_ramp_first(reg, in->current_kmh)
+        ? ramp_first_command(reg, in, command_kmh)
+        : limited_command(reg, in, average_bpm, command_kmh);
+    if (!has_change) {
+        return false;
+    }
+    bool speeds_up_in_ramp = in_ramp && *command_kmh > in->current_kmh;
+    uint32_t gap_ms = speeds_up_in_ramp ? reg->params.ramp_gap_ms : reg->params.command_gap_ms;
+    return is_command_gap_over(reg, in->now_ms, gap_ms);
+}
+
+static bool is_ramp(const hr_reg_t *reg, const hr_reg_input_t *in, float average_bpm)
+{
+    return average_bpm < (float)reg->hr_low && in->current_kmh < reg->params.ramp_end_kmh;
+}
+
+static bool is_below_ramp_first(const hr_reg_t *reg, float current_kmh)
+{
+    return reg->params.ramp_first_kmh - current_kmh >= HR_REG_MIN_CHANGE_KMH;
+}
+
+// false when the speed limits leave less than one 0.1 km/h step of change
+static bool ramp_first_command(const hr_reg_t *reg, const hr_reg_input_t *in, float *command_kmh)
+{
+    hr_reg_speed_limits_t limits = { .min_kmh = in->floor_kmh, .max_kmh = in->max_kmh };
+    *command_kmh = hr_reg_round_speed(reg->params.ramp_first_kmh, limits);
+    return fabsf(*command_kmh - in->current_kmh) >= HR_REG_MIN_CHANGE_KMH;
 }
 
 // false when the rounded setpoint is less than one 0.1 km/h step from the current speed
@@ -168,6 +206,11 @@ static bool limited_command(const hr_reg_t *reg, const hr_reg_input_t *in, float
     hr_reg_speed_limits_t limits = { .min_kmh = in->floor_kmh, .max_kmh = in->max_kmh };
     *command_kmh = hr_reg_round_speed(stepped_kmh, limits);
     return true;
+}
+
+static bool is_command_gap_over(const hr_reg_t *reg, uint32_t now_ms, uint32_t gap_ms)
+{
+    return !reg->has_command || now_ms - reg->last_command_ms >= gap_ms;
 }
 
 static float round_to_step(float speed_kmh)
