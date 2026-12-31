@@ -516,6 +516,52 @@ test('nieudane ponowne pobranie zostawia plan', async () => {
   assertButton(after, { label: 'Z Garmina, pobrano o 18:40', isDisabled: false });
 });
 
+test('w trakcie startu nie można pobrać planu ponownie', async () => {
+  const refreshLabel = 'Z Garmina, pobrano o 18:40';
+  const { during, after, fetches } = await openPage([IDLE], async (page) => {
+    page.setClock('18:40');
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.window.tapButton('Rozpocznij');
+    // Shorter than the answer to the start takes
+    await page.wait(10);
+    const duringStart = page.window.readScreen();
+    page.window.tapButton('Z Garmina, pobrano o 18:40');
+    // Longer than the page waits for the answer to the start
+    await page.wait(3500);
+    return {
+      during: duringStart,
+      after: page.window.readScreen(),
+      fetches: page.todayRequests.length,
+    };
+  }, { startReplies: ['hang'] });
+  assertButton(during, { label: refreshLabel, isDisabled: true });
+  assert.equal(fetches, 1);
+  assertButton(after, { label: refreshLabel, isDisabled: false });
+});
+
+test('nieudane ponowne pobranie nie zasłania instrukcji o pasie', async () => {
+  const replies = [IDLE, armedWith('Interwały 3 × 8 min')];
+  const { screen, armedAt, failedAt } = await openPage(replies, async (page) => {
+    page.setClock('18:40');
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.window.tapButton('Z Garmina, pobrano o 18:40');
+    // Longer than the page waits for the service
+    await page.wait(20_500);
+    return {
+      screen: page.window.readScreen(),
+      armedAt: page.requests[1].endedAt,
+      failedAt: page.todayRequests[1].endedAt,
+    };
+  }, { todayReplies: [PLAN, 'hang'] });
+  assert.ok(armedAt < failedAt, 'the fetching failed before the workout was armed');
+  assertTexts(screen, ['Uruchom pas na bieżni']);
+  assert.ok(!screen.texts.includes(SERVICE_SILENT), `texts: ${screen.texts.join(' | ')}`);
+});
+
 test('odwołany trening znika', async () => {
   const { after, afterReload } = await refetchAt1855({
     todayReplies: [PLAN, refusal(404, { error: 'rest_day' })],
@@ -575,6 +621,24 @@ test('komunikat i przycisk stoją tak jak w projekcie', async () => {
   });
   assertBox(title, { x: 112, y: 220 }, 'Gotowy do pobrania');
   assertBox(button, { x: 212, y: 528, width: 600, height: 96 }, 'Pobierz trening');
+});
+
+test('godzina pobrania stoi w tym samym miejscu jako przycisk i jako tekst', async () => {
+  const replies = [IDLE, armedWith('Interwały 3 × 8 min')];
+  const { button, buttonText, armedText } = await openPage(replies, async (page) => {
+    const source = 'Z Garmina, pobrano o 18:40';
+    page.setClock('18:40');
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    const buttonBox = page.window.readButtonBox(source);
+    const textBox = page.window.readLineBox(source);
+    await page.reply(2);
+    return { button: buttonBox, buttonText: textBox, armedText: page.window.readLineBox(source) };
+  });
+  assert.ok(button.height >= 48, `the button is ${button.height} px high`);
+  assertBox(buttonText, { x: 32, y: 166 }, 'text of the button');
+  assertBox(armedText, { x: 32, y: 166 }, 'text while waiting for the belt');
 });
 
 function configWith(garmin_url) {
@@ -782,6 +846,13 @@ function installScreenReaders() {
   };
 
   window.readTextBox = (text) => boxOf(findText(text));
+
+  // The line of text itself, without the padding of its element
+  window.readLineBox = (text) => {
+    const line = document.createRange();
+    line.selectNodeContents(findText(text));
+    return boxOf(line);
+  };
 }
 
 function installButtonControls() {
@@ -815,8 +886,8 @@ function blockStorage(...methods) {
   }
 }
 
-function boxOf(element) {
-  const { x, y, width, height } = element.getBoundingClientRect();
+function boxOf(elementOrRange) {
+  const { x, y, width, height } = elementOrRange.getBoundingClientRect();
   return { x, y, width, height };
 }
 
