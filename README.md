@@ -526,6 +526,7 @@ tools/
 ├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
 ├── tablet_workout.test.mjs # Tests of the workout screen
 ├── tablet_before_workout.test.mjs # Tests of fetching and starting a workout
+├── tablet_plan.test.mjs # Tests of the phases and the limits on the plan screen
 ├── tablet_fonts.test.mjs # Tests that the tablet fonts come from the device
 ├── tablet_colors.test.mjs # Fails when a tablet color is outside theme.css
 ├── cmake_reconfigure.py # Forces a CMake reconfigure after component CMake changes

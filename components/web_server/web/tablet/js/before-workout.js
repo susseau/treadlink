@@ -7,6 +7,11 @@ const DEVICE_NAME_LIMIT_B = 63;
 // while the same plan has to come back after it.
 let fetchedPlan = null;
 
+// Where the plan on the screen comes from
+const NO_PLAN = 'none';
+const TABLET_PLAN = 'tablet';
+const DEVICE_PLAN = 'device';
+
 const INVITATION = {
   title: 'Gotowy do pobrania',
   detail: 'Dzisiejszy trening z Garmina',
@@ -19,13 +24,20 @@ const INVITATION = {
 class BeforeWorkout extends preact.Component {
   constructor(props) {
     super(props);
-    // failure is the last answer without a workout, with the time it came, or null
-    this.state = { isFetching: false, isStarting: false, failure: null };
+    // failure is the last answer without a workout, with the time it came, or null.
+    // config is the last answer with the settings, or null before it and after a failed reading.
+    this.state = { isFetching: false, isStarting: false, failure: null, config: null };
+    this.planSource = NO_PLAN;
     this.fetchPlan = this.fetchPlan.bind(this);
     this.startWorkout = this.startWorkout.bind(this);
   }
 
+  componentDidMount() {
+    this.readLimitsOfNewPlan();
+  }
+
   componentDidUpdate(previousProps) {
+    this.readLimitsOfNewPlan();
     const hasSameState = previousProps.status.workout?.state === this.props.status.workout?.state;
     if (!hasSameState && this.state.isStarting) this.unlockStart();
   }
@@ -35,13 +47,19 @@ class BeforeWorkout extends preact.Component {
     clearTimeout(this.unlockTimer);
   }
 
-  render({ status }, { isFetching, isStarting, failure }) {
+  render({ status }, { isFetching, isStarting, failure, config }) {
+    const limits = limitTexts(config);
     if (status.workout?.state === 'armed') {
-      return html`<${PlanScreen} plan=${armedPlan(status.workout, fetchedPlan)} />`;
+      return html`<${PlanScreen} plan=${armedPlan(status.workout)} limits=${limits} />`;
     }
     if (fetchedPlan) {
       return html`
-        <${PlanScreen} plan=${shownPlan(fetchedPlan)} isStarting=${isStarting} onStart=${this.startWorkout} />`;
+        <${PlanScreen}
+          plan=${shownPlan(fetchedPlan)}
+          limits=${limits}
+          isStarting=${isStarting}
+          onStart=${this.startWorkout}
+        />`;
     }
     const { title, detail, Icon, action } = failure ? failureMessage(failure) : INVITATION;
     return html`
@@ -55,11 +73,31 @@ class BeforeWorkout extends preact.Component {
       />`;
   }
 
+  // The limits can change in the old panel, so each time a plan appears they are read again
+  readLimitsOfNewPlan() {
+    const source = shownPlanSource(this.props.status);
+    if (source === this.planSource) return;
+
+    this.planSource = source;
+    if (source !== NO_PLAN) this.readConfig();
+  }
+
+  async readConfig() {
+    const config = await readFromDevice('/api/config');
+    if (!this.isUnmounted) this.setState({ config });
+    return config;
+  }
+
   async fetchPlan() {
     this.setState({ isFetching: true });
-    const answer = await requestWorkoutFromGarmin();
+    // Read each time, because the address can change in the old panel while this page is open
+    const answer = await requestWorkoutFromGarmin(await this.readConfig());
     const answeredAt = currentClock();
-    if (answer.ok) fetchedPlan = { workout: answer.workout, fetchedAt: answeredAt };
+    if (answer.ok) {
+      fetchedPlan = { workout: answer.workout, fetchedAt: answeredAt };
+      // The limits of this plan came with the address
+      this.planSource = TABLET_PLAN;
+    }
     if (this.isUnmounted) return;
 
     this.setState({ isFetching: false, failure: answer.ok ? null : { ...answer, answeredAt } });
@@ -67,12 +105,17 @@ class BeforeWorkout extends preact.Component {
 
   async startWorkout() {
     this.setState({ isStarting: true });
-    const { ok } = await postToDevice('/api/workout/start', workoutForDevice(fetchedPlan.workout));
+    const { ok, error } = await postToDevice('/api/workout/start', workoutForDevice(fetchedPlan.workout));
     // A status with the new state can come before the answer and unlock the button itself
     if (this.isUnmounted || !this.state.isStarting) return;
 
-    if (ok) this.unlockTimer = setTimeout(() => this.unlockStart(), START_WAIT_MS);
-    else this.unlockStart();
+    if (ok) {
+      this.unlockTimer = setTimeout(() => this.unlockStart(), START_WAIT_MS);
+      return;
+    }
+    this.unlockStart();
+    // The device refuses a plan above its limits, so they may have changed since they were read
+    if (error === 'invalid_workout') this.readConfig();
   }
 
   unlockStart() {
@@ -81,9 +124,17 @@ class BeforeWorkout extends preact.Component {
   }
 }
 
-// Reads the address each time, because it can change in the old panel while this page is open
-async function requestWorkoutFromGarmin() {
-  const config = await readFromDevice('/api/config');
+function shownPlanSource({ workout }) {
+  if (workout?.state === 'armed' && !isFetchedPlan(workout)) return DEVICE_PLAN;
+  return fetchedPlan ? TABLET_PLAN : NO_PLAN;
+}
+
+function limitTexts(config) {
+  if (!config) return { hrMaxBpm: NO_VALUE, speedMaxKmh: NO_VALUE };
+  return { hrMaxBpm: String(config.hr_max_bpm), speedMaxKmh: formatDecimal(config.speed_max_kmh, 1) };
+}
+
+async function requestWorkoutFromGarmin(config) {
   if (!config) return { ok: false, isFreeDay: false, message: 'Brak połączenia z TreadLink.' };
   if (!config.garmin_url) {
     const message = 'Wpisz adres usługi Garmin w ustawieniach starego panelu.';
@@ -114,11 +165,15 @@ function withoutKind({ kind, ...item }) {
 }
 
 // The workout on the device can come from elsewhere, e.g. from the old panel
-function armedPlan(deviceWorkout, plan) {
-  if (plan && isSameWorkout(deviceWorkout, plan.workout)) return shownPlan(plan);
+function armedPlan(deviceWorkout) {
+  if (isFetchedPlan(deviceWorkout)) return shownPlan(fetchedPlan);
 
   const { name, duration_s } = deviceWorkout;
   return { name: shownName(name), durationS: duration_s, steps: [], fetchedAt: '' };
+}
+
+function isFetchedPlan(deviceWorkout) {
+  return fetchedPlan !== null && isSameWorkout(deviceWorkout, fetchedPlan.workout);
 }
 
 function isSameWorkout(deviceWorkout, workout) {
