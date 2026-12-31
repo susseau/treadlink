@@ -7,7 +7,7 @@
 #include "esp_log.h"
 #include <stdint.h>
 
-#define START_BODY_MAX_LENGTH 4096
+#define START_BODY_MAX_LENGTH 6144
 #define TRACE_TEXT_SIZE 1024
 
 static const char *TAG = "workout_api";

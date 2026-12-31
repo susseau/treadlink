@@ -187,8 +187,7 @@ class BeforeWorkout extends preact.Component {
   }
 
   async startWorkout() {
-    const workout = workoutForDevice(fetchedPlan.workout);
-    const { isRefused, error } = await this.sendCommand('/api/workout/start', workout);
+    const { isRefused, error } = await this.sendCommand('/api/workout/start', fetchedPlan.workout);
     if (!isRefused) return;
 
     this.finishCommand(START_PROBLEMS[error] ?? 'Nie udało się rozpocząć treningu');
@@ -280,15 +279,6 @@ function failureMessage({ isFreeDay, message, answeredAt }) {
     };
   }
   return { title: 'Nie udało się pobrać', detail: message, Icon: RefreshIcon, action: 'Spróbuj ponownie' };
-}
-
-// The device accepts at most 4096 B, and 64 steps with their kinds are longer
-function workoutForDevice(workout) {
-  return { ...workout, steps: workout.steps.map(withoutKind) };
-}
-
-function withoutKind({ kind, ...item }) {
-  return isStepGroup(item) ? { ...item, steps: item.steps.map(withoutKind) } : item;
 }
 
 // The workout on the device can come from elsewhere, e.g. from the old panel

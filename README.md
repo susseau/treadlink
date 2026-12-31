@@ -364,18 +364,23 @@ The web interface provides:
     rises faster, `direct` goes straight to the target speed
   - `repeat` — makes a group: its `steps` run 1–64 times in a row; a group
     cannot contain another group
+  - `kind` — optional in each step, what it is for: `warmup`, `interval`,
+    `recovery`, `rest` or `cooldown`; any other value is ignored and does not
+    reject the workout
   - limits — up to 64 steps after the groups are expanded, each step at least
-    30 s, the whole workout 60–7200 s, the body up to 4096 bytes (a longer one
+    30 s, the whole workout 60–7200 s, the body up to 6144 bytes (a longer one
     gets 413)
 
   `GET /api/workout/plan` returns the plan of the last started workout, with its
   groups expanded, until TreadLink restarts. The `id` is the same as in
-  `/api/status`:
+  `/api/status`, and `kind` is `null` in a step without a known one:
 
   ```json
   {
     "id": "00000000000000aa",
-    "steps": [{ "hr_low": 115, "hr_high": 138, "duration_s": 420 }]
+    "steps": [
+      { "hr_low": 115, "hr_high": 138, "duration_s": 420, "kind": "warmup" }
+    ]
   }
   ```
 

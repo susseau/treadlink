@@ -25,6 +25,7 @@ static const cJSON *get_steps(const cJSON *json);
 static bool append_group(const cJSON *json, const cJSON *repeat, workout_plan_t *plan);
 static bool append_step(const cJSON *json, workout_plan_t *plan);
 static bool read_integer(const cJSON *json, const char *key, int *value);
+static workout_step_kind_t read_kind(const cJSON *json);
 static bool append_step_text(json_text_t *json, const workout_step_t *step);
 static bool append_text(json_text_t *json, const char *format, ...) __attribute__((format(printf, 2, 3)));
 
@@ -153,6 +154,7 @@ static bool append_step(const cJSON *json, workout_plan_t *plan)
         || !read_integer(json, "duration_s", &step->duration_s)) {
         return false;
     }
+    step->kind = (uint8_t)read_kind(json);
     plan->step_count++;
     return true;
 }
@@ -163,6 +165,13 @@ static bool read_integer(const cJSON *json, const char *key, int *value)
     if (!json_is_integer(item)) return false;
     *value = item->valueint;
     return true;
+}
+
+// Like the name, the kind is only shown, so a wrong one never rejects the workout
+static workout_step_kind_t read_kind(const cJSON *json)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(json, "kind");
+    return cJSON_IsString(item) ? workout_step_kind_from_name(item->valuestring) : WORKOUT_STEP_NONE;
 }
 
 size_t workout_plan_json_write(const workout_plan_t *plan, uint64_t id, char *buf, size_t size)
@@ -181,8 +190,12 @@ size_t workout_plan_json_write(const workout_plan_t *plan, uint64_t id, char *bu
 
 static bool append_step_text(json_text_t *json, const workout_step_t *step)
 {
-    return append_text(json, "{\"hr_low\":%d,\"hr_high\":%d,\"duration_s\":%d}",
-                       step->hr_low, step->hr_high, step->duration_s);
+    if (!append_text(json, "{\"hr_low\":%d,\"hr_high\":%d,\"duration_s\":%d,",
+                     step->hr_low, step->hr_high, step->duration_s)) {
+        return false;
+    }
+    const char *kind = workout_step_kind_name((workout_step_kind_t)step->kind);
+    return kind ? append_text(json, "\"kind\":\"%s\"}", kind) : append_text(json, "\"kind\":null}");
 }
 
 // false when the text does not fit; the buffer then holds only a part of it

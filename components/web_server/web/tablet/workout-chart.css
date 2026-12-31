@@ -1,11 +1,14 @@
 /* Placed against .workout, which begins under the 56 px header */
 .plan-strip {
   position: absolute;
-  top: 26px;
+  top: 10px;
   left: 32px;
   display: flex;
+  align-items: flex-end;
   /* The same as PHASE_GAP_PX in js/plan-phases.js */
   gap: 4px;
+  /* Of a run, so the lower edge of the blocks stays in place in a plan without runs */
+  height: 30px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -16,6 +19,10 @@
   position: relative;
   flex: none;
   height: 14px;
+}
+
+.plan-block-run {
+  height: 30px;
 }
 
 .plan-block-past {
@@ -37,7 +44,7 @@
 
 .plan-now {
   position: absolute;
-  top: -22px;
+  bottom: -4px;
   width: 4px;
   height: 40px;
   /* Its middle is at the end of the fill */
@@ -47,7 +54,7 @@
 
 .plan-minutes {
   position: absolute;
-  top: 20px;
+  top: calc(100% + 6px);
   left: 50%;
   color: var(--muted);
   font-size: 20px;

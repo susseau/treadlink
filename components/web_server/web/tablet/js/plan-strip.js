@@ -9,9 +9,10 @@ function PlanStrip({ steps, workout }) {
     </ol>`;
 }
 
-function PlanBlock({ time, length, widthPx, filledPx }) {
+function PlanBlock({ time, isRun, length, widthPx, filledPx }) {
+  const runClass = isRun ? ' plan-block-run' : '';
   return html`
-    <li class=${`plan-block plan-block-${time}`} style=${{ width: `${widthPx}px` }}>
+    <li class=${`plan-block plan-block-${time}${runClass}`} style=${{ width: `${widthPx}px` }}>
       ${time === 'current' && html`
         <div class="plan-block-fill" style=${{ width: `${filledPx}px` }}></div>
         <div class="plan-now" style=${{ left: `${filledPx}px` }}></div>`}
@@ -26,8 +27,9 @@ function planStripBlocks(steps, { step, step_remaining_s }) {
   if (!currentStep) return [];
 
   const doneShare = 1 - step_remaining_s / currentStep.duration_s;
-  return planPhases(steps).map(({ length, widthPx }, index) => ({
+  return planPhases(steps).map(({ isRun, length, widthPx }, index) => ({
     time: blockTime(index + 1, step),
+    isRun,
     length,
     widthPx,
     filledPx: widthPx * doneShare,
