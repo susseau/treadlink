@@ -107,7 +107,7 @@ komendą. Odstępstwa podaje przypadek:
 - `test_no_ramp_at_low_limit` — wejście: tętno 117, prędkość 1,6, 20 s; wynik:
   1,7 w 0 s i 1,8 w 15 s
 - `test_ramp_stops_at_max_below_2_5` — wejście: tętno 90, prędkość 1,6,
-  `max_kmh` 2,0, 60 s; wynik: jedna komenda, 2,0 w 0 s
+  `max_kmh` 2,3, 60 s; wynik: jedna komenda, 2,3 w 0 s
 - `test_slowing_down_in_ramp_keeps_15_s` — wejście: tętno 116, prędkość 1,6
   w 0 s, a od 1. s stale 4,9 niezależnie od komend, 20 s; wynik: 2,5 w 0 s,
   potem 4,4 dopiero w 15 s
@@ -120,13 +120,20 @@ Plik `test/test_regulator_sim/test_main.c`, model `default_sim_params()`
 co najmniej 5,0 (z `FLOAT_TOLERANCE`):
 
 - `test_ramp_from_start_reaches_5_kmh_within_70_s` — wejście: 1,6 km/h, tętno
-  89,2, tętno maks. 180, 600 s; wynik: 5 km/h najpóźniej 70 s od startu, odczyt
-  tętna przez cały trening najwyżej 138
+  89,2, tętno maks. 180, 600 s; wynik: 5 km/h najpóźniej 70 s od startu
+- `test_ramp_from_start_stays_below_high_limit` — wejście: to samo; wynik:
+  odczyt tętna przez cały trening najwyżej 138
 - `test_ramp_after_slowdown_reaches_5_kmh_within_80_s` — wejście: 7,0 km/h,
   tętno 127, tętno maks. 150; po 60 s test ustawia `sim.runner.true_hr_bpm` na
   165, co wywołuje zrzut, i prowadzi ten sam trening do 900. s; wynik: pas
   schodzi do 1,6, a 5 km/h jest najpóźniej 80 s po pierwszym odczycie tętna
-  poniżej 115 od tego zejścia; od tego odczytu tętno najwyżej 138
+  poniżej 115 od tego zejścia
+- `test_ramp_after_slowdown_stays_below_high_limit` — wejście: to samo; wynik:
+  od pierwszego odczytu poniżej 115 tętno najwyżej 138
+
+Limit 138 dotyczy tylko modelu domyślnego. Modele z mocniejszą reakcją tętna
+przekraczają go już dziś (143 → 146 w najbardziej wrażliwym), co jest znane
+i przyjęte w konspekcie.
 
 Istniejące asercje, które zakładały pierwszy krok 0,5 od 1,6 km/h:
 
@@ -135,6 +142,11 @@ Istniejące asercje, które zakładały pierwszy krok 0,5 od 1,6 km/h:
   zamiast 2,1
 - `assert_no_jump_after_return_at_min_speed`
   (`test/test_workout_jump/test_main.c`) — górna granica komend 2,5 zamiast 2,1
+
+Bez zmian zostaje `test_console_below_min_is_not_raised`
+(`test/test_workout_core/test_main.c`): pierwsza komenda od 1,2 km/h wychodzi
+tam przy średnim tętnie 121, jeszcze w zakresie 117–137, więc rozbieg nie działa
+i komendą jest 1,3. Zmierzone na prototypie tego planu.
 
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
@@ -146,14 +158,15 @@ Oczekiwany wynik: kod niezerowy, czerwone:
 
 - `test_ramp_speeds_up_every_10_s_to_5_kmh`: pierwsza komenda to 2,1
 - `test_ramp_just_below_range_keeps_smaller_steps`: pierwsza komenda to 1,8
+- `test_ramp_stops_at_max_below_2_5`: pierwsza komenda to 2,1
 - `test_slowing_down_in_ramp_keeps_15_s`: pierwsza komenda to 1,8
 - `test_ramp_from_start_reaches_5_kmh_within_70_s`: 100 s
 - `test_ramp_after_slowdown_reaches_5_kmh_within_80_s`: 98–113 s
 - `test_regulator_continues_from_late_speed`: 2,1 zamiast 2,5
 
-Zielone już teraz, bo pilnują granic rozbiegu: `test_no_ramp_at_low_limit`,
-`test_ramp_stops_at_max_below_2_5`, `test_commands_at_least_15_s_apart` i cała
-grupa `test_workout_jump` (podniesiona górna granica).
+Zielone już teraz, bo pilnują granic rozbiegu: `test_no_ramp_at_low_limit`, oba
+`..._stays_below_high_limit`, `test_commands_at_least_15_s_apart` i cała grupa
+`test_workout_jump` (podniesiona górna granica).
 
 - [ ] **Krok 3: Zaimplementuj minimalnie**
 
@@ -177,7 +190,8 @@ grupa `test_workout_jump` (podniesiona górna granica).
   potwierdzenie: pas zmieniający prędkość dłużej niż 10 s dostanie następną
   komendę wcześniej, tak jak dziś po 15 s.
 - Opis na początku `hr_regulator.h` wymienia oba wyjątki rozbiegu: krótszy
-  odstęp i pierwszy skok ponad limit kroku.
+  odstęp i pierwszy skok ponad limit kroku. Komentarze pól `command_gap_ms`
+  i `step_out_of_range_kmh` też mówią, że rozbieg jest wyjątkiem.
 
 W `README.md` zastąp punkty „Starts from your speed” i „Pulls towards the middle
 of the range” trzema:
@@ -186,9 +200,9 @@ of the range” trzema:
 - **Starts from your speed** — when the belt starts, TreadLink keeps the
   speed set on the console and regulates from there. The first correction
   comes with the first heart-rate readings.
-- **Gets going quickly** — while the average heart rate is below the range
-  and the belt is slower than 5 km/h, TreadLink goes to 2.5 km/h at once and
-  then speeds up by up to 0.5 km/h every 10 s. This also applies after a
+- **Gets going quickly** — while the average heart rate is below the range,
+  a belt slower than 2.5 km/h goes to 2.5 km/h in one step. From there up to
+  5 km/h it speeds up by up to 0.5 km/h every 10 s. This also applies after a
   slowdown. The maximum speed from the settings still holds.
 - **Pulls towards the middle of the range** — every 5 s TreadLink compares
   the average heart rate with the middle of the range (±2 bpm counts as on
@@ -228,6 +242,12 @@ tasku.
 - Zwalnianie w rozbiegu zostaje przy odstępie 15 s.
 - Rozbieg działa też po zrzucie prędkości i po ręcznym zwolnieniu na konsoli:
   zależy tylko od tętna i prędkości.
+
+## Odstępstwa
+
+- Ticket podaje kroki „po 0,5 km/h”, a plan „o najwyżej 0,5”. Użytkownik przyjął
+  to brzmienie w konspekcie 2026-12-31. Pełne 0,5 tuż pod zakresem
+  przyspieszałoby mocniej, niż chce regulator.
 
 ## Po wydaniu
 
