@@ -1,6 +1,7 @@
-// Proves the phases and the limits on the plan screen of the tablet page in components/web_server/web/tablet:
-// their texts, their places and when the limits are read again, in a headless Chrome with a substituted
-// device and Garmin service. The harness removes its temporary directory after each page.
+// Proves the plan screen of the tablet page in components/web_server/web/tablet: the texts and places of its
+// phases and limits, when the limits are read again, the reason of a refused start, and the wait for the
+// belt with its cancel button, in a headless Chrome with a substituted device and Garmin service.
+// The harness removes its temporary directory after each page.
 // Run: node --test tools/tablet_plan.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -28,6 +29,12 @@ const RUNNING = {
     step_remaining_s: 419,
   },
 };
+// The name and the duration are those of PLAN
+const ARMED = {
+  ...CONNECTED,
+  workout: { state: 'armed', name: 'Interwały 3 × 8 min', duration_s: 3000 },
+};
+const WAITING_TEXTS = ['Uruchom pas na bieżni', 'Czas ruszy razem z pasem'];
 const FOREIGN_ARMED = {
   ...CONNECTED,
   workout: { state: 'armed', name: 'Z komputera', duration_s: 1800 },
@@ -180,6 +187,129 @@ test('obcy trening nie ma faz', async () => {
   assert.deepEqual(phases, []);
 });
 
+test('po starcie ekran czeka na pas', async () => {
+  const { fetched, waiting } = await openPage([IDLE, ARMED], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    const beforeStart = page.window.readPlanScreen();
+    // The next status, which is the armed one, comes about a second after the first
+    page.window.tapButton('Rozpocznij');
+    await page.reply(2);
+    return { fetched: beforeStart, waiting: page.window.readPlanScreen() };
+  });
+  assert.deepEqual(waitingTextsOf(waiting), WAITING_TEXTS);
+  assert.deepEqual(waiting.buttons, [{ label: 'Anuluj', isDisabled: false }]);
+  assert.equal(waiting.phases.length, 8);
+  assert.deepEqual(waiting.phases, fetched.phases);
+  assertLimits(waiting.limits, { 'Limit tętna': '175 maks. bpm', 'Limit prędkości': '11,0 maks. km/h' });
+});
+
+test('Anuluj wraca do planu', async () => {
+  const { screen, stops } = await openPage([IDLE, ARMED, IDLE], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.window.tapButton('Rozpocznij');
+    await page.reply(2);
+    page.window.tapButton('Anuluj');
+    await page.reply(3);
+    return { screen: page.window.readPlanScreen(), stops: page.stopRequests.length };
+  });
+  assert.equal(stops, 1);
+  assert.equal(screen.name, 'Interwały 3 × 8 min');
+  assert.equal(screen.phases.length, 8);
+  assert.deepEqual(waitingTextsOf(screen), []);
+  assert.deepEqual(screen.buttons, [{ label: 'Rozpocznij', isDisabled: false }]);
+});
+
+test('drugie dotknięcie Anuluj nic nie wysyła', async () => {
+  const stops = await openPage([ARMED], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Anuluj');
+    await page.wait(100);
+    page.window.tapButton('Anuluj');
+    await page.wait(100);
+    return page.stopRequests.length;
+  }, { stopReplies: ['hang'] });
+  assert.equal(stops, 1);
+});
+
+test('nieudane Anuluj mówi o tym', async () => {
+  const { failed, retried, stops } = await openPage([ARMED], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Anuluj');
+    await page.wait(200);
+    const afterFailure = page.window.readPlanScreen();
+    page.window.tapButton('Anuluj');
+    await page.wait(200);
+    return {
+      failed: afterFailure,
+      retried: page.window.readPlanScreen(),
+      stops: page.stopRequests.length,
+    };
+  }, { stopReplies: ['error', 'hang'] });
+  assert.deepEqual(problemTextsOf(failed), ['Nie udało się anulować']);
+  assert.deepEqual(waitingTextsOf(failed), []);
+  assert.deepEqual(failed.buttons, [{ label: 'Anuluj', isDisabled: false }]);
+  assert.equal(stops, 2);
+  assert.deepEqual(problemTextsOf(retried), []);
+  assert.deepEqual(waitingTextsOf(retried), WAITING_TEXTS);
+});
+
+test('odmowa startu ma powód', async () => {
+  const cases = [
+    {
+      reply: refusal(400, { error: 'invalid_workout' }),
+      reason: 'Trening odrzucony: sprawdź limit tętna',
+    },
+    { reply: refusal(400, { error: 'no_control' }), reason: 'Brak sterowania bieżnią' },
+    { reply: refusal(409, { error: 'workout_active' }), reason: 'Trening już trwa' },
+    {
+      reply: refusal(413, { error: 'body_too_large' }),
+      reason: 'Trening jest za długi dla urządzenia',
+    },
+    { reply: 'offline', reason: 'Brak połączenia z TreadLink' },
+    { reply: 'error', reason: 'Nie udało się rozpocząć treningu' },
+  ];
+  for (const { reply, reason } of cases) {
+    const { screen, startButton } = await refusedStart(reply);
+    assert.deepEqual(problemTextsOf(screen), [reason]);
+    assert.deepEqual(screen.buttons, [{ label: 'Rozpocznij', isDisabled: false }], reason);
+    const [{ box }] = screen.problems;
+    const end = box.y + box.height;
+    assert.ok(end <= startButton.y, `"${reason}" ends at ${end} px, below ${startButton.y} px`);
+  }
+});
+
+test('powód znika przy następnej próbie', async () => {
+  const { refused, retried, starts } = await retriedStart([IDLE], 'hang');
+  assert.deepEqual(problemTextsOf(refused), ['Brak sterowania bieżnią']);
+  assert.equal(starts, 2);
+  assert.deepEqual(problemTextsOf(retried), []);
+});
+
+test('powód nie zostaje w oczekiwaniu na pas', async () => {
+  const { refused, retried } = await retriedStart([IDLE, ARMED], { status: 'armed' });
+  assert.deepEqual(problemTextsOf(refused), ['Brak sterowania bieżnią']);
+  assert.deepEqual(waitingTextsOf(retried), WAITING_TEXTS);
+  assert.deepEqual(problemTextsOf(retried), []);
+});
+
+test('teksty oczekiwania stoją tak jak w projekcie', async () => {
+  const { instruction, explanation, button } = await openPage([ARMED], async (page) => {
+    await page.reply(1);
+    return {
+      instruction: page.window.readTextBox('Uruchom pas na bieżni'),
+      explanation: page.window.readTextBox('Czas ruszy razem z pasem'),
+      button: page.window.readButtonBox('Anuluj'),
+    };
+  });
+  assertBox(instruction, { y: 448 }, 'Uruchom pas na bieżni');
+  assertBox(explanation, { y: 494 }, 'Czas ruszy razem z pasem');
+  assertBox(button, { x: 212, y: 528, width: 600, height: 96 }, 'Anuluj');
+});
+
 function planWith(steps) {
   return { name: 'Interwały 3 × 8 min', date: '2026-12-31', steps };
 }
@@ -206,11 +336,64 @@ function armedScreen(options) {
   }, options);
 }
 
+function refusedStart(startReply) {
+  return openPage([IDLE], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.window.tapButton('Rozpocznij');
+    await page.wait(200);
+    return {
+      screen: page.window.readPlanScreen(),
+      startButton: page.window.readButtonBox('Rozpocznij'),
+    };
+  }, { startReplies: [startReply] });
+}
+
+// The device refuses the first start with no_control and gives secondReply to the next one.
+// The second status comes after both of them.
+function retriedStart(replies, secondReply) {
+  return openPage(replies, async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.window.tapButton('Rozpocznij');
+    await page.wait(200);
+    const afterRefusal = page.window.readPlanScreen();
+    page.window.tapButton('Rozpocznij');
+    await page.reply(2);
+    return {
+      refused: afterRefusal,
+      retried: page.window.readPlanScreen(),
+      starts: page.startRequests.length,
+    };
+  }, { startReplies: [refusal(400, { error: 'no_control' }), secondReply] });
+}
+
 function openPage(replies, runScenario, options = {}) {
-  const helpers = [readPhase, readLimits, shownTexts, boxOf, visibleInMain, isVisible, shownText];
-  const beforeLoad = pageSetup(helpers, [installPlanReader, installButtonControl]);
+  const helpers = [
+    readPhase,
+    readLimits,
+    readProblems,
+    findButton,
+    findText,
+    shownTexts,
+    boxOf,
+    visibleInMain,
+    isVisible,
+    shownText,
+  ];
+  const beforeLoad = pageSetup(helpers, [installPlanReader, installBoxReaders, installButtonControl]);
   const pageOptions = { replies, todayReplies: [PLAN], startReplies: [{ status: 'armed' }], beforeLoad };
   return withTabletPage({ ...pageOptions, ...options }, runScenario);
+}
+
+function waitingTextsOf({ texts }) {
+  return texts.filter((text) => WAITING_TEXTS.includes(text));
+}
+
+function problemTextsOf({ problems }) {
+  return problems.map(({ text }) => text);
 }
 
 // Compares only the expected labels, so a test names just the limits it is about
@@ -232,7 +415,7 @@ function endOf({ x, width }) {
 
 // The functions from here on run in the page before its scripts, so they can use only the browser and
 // each other. Scenarios run in the browser too and cannot reach the functions of this file, so the
-// installers put the reader and the control on the window.
+// installers put the readers and the control on the window.
 
 function installPlanReader() {
   window.readPlanScreen = () => {
@@ -243,16 +426,23 @@ function installPlanReader() {
       duration: duration ? shownText(duration) : null,
       phases: visibleInMain('ol[aria-label="Fazy treningu"] > li').map(readPhase),
       limits: readLimits(),
+      texts: shownTexts(document.querySelector('main')),
+      problems: readProblems(),
+      buttons: visibleInMain('button')
+        .map((button) => ({ label: shownText(button), isDisabled: button.disabled })),
     };
   };
 }
 
+function installBoxReaders() {
+  window.readTextBox = (text) => boxOf(findText(text));
+
+  window.readButtonBox = (label) => boxOf(findButton(label));
+}
+
 function installButtonControl() {
-  window.tapButton = (label) => {
-    const button = visibleInMain('button').find((element) => shownText(element) === label);
-    if (!button) throw new Error(`The page has no button "${label}"`);
-    button.click();
-  };
+  // A disabled button ignores click(), just as it ignores a touch
+  window.tapButton = (label) => findButton(label).click();
 }
 
 // The texts of a phase have no labels, so they are told apart by their form: 115–138 is the heart rate
@@ -279,6 +469,28 @@ function readLimits() {
     const read = { text: shownText(limit), value: shownText(value), box: boxOf(limit) };
     return [limit.getAttribute('aria-label'), read];
   }));
+}
+
+// An alert can stay in the page without a text, and then it shows no problem
+function readProblems() {
+  return visibleInMain('[role="alert"]')
+    .map((alert) => ({ text: shownText(alert), box: boxOf(alert) }))
+    .filter(({ text }) => text !== '');
+}
+
+function findButton(label) {
+  const button = visibleInMain('button').find((element) => shownText(element) === label);
+  if (!button) throw new Error(`The page has no button "${label}"`);
+  return button;
+}
+
+function findText(text) {
+  // The parts of an icon have no innerText, so elements without a text are left out first
+  const element = visibleInMain('*')
+    .filter((candidate) => candidate.children.length === 0 && candidate.textContent.trim() !== '')
+    .find((candidate) => shownText(candidate) === text);
+  if (!element) throw new Error(`The page has no text "${text}"`);
+  return element;
 }
 
 function shownTexts(element) {

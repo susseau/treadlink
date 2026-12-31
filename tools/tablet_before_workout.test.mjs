@@ -320,7 +320,7 @@ test('trening bez nazwy i bez planu na tablecie ma nazwę zastępczą', async ()
   assertTexts(screen, ['Trening']);
   assert.equal(screen.duration, '30:00');
   assertNoFetchTime(screen);
-  assert.deepEqual(screen.buttons, []);
+  assert.deepEqual(screen.buttons.filter(({ label }) => label === 'Rozpocznij'), []);
 });
 
 test('ucięta nazwa pasuje do planu', async () => {
