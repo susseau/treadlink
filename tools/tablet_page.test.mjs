@@ -4,7 +4,13 @@
 // Run: node --test tools/tablet_page.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pageSetup, withMobileTabletPage, withTabletPage } from './tablet_harness.mjs';
+import {
+  pageSetup,
+  resizeToFullScale,
+  resizeToReducedScale,
+  withMobileTabletPage,
+  withTabletPage,
+} from './tablet_harness.mjs';
 
 const CONNECTED = {
   wifi_state: 'connected',
@@ -561,15 +567,13 @@ test('wejście w pełny ekran i wyjście z niego przelicza skalę', async () => 
   };
   const widths = await withMobileTabletPage(options, async (page) => {
     const switchWidth = () => page.read(() => window.readFullScreenSwitchLook().box.width);
-    await page.waitUntil(() => window.countFullScreenSwitches() === 1);
+    await page.waitUntil(() => window.countFullScreenSwitches?.() === 1);
     const withBars = await switchWidth();
     await page.read(() => window.clickFullScreenSwitch());
-    await page.resize({ width: 1024, height: 640 });
-    await page.waitUntil(() => document.getElementById('app').style.transform === 'scale(1)');
+    await resizeToFullScale(page, { width: 1024, height: 640 });
     const inFullScreen = await switchWidth();
     await page.read(() => window.harness.leaveFullScreen());
-    await page.resize({ width: 1024, height: 320 });
-    await page.waitUntil(() => document.getElementById('app').style.transform !== 'scale(1)');
+    await resizeToReducedScale(page, { width: 1024, height: 320 });
     return [withBars, inFullScreen, await switchWidth()];
   });
   assert.deepEqual(widths, [24, 48, 24]);

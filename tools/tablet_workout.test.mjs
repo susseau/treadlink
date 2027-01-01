@@ -10,6 +10,8 @@ import {
   boxOf,
   isVisible,
   pageSetup,
+  resizeToFullScale,
+  resizeToReducedScale,
   shownText,
   withMobileTabletPage,
   withTabletPage,
@@ -456,11 +458,9 @@ test('zmiana rozmiaru okna przelicza skalę bez odświeżania', async () => {
   const { fullScreen, withBars, fullScreenAgain, isSameLoad } = await openMobilePage(options, async (page) => {
     await page.read(() => { window.loadedBeforeChange = true; });
     const atStart = await page.read(() => window.readEndButtonBox());
-    await page.resize({ width: 1024, height: 550 });
-    await page.waitUntil(() => document.getElementById('app').style.transform !== 'scale(1)');
+    await resizeToReducedScale(page, { width: 1024, height: 550 });
     const inLowerWindow = await page.read(() => window.readEndButtonBox());
-    await page.resize({ width: 1024, height: 640 });
-    await page.waitUntil(() => document.getElementById('app').style.transform === 'scale(1)');
+    await resizeToFullScale(page, { width: 1024, height: 640 });
     return {
       fullScreen: atStart,
       withBars: inLowerWindow,
@@ -482,8 +482,7 @@ test('ekran wypełnia powiększone okno także bez zdarzenia resize', async () =
     beforeLoad: endButtonSetup([blockResizeEvents]),
   };
   const endButton = await openMobilePage(options, async (page) => {
-    await page.resize({ width: 1024, height: 640 });
-    await page.waitUntil(() => document.getElementById('app').style.transform === 'scale(1)');
+    await resizeToFullScale(page, { width: 1024, height: 640 });
     return page.read(() => window.readEndButtonBox());
   });
   assertBox(endButton, { x: 518, y: 528, width: 294, height: 96 }, 'Zakończ');
@@ -504,8 +503,7 @@ test('dotknięcie trafia w przeskalowany Zakończ', async () => {
 test('na tablecie zwężone okno zmniejsza ekran raz, a Zakończ dalej działa', async () => {
   const options = { windowSize: { width: 1024, height: 640 } };
   const { view, label } = await openMobilePage(options, async (page) => {
-    await page.resize({ width: 800, height: 640 });
-    await page.waitUntil(() => document.getElementById('app').style.transform !== 'scale(1)');
+    await resizeToReducedScale(page, { width: 800, height: 640 });
     const viewAfterResize = await page.read(() => {
       const { scrollWidth, clientWidth, scrollHeight, clientHeight } = document.documentElement;
       return {

@@ -112,6 +112,18 @@ export function withMobileTabletPage({ status, windowSize, beforeLoad = () => {}
     withMobilePage({ url: `${address}/tablet`, userDataDir, windowSize }, runSteps));
 }
 
+// For a window that holds the whole page in its designed size
+export async function resizeToFullScale(page, windowSize) {
+  await page.resize(windowSize);
+  await page.waitUntil(() => document.getElementById('app').style.transform === 'scale(1)');
+}
+
+// For a window smaller than the designed page
+export async function resizeToReducedScale(page, windowSize) {
+  await page.resize(windowSize);
+  await page.waitUntil(() => document.getElementById('app').style.transform !== 'scale(1)');
+}
+
 async function withServer(files, usePage) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tablet-page-'));
   const server = await startServer(files);
