@@ -16,7 +16,7 @@ fazy i przesuwają całą linię.
 - Skala z granic prędkości, gdy zwykłej prędkości brak
 - Tempo poza skalą na krawędzi wykresu
 - Zwykła prędkość kroków i granice prędkości w `GET /api/workout/plan`
-- Opis nowych pól w `README.md`
+- Opis nowych pól i znaczenia linii tempa na wykresie w `README.md`
 
 ## Poza zakresem
 
@@ -94,7 +94,8 @@ dla tego treningu.
 
 Tablet odrzuca cały plan z ostrzeżeniem w konsoli, tak jak dziś przy złym
 kroku, gdy `usual_speed_kmh` nie jest liczbą ani `null`, granica prędkości nie
-jest liczbą albo minimalna nie jest mniejsza od maksymalnej.
+jest liczbą albo minimalna jest większa od maksymalnej. Równe granice są
+poprawne: ustawienia przyjmują np. 2,0 i 2,04 km/h, a w odpowiedzi obie to 2,0.
 
 ### Skala na wykresie
 
@@ -108,7 +109,8 @@ prędkość jest więc w połowie pasma, a na jego krawędziach prędkości przy
 8,4–10,4 km/h.
 
 **Bez zwykłej prędkości:** `speed_min_kmh` leży na y 296, `speed_max_kmh` na
-y 172, a prędkości między nimi proporcjonalnie.
+y 172, a prędkości między nimi proporcjonalnie. Przy równych granicach ta
+prędkość leży na y 234, wolniejsze na y 312, a szybsze na y 146.
 
 **Poza wykresem:** punkt powyżej y 146 staje na y 146, a punkt poniżej y 312 na
 y 312, w obu skalach. Zatrzymany pas to nadal prędkość 0.
@@ -120,6 +122,16 @@ i ma kropkę.
 
 Testy native sprawdzają zwykłą prędkość i odpowiedź API, a testy strony
 w Chrome położenie punktów linii przy podstawionym planie i przebiegu.
+
+Nowa odpowiedź zmienia też istniejące testy:
+
+- `tools/tablet_plan_strip.test.mjs` i `tools/tablet_phase_chart.test.mjs` —
+  podstawione plany dostają poprawne pola prędkości
+- „błędny plan nie trafia na pasek” — każdy plan jest błędny tylko w polu, które
+  sprawdza
+- „cienka linia tempa” — sprawdza nową skalę
+- `test/test_workout_api` i `test/test_workout_plan_json` — dokładne teksty
+  i długość odpowiedzi dla 64 kroków
 
 ## Kryteria akceptacji
 
@@ -152,11 +164,16 @@ Kryteria KA-1 do KA-6 dotyczą fazy 138–148 między fazami 115–138.
   to odpowiedź nadal podaje granice ze startu
 - **KA-12:** gdy plan ma 64 kroki z `kind` i `usual_speed_kmh`, to
   `GET /api/workout/plan` odpowiada 200 z kompletem kroków
-- **KA-13:** gdy `usual_speed_kmh` w odpowiedzi to tekst albo `speed_min_kmh` nie
-  jest mniejsze od `speed_max_kmh`, to tablet nie rysuje wykresu i zapisuje
+- **KA-13:** gdy `usual_speed_kmh` w odpowiedzi to tekst albo `speed_min_kmh` jest
+  większe od `speed_max_kmh`, to tablet nie rysuje wykresu i zapisuje
   ostrzeżenie w konsoli
 - **KA-14:** `README.md` opisuje `speed_min_kmh`, `speed_max_kmh`
-  i `usual_speed_kmh` przy `GET /api/workout/plan`
+  i `usual_speed_kmh` przy `GET /api/workout/plan`, a przy opisie wykresu podaje,
+  że tempo w paśmie to zwykłe tempo dla tego zakresu tętna, a bez zapamiętanej
+  prędkości wysokość linii wynika z granic prędkości
+- **KA-15:** gdy `usual_speed_kmh` to `null`, a obie granice to 2,0 km/h, to
+  tablet rysuje wykres, a prędkości 1,9, 2,0 i 2,1 km/h leżą na y 312, 234 i 146
+  (±1 px)
 
 ## Decyzje autora
 
@@ -165,8 +182,9 @@ Kryteria KA-1 do KA-6 dotyczą fazy 138–148 między fazami 115–138.
   i ponownie po odświeżeniu
 - Stan pamięci i granic ze startu treningu — odświeżenie po końcu treningu nie
   przesuwa linii
-- Zwykła prędkość liczona jak cel skoku z pamięci — wykres i regulator mówią
-  o tej samej prędkości
+- Zwykła prędkość liczona jak cel skoku z pamięci — wykres pokazuje prędkość, do
+  której regulator skacze z pamięci; skok z wcześniejszego powtórzenia może mieć
+  inną
 - Bardzo wąski zakres tętna bez osobnej reguły — skala tętna jest tam tak samo
   czuła
 - Sukces także po odświeżeniu strony i granice zadania — założenia przyjęte
