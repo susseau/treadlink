@@ -12,7 +12,7 @@ void test_running_frame(void)
         .total_distance_dm = 12340,
         .is_running = true,
     };
-    const uint8_t expected[] = {0x06, 0xC7, 0x02, 0x86, 0x34, 0x30, 0x00, 0x00};
+    const uint8_t expected[] = {0x06, 0xC7, 0x02, 0x43, 0x34, 0x30, 0x00, 0x00};
     uint8_t out[RSC_MEASUREMENT_MAX_LEN];
 
     size_t len = rsc_measurement_encode(&data, out);
@@ -36,6 +36,16 @@ void test_walking_frame_clears_running_flag(void)
     TEST_ASSERT_EQUAL_HEX8(0x02, out[0]);
 }
 
+void test_cadence_sent_as_half_rounded_up(void)
+{
+    const rsc_data_t data = { .cadence_spm = 149 };
+    uint8_t out[RSC_MEASUREMENT_MAX_LEN];
+
+    rsc_measurement_encode(&data, out);
+
+    TEST_ASSERT_EQUAL_UINT8(75, out[3]);
+}
+
 void test_distance_little_endian(void)
 {
     const rsc_data_t data = { .total_distance_dm = 0x01020304 };
@@ -52,6 +62,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_running_frame);
     RUN_TEST(test_walking_frame_clears_running_flag);
+    RUN_TEST(test_cadence_sent_as_half_rounded_up);
     RUN_TEST(test_distance_little_endian);
     return UNITY_END();
 }

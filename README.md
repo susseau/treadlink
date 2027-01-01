@@ -165,7 +165,9 @@ saw the new version. The next upload is accepted once the image is kept.
 3. Browse to `192.168.4.1` (or `http://tread.local`)
 4. Scan for your treadmill and connect
 5. On your Garmin watch: Settings > Sensors > Add > search for "TreadLink"
-6. Start a treadmill run on Garmin — speed and cadence data will flow automatically
+6. Start a treadmill run on Garmin — speed and cadence data will flow automatically.
+   The cadence is an estimate from the belt speed, not a measurement: while TreadLink
+   is connected, the watch does not use its own
 
 To use your home WiFi instead of AP mode, configure WiFi STA credentials in
 the web UI settings. The panel then stays at `http://tread.local`.
