@@ -187,6 +187,8 @@ class BeforeWorkout extends preact.Component {
   }
 
   async startWorkout() {
+    // Before the first await, after which the browser may no longer count this as a touch
+    enterFullScreen();
     const { isRefused, error } = await this.sendCommand('/api/workout/start', fetchedPlan.workout);
     if (!isRefused) return;
 
