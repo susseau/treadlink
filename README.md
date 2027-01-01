@@ -54,6 +54,8 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
   a button in its top bar turns the full screen on and off.
   To change the tablet colors, edit components/web_server/web/tablet/theme.css.
   Each color has a light and a dark value.
+  The rules of the page's look (roles of the colors, type, spacing, chart lines)
+  are in [DESIGN.md](DESIGN.md).
 - **Speed unit support** — km/h and mph throughout
 - **Simulated data** — diagnostics mode to test Garmin integration without a treadmill
 - **Status LED** — blink patterns indicate connection state
