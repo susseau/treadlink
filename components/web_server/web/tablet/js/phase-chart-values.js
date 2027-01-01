@@ -34,17 +34,20 @@ const NO_CHART = {
 };
 
 // What the chart of the current phase draws. bands are the target ranges from the left as { x, y, width,
-// height, isActive }, mainLines and thinLines the points attributes of the heart rate and pace lines and
-// dot the present heart rate as { x, y }, or null without one. next is null in the last phase and average
-// is null without a measured heart rate. Without the plan or with the step outside it there is nothing to
-// draw.
-function phaseChart({ steps, rows, status }) {
+// height, isActive }. mainLines are the points attributes of the heart rate lines and dot is the present heart
+// rate as { x, y }, or null without one; thinLines are of the pace. With isPaceMain the two measures change
+// places. next is null in the last phase and average is null without a measured heart rate. Without the plan
+// or with the step outside it there is nothing to draw.
+function phaseChart({ steps, rows, status, isPaceMain }) {
   const { step } = status.workout;
   const phase = steps[step - 1];
   if (!phase) return NO_CHART;
 
   const scale = chartScale(steps, status.workout);
   const measurements = shownMeasurements(rows, status, scale);
+  const heartRate = heartRateGraph(measurements, scale);
+  const pace = paceGraph(measurements, scale);
+  const [main, thin] = isPaceMain ? [pace, heartRate] : [heartRate, pace];
   return {
     bands: phaseBands(steps, step, scale),
     name: phaseName(steps, step),
@@ -52,9 +55,9 @@ function phaseChart({ steps, rows, status }) {
     next: nextPhase(steps, step),
     ruler: timeRuler(phase.duration_s, scale),
     average: averageHeartRate(rows, scale),
-    mainLines: heartRateLines(measurements, scale),
-    thinLines: paceLines(measurements, scale),
-    dot: status.hr_bpm > 0 ? { x: scale.xOf(scale.nowS), y: scale.yOf(status.hr_bpm) } : null,
+    mainLines: main.lines,
+    thinLines: thin.lines,
+    dot: main.dot,
   };
 }
 
@@ -153,9 +156,9 @@ function averageHeartRate(rows, { phaseStartS, nowS, yOf }) {
   return { y: yOf(averageBpm), text: `ø ${averageBpm}` };
 }
 
-function heartRateLines(measurements, { xOf, yOf }) {
-  return unbrokenRuns(measurements).filter(isLine).map((run) =>
-    pointsText(run.map(({ tS, hrBpm }) => ({ x: xOf(tS), y: yOf(hrBpm) }))));
+function heartRateGraph(measurements, { xOf, yOf }) {
+  return graphOf(unbrokenRuns(measurements).map((run) =>
+    run.map(({ tS, hrBpm }) => ({ x: xOf(tS), y: yOf(hrBpm) }))));
 }
 
 // The measurements between the ones without a heart rate, for which the device sends 0
@@ -168,17 +171,10 @@ function unbrokenRuns(measurements) {
   return runs;
 }
 
-// A single measurement has nothing to join
-function isLine(run) {
-  return run.length > 1;
-}
-
 // Drawn from the speed, so a faster pace is higher
-function paceLines(measurements, { xOf }) {
-  if (!isLine(measurements)) return [];
-
+function paceGraph(measurements, { xOf }) {
   const speedY = speedScale(measurements.map(({ speedKmh }) => speedKmh));
-  return [pointsText(measurements.map(({ tS, speedKmh }) => ({ x: xOf(tS), y: speedY(speedKmh) })))];
+  return graphOf([measurements.map(({ tS, speedKmh }) => ({ x: xOf(tS), y: speedY(speedKmh) }))]);
 }
 
 function speedScale(speeds) {
@@ -188,6 +184,20 @@ function speedScale(speeds) {
 
   const middle = (slowest + fastest) / 2;
   return linearY(middle - MIN_SPEED_RANGE_KMH / 2, middle + MIN_SPEED_RANGE_KMH / 2);
+}
+
+// The last run ends at the present moment, so it is empty when the present measurement is missing
+function graphOf(runs) {
+  const lastRun = runs[runs.length - 1];
+  return {
+    lines: runs.filter(isLine).map(pointsText),
+    dot: lastRun[lastRun.length - 1] ?? null,
+  };
+}
+
+// A single point has nothing to join
+function isLine(run) {
+  return run.length > 1;
 }
 
 function pointsText(points) {

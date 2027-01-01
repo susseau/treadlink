@@ -1,23 +1,41 @@
-function WorkoutScreen({ status, record }) {
-  const values = workoutValues(status);
-  return html`
-    <main class="workout">
-      <${PhaseChart} steps=${record.steps} rows=${record.rows} status=${status} />
-      <${PlanStrip} steps=${record.steps} workout=${status.workout} />
-      <div class="workout-strip">
-        <${StripNumber} label="Od startu" Icon=${TimerIcon} value=${`${values.sinceStart} / ${values.planDuration}`} />
-        <${StripNumber} label="Do końca treningu" Icon=${FlagIcon} value=${values.remaining} />
-        <${StripNumber} label="Dystans" Icon=${RouteIcon} value=${values.distanceKm} unit="km">
-          <${KilometerMarker} full=${values.fullKilometers} progress=${values.kilometerProgress} />
-        <//>
-        <${StripNumber} label="Tempo" Icon=${FootprintsIcon} value=${values.pace} unit="min/km" />
-      </div>
-      <${HeartRate} value=${values.heartRate} />
-      <${StepRemaining} value=${values.stepRemaining} />
-      <${CornerNumber} side="left" label="Nachylenie" Icon=${TrendingUpIcon} value=${values.incline} unit="%" />
-      <${CornerNumber} side="right" label="Prędkość" Icon=${GaugeIcon} value=${values.speed} unit="km/h" />
-      ${isWorkoutInProgress(status) && html`<${EndButton} />`}
-    </main>`;
+// A touch of the big numbers swaps the heart rate and the pace, also in the chart. A class, because the
+// vendored Preact comes without hooks.
+class WorkoutScreen extends preact.Component {
+  constructor(props) {
+    super(props);
+    this.state = { isPaceMain: false };
+    this.swapMeasures = this.swapMeasures.bind(this);
+  }
+
+  render({ status, record }, { isPaceMain }) {
+    const values = workoutValues(status);
+    const heartRate = { label: 'Tętno', Icon: HeartIcon, value: values.heartRate, unit: 'bpm' };
+    const pace = { label: 'Tempo', Icon: FootprintsIcon, value: values.pace, unit: 'min/km' };
+    const [mainMeasure, stripMeasure] = isPaceMain ? [pace, heartRate] : [heartRate, pace];
+    return html`
+      <main class="workout">
+        <${PhaseChart} steps=${record.steps} rows=${record.rows} status=${status} isPaceMain=${isPaceMain} />
+        <${PlanStrip} steps=${record.steps} workout=${status.workout} />
+        <div class="workout-strip">
+          <${StripNumber} label="Od startu" Icon=${TimerIcon} value=${`${values.sinceStart} / ${values.planDuration}`} />
+          <${StripNumber} label="Do końca treningu" Icon=${FlagIcon} value=${values.remaining} />
+          <${StripNumber} label="Dystans" Icon=${RouteIcon} value=${values.distanceKm} unit="km">
+            <${KilometerMarker} full=${values.fullKilometers} progress=${values.kilometerProgress} />
+          <//>
+          <${StripNumber} ...${stripMeasure} />
+        </div>
+        <${MainNumber} label=${mainMeasure.label} value=${mainMeasure.value} />
+        <${StepRemaining} value=${values.stepRemaining} />
+        <${CornerNumber} side="left" label="Nachylenie" Icon=${TrendingUpIcon} value=${values.incline} unit="%" />
+        <${CornerNumber} side="right" label="Prędkość" Icon=${GaugeIcon} value=${values.speed} unit="km/h" />
+        ${isWorkoutInProgress(status) && html`<${EndButton} />`}
+        <${SwapButton} onTap=${this.swapMeasures} />
+      </main>`;
+  }
+
+  swapMeasures() {
+    this.setState(({ isPaceMain }) => ({ isPaceMain: !isPaceMain }));
+  }
 }
 
 function StripNumber({ label, Icon, value, unit, children }) {
@@ -44,13 +62,14 @@ function KilometerMarker({ full, progress }) {
     </div>`;
 }
 
-function HeartRate({ value }) {
+// The heart rate, or the pace after the swap
+function MainNumber({ label, value }) {
   const isMissing = value === NO_VALUE;
   return html`
     <div
       class=${isMissing ? 'big-number heart-rate heart-rate-missing' : 'big-number heart-rate'}
       role="group"
-      aria-label="Tętno"
+      aria-label=${label}
     >
       ${value}
     </div>`;
@@ -79,4 +98,12 @@ function CornerNumber({ side, label, Icon, value, unit }) {
         <span class="unit">${unit}</span>
       </div>
     </div>`;
+}
+
+// Lies over the big numbers and leaves them out, so that screen readers still read them as groups
+function SwapButton({ onTap }) {
+  return html`
+    <button type="button" class="swap-button" aria-label="Zamień tętno i tempo" onClick=${onTap}>
+      <${SwapIcon} />
+    </button>`;
 }

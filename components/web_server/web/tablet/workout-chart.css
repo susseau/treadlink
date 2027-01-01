@@ -191,3 +191,20 @@
   /* Half the height of a digit, so that the digits are in the middle of the band */
   transform: translateY(0.35em);
 }
+
+/* Covers both .big-number and shows only its icon. The icon is at the left edge, because a long pace
+   reaches far to the left. */
+.swap-button {
+  position: absolute;
+  top: 328px;
+  left: 100px;
+  display: flex;
+  align-items: flex-start;
+  width: 824px;
+  height: 128px;
+  padding: 10px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}

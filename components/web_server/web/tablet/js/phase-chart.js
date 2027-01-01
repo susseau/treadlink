@@ -2,10 +2,10 @@
 const NOW_DOT_RADIUS_PX = 11;
 
 // The target heart rate of the current phase and its neighbours with the measured heart rate and pace
-// drawn over it. It fills the whole .workout, so its units are the pixels of the design. Later parts cover
+// drawn over it, the main one of them as the thick line. It fills the whole .workout, so its units are the pixels of the design. Later parts cover
 // the earlier ones.
-function PhaseChart({ steps, rows, status }) {
-  const chart = phaseChart({ steps, rows, status });
+function PhaseChart({ steps, rows, status, isPaceMain }) {
+  const chart = phaseChart({ steps, rows, status, isPaceMain });
   const { bands, ruler, average, mainLines, thinLines, dot } = chart;
   if (bands.length === 0) return null;
 
