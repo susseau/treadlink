@@ -1,8 +1,8 @@
 // Proves the chart of the current phase on the workout screen in components/web_server/web/tablet: the
-// band of the target heart rate, the heart rate line drawn from the rows of the device, the dot of the
-// present moment, and when the page asks the device for the rows, in a headless Chrome with a substituted
-// /api/status, /api/workout/plan and /api/workout/trace. The harness removes its temporary directory
-// after each page.
+// bands of the target heart rate with their texts, the time ruler, the heart rate line and the thin pace
+// line drawn from the rows of the device, the average of the phase, the dot of the present moment, and
+// when the page asks the device for the rows, in a headless Chrome with a substituted /api/status,
+// /api/workout/plan and /api/workout/trace. The harness removes its temporary directory after each page.
 // Run: node --test tools/tablet_phase_chart.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -48,7 +48,9 @@ const TWO_ROWS = traceOf('1100,130,9.4', '1180,143,9.4');
 const LINE_OF_TWO_ROWS = [{ x: 137, y: 240 }, { x: 255, y: 191 }, { x: 398, y: 191 }];
 
 const TARGET_BAND = 'rgb(195, 224, 221)';
+const NEIGHBOUR_BAND = 'rgb(221, 235, 234)';
 const HEART_RATE = 'rgb(207, 63, 27)';
+const PACE = 'rgb(83, 97, 102)';
 
 test('pasmo celu bieżącej fazy', async () => {
   const { bands } = await chartFor(RUNNING_IN_STEP_4);
@@ -236,6 +238,149 @@ test('wadliwy wiersz odrzuca całą odpowiedź', async () => {
   }
 });
 
+test('obok widać sąsiednie fazy', async () => {
+  const { neighbourBands, next } = await descriptionFor(RUNNING_IN_STEP_4);
+  assert.equal(neighbourBands.length, 2, 'the page has no bands of the neighbours');
+  const [previousBand, nextBand] = neighbourBands;
+  assertBox(previousBand.box, { x: 0, y: 210, width: 104, height: 86 }, 'previous band');
+  assertBox(nextBand.box, { x: 816, y: 210, width: 208, height: 86 }, 'next band');
+  assert.deepEqual(neighbourBands.map(({ color }) => color), [NEIGHBOUR_BAND, NEIGHBOUR_BAND]);
+
+  assert.deepEqual(textsOf(next.high), ['138']);
+  assert.deepEqual(textsOf(next.low), ['115']);
+  assert.deepEqual(textsOf(next.duration), ['3:00']);
+  const [high, low, duration] = [next.high[0].box, next.low[0].box, next.duration[0].box];
+  for (const box of [high, low, duration]) {
+    assert.ok(box.x >= 816 && box.x + box.width <= 1024, `beside the next band: ${JSON.stringify(box)}`);
+  }
+  // The box of a text is higher than its digits by up to 8 px on each side
+  assert.ok(high.y + high.height <= 210 + 8, `138 is not over the band: ${JSON.stringify(high)}`);
+  assert.ok(low.y >= 296 - 8, `115 is not under the band: ${JSON.stringify(low)}`);
+  const isInBand = duration.y >= 210 && duration.y + duration.height <= 296;
+  assert.ok(isInBand, `3:00 is not in the band: ${JSON.stringify(duration)}`);
+});
+
+test('krótka sąsiednia faza też sięga krawędzi', async () => {
+  const steps = [
+    { hr_low: 115, hr_high: 138, duration_s: 60, kind: 'warmup' },
+    { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
+    { hr_low: 115, hr_high: 138, duration_s: 30, kind: 'cooldown' },
+  ];
+  const status = withWorkout({
+    step: 2, step_count: 3, duration_s: 570, remaining_s: 312, step_remaining_s: 282,
+  });
+  const { neighbourBands, next } = await descriptionFor(status, { steps });
+  assert.equal(neighbourBands.length, 2, 'the page has no bands of the neighbours');
+  assertBox(neighbourBands[0].box, { x: 0, width: 104 }, 'previous band');
+  assertBox(neighbourBands[1].box, { x: 816, width: 208 }, 'next band');
+  assert.deepEqual(textsOf(next.duration), ['0:30']);
+  assertBox({ middle: middleX(next.duration[0].box) }, { middle: 920 }, '0:30');
+});
+
+test('pierwsza i ostatnia faza mają jednego sąsiada', async () => {
+  const first = await descriptionFor(withWorkout({ step: 1, remaining_s: 2622, step_remaining_s: 222 }));
+  assert.equal(first.neighbourBands.length, 1);
+  assertBox(first.neighbourBands[0].box, { x: 816, width: 208 }, 'the only neighbour of step 1');
+
+  const last = await descriptionFor(withWorkout({ step: 7, remaining_s: 300, step_remaining_s: 300 }));
+  assert.equal(last.neighbourBands.length, 1);
+  assertBox(last.neighbourBands[0].box, { x: 0, width: 104 }, 'the only neighbour of step 7');
+  assert.deepEqual(last.next, { high: [], low: [], duration: [] });
+});
+
+test('nazwa liczy biegi w całym planie', async () => {
+  const inStep5 = withWorkout({ step: 5, remaining_s: 1180, step_remaining_s: 100 });
+  const inStep7 = withWorkout({ step: 7, remaining_s: 300, step_remaining_s: 300 });
+  const inOnlyRun = withWorkout({ step: 2, step_count: 3, duration_s: 1080, remaining_s: 462 });
+  const names = {
+    step4: (await descriptionFor(RUNNING_IN_STEP_4)).name,
+    step5: (await descriptionFor(inStep5)).name,
+    step7: (await descriptionFor(inStep7)).name,
+    onlyRun: (await descriptionFor(inOnlyRun, { steps: STEPS.slice(0, 3) })).name,
+    withoutKind: (await descriptionFor(RUNNING_IN_STEP_4, {
+      steps: STEPS.map((step) => ({ ...step, kind: null })),
+    })).name,
+  };
+  assert.deepEqual(names, {
+    step4: 'Bieg 2/3', step5: 'Odpoczynek', step7: 'Schłodzenie', onlyRun: 'Bieg', withoutKind: '',
+  });
+});
+
+test('granice celu', async () => {
+  const { targetRanges } = await descriptionFor(RUNNING_IN_STEP_4);
+  assert.deepEqual(textsOf(targetRanges), ['138–148']);
+  const { x, width } = targetRanges[0].box;
+  assertBox({ end: x + width }, { end: 802 }, '138–148');
+});
+
+test('podziałka co minutę', async () => {
+  const { ticks, labels } = await descriptionFor(RUNNING_IN_STEP_4);
+  assert.equal(ticks.length, 17);
+  ticks.forEach((box, index) => {
+    assertBox({ middle: middleX(box) }, { middle: 812 - 44 * index }, `tick ${index + 1} from the right`);
+  });
+  const heights = ticks.map(({ height }) => height);
+  const shortestLong = Math.min(...heights.filter((_, index) => index % 2 === 0));
+  const longestShort = Math.max(...heights.filter((_, index) => index % 2 === 1));
+  assert.ok(shortestLong > longestShort, `heights from the right: ${heights}`);
+
+  assert.deepEqual(textsOf(labels), ['1:00', '2:00', '3:00', '4:00', '5:00', '6:00', '7:00']);
+  assertBox({ middle: middleX(labels[0].box) }, { middle: 724 }, '1:00');
+});
+
+test('długa faza ma rzadszą podziałkę', async () => {
+  const in20Minutes = await descriptionOfOnlyStep({ duration_s: 1200, remaining_s: 900 });
+  assert.deepEqual(textsOf(in20Minutes.labels), ['5:00', '10:00', '15:00']);
+
+  const in2Hours = await descriptionOfOnlyStep({ duration_s: 7200, remaining_s: 3600 });
+  assert.deepEqual(textsOf(in2Hours.labels), [
+    '10:00', '20:00', '30:00', '40:00', '50:00', '60:00', '70:00', '80:00', '90:00', '100:00', '110:00',
+  ]);
+});
+
+test('średnia fazy', async () => {
+  const rows = traceOf('1080,100,9.4', '1100,139,9.4', '1105,0,9.4', '1110,141,9.4');
+  const { averageLines, averageLabels } = await descriptionFor(withTraceRows(4), { traceReplies: [rows] });
+  assert.deepEqual(textsOf(averageLabels), ['ø 140']);
+  assert.equal(averageLines.length, 1);
+  const { x, y, width, height } = averageLines[0];
+  assertBox({ x, end: x + width, middle: y + height / 2 }, { x: 108, end: 716, middle: 202 }, 'average line');
+});
+
+test('bez pomiaru nie ma średniej', async () => {
+  const shown = await openPage([withTraceRows(1), withTraceRows(2)], async (page) => {
+    await page.reply(1);
+    const withStartOnly = page.window.readDescription();
+    const mainLines = page.window.readChart().lines.length;
+    await page.reply(2);
+    return { mainLines, withStartOnly, withMeasurement: page.window.readDescription() };
+  }, { traceReplies: [traceOf('1080,100,9.4'), traceOf('1100,139,9.4')] });
+  // Without the row on the chart the missing average would prove nothing
+  assert.equal(shown.mainLines, 1);
+  assert.deepEqual(shown.withStartOnly.averageLines, []);
+  assert.deepEqual(shown.withStartOnly.averageLabels, []);
+  assert.deepEqual(textsOf(shown.withMeasurement.averageLabels), ['ø 139']);
+});
+
+test('cienka linia tempa', async () => {
+  const changing = await descriptionFor({ ...withTraceRows(2), speed_kmh: 10 }, {
+    traceReplies: [traceOf('1100,130,6', '1180,143,10')],
+  });
+  assert.equal(changing.thinLines.length, 1);
+  assertPoints(changing.thinLines[0].points, [
+    { x: 137, y: 296 }, { x: 255, y: 172 }, { x: 398, y: 172 },
+  ], 'changing pace');
+  assert.equal(changing.thinLines[0].color, PACE);
+
+  const steady = await descriptionFor({ ...withTraceRows(2), speed_kmh: 9 }, {
+    traceReplies: [traceOf('1100,130,9', '1180,143,9')],
+  });
+  assert.equal(steady.thinLines.length, 1);
+  assertPoints(steady.thinLines[0].points, [
+    { x: 137, y: 234 }, { x: 255, y: 234 }, { x: 398, y: 234 },
+  ], 'steady pace');
+});
+
 // The answer of /api/workout/trace with the columns that the chart reads
 function traceOf(...rows) {
   return { text: `${['t_s,hr_bpm,speed_kmh', ...rows].join('\n')}\n` };
@@ -257,10 +402,38 @@ function chartFor(status, traceReplies = ['error']) {
   }, { traceReplies });
 }
 
+function descriptionFor(status, { steps = STEPS, traceReplies = ['error'] } = {}) {
+  return openPage([status], async (page) => {
+    await page.reply(1);
+    return page.window.readDescription();
+  }, { planReplies: [{ id: WORKOUT_ID, steps }], traceReplies });
+}
+
+// The only step of the plan lasts as long as the whole workout
+function descriptionOfOnlyStep({ duration_s, remaining_s }) {
+  const steps = [{ hr_low: 138, hr_high: 148, duration_s, kind: 'interval' }];
+  const status = withWorkout({
+    step: 1, step_count: 1, duration_s, remaining_s, step_remaining_s: remaining_s,
+  });
+  return descriptionFor(status, { steps });
+}
+
 function openPage(replies, runScenario, options = {}) {
-  const helpers = [boxOf, isVisible, shownText, visibleParts, boxInWorkout, pointInWorkout, pointsOf, centerOf];
-  const beforeLoad = pageSetup(helpers, [installChartReader, installHeartRateReader]);
+  const helpers = [
+    boxOf, isVisible, shownText, visibleParts, boxInWorkout, pointInWorkout, pointsOf, centerOf, drawnTexts,
+    drawnLines,
+  ];
+  const installers = [installChartReader, installDescriptionReader, installHeartRateReader];
+  const beforeLoad = pageSetup(helpers, installers);
   return withTabletPage({ replies, planReplies: [PLAN], beforeLoad, ...options }, runScenario);
+}
+
+function textsOf(parts) {
+  return parts.map(({ text }) => text);
+}
+
+function middleX({ x, width }) {
+  return x + width / 2;
 }
 
 // A line drawn from rows has at least a row and one more point, while the present moment alone has one
@@ -284,14 +457,32 @@ function installChartReader() {
       box: boxInWorkout(band),
       color: getComputedStyle(band).fill,
     })),
-    lines: visibleParts('polyline.main-line').map((line) => ({
-      points: pointsOf(line),
-      color: getComputedStyle(line).stroke,
-    })),
+    lines: drawnLines('polyline.main-line'),
     dots: visibleParts('circle.now-dot').map((dot) => ({
       center: centerOf(dot),
       color: getComputedStyle(dot).fill,
     })),
+  });
+}
+
+// The neighbours go from the left, the ticks and labels of the ruler from the right, where the phase ends
+function installDescriptionReader() {
+  window.readDescription = () => ({
+    neighbourBands: visibleParts('.phase-band:not(.phase-band-active)')
+      .map((band) => ({ box: boxInWorkout(band), color: getComputedStyle(band).fill }))
+      .sort((one, other) => one.box.x - other.box.x),
+    name: drawnTexts('.phase-name').map(({ text }) => text).join(' '),
+    targetRanges: drawnTexts('.target-range'),
+    next: {
+      high: drawnTexts('.next-high'),
+      low: drawnTexts('.next-low'),
+      duration: drawnTexts('.next-duration'),
+    },
+    ticks: visibleParts('.ruler-tick').map(boxInWorkout).sort((one, other) => other.x - one.x),
+    labels: drawnTexts('.ruler-label').sort((one, other) => other.box.x - one.box.x),
+    averageLines: visibleParts('.average-line').map(boxInWorkout),
+    averageLabels: drawnTexts('.average-label'),
+    thinLines: drawnLines('polyline.thin-line'),
   });
 }
 
@@ -304,6 +495,21 @@ function installHeartRateReader() {
 
 function visibleParts(selector) {
   return [...document.querySelectorAll(selector)].filter(isVisible);
+}
+
+// An SVG text has no innerText, which shownText reads
+function drawnTexts(selector) {
+  return visibleParts(selector).map((element) => ({
+    text: element.textContent.trim().replace(/\s+/g, ' '),
+    box: boxInWorkout(element),
+  }));
+}
+
+function drawnLines(selector) {
+  return visibleParts(selector).map((line) => ({
+    points: pointsOf(line),
+    color: getComputedStyle(line).stroke,
+  }));
 }
 
 function boxInWorkout(element) {
