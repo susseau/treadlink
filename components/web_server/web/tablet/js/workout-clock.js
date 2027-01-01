@@ -36,16 +36,19 @@ class WorkoutClock {
       this.stop();
       return;
     }
-    const previousId = this.workout.id;
+    const isSameWorkout = status.workout.id === this.workout.id;
     this.workout = status.workout;
-    if (!isWorkoutInProgress(status)) {
+    if (isWorkoutInProgress(status)) {
+      this.followRunning(askedAtMs, isSameWorkout);
+    } else {
       this.stop();
-      this.remaining_s = status.workout.remaining_s;
-      return;
+      this.remaining_s = this.workout.remaining_s;
     }
+  }
 
+  followRunning(askedAtMs, isSameWorkout) {
     const now = performance.now();
-    if (this.endMs === null || this.workout.id !== previousId) {
+    if (this.endMs === null || !isSameWorkout) {
       this.start(now);
     } else {
       this.correctEnd(askedAtMs, now);

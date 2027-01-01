@@ -84,13 +84,11 @@ test('po utracie połączenia czas stoi, a potem wraca do urządzenia', async ()
 test('spóźniony zegar dogania urządzenie po sekundzie', async () => {
   const slowerAnswer = [late(withTimes(45, 1722), 500), late(withTimes(42, 1719), 570)];
   const afterSlowerAnswer = await openPage(slowerAnswer, (page) => page.window.recordTimes(3500));
-  assert.deepEqual(stepTimes(afterSlowerAnswer), ['0:45', '0:44', '0:43', '0:42'], 'slower answer');
-  assertGaps(afterSlowerAnswer, { minMs: 800, maxMs: 1100 });
+  assertCatchingUp(afterSlowerAnswer, ['0:45', '0:44', '0:43', '0:42']);
 
   const failedAnswer = [late(withTimes(45, 1722), 500), 'offline', late(withTimes(42, 1719), 20)];
   const afterFailedAnswer = await openPage(failedAnswer, (page) => page.window.recordTimes(3500));
-  assert.deepEqual(stepTimes(afterFailedAnswer), ['0:45', '0:44', '0:43', '0:42'], 'failed answer');
-  assertGaps(afterFailedAnswer, { minMs: 800, maxMs: 1100 });
+  assertCatchingUp(afterFailedAnswer, ['0:45', '0:44', '0:43', '0:42']);
 
   const slowAnswers = [
     late(withTimes(45, 1722), 500),
@@ -99,9 +97,7 @@ test('spóźniony zegar dogania urządzenie po sekundzie', async () => {
     late(withTimes(40, 1717), 500),
   ];
   const duringSlowAnswers = await openPage(slowAnswers, (page) => page.window.recordTimes(5000));
-  const expectedTimes = ['0:45', '0:44', '0:43', '0:42', '0:41', '0:40'];
-  assert.deepEqual(stepTimes(duringSlowAnswers), expectedTimes, 'slow answers');
-  assertGaps(duringSlowAnswers, { minMs: 800, maxMs: 1100 });
+  assertCatchingUp(duringSlowAnswers, ['0:45', '0:44', '0:43', '0:42', '0:41', '0:40']);
 });
 
 test('duża różnica jest przyjmowana od razu', async () => {
@@ -192,6 +188,11 @@ function openPage(replies, runScenario) {
   const helpers = [isVisible, shownText, findNumber, currentTimes];
   const beforeLoad = pageSetup(helpers, [installTimeReaders]);
   return withTabletPage({ replies, beforeLoad }, runScenario);
+}
+
+function assertCatchingUp(changes, expectedSteps) {
+  assert.deepEqual(stepTimes(changes), expectedSteps);
+  assertGaps(changes, { minMs: 800, maxMs: 1100 });
 }
 
 function stepTimes(changes) {
