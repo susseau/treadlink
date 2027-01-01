@@ -4,7 +4,7 @@
 // Run: node --test tools/tablet_page.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pageSetup, withTabletPage } from './tablet_harness.mjs';
+import { pageSetup, withMobileTabletPage, withTabletPage } from './tablet_harness.mjs';
 
 const CONNECTED = {
   wifi_state: 'connected',
@@ -554,19 +554,23 @@ test('przycisk pełnego ekranu stoi przed przełącznikiem motywu i wygląda jak
 });
 
 test('wejście w pełny ekran i wyjście z niego przelicza skalę', async () => {
-  const options = { windowSize: { width: 1024, height: 320 } };
-  const widths = await openThemedPage(options, async (page) => {
-    const switchWidth = () => page.window.readFullScreenSwitchLook().box.width;
-    await page.reply(1);
-    const withBars = switchWidth();
-    page.window.clickFullScreenSwitch();
-    page.resize(1024, 640);
-    await page.wait(100);
-    const inFullScreen = switchWidth();
-    page.leaveFullScreen();
-    page.resize(1024, 320);
-    await page.wait(100);
-    return [withBars, inFullScreen, switchWidth()];
+  const options = {
+    status: CONNECTED,
+    windowSize: { width: 1024, height: 320 },
+    beforeLoad: pageSetup([fullScreenSwitches], [installFullScreenControls]),
+  };
+  const widths = await withMobileTabletPage(options, async (page) => {
+    const switchWidth = () => page.read(() => window.readFullScreenSwitchLook().box.width);
+    await page.waitUntil(() => window.countFullScreenSwitches() === 1);
+    const withBars = await switchWidth();
+    await page.read(() => window.clickFullScreenSwitch());
+    await page.resize({ width: 1024, height: 640 });
+    await page.waitUntil(() => document.getElementById('app').style.transform === 'scale(1)');
+    const inFullScreen = await switchWidth();
+    await page.read(() => window.harness.leaveFullScreen());
+    await page.resize({ width: 1024, height: 320 });
+    await page.waitUntil(() => document.getElementById('app').style.transform !== 'scale(1)');
+    return [withBars, inFullScreen, await switchWidth()];
   });
   assert.deepEqual(widths, [24, 48, 24]);
 });

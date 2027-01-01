@@ -207,12 +207,6 @@ export function scenarioInterface(frame) {
     setHidden: (hidden) => frame.contentWindow.harness.setHidden(hidden),
     leaveFullScreen: () => frame.contentWindow.harness.leaveFullScreen(),
     wait,
-    resize(width, height) {
-      frame.style.width = `${width}px`;
-      frame.style.height = `${height}px`;
-      // The browser sends it with the next drawn frame, which Chrome's virtual time can skip
-      frame.contentWindow.dispatchEvent(new Event('resize'));
-    },
     async reply(number) {
       while (frame.contentWindow.harness.requests[number - 1]?.endedAt === undefined) await wait(10);
       await wait(DRAWING_MS);

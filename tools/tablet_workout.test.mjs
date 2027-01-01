@@ -452,18 +452,20 @@ test('okno 1024 × 640 ma układ z projektu', async () => {
 });
 
 test('zmiana rozmiaru okna przelicza skalę bez odświeżania', async () => {
-  const { fullScreen, withBars, fullScreenAgain, isSameLoad } = await openPage([RUNNING], async (page) => {
-    await page.reply(1);
-    page.window.loadedBeforeChange = true;
-    const atStart = page.window.readEndButtonBox();
-    page.resize(1024, 550);
-    const inLowerWindow = page.window.readEndButtonBox();
-    page.resize(1024, 640);
+  const options = { windowSize: { width: 1024, height: 640 }, beforeLoad: endButtonSetup() };
+  const { fullScreen, withBars, fullScreenAgain, isSameLoad } = await openMobilePage(options, async (page) => {
+    await page.read(() => { window.loadedBeforeChange = true; });
+    const atStart = await page.read(() => window.readEndButtonBox());
+    await page.resize({ width: 1024, height: 550 });
+    await page.waitUntil(() => document.getElementById('app').style.transform !== 'scale(1)');
+    const inLowerWindow = await page.read(() => window.readEndButtonBox());
+    await page.resize({ width: 1024, height: 640 });
+    await page.waitUntil(() => document.getElementById('app').style.transform === 'scale(1)');
     return {
       fullScreen: atStart,
       withBars: inLowerWindow,
-      fullScreenAgain: page.window.readEndButtonBox(),
-      isSameLoad: page.window.loadedBeforeChange === true,
+      fullScreenAgain: await page.read(() => window.readEndButtonBox()),
+      isSameLoad: await page.read(() => window.loadedBeforeChange === true),
     };
   });
   const designed = { x: 518, y: 528, width: 294, height: 96 };
@@ -471,6 +473,20 @@ test('zmiana rozmiaru okna przelicza skalę bez odświeżania', async () => {
   assertBox(withBars, { x: 517.2, y: 453.8, width: 252.7, height: 82.5 }, 'Zakończ in the lower window');
   assertBox(fullScreenAgain, designed, 'Zakończ after the return');
   assert.equal(isSameLoad, true);
+});
+
+// After a switch to the full screen a tablet kept the scale of the lower window with the browser's bars
+test('ekran wypełnia powiększone okno także bez zdarzenia resize', async () => {
+  const options = {
+    windowSize: { width: 1024, height: 541 },
+    beforeLoad: endButtonSetup([blockResizeEvents]),
+  };
+  const endButton = await openMobilePage(options, async (page) => {
+    await page.resize({ width: 1024, height: 640 });
+    await page.waitUntil(() => document.getElementById('app').style.transform === 'scale(1)');
+    return page.read(() => window.readEndButtonBox());
+  });
+  assertBox(endButton, { x: 518, y: 528, width: 294, height: 96 }, 'Zakończ');
 });
 
 test('dotknięcie trafia w przeskalowany Zakończ', async () => {
@@ -486,9 +502,8 @@ test('dotknięcie trafia w przeskalowany Zakończ', async () => {
 
 // Chrome on a tablet zooms out by itself when the window gets narrower, unless the page forbids it
 test('na tablecie zwężone okno zmniejsza ekran raz, a Zakończ dalej działa', async () => {
-  const options = { status: RUNNING, windowSize: { width: 1024, height: 640 } };
-  const { view, label } = await withMobileTabletPage(options, async (page) => {
-    await page.waitUntil(() => document.querySelector('main button') !== null);
+  const options = { windowSize: { width: 1024, height: 640 } };
+  const { view, label } = await openMobilePage(options, async (page) => {
     await page.resize({ width: 800, height: 640 });
     await page.waitUntil(() => document.getElementById('app').style.transform !== 'scale(1)');
     const viewAfterResize = await page.read(() => {
@@ -563,6 +578,18 @@ function openPage(replies, runScenario, options = {}) {
   const helpers = [boxOf, findNumber, visibleNumbers, findEndButton, isVisible, shownText];
   const beforeLoad = pageSetup(helpers, installers);
   return withTabletPage({ replies, beforeLoad, ...options }, runScenario);
+}
+
+// Runs runSteps once the workout screen is drawn
+function openMobilePage(options, runSteps) {
+  return withMobileTabletPage({ status: RUNNING, ...options }, async (page) => {
+    await page.waitUntil(() => document.querySelector('main button') !== null);
+    return runSteps(page);
+  });
+}
+
+function endButtonSetup(installers = []) {
+  return pageSetup([boxOf, findEndButton, isVisible, shownText], [...installers, installEndButtonControls]);
 }
 
 // Compares only the expected labels, so a test names just the numbers it is about
@@ -643,6 +670,11 @@ function installEndButtonControls() {
   window.readEndButtonBackground = () => getComputedStyle(findEndButton()).backgroundColor;
 
   window.readEndButtonBox = () => boxOf(findEndButton());
+}
+
+// Runs before the page's scripts, so it gets the event before their listeners
+function blockResizeEvents() {
+  window.addEventListener('resize', (event) => event.stopImmediatePropagation());
 }
 
 function installLayoutReader() {

@@ -62,6 +62,8 @@
 }
 
 html {
+  /* As high as the window, so that js/fit-to-window.js can observe the window's height */
+  height: 100%;
   /* Scroll bars, shown before the page is scaled, would make the window look smaller than it is */
   overflow: hidden;
 }
