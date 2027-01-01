@@ -1,15 +1,29 @@
+// The columns of /api/workout/trace that the page reads. The texts are checked before the change to a
+// number, because Number('') is 0.
+const TRACE_FIELDS = [
+  { name: 'tS', column: 't_s', pattern: /^\d+$/ },
+  { name: 'hrBpm', column: 'hr_bpm', pattern: /^\d+$/ },
+  { name: 'speedKmh', column: 'speed_kmh', pattern: /^\d+(\.\d+)?$/ },
+];
+
 // Keeps what the device recorded about the shown workout, so that a refreshed page has it too. steps is
-// the plan with its groups expanded, empty until it comes. onChange() is called when it comes.
+// the plan with its groups expanded and rows are the measurements as { tS, hrBpm, speedKmh }, both empty
+// until they come. onChange() is called when they come.
 class WorkoutRecord {
   constructor(onChange) {
     this.onChange = onChange;
-    // The workout from the last status, as { id, steps }, or null without one
+    // The workout from the last status, as { id, steps, rows }, or null without one
     this.workout = null;
     this.isFetchingPlan = false;
+    this.isFetchingTrace = false;
   }
 
   get steps() {
     return this.workout?.steps ?? [];
+  }
+
+  get rows() {
+    return this.workout?.rows ?? [];
   }
 
   // Each status is also the next try after a failed request
@@ -19,8 +33,11 @@ class WorkoutRecord {
       this.workout = null;
       return;
     }
-    if (this.workout?.id !== id) this.workout = { id, steps: [] };
-    if (isWorkoutShown(status) && this.steps.length === 0 && !this.isFetchingPlan) this.fetchPlan();
+    if (this.workout?.id !== id) this.workout = { id, steps: [], rows: [] };
+    if (!isWorkoutShown(status)) return;
+
+    if (this.steps.length === 0 && !this.isFetchingPlan) this.fetchPlan();
+    if (status.workout.trace_rows > this.rows.length && !this.isFetchingTrace) this.fetchTrace();
   }
 
   async fetchPlan() {
@@ -38,6 +55,23 @@ class WorkoutRecord {
     workout.steps = plan.steps;
     this.onChange();
   }
+
+  async fetchTrace() {
+    const { workout } = this;
+    this.isFetchingTrace = true;
+    const trace = await readTextFromDevice('/api/workout/trace');
+    this.isFetchingTrace = false;
+    // Another workout can start before the answer comes
+    if (trace === null || this.workout !== workout) return;
+
+    try {
+      workout.rows = traceRows(trace);
+    } catch (error) {
+      console.warn('Workout trace rejected', error);
+      return;
+    }
+    this.onChange();
+  }
 }
 
 function areStepsValid(steps) {
@@ -50,4 +84,25 @@ function isStepValid(step) {
     && Number.isInteger(step.duration_s)
     && step.duration_s > 0
     && step.hr_low < step.hr_high;
+}
+
+// The rows of the CSV under its header. Throws when a read column is missing or a row has another text
+// in it than a number, so that a damaged answer never replaces a part of the rows.
+function traceRows(csv) {
+  const [header, ...lines] = csv.trimEnd().split('\n');
+  const columns = header.split(',');
+  const fields = TRACE_FIELDS.map((field) => ({ ...field, index: columns.indexOf(field.column) }));
+  const missing = fields.find(({ index }) => index < 0);
+  if (missing) throw new Error(`The trace has no column ${missing.column}`);
+
+  return lines.map((line) => traceRow(line.split(','), fields));
+}
+
+function traceRow(cells, fields) {
+  return Object.fromEntries(fields.map(({ name, column, pattern, index }) => {
+    const text = cells[index] ?? '';
+    if (!pattern.test(text)) throw new Error(`The trace has "${text}" in the column ${column}`);
+
+    return [name, Number(text)];
+  }));
 }

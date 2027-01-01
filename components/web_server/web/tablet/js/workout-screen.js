@@ -2,6 +2,7 @@ function WorkoutScreen({ status, record }) {
   const values = workoutValues(status);
   return html`
     <main class="workout">
+      <${PhaseChart} steps=${record.steps} rows=${record.rows} status=${status} />
       <${PlanStrip} steps=${record.steps} workout=${status.workout} />
       <div class="workout-strip">
         <${StripNumber} label="Od startu" Icon=${TimerIcon} value=${`${values.sinceStart} / ${values.planDuration}`} />

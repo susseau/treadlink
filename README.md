@@ -39,7 +39,10 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
   Before a workout it fetches today's workout from the Garmin service and starts
   it; during the workout it shows the live numbers under a strip of the whole
   plan: one block per phase with its minutes, filled up to the present moment.
-  The strip comes back after the page is refreshed. Without a connected
+  Behind the numbers a chart shows the target heart rate of the current phase as
+  a band and the measured heart rate as a line that ends in a dot at the present
+  moment. The strip and the chart come back after the page is refreshed.
+  Without a connected
   treadmill, "Szukaj bieżni" (find the treadmill) connects the saved one or the
   only one found; when it finds several, choose yours in the old panel. The page
   is designed for 1024 × 640 px and shrinks to fit a smaller browser window;
@@ -548,6 +551,7 @@ tools/
 ├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
 ├── tablet_workout.test.mjs # Tests of the workout screen
 ├── tablet_plan_strip.test.mjs # Tests of the plan strip above the workout numbers
+├── tablet_phase_chart.test.mjs # Tests of the chart of the current phase
 ├── tablet_before_workout.test.mjs # Tests of fetching and starting a workout
 ├── tablet_plan.test.mjs # Tests of the plan: phases, limits, start, wait
 ├── tablet_treadmill_search.test.mjs # Tests of finding and connecting the treadmill

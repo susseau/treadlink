@@ -67,3 +67,29 @@
   color: var(--ink);
   font-weight: 600;
 }
+
+/* Covers the whole .workout and comes first in it, so the numbers are drawn over it */
+.phase-chart {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.phase-band-active {
+  fill: var(--target);
+}
+
+.main-line {
+  fill: none;
+  stroke: var(--live);
+  stroke-width: 5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.now-dot {
+  fill: var(--live);
+  stroke: var(--bg);
+  stroke-width: 4px;
+}

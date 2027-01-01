@@ -14,6 +14,8 @@ js/today-workout.js
 js/saved-plan.js
 js/plan-phases.js
 js/plan-strip.js
+js/phase-chart-values.js
+js/phase-chart.js
 js/message-screen.js
 js/plan-screen.js
 js/treadmill-search.js
