@@ -72,7 +72,7 @@ użycia tylko w plikach planu); T1z: nie; T2: nie (strona nie zapisuje stanu)
 - Zmodyfikuj: `tools/quick_test.sh:36`
 - Zmodyfikuj: `.aby/settings.json:41`
 - Zmodyfikuj: `.github/workflows/build.yml:36`
-- Zmodyfikuj: `README.md:565`
+- Zmodyfikuj: `README.md:567`
 
 **Interfejsy:**
 
