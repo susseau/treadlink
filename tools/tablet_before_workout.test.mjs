@@ -146,15 +146,8 @@ test('Rozpocznij nie wyłącza włączonego pełnego ekranu', async () => {
 
 test('trening rusza także bez pełnego ekranu', async () => {
   for (const fullScreen of ['rejected', 'unavailable']) {
-    const starts = await openPage([IDLE], async (page) => {
-      await page.reply(1);
-      page.window.tapButton('Pobierz trening');
-      await page.wait(200);
-      page.window.tapButton('Rozpocznij');
-      await page.wait(200);
-      return page.startRequests.length;
-    }, { fullScreen });
-    assert.equal(starts, 1, fullScreen);
+    const bodies = await startedWorkoutBodies(PLAN, { fullScreen });
+    assert.equal(bodies.length, 1, fullScreen);
   }
 });
 
@@ -816,7 +809,7 @@ function refetchAt1855(options) {
 }
 
 // Fetches the workout, starts it and returns the bodies of the start requests
-function startedWorkoutBodies(workout) {
+function startedWorkoutBodies(workout, options = {}) {
   return openPage([IDLE], async (page) => {
     await page.reply(1);
     page.window.tapButton('Pobierz trening');
@@ -824,7 +817,7 @@ function startedWorkoutBodies(workout) {
     page.window.tapButton('Rozpocznij');
     await page.wait(200);
     return page.startRequests.map(({ body }) => body);
-  }, { todayReplies: [workout] });
+  }, { todayReplies: [workout], ...options });
 }
 
 // Starts the fetched plan while the status stays idle, and reads the start button around the 3 s limit.
