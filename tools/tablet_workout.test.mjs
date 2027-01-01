@@ -55,7 +55,7 @@ test('trwający trening pokazuje tętno i czasy', async () => {
 });
 
 test('wartości zmieniają się bez odświeżania', async () => {
-  const changed = { ...withWorkout({ step_remaining_s: 44 }), hr_bpm: 143 };
+  const changed = { ...withWorkout({ step_remaining_s: 44, remaining_s: 1721 }), hr_bpm: 143 };
   const { before, after, isSameLoad } = await openPage([RUNNING, changed], async (page) => {
     await page.reply(1);
     const numbers = page.window.readNumbers();
@@ -383,7 +383,11 @@ test('dotknięcie po błędzie znowu pyta', async () => {
 });
 
 test('nowy status nie kasuje pytania', async () => {
-  const replies = [45, 44, 43].map((step_remaining_s) => withWorkout({ step_remaining_s }));
+  const replies = [
+    withWorkout({ step_remaining_s: 45, remaining_s: 1722 }),
+    withWorkout({ step_remaining_s: 44, remaining_s: 1721 }),
+    withWorkout({ step_remaining_s: 43, remaining_s: 1720 }),
+  ];
   const { label, numbers } = await openPage(replies, async (page) => {
     await page.reply(1);
     page.window.tapEndButton();
