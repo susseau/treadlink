@@ -51,6 +51,8 @@ użycia tylko w plikach planu); T1z: nie; T2: nie (strona nie zapisuje stanu)
 - `tools/tablet_workout.test.mjs` — dowodzi liczb i przycisku ekranu treningu;
   zależy od: `components/web_server/web/tablet/js/app.js`; ponad progiem: 706
   linii → bez kodu: zmieniają się tylko czasy w statusach dwóch testów
+- `tools/tablet_fonts.test.mjs` — dowodzi czcionek strony; zależy od:
+  `components/web_server/web/tablet/js/app.js`
 - `tools/quick_test.sh` — wybiera testy do zmienionych plików; zależy od:
   `tools/tablet_workout_clock.test.mjs`
 - `.aby/settings.json` — ustawia bramki projektu; zależy od:
@@ -76,6 +78,7 @@ użycia tylko w plikach planu); T1z: nie; T2: nie (strona nie zapisuje stanu)
 - Test: `tools/tablet_workout_clock.test.mjs`
 - Zmodyfikuj: `tools/tablet_workout.test.mjs:57-58`
 - Zmodyfikuj: `tools/tablet_workout.test.mjs:385-386`
+- Zmodyfikuj: `tools/tablet_fonts.test.mjs:115-116`
 - Zmodyfikuj: `tools/quick_test.sh:36`
 - Zmodyfikuj: `.aby/settings.json:41`
 - Zmodyfikuj: `.github/workflows/build.yml:36`
@@ -102,8 +105,9 @@ użycia tylko w plikach planu); T1z: nie; T2: nie (strona nie zapisuje stanu)
 
 - `components/web_server/web/tablet/js/workout-record.js` - klasa idąca za
   statusami przez `followStatus`, z funkcją zwrotną w konstruktorze.
-- `tools/tablet_plan_strip.test.mjs` - nagłówek pliku testów, `RUNNING`,
-  `withWorkout`, `openPage` i czytniki instalowane w stronie.
+- `tools/tablet_plan_strip.test.mjs` - nagłówek pliku testów,
+  `RUNNING_IN_STEP_4`, `withWorkout`, `openPage` i czytniki instalowane w
+  stronie.
 
 **Reguły stosowalne:**
 
@@ -169,6 +173,10 @@ W `tools/tablet_workout.test.mjs` dwa testy obniżają dziś samo
 - `wartości zmieniają się bez odświeżania` — drugi status 44/1721.
 - `nowy status nie kasuje pytania` — statusy 45/1722, 44/1721, 43/1720.
 
+W `tools/tablet_fonts.test.mjs` test `cyfry mają stałą szerokość` czeka 1100 ms
+i szuka 0:45 i 28:42. Daj mu `RUNNING` ze `state` `finished`, bo wtedy czas
+stoi; oczekiwane teksty zostają.
+
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
 ```bash
@@ -200,10 +208,10 @@ this.endMs = Math.min(Math.max(this.endMs, earliestEndMs), latestEndMs);
 
 - Obliczone `remaining_s` to `Math.ceil((endMs - now) / 1000)`, najmniej 0.
   Pokazywane idzie za nim tak:
-  - obliczone mniejsze o 1 do 3: pokazywane spada o 1, najwcześniej 900 ms po
+  - obliczone mniejsze o 1 do 4: pokazywane spada o 1, najwcześniej 900 ms po
     poprzedniej zmianie, i tak aż do wyrównania. Pierwszy status mógł zawyżyć
-    koniec o niepełną sekundę i czas odpowiedzi, więc zegar odrabia to bez
-    przeskoku;
+    koniec o niepełną sekundę i czas odpowiedzi (do 3 s), więc zegar odrabia to
+    bez przeskoku;
   - obliczone większe dokładnie o 1: pokazywane zostaje, czas się nie cofa;
   - większa różnica w dowolną stronę: pokazywane od razu przyjmuje obliczone.
     Tak jest po powrocie do ukrytej karty, w której przeglądarka wstrzymuje
@@ -246,6 +254,7 @@ Podłączenie:
 ```bash
 node --test tools/tablet_workout_clock.test.mjs &&
   node --test tools/tablet_workout.test.mjs &&
+  node --test tools/tablet_fonts.test.mjs &&
   node --test tools/tablet_page.test.mjs &&
   node --test tools/tablet_plan_strip.test.mjs &&
   node --test tools/tablet_phase_chart.test.mjs &&
@@ -259,13 +268,14 @@ node --test tools/tablet_workout_clock.test.mjs &&
 ```
 
 Oczekiwany wynik: kod 0, przechodzą przypadki z Kroku 1, dwa poprawione testy
-w `tools/tablet_workout.test.mjs` i pozostałe, niezmienione testy tabletu.
+w `tools/tablet_workout.test.mjs`, jeden w `tools/tablet_fonts.test.mjs` i
+pozostałe, niezmienione testy tabletu.
 
 - [ ] **Krok 5: Commit**
 
 ```bash
 git add components/web_server/web/tablet tools/tablet_workout_clock.test.mjs &&
-  git add tools/tablet_workout.test.mjs &&
+  git add tools/tablet_workout.test.mjs tools/tablet_fonts.test.mjs &&
   git add tools/quick_test.sh .aby/settings.json .github/workflows/build.yml &&
   git add README.md &&
   git commit -m "tl-d1a: czasy treningu na tablecie idą co sekundę"
@@ -281,6 +291,12 @@ git add components/web_server/web/tablet tools/tablet_workout_clock.test.mjs &&
   przy wolnej albo nieudanej odpowiedzi. Powód: decyzja autora planu w
   notatkach, liczenie nowej fazy na tablecie to większa zmiana. Constraint:
   brak. Taski: 1.
+- **Doganianie urządzenia** — ticket: kryterium 1, czas idzie co sekundę →
+  plan: spóźniony zegar skraca sekundę do 900 ms, aż się wyrówna. Gdy w tym
+  czasie zmieni się faza, „Do końca fazy” może przez chwilę pokazać więcej niż
+  długość fazy, np. 5:01 zamiast 5:00. Powód: inaczej czas przeskakiwałby o
+  2 s; zmiana fazy w trakcie doganiania jest rzadka, a różnica sama znika.
+  Constraint: brak. Taski: 1.
 
 ## Po wydaniu
 
