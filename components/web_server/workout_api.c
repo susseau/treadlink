@@ -5,10 +5,14 @@
 #include "workout_service.h"
 #include "workout_trace.h"
 #include "esp_log.h"
+#include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
 #define START_BODY_MAX_LENGTH 6144
 #define TRACE_TEXT_SIZE 1024
+#define TRACE_QUERY_PREFIX "from="
 
 static const char *TAG = "workout_api";
 
@@ -60,9 +64,30 @@ static esp_err_t handler_workout_plan(httpd_req_t *req)
     return http_api_send(req, "200 OK", s_plan_json);
 }
 
-static esp_err_t send_trace_rows(httpd_req_t *req)
+// Reads the whole query by hand: httpd_query_key_value takes "?from" for a missing key and ignores the
+// other parameters. Without a query first stays as it is.
+static bool read_first_row(httpd_req_t *req, uint16_t *first)
 {
-    uint16_t first = 0;
+    // The size of the longest valid query, so a longer one is an error of the read
+    char query[sizeof(TRACE_QUERY_PREFIX "65535")];
+    esp_err_t result = httpd_req_get_url_query_str(req, query, sizeof(query));
+    if (result == ESP_ERR_NOT_FOUND) return true;
+
+    size_t prefix_length = strlen(TRACE_QUERY_PREFIX);
+    if (result != ESP_OK || strncmp(query, TRACE_QUERY_PREFIX, prefix_length) != 0) return false;
+
+    const char *digits = query + prefix_length;
+    size_t digit_count = strspn(digits, "0123456789");
+    if (digit_count == 0 || digits[digit_count] != '\0') return false;
+
+    unsigned long value = strtoul(digits, NULL, 10);
+    if (value > UINT16_MAX) return false;
+    *first = (uint16_t)value;
+    return true;
+}
+
+static esp_err_t send_trace_rows(httpd_req_t *req, uint16_t first)
+{
     while (first < workout_service_trace_rows()) {
         uint16_t written = workout_service_write_trace_csv(first, s_trace_text, sizeof(s_trace_text));
         if (written == 0) {
@@ -79,6 +104,11 @@ static esp_err_t send_trace_rows(httpd_req_t *req)
 
 static esp_err_t handler_workout_trace(httpd_req_t *req)
 {
+    uint16_t first = 0;
+    if (!read_first_row(req, &first)) {
+        return http_api_send(req, "400 Bad Request", "{\"error\":\"invalid_from\"}");
+    }
+
     httpd_resp_set_type(req, "text/csv");
     httpd_resp_set_hdr(req, "Content-Disposition",
                        "attachment; filename=\"przebieg-treningu.csv\"");
@@ -86,7 +116,7 @@ static esp_err_t handler_workout_trace(httpd_req_t *req)
     if (httpd_resp_sendstr_chunk(req, WORKOUT_TRACE_CSV_HEADER) != ESP_OK) {
         return ESP_FAIL;
     }
-    if (send_trace_rows(req) != ESP_OK) {
+    if (send_trace_rows(req, first) != ESP_OK) {
         return ESP_FAIL;
     }
     return httpd_resp_send_chunk(req, NULL, 0) == ESP_OK ? ESP_OK : ESP_FAIL;

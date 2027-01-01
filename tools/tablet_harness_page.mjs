@@ -84,14 +84,14 @@ export function findEndpoint(endpoints, method, url) {
   return isTodayWorkout ? endpoints.today : undefined;
 }
 
-export function delayedAnswer(reply, signal, recordEnd) {
-  const REPLY_DELAY_MS = 20;
+export function delayedAnswer(listedReply, signal, recordEnd) {
+  const { reply, delayMs } = listedReply?.late ?? { reply: listedReply, delayMs: 20 };
   return new Promise((resolve, reject) => {
     const answer = setTimeout(() => {
       if (reply === 'hang') return;
       recordEnd();
       settleWith(reply, resolve, reject);
-    }, REPLY_DELAY_MS);
+    }, delayMs);
     signal?.addEventListener('abort', () => {
       clearTimeout(answer);
       recordEnd();

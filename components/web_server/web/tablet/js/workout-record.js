@@ -12,10 +12,9 @@ const TRACE_FIELDS = [
 class WorkoutRecord {
   constructor(onChange) {
     this.onChange = onChange;
-    // The workout from the last status, as { id, steps, rows }, or null without one
+    // The workout from the last status, as { id, steps, rows, isFetchingTrace }, or null without one
     this.workout = null;
     this.isFetchingPlan = false;
-    this.isFetchingTrace = false;
   }
 
   get steps() {
@@ -33,11 +32,13 @@ class WorkoutRecord {
       this.workout = null;
       return;
     }
-    if (this.workout?.id !== id) this.workout = { id, steps: [], rows: [] };
+    if (this.workout?.id !== id) {
+      this.workout = { id, steps: [], rows: [], isFetchingTrace: false };
+    }
     if (!isWorkoutShown(status)) return;
 
     if (this.steps.length === 0 && !this.isFetchingPlan) this.fetchPlan();
-    if (status.workout.trace_rows > this.rows.length && !this.isFetchingTrace) this.fetchTrace();
+    if (status.workout.trace_rows > this.rows.length && !this.workout.isFetchingTrace) this.fetchTrace();
   }
 
   async fetchPlan() {
@@ -58,14 +59,14 @@ class WorkoutRecord {
 
   async fetchTrace() {
     const { workout } = this;
-    this.isFetchingTrace = true;
-    const trace = await readTextFromDevice('/api/workout/trace');
-    this.isFetchingTrace = false;
+    workout.isFetchingTrace = true;
+    const trace = await readTextFromDevice(`/api/workout/trace?from=${workout.rows.length}`);
+    workout.isFetchingTrace = false;
     // Another workout can start before the answer comes
     if (trace === null || this.workout !== workout) return;
 
     try {
-      workout.rows = traceRows(trace);
+      workout.rows = [...workout.rows, ...traceRows(trace)];
     } catch (error) {
       console.warn('Workout trace rejected', error);
       return;
@@ -87,7 +88,8 @@ function isStepValid(step) {
 }
 
 // The rows of the CSV under its header. Throws when a read column is missing or a row has another text
-// in it than a number, so that a damaged answer never replaces a part of the rows.
+// in it than a number, so that a damaged answer adds no rows and their number stays the index of the
+// next row on the device.
 function traceRows(csv) {
   const [header, ...lines] = csv.trimEnd().split('\n');
   const columns = header.split(',');

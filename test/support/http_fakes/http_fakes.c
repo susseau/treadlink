@@ -63,9 +63,11 @@ esp_err_t http_fakes_call(const http_fakes_request_t *request)
 
 static const httpd_uri_t *find_route(const char *uri, httpd_method_t method)
 {
+    size_t path_length = strcspn(uri, "?");
     for (size_t i = 0; i < s_fake.route_count; i++) {
         const httpd_uri_t *route = s_fake.routes[i];
-        if (strcmp(route->uri, uri) == 0 && route->method == method) return route;
+        bool is_same_path = strlen(route->uri) == path_length && strncmp(route->uri, uri, path_length) == 0;
+        if (is_same_path && route->method == method) return route;
     }
     return NULL;
 }
@@ -191,6 +193,18 @@ static int next_read_result(size_t asked)
     if (s_fake.request.read_count == 0) return (int)asked;
     if (s_fake.read_calls >= s_fake.request.read_count) return 0;
     return s_fake.request.reads[s_fake.read_calls];
+}
+
+esp_err_t httpd_req_get_url_query_str(httpd_req_t *req, char *buf, size_t buf_len)
+{
+    const char *mark = strchr(req->uri, '?');
+    // ESP-IDF takes a lone "?" for no query too
+    if (mark == NULL || mark[1] == '\0') return ESP_ERR_NOT_FOUND;
+
+    const char *query = mark + 1;
+    if (strlen(query) >= buf_len) return ESP_ERR_HTTPD_RESULT_TRUNC;
+    strcpy(buf, query);
+    return ESP_OK;
 }
 
 esp_err_t httpd_resp_set_status(httpd_req_t *req, const char *status)

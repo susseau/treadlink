@@ -436,6 +436,12 @@ The web interface provides:
   the state is not `running`. The trace stays in memory until the next workout
   starts or TreadLink restarts; it holds up to 2 hours.
 
+  `GET /api/workout/trace` gives the same file. The optional `from`, such as
+  `/api/workout/trace?from=98`, leaves out the rows before that index, counted
+  from 0; past the last row only the header comes. `from` is a whole number
+  from 0 to 65535 of at most 5 digits and the only parameter: any other query
+  gets 400 with `{"error":"invalid_from"}`.
+
 ## Heart-rate regulation
 
 - **Starts from your speed** — when the belt starts, TreadLink keeps the
