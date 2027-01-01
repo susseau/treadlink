@@ -566,6 +566,7 @@ tools/
 ├── tablet_harness_page.mjs # The part of the harness that runs in the browser
 ├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
 ├── tablet_workout.test.mjs # Tests of the workout screen
+├── tablet_workout_clock.test.mjs # Tests of the workout times between two statuses
 ├── tablet_plan_strip.test.mjs # Tests of the plan strip above the workout numbers
 ├── tablet_phase_chart.test.mjs # Tests of the chart of the current phase
 ├── tablet_before_workout.test.mjs # Tests of fetching and starting a workout

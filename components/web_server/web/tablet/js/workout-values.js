@@ -21,8 +21,10 @@ function pageTitle(status) {
   return status.workout.name?.trim() || 'Trening';
 }
 
-function workoutValues(status) {
-  const { remaining_s, duration_s, step_remaining_s, distance_m } = status.workout;
+// times come from WorkoutClock, because the times in the status stand still until the next one
+function workoutValues(status, times) {
+  const { duration_s, distance_m } = status.workout;
+  const { remaining_s, step_remaining_s } = times;
   const speedKmh = currentSpeedKmh(status);
   return {
     // The device sends 0 when it has no heart rate

@@ -6,6 +6,7 @@ js/theme.js
 js/fullscreen.js
 js/header.js
 js/workout-values.js
+js/workout-clock.js
 js/device-requests.js
 js/workout-record.js
 js/end-button.js

@@ -4,7 +4,8 @@ const REQUEST_TIMEOUT_MS = 3000;
 const FAILURES_UNTIL_SILENCE = 2;
 const WIFI_STATES = Object.keys(WIFI_CONNECTIONS);
 
-// Asks for the status while the tab is visible, one request at a time
+// Asks for the status while the tab is visible, one request at a time. onStatus(status, askedAtMs) also
+// gets the performance.now() from just before the request.
 function startStatusPolling({ onStatus, onSilence }) {
   let nextPoll;
   let currentRequest;
@@ -23,12 +24,13 @@ function startStatusPolling({ onStatus, onSilence }) {
   async function poll() {
     const request = new AbortController();
     currentRequest = request;
+    const askedAtMs = performance.now();
     const status = await requestStatus(request);
     // Hiding the tab ended this request, so it is not a failed one and must not plan the next
     if (currentRequest !== request) return;
 
     nextPoll = setTimeout(poll, POLL_PAUSE_MS);
-    reportOutcome(status);
+    reportOutcome(status, askedAtMs);
   }
 }
 
@@ -36,10 +38,10 @@ function startStatusPolling({ onStatus, onSilence }) {
 function createOutcomeReporter({ onStatus, onSilence }) {
   let failuresInRow = 0;
 
-  return (status) => {
+  return (status, askedAtMs) => {
     if (status) {
       failuresInRow = 0;
-      onStatus(status);
+      onStatus(status, askedAtMs);
       return;
     }
     failuresInRow += 1;
