@@ -119,6 +119,38 @@ test('Rozpocznij wysyła plan z rodzajami kroków', async () => {
   assert.doesNotMatch(bodies[0], /\n|[{,:[] /, 'the body has indentation');
 });
 
+test('Rozpocznij włącza pełny ekran, nie czekając na odpowiedź urządzenia', async () => {
+  const element = await openPage([IDLE], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    page.window.tapButton('Rozpocznij');
+    // The browser allows the full screen only in the handling of the touch itself
+    return page.window.document.fullscreenElement?.tagName ?? 'none';
+  }, { startReplies: ['hang'] });
+  assert.equal(element, 'HTML');
+});
+
+test('Rozpocznij nie wyłącza włączonego pełnego ekranu', async () => {
+  const element = await openPage([IDLE], async (page) => {
+    await page.reply(1);
+    page.window.tapButton('Pobierz trening');
+    await page.wait(200);
+    await page.window.document.documentElement.requestFullscreen();
+    page.window.tapButton('Rozpocznij');
+    await page.wait(200);
+    return page.window.document.fullscreenElement?.tagName ?? 'none';
+  });
+  assert.equal(element, 'HTML');
+});
+
+test('trening rusza także bez pełnego ekranu', async () => {
+  for (const fullScreen of ['rejected', 'unavailable']) {
+    const bodies = await startedWorkoutBodies(PLAN, { fullScreen });
+    assert.equal(bodies.length, 1, fullScreen);
+  }
+});
+
 test('po odmowie startu można spróbować ponownie', async () => {
   const { afterRefusal, starts } = await openPage([IDLE], async (page) => {
     await page.reply(1);
@@ -777,7 +809,7 @@ function refetchAt1855(options) {
 }
 
 // Fetches the workout, starts it and returns the bodies of the start requests
-function startedWorkoutBodies(workout) {
+function startedWorkoutBodies(workout, options = {}) {
   return openPage([IDLE], async (page) => {
     await page.reply(1);
     page.window.tapButton('Pobierz trening');
@@ -785,7 +817,7 @@ function startedWorkoutBodies(workout) {
     page.window.tapButton('Rozpocznij');
     await page.wait(200);
     return page.startRequests.map(({ body }) => body);
-  }, { todayReplies: [workout] });
+  }, { todayReplies: [workout], ...options });
 }
 
 // Starts the fetched plan while the status stays idle, and reads the start button around the 3 s limit.

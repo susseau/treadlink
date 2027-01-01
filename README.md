@@ -51,7 +51,8 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
   treadmill, "Szukaj bieżni" (find the treadmill) connects the saved one or the
   only one found; when it finds several, choose yours in the old panel. The page
   is designed for 1024 × 640 px and shrinks to fit a smaller browser window;
-  a button in its top bar turns the full screen on and off.
+  a button in its top bar turns the full screen on and off, and "Rozpocznij"
+  (start) turns it on.
   To change the tablet colors, edit components/web_server/web/tablet/theme.css.
   Each color has a light and a dark value.
   The rules of the page's look (roles of the colors, type, spacing, chart lines)
