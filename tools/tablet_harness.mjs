@@ -101,13 +101,27 @@ export async function withTabletPage(
   });
 }
 
-// Runs runSteps(page) of mobile_chrome.mjs on the tablet page with the same reply to each status request
-export function withMobileTabletPage({ status, windowSize }, runSteps) {
+// Runs runSteps(page) of mobile_chrome.mjs on the tablet page with the same reply to each status request.
+// Only here can the window change its size: the page learns the new one with a drawn frame, which the
+// virtual time of withTabletPage can skip.
+export function withMobileTabletPage({ status, windowSize, beforeLoad = () => {} }, runSteps) {
   const files = servedFiles({
-    ...DEFAULT_REPLIES, replies: [status], beforeLoad: () => {}, windowSize, fullScreen: 'allowed',
+    ...DEFAULT_REPLIES, replies: [status], beforeLoad, windowSize, fullScreen: 'allowed',
   });
   return withServer(files, (address, userDataDir) =>
     withMobilePage({ url: `${address}/tablet`, userDataDir, windowSize }, runSteps));
+}
+
+// For a window that holds the whole page in its designed size
+export async function resizeToFullScale(page, windowSize) {
+  await page.resize(windowSize);
+  await page.waitUntil(() => document.getElementById('app').style.transform === 'scale(1)');
+}
+
+// For a window smaller than the designed page
+export async function resizeToReducedScale(page, windowSize) {
+  await page.resize(windowSize);
+  await page.waitUntil(() => document.getElementById('app').style.transform !== 'scale(1)');
 }
 
 async function withServer(files, usePage) {

@@ -5,7 +5,8 @@ const PAGE_HEIGHT = 640;
 // Shrinks the whole page while the window is smaller, e.g. because of the browser's address bar
 function keepPageFittedToWindow() {
   fitPageToWindow();
-  window.addEventListener('resize', fitPageToWindow);
+  // Not the resize event: after a switch to the full screen the page could keep the scale of the lower window
+  new ResizeObserver(fitPageToWindow).observe(document.documentElement);
 }
 
 function fitPageToWindow() {
