@@ -73,7 +73,7 @@ function MainNumber({ label, value }) {
   const isMissing = value === NO_VALUE;
   return html`
     <div
-      class=${isMissing ? 'big-number heart-rate heart-rate-missing' : 'big-number heart-rate'}
+      class=${isMissing ? 'big-number main-number main-number-missing' : 'big-number main-number'}
       role="group"
       aria-label=${label}
     >

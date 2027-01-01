@@ -23,8 +23,7 @@ function pageTitle(status) {
 
 function workoutValues(status) {
   const { remaining_s, duration_s, step_remaining_s, distance_m } = status.workout;
-  // The treadmill keeps sending its last speed after a stop
-  const speedKmh = status.belt_stopped ? 0 : status.speed_kmh;
+  const speedKmh = currentSpeedKmh(status);
   return {
     // The device sends 0 when it has no heart rate
     heartRate: status.hr_bpm > 0 ? String(status.hr_bpm) : NO_VALUE,
@@ -40,6 +39,11 @@ function workoutValues(status) {
     incline: formatDecimal(status.incline_pct, 1),
     speed: formatDecimal(speedKmh, 1),
   };
+}
+
+// The treadmill keeps sending its last speed after a stop
+function currentSpeedKmh({ belt_stopped, speed_kmh }) {
+  return belt_stopped ? 0 : speed_kmh;
 }
 
 // Cut, not rounded, so the text never shows a kilometer that is not finished yet

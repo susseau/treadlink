@@ -41,10 +41,12 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
   plan: one block per phase with its minutes, filled up to the present moment.
   Behind the numbers a chart shows the target heart rate of the current phase as
   a band and the measured heart rate as a line that ends in a dot at the present
-  moment; a thin line shows the pace. Touching the big numbers swaps the heart
-  rate and the pace, both in the numbers and in the lines, until the next touch
-  or a page refresh. The strip and the chart come back after the page is
-  refreshed.
+  moment; a thin line shows the pace. The chart also gives the name of the
+  phase, its target range, a ruler of the time left in it, the average heart
+  rate since its start, and the target range and length of the next phase.
+  Touching the big numbers swaps the heart rate and the pace, both in the
+  numbers and in the lines, until the next touch or a page refresh. The strip
+  and the chart come back after the page is refreshed.
   Without a connected
   treadmill, "Szukaj bieżni" (find the treadmill) connects the saved one or the
   only one found; when it finds several, choose yours in the old panel. The page

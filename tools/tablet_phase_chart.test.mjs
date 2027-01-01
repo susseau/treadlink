@@ -130,10 +130,7 @@ test('przebieg pobiera się po nowym wierszu', async () => {
 });
 
 test('tablet dociąga tylko nowe wiersze', async () => {
-  const { urls, lines } = await openPage([withTraceRows(2), withTraceRows(3)], async (page) => {
-    await page.reply(2);
-    return { urls: page.traceRequests.map(({ url }) => url), lines: page.window.readChart().lines };
-  }, { traceReplies: [TWO_ROWS, traceOf('1200,138,9.4')] });
+  const { urls, lines } = await traceUrlsAndLines([withTraceRows(2), withTraceRows(3)], { traceReplies: [TWO_ROWS, traceOf('1200,138,9.4')] });
   assert.deepEqual(urls, ['/api/workout/trace?from=0', '/api/workout/trace?from=2']);
   assert.equal(lines.length, 1);
   const expected = [{ x: 137, y: 240 }, { x: 255, y: 191 }, { x: 284, y: 210 }, { x: 398, y: 191 }];
@@ -142,10 +139,7 @@ test('tablet dociąga tylko nowe wiersze', async () => {
 
 test('nowy trening zaczyna przebieg od zera', async () => {
   const replies = [withTraceRows(2), withWorkout({ id: NEXT_WORKOUT_ID, trace_rows: 1 })];
-  const { urls, lines } = await openPage(replies, async (page) => {
-    await page.reply(2);
-    return { urls: page.traceRequests.map(({ url }) => url), lines: page.window.readChart().lines };
-  }, { planReplies: [PLAN, NEXT_PLAN], traceReplies: [TWO_ROWS, traceOf('1200,138,9.4')] });
+  const { urls, lines } = await traceUrlsAndLines(replies, { planReplies: [PLAN, NEXT_PLAN], traceReplies: [TWO_ROWS, traceOf('1200,138,9.4')] });
   assert.deepEqual(urls, ['/api/workout/trace?from=0', '/api/workout/trace?from=0']);
   assert.equal(lines.length, 1);
   assertPoints(lines[0].points, [{ x: 284, y: 210 }, { x: 398, y: 191 }], 'line');
@@ -181,10 +175,7 @@ test('wadliwy wiersz nie przesuwa indeksu', async () => {
     traceOf('1110,x,6.0', '1115,140,6.0'),
     traceOf('1110,140,6.0', '1115,140,6.0'),
   ];
-  const { urls, lines } = await openPage([withTraceRows(2), withTraceRows(4)], async (page) => {
-    await page.reply(3);
-    return { urls: page.traceRequests.map(({ url }) => url), lines: page.window.readChart().lines };
-  }, { traceReplies });
+  const { urls, lines } = await traceUrlsAndLines([withTraceRows(2), withTraceRows(4)], { traceReplies });
   assert.deepEqual(urls, [
     '/api/workout/trace?from=0', '/api/workout/trace?from=2', '/api/workout/trace?from=2',
   ]);
@@ -387,6 +378,35 @@ test('cienka linia tempa', async () => {
   ], 'steady pace');
 });
 
+test('opis stoi na miejscach z projektu', async () => {
+  const shown = await descriptionFor(withTraceRows(2), { traceReplies: [TWO_ROWS] });
+  // The band goes from y 172 to y 210 and the average heart rate is at y 214
+  assertBox(shown.nameBox, { x: 118 }, 'name');
+  assertNear(shown.nameBox.y, 178, 'top of the name');
+  assertNear(shown.targetRanges[0].box.y, 178, 'top of the target range');
+  const [minute, halfMinute] = [shown.ticks[2], shown.ticks[1]];
+  assertBox(minute, { y: 210, height: 12 }, 'tick of a minute');
+  assertBox(halfMinute, { y: 210, height: 6 }, 'tick of half a minute');
+  assertNear(shown.labels[0].box.y, 226, 'top of 1:00');
+
+  const average = shown.averageLabels[0].box;
+  assertBox({ end: average.x + average.width }, { end: 712 }, 'average');
+  assertNear(average.y + average.height, 210, 'bottom of the average');
+  for (const { box } of [shown.next.high[0], shown.next.low[0]]) {
+    assertBox({ end: box.x + box.width }, { end: 1008 }, 'target of the next phase');
+  }
+});
+
+test('ważniejsze części wykresu leżą na wierzchu', async () => {
+  const layers = await openPage([withTraceRows(2)], async (page) => {
+    await page.reply(1);
+    return page.window.readLayers();
+  }, { traceReplies: [TWO_ROWS] });
+  assert.deepEqual(layers, [
+    'phase-band', 'ruler-tick', 'thin-line', 'average-line', 'main-line', 'now-dot', 'phase-name',
+  ]);
+});
+
 test('dotknięcie zamienia liczby', async () => {
   const { before, after } = await swapFor(withTraceRows(2));
   assert.equal(before.heartRate.text, '143');
@@ -530,7 +550,7 @@ function withWorkout(changes) {
   return { ...RUNNING_IN_STEP_4, workout: { ...RUNNING_IN_STEP_4.workout, ...changes } };
 }
 
-// The device counts as many rows as all the answers of /api/workout/trace up to this status have
+// trace_rows is how many rows the device has recorded up to this status
 function withTraceRows(trace_rows) {
   return withWorkout({ trace_rows });
 }
@@ -540,6 +560,14 @@ function chartFor(status, traceReplies = ['error']) {
     await page.reply(1);
     return page.window.readChart();
   }, { traceReplies });
+}
+
+// What the page asked for and drew up to the third status, which repeats the last of replies
+function traceUrlsAndLines(replies, options) {
+  return openPage(replies, async (page) => {
+    await page.reply(3);
+    return { urls: page.traceRequests.map(({ url }) => url), lines: page.window.readChart().lines };
+  }, options);
 }
 
 function descriptionFor(status, { steps = STEPS, traceReplies = ['error'] } = {}) {
@@ -577,7 +605,7 @@ function openPage(replies, runScenario, options = {}) {
   ];
   const installers = [
     installChartReader, installDescriptionReader, installNumberReader, installScreenReader, installSwapControls,
-    installFontLoader,
+    installFontLoader, installLayerReader,
   ];
   const beforeLoad = pageSetup(helpers, installers);
   return withTabletPage({ replies, planReplies: [PLAN], beforeLoad, ...options }, runScenario);
@@ -608,6 +636,11 @@ function assertPaceIsBig({ pace }, text) {
 // A line drawn from rows has at least a row and one more point, while the present moment alone has one
 function linesOfRows({ lines }) {
   return lines.filter(({ points }) => points.length > 1);
+}
+
+// The box of a text is higher than its letters by up to 8 px on each side
+function assertNear(actual, expected, label) {
+  assert.ok(Math.abs(actual - expected) <= 8, `${label} is at y ${actual} instead of ${expected}`);
 }
 
 // Compares the points in order, to within 1 px
@@ -641,6 +674,7 @@ function installDescriptionReader() {
       .map((band) => ({ box: boxInWorkout(band), color: getComputedStyle(band).fill }))
       .sort((one, other) => one.box.x - other.box.x),
     name: drawnTexts('.phase-name').map(({ text }) => text).join(' '),
+    nameBox: drawnTexts('.phase-name')[0]?.box,
     targetRanges: drawnTexts('.target-range'),
     next: {
       high: drawnTexts('.next-high'),
@@ -653,6 +687,16 @@ function installDescriptionReader() {
     averageLabels: drawnTexts('.average-label'),
     thinLines: drawnLines('polyline.thin-line'),
   });
+}
+
+// The kinds of the parts from the lowest one, each where its first part is drawn
+function installLayerReader() {
+  window.readLayers = () => {
+    const kinds = ['phase-band', 'ruler-tick', 'thin-line', 'average-line', 'main-line', 'now-dot', 'phase-name'];
+    const parts = [...document.querySelectorAll('.phase-chart *')];
+    const drawnKinds = parts.map(({ classList }) => kinds.find((kind) => classList.contains(kind)));
+    return [...new Set(drawnKinds.filter(Boolean))];
+  };
 }
 
 function installNumberReader() {

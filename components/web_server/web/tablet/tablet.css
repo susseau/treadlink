@@ -247,13 +247,13 @@ body {
   line-height: 0.8;
 }
 
-.heart-rate {
+.main-number {
   left: 100px;
   color: var(--live);
   text-align: right;
 }
 
-.heart-rate-missing {
+.main-number-missing {
   color: var(--muted);
 }
 

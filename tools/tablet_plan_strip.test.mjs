@@ -70,6 +70,15 @@ test('biegi są wyższe', async () => {
   expectedBoxes.forEach((expected, index) => assertBox(boxes[index], expected, `block ${index + 1}`));
 });
 
+test('minuty stoją w jednej linii pod paskiem', async () => {
+  const boxes = await openPage([RUNNING_IN_STEP_4], async (page) => {
+    await page.reply(1);
+    return page.window.readMinutesBoxes();
+  });
+  assert.equal(boxes.length, 7);
+  boxes.forEach((box, index) => assertBox(box, { y: 102 }, `minutes of block ${index + 1}`));
+});
+
 test('plan bez rodzajów ma równe bloki', async () => {
   const steps = STEPS.map((step) => ({ ...step, kind: null }));
   const boxes = await openPage([RUNNING_IN_STEP_4], async (page) => {
@@ -294,6 +303,8 @@ function installStripReaders() {
     if (!now) throw new Error('The strip has no .plan-now');
     return boxOf(now);
   };
+
+  window.readMinutesBoxes = () => [...document.querySelectorAll('.plan-minutes')].map(boxOf);
 
   window.readMinutes = () => [...document.querySelectorAll('.plan-minutes')].map(shownText).join(' ');
 }

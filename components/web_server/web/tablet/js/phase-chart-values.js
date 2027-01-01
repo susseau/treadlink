@@ -66,17 +66,20 @@ function chartScale(steps, { step, step_remaining_s }) {
   const phase = steps[step - 1];
   const phaseStartS = steps.slice(0, step - 1).reduce((sum, { duration_s }) => sum + duration_s, 0);
   const pxPerSecond = (PHASE_END_X - PHASE_START_X) / phase.duration_s;
-
-  const neighbours = steps.slice(Math.max(step - 2, 0), step + 1);
-  const highestBpm = Math.max(...neighbours.map(({ hr_high }) => hr_high));
-  const lowestBpm = Math.min(...neighbours.map(({ hr_low }) => hr_low));
-  const heartRateY = linearY(lowestBpm, highestBpm);
   return {
     phaseStartS,
     nowS: phaseStartS + phase.duration_s - step_remaining_s,
     xOf: (tS) => PHASE_START_X + (tS - phaseStartS) * pxPerSecond,
-    yOf: (bpm) => Math.min(Math.max(heartRateY(bpm), CHART_TOP_Y), CHART_BOTTOM_Y),
+    yOf: heartRateScale(steps, step),
   };
+}
+
+function heartRateScale(steps, step) {
+  const shownPhases = steps.slice(Math.max(step - 2, 0), step + 1);
+  const highestBpm = Math.max(...shownPhases.map(({ hr_high }) => hr_high));
+  const lowestBpm = Math.min(...shownPhases.map(({ hr_low }) => hr_low));
+  const heartRateY = linearY(lowestBpm, highestBpm);
+  return (bpm) => Math.min(Math.max(heartRateY(bpm), CHART_TOP_Y), CHART_BOTTOM_Y);
 }
 
 function linearY(lowest, highest) {
@@ -86,11 +89,9 @@ function linearY(lowest, highest) {
 
 // The rows that fit on the drawing up to the present moment, then the present values of the status
 function shownMeasurements(rows, status, { nowS, xOf }) {
-  // The treadmill keeps sending its last speed after a stop
-  const speedKmh = status.belt_stopped ? 0 : status.speed_kmh;
   return [
     ...rows.filter(({ tS }) => tS <= nowS && xOf(tS) >= 0),
-    { tS: nowS, hrBpm: status.hr_bpm, speedKmh },
+    { tS: nowS, hrBpm: status.hr_bpm, speedKmh: currentSpeedKmh(status) },
   ];
 }
 
