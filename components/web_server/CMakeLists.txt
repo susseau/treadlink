@@ -14,6 +14,7 @@ target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/tablet.h
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/theme.css.gz" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/tablet.css.gz" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/before-workout.css.gz" BINARY)
+target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/workout-chart.css.gz" BINARY)
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_SOURCE_DIR}/.pio/panel/tablet.js.gz" BINARY)
 
 # App manifest, icons and fonts are embedded as they are: the manifest and favicons are small,

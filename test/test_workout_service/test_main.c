@@ -1,4 +1,5 @@
-// Stopping a workout through the service: which treadmill command is left waiting afterwards.
+// Workout through the service: which treadmill command is left waiting after a stop, the distance and
+// the copy of the plan.
 // setUp resets the fakes and starts the service anew, nothing else to clean up.
 // Run: pio test -e native -f test_workout_service
 #include <setjmp.h>
@@ -213,6 +214,8 @@ static void reset_service(void)
     s_is_command_waiting = false;
     s_set_speed_result = ESP_OK;
     s_tick_task = NULL;
+    // The service sets it only on a start; on the device a restart clears it
+    s_workout_id = 0;
     TEST_ASSERT_EQUAL_INT(ESP_OK, workout_service_init());
 }
 
@@ -364,6 +367,40 @@ static void test_stop_without_control_logs_refusal(void)
     TEST_ASSERT_EQUAL_STRING("Bieżnia nie dostała komendy prędkości: ESP_ERR_INVALID_STATE", s_last_error);
 }
 
+static void test_copy_plan_before_first_start_gives_nothing(void)
+{
+    workout_plan_t plan = ONE_MINUTE_PLAN;
+
+    TEST_ASSERT_EQUAL_UINT64(0, workout_service_copy_plan(&plan));
+
+    TEST_ASSERT_EQUAL_INT(1, plan.step_count);
+    TEST_ASSERT_EQUAL_INT(60, plan.steps[0].duration_s);
+}
+
+static void assert_copy_of_ten_minute_plan(const char *moment)
+{
+    workout_plan_t plan = { 0 };
+
+    uint64_t id = workout_service_copy_plan(&plan);
+
+    TEST_ASSERT_TRUE_MESSAGE(id != 0, moment);
+    TEST_ASSERT_EQUAL_UINT64_MESSAGE(workout_service_workout_id(), id, moment);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, plan.step_count, moment);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(117, plan.steps[0].hr_low, moment);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(137, plan.steps[0].hr_high, moment);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(600, plan.steps[0].duration_s, moment);
+}
+
+static void test_copy_plan_gives_last_started_plan(void)
+{
+    TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, workout_service_start(&TEN_MINUTE_PLAN));
+    assert_copy_of_ten_minute_plan("after the start");
+
+    workout_service_stop();
+
+    assert_copy_of_ten_minute_plan("after the stop");
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -374,5 +411,7 @@ int main(void)
     RUN_TEST(test_second_stop_keeps_minimum_speed_waiting);
     RUN_TEST(test_stop_after_workout_end_keeps_waiting_command);
     RUN_TEST(test_stop_without_control_logs_refusal);
+    RUN_TEST(test_copy_plan_before_first_start_gives_nothing);
+    RUN_TEST(test_copy_plan_gives_last_started_plan);
     return UNITY_END();
 }

@@ -37,7 +37,17 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
 - **WiFi web UI** — responsive single-page interface for configuration and
   live data. The old panel stays at /; the tablet page is at /tablet.
   Before a workout it fetches today's workout from the Garmin service and starts
-  it; during the workout it shows the live numbers. Without a connected
+  it; during the workout it shows the live numbers under a strip of the whole
+  plan: one block per phase with its minutes, filled up to the present moment.
+  Behind the numbers a chart shows the target heart rate of the current phase as
+  a band and the measured heart rate as a line that ends in a dot at the present
+  moment; a thin line shows the pace. The chart also gives the name of the
+  phase, its target range, a ruler of the time left in it, the average heart
+  rate since its start, and the target range and length of the next phase.
+  Touching the big numbers swaps the heart rate and the pace, both in the
+  numbers and in the lines, until the next touch or a page refresh. The strip
+  and the chart come back after the page is refreshed.
+  Without a connected
   treadmill, "Szukaj bieżni" (find the treadmill) connects the saved one or the
   only one found; when it finds several, choose yours in the old panel. The page
   is designed for 1024 × 640 px and shrinks to fit a smaller browser window;
@@ -362,9 +372,27 @@ The web interface provides:
     rises faster, `direct` goes straight to the target speed
   - `repeat` — makes a group: its `steps` run 1–64 times in a row; a group
     cannot contain another group
+  - `kind` — optional in each step, what it is for: `warmup`, `interval`,
+    `recovery`, `rest` or `cooldown`; any other value is ignored and does not
+    reject the workout
   - limits — up to 64 steps after the groups are expanded, each step at least
-    30 s, the whole workout 60–7200 s, the body up to 4096 bytes (a longer one
+    30 s, the whole workout 60–7200 s, the body up to 6144 bytes (a longer one
     gets 413)
+
+  `GET /api/workout/plan` returns the plan of the last started workout, with its
+  groups expanded, until TreadLink restarts. The `id` is the same as in
+  `/api/status`, and `kind` is `null` in a step without a known one:
+
+  ```json
+  {
+    "id": "00000000000000aa",
+    "steps": [
+      { "hr_low": 115, "hr_high": 138, "duration_s": 420, "kind": "warmup" }
+    ]
+  }
+  ```
+
+  Before the first workout it answers 404 with `{"error":"no_workout"}`.
 
   In the panel, paste the JSON under "Trening z kroków (JSON)" in the workout
   card. A preview shows the steps and groups, the number of steps, the total
@@ -412,6 +440,12 @@ The web interface provides:
   `target` (the target speed of the new step) or `regulator`; it is empty when
   the state is not `running`. The trace stays in memory until the next workout
   starts or TreadLink restarts; it holds up to 2 hours.
+
+  `GET /api/workout/trace` gives the same file. The optional `from`, such as
+  `/api/workout/trace?from=98`, leaves out the rows before that index, counted
+  from 0; past the last row only the header comes. `from` is a whole number
+  from 0 to 65535 of at most 5 digits and the only parameter: any other query
+  gets 400 with `{"error":"invalid_from"}`.
 
 ## Heart-rate regulation
 
@@ -527,6 +561,8 @@ tools/
 ├── tablet_harness_page.mjs # The part of the harness that runs in the browser
 ├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
 ├── tablet_workout.test.mjs # Tests of the workout screen
+├── tablet_plan_strip.test.mjs # Tests of the plan strip above the workout numbers
+├── tablet_phase_chart.test.mjs # Tests of the chart of the current phase
 ├── tablet_before_workout.test.mjs # Tests of fetching and starting a workout
 ├── tablet_plan.test.mjs # Tests of the plan: phases, limits, start, wait
 ├── tablet_treadmill_search.test.mjs # Tests of finding and connecting the treadmill

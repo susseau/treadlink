@@ -1,11 +1,13 @@
-// Parser of the workout plan body; setUp clears the plan, nothing else to clean up.
+// Parser of the workout plan body and writer of the plan response; setUp clears the plan, nothing else to clean up.
 // Run: pio test -e native -f test_workout_plan_json
 #include <string.h>
 #include <unity.h>
 #include "workout_plan_json.h"
 
 #define STEP "{\"hr_low\":117,\"hr_high\":137,\"duration_s\":60}"
+#define STEP_WITH(field) "{\"hr_low\":117,\"hr_high\":137,\"duration_s\":60," field "}"
 #define VALID_BODY "{\"steps\":[" STEP "]}"
+#define PLAN_OF(step) "{\"steps\":[" step "]}"
 #define PLAN_WITH(field) "{" field ",\"steps\":[" STEP "]}"
 #define GROUP(repeat) "{\"steps\":[{\"repeat\":" repeat ",\"steps\":[" STEP "]}]}"
 #define TEN_LETTERS "aaaaaaaaaa"
@@ -188,6 +190,116 @@ static void test_long_name_is_cut_at_character_boundary(void)
     TEST_ASSERT_EQUAL_STRING(SIXTY_TWO_LETTERS, s_plan.name);
 }
 
+static void test_step_kinds_reach_plan(void)
+{
+    static const struct {
+        const char *body;
+        workout_step_kind_t kind;
+    } cases[] = {
+        { PLAN_OF(STEP_WITH("\"kind\":\"warmup\"")), WORKOUT_STEP_WARMUP },
+        { PLAN_OF(STEP_WITH("\"kind\":\"interval\"")), WORKOUT_STEP_INTERVAL },
+        { PLAN_OF(STEP_WITH("\"kind\":\"recovery\"")), WORKOUT_STEP_RECOVERY },
+        { PLAN_OF(STEP_WITH("\"kind\":\"rest\"")), WORKOUT_STEP_REST },
+        { PLAN_OF(STEP_WITH("\"kind\":\"cooldown\"")), WORKOUT_STEP_COOLDOWN },
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        TEST_ASSERT_TRUE_MESSAGE(parse(cases[i].body), cases[i].body);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(cases[i].kind, s_plan.steps[0].kind, cases[i].body);
+    }
+}
+
+static void test_unknown_step_kind_is_none(void)
+{
+    static const char *const bodies[] = {
+        PLAN_OF(STEP),
+        PLAN_OF(STEP_WITH("\"kind\":\"sprint\"")),
+        PLAN_OF(STEP_WITH("\"kind\":5")),
+    };
+    for (size_t i = 0; i < sizeof(bodies) / sizeof(bodies[0]); i++) {
+        TEST_ASSERT_TRUE_MESSAGE(parse(bodies[i]), bodies[i]);
+        TEST_ASSERT_EQUAL_INT(1, s_plan.step_count);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(WORKOUT_STEP_NONE, s_plan.steps[0].kind, bodies[i]);
+    }
+}
+
+static void test_step_kind_is_kept_in_each_repetition(void)
+{
+    TEST_ASSERT_TRUE(parse("{\"steps\":[{\"repeat\":2,\"steps\":["
+                           STEP_WITH("\"kind\":\"interval\"") "]}]}"));
+
+    TEST_ASSERT_EQUAL_INT(2, s_plan.step_count);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_STEP_INTERVAL, s_plan.steps[0].kind);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_STEP_INTERVAL, s_plan.steps[1].kind);
+}
+
+static const workout_plan_t TWO_STEP_PLAN = {
+    .steps = {
+        { .hr_low = 115, .hr_high = 138, .duration_s = 420 },
+        { .hr_low = 138, .hr_high = 148, .duration_s = 480 },
+    },
+    .step_count = 2,
+};
+static const char TWO_STEP_TEXT[] =
+    "{\"id\":\"00000000000000aa\",\"steps\":["
+    "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":null},"
+    "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":null}]}";
+
+static void test_plan_is_written_with_its_id(void)
+{
+    char text[sizeof(TWO_STEP_TEXT)];
+
+    size_t length = workout_plan_json_write(&TWO_STEP_PLAN, 0xaa, text, sizeof(text));
+
+    TEST_ASSERT_EQUAL_size_t(strlen(TWO_STEP_TEXT), length);
+    TEST_ASSERT_EQUAL_STRING(TWO_STEP_TEXT, text);
+}
+
+static void test_plan_without_room_for_nul_is_not_written(void)
+{
+    char text[sizeof(TWO_STEP_TEXT) - 1];
+
+    TEST_ASSERT_EQUAL_size_t(0, workout_plan_json_write(&TWO_STEP_PLAN, 0xaa, text, sizeof(text)));
+}
+
+static void test_step_kinds_are_written(void)
+{
+    static const workout_plan_t plan = {
+        .steps = {
+            { .hr_low = 138, .hr_high = 148, .duration_s = 480, .kind = WORKOUT_STEP_INTERVAL },
+            { .hr_low = 115, .hr_high = 138, .duration_s = 180, .kind = WORKOUT_STEP_NONE },
+            { .hr_low = 115, .hr_high = 138, .duration_s = 600, .kind = 255 },
+        },
+        .step_count = 3,
+    };
+    char text[512];
+
+    TEST_ASSERT_GREATER_THAN(0, workout_plan_json_write(&plan, 0xaa, text, sizeof(text)));
+
+    TEST_ASSERT_EQUAL_STRING("{\"id\":\"00000000000000aa\",\"steps\":["
+                             "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":\"interval\"},"
+                             "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":180,\"kind\":null},"
+                             "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":600,\"kind\":null}]}",
+                             text);
+}
+
+// 6145 B is the buffer of the web server: a body of 6144 B and the NUL
+static void test_64_steps_with_kinds_fit_in_response(void)
+{
+    static char text[6145];
+    s_plan.step_count = 64;
+    for (int i = 0; i < 64; i++) {
+        s_plan.steps[i] = (workout_step_t){
+            .hr_low = 138, .hr_high = 148, .duration_s = 1800, .kind = WORKOUT_STEP_RECOVERY,
+        };
+    }
+
+    size_t length = workout_plan_json_write(&s_plan, 0xaa, text, sizeof(text));
+
+    // 64 steps of 64 B, 63 commas, 34 B before the steps and 2 B after them
+    TEST_ASSERT_EQUAL_size_t(4195, length);
+    TEST_ASSERT_EQUAL_size_t(4195, strlen(text));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -204,5 +316,12 @@ int main(void)
     RUN_TEST(test_missing_name_is_empty);
     RUN_TEST(test_name_of_other_type_is_empty);
     RUN_TEST(test_long_name_is_cut_at_character_boundary);
+    RUN_TEST(test_step_kinds_reach_plan);
+    RUN_TEST(test_unknown_step_kind_is_none);
+    RUN_TEST(test_step_kind_is_kept_in_each_repetition);
+    RUN_TEST(test_plan_is_written_with_its_id);
+    RUN_TEST(test_plan_without_room_for_nul_is_not_written);
+    RUN_TEST(test_step_kinds_are_written);
+    RUN_TEST(test_64_steps_with_kinds_fit_in_response);
     return UNITY_END();
 }

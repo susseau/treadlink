@@ -1,8 +1,20 @@
 #include "workout_plan.h"
+#include <stddef.h>
+#include <string.h>
 
 #define MIN_STEP_DURATION_S 30
 #define MIN_DURATION_S 60
 #define MAX_DURATION_S 7200
+#define STEP_KIND_COUNT (sizeof(STEP_KIND_NAMES) / sizeof(STEP_KIND_NAMES[0]))
+
+static const char *const STEP_KIND_NAMES[] = {
+    [WORKOUT_STEP_NONE] = NULL,
+    [WORKOUT_STEP_WARMUP] = "warmup",
+    [WORKOUT_STEP_INTERVAL] = "interval",
+    [WORKOUT_STEP_RECOVERY] = "recovery",
+    [WORKOUT_STEP_REST] = "rest",
+    [WORKOUT_STEP_COOLDOWN] = "cooldown",
+};
 
 static bool is_step_valid(const workout_step_t *step, int hr_max_bpm);
 static uint32_t first_steps_duration_s(const workout_plan_t *plan, uint8_t count);
@@ -42,4 +54,17 @@ static uint32_t first_steps_duration_s(const workout_plan_t *plan, uint8_t count
         duration_s += (uint32_t)plan->steps[i].duration_s;
     }
     return duration_s;
+}
+
+const char *workout_step_kind_name(workout_step_kind_t kind)
+{
+    return (size_t)kind < STEP_KIND_COUNT ? STEP_KIND_NAMES[kind] : NULL;
+}
+
+workout_step_kind_t workout_step_kind_from_name(const char *name)
+{
+    for (size_t kind = WORKOUT_STEP_NONE + 1; kind < STEP_KIND_COUNT; kind++) {
+        if (strcmp(name, STEP_KIND_NAMES[kind]) == 0) return (workout_step_kind_t)kind;
+    }
+    return WORKOUT_STEP_NONE;
 }

@@ -1,0 +1,210 @@
+/* Placed against .workout, which begins under the 56 px header */
+.plan-strip {
+  position: absolute;
+  top: 10px;
+  left: 32px;
+  display: flex;
+  align-items: flex-end;
+  /* The same as PHASE_GAP_PX in js/plan-phases.js */
+  gap: 4px;
+  /* Of a run, so the lower edge of the blocks stays in place in a plan without runs */
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The mark of the present moment and the minutes are placed against it */
+.plan-block {
+  position: relative;
+  flex: none;
+  height: 14px;
+}
+
+.plan-block-run {
+  height: 30px;
+}
+
+.plan-block-past {
+  background: var(--muted);
+}
+
+.plan-block-current {
+  background: var(--targetInk);
+}
+
+.plan-block-future {
+  background: var(--target);
+}
+
+.plan-block-fill {
+  height: 100%;
+  background: var(--live);
+}
+
+.plan-now {
+  position: absolute;
+  bottom: -4px;
+  width: 4px;
+  height: 40px;
+  /* Its middle is at the end of the fill */
+  margin-left: -2px;
+  background: var(--ink);
+}
+
+.plan-minutes {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1;
+  transform: translateX(-50%);
+}
+
+.plan-block-current .plan-minutes {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Covers the whole .workout and comes first in it, so the numbers are drawn over it */
+.phase-chart {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.phase-band {
+  fill: var(--targetSoft);
+}
+
+.phase-band-active {
+  fill: var(--target);
+}
+
+/* Its parts stand also over and under the band */
+.beside-band {
+  overflow: visible;
+}
+
+.ruler-tick {
+  width: 2px;
+  height: 6px;
+  fill: var(--muted);
+  /* Its middle is at the time it marks */
+  transform: translateX(-1px);
+}
+
+.ruler-tick-long {
+  height: 12px;
+}
+
+.thin-line {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.average-line {
+  stroke: var(--live);
+  stroke-width: 2px;
+}
+
+.main-line {
+  fill: none;
+  stroke: var(--live);
+  stroke-width: 5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.now-dot {
+  fill: var(--live);
+  stroke: var(--bg);
+  stroke-width: 4px;
+}
+
+/* A text of the chart is placed by its baseline, which is 0.9em under the top of a line as high as the font
+   and 0.1em over its bottom. The distances in px are from that line. */
+.phase-name {
+  fill: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  transform: translateY(calc(6px + 0.9em));
+}
+
+.target-range,
+.ruler-label,
+.average-label,
+.next-high,
+.next-low,
+.next-duration {
+  font-family: "Barlow Condensed", sans-serif;
+  font-weight: 600;
+}
+
+.target-range {
+  fill: var(--targetInk);
+  font-size: 24px;
+  text-anchor: end;
+  transform: translateY(calc(6px + 0.9em));
+}
+
+.ruler-label {
+  fill: var(--muted);
+  font-size: 18px;
+  font-weight: 500;
+  text-anchor: middle;
+  transform: translateY(calc(16px + 0.9em));
+}
+
+.average-label {
+  fill: var(--live);
+  font-size: 24px;
+  text-anchor: end;
+  transform: translateY(calc(-4px - 0.1em));
+}
+
+.next-high,
+.next-low {
+  fill: var(--targetInk);
+  font-size: 26px;
+  text-anchor: end;
+}
+
+.next-high {
+  transform: translateY(calc(-4px - 0.1em));
+}
+
+.next-low {
+  transform: translateY(calc(4px + 0.9em));
+}
+
+.next-duration {
+  fill: var(--ink);
+  font-size: 32px;
+  text-anchor: middle;
+  /* Half the height of a digit, so that the digits are in the middle of the band */
+  transform: translateY(0.35em);
+}
+
+/* Covers both .big-number and shows only its icon. The icon is at the left edge, because a long pace
+   reaches far to the left. */
+.swap-button {
+  position: absolute;
+  top: 328px;
+  left: 100px;
+  display: flex;
+  align-items: flex-start;
+  width: 824px;
+  height: 128px;
+  padding: 10px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}

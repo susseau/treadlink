@@ -25,6 +25,7 @@ EMBED("tablet_html_gz", "tablet.html.gz");
 EMBED("theme_css_gz", "theme.css.gz");
 EMBED("tablet_css_gz", "tablet.css.gz");
 EMBED("before_workout_css_gz", "before-workout.css.gz");
+EMBED("workout_chart_css_gz", "workout-chart.css.gz");
 EMBED("tablet_js_gz", "tablet.js.gz");
 EMBED("manifest_webmanifest", "manifest.webmanifest");
 EMBED("icon_192_png", "icon-192.png");
@@ -61,12 +62,13 @@ static void test_tablet_page_files(void)
     assert_fresh_gzip_file("/theme.css", "theme.css.gz", "text/css");
     assert_fresh_gzip_file("/tablet.css", "tablet.css.gz", "text/css");
     assert_fresh_gzip_file("/before-workout.css", "before-workout.css.gz", "text/css");
+    assert_fresh_gzip_file("/workout-chart.css", "workout-chart.css.gz", "text/css");
     assert_fresh_gzip_file("/tablet.js", "tablet.js.gz", "text/javascript");
 }
 
 static void test_each_embedded_file_has_one_route(void)
 {
-    TEST_ASSERT_EQUAL_size_t(18, http_fakes_route_count());
+    TEST_ASSERT_EQUAL_size_t(19, http_fakes_route_count());
 }
 
 static void test_panel_files_stay_at_their_addresses(void)

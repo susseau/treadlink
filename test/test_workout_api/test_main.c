@@ -1,4 +1,4 @@
-// HTTP API of the workout: start, status and trace download; setUp resets the fakes, nothing else to clean up.
+// HTTP API of the workout: start, status, plan and trace download; setUp resets the fakes, nothing else to clean up.
 // Run: pio test -e native -f test_workout_api
 #include <stdio.h>
 #include <string.h>
@@ -12,6 +12,8 @@
 
 #define STEP(hr_low, hr_high, duration_s) \
     "{\"hr_low\":" #hr_low ",\"hr_high\":" #hr_high ",\"duration_s\":" #duration_s "}"
+#define KIND_STEP(hr_low, hr_high, duration_s, kind) \
+    "{\"hr_low\":" #hr_low ",\"hr_high\":" #hr_high ",\"duration_s\":" #duration_s ",\"kind\":\"" kind "\"}"
 #define PLAN(steps) "{\"steps\":[" steps "]}"
 
 // The example of README.md
@@ -23,6 +25,7 @@
 #define WORKOUT_ACTIVE "{\"error\":\"workout_active\"}"
 #define TRACE_HEADER \
     "t_s,state,hr_bpm,hr_avg_bpm,speed_kmh,target_kmh,hr_low,hr_high,dv_p_kmh,dv_i_kmh,step,phase\n"
+#define TRACE_URI "/api/workout/trace"
 
 // --- Chunked download fake ---
 
@@ -32,6 +35,14 @@ static size_t s_download_length;
 static bool s_download_ended;
 static size_t s_sendstr_calls;
 static size_t s_failing_sendstr_call;  // 1-based, 0 = none fails
+
+static void clear_download(void)
+{
+    s_download[0] = '\0';
+    s_download_length = 0;
+    s_download_ended = false;
+    s_sendstr_calls = 0;
+}
 
 static void receive_chunk(const char *text, size_t length)
 {
@@ -91,6 +102,12 @@ uint64_t workout_service_workout_id(void)
     return s_workout_id;
 }
 
+uint64_t workout_service_copy_plan(workout_plan_t *plan)
+{
+    if (s_workout_id != 0) *plan = harness.workout.plan;
+    return s_workout_id;
+}
+
 uint16_t workout_service_trace_rows(void)
 {
     return workout_trace_count(&s_trace);
@@ -116,10 +133,7 @@ void setUp(void)
     s_workout_id = 0;
     workout_trace_clear(&s_trace);
     s_trace_read_gives_nothing = false;
-    s_download[0] = '\0';
-    s_download_length = 0;
-    s_download_ended = false;
-    s_sendstr_calls = 0;
+    clear_download();
     s_failing_sendstr_call = 0;
     workout_api_register(NULL);
 }
@@ -143,7 +157,7 @@ static void post_start(const char *text)
 
 static void post_padded_example(size_t length)
 {
-    static char body[4097 + 1];
+    static char body[6145 + 1];
     memset(body, ' ', length);
     memcpy(body, EXAMPLE_BODY, strlen(EXAMPLE_BODY));
     body[length] = '\0';
@@ -168,10 +182,26 @@ static void assert_rejected_in_idle(void)
     TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, harness_status().state);
 }
 
+static esp_err_t get_trace_at(const char *uri)
+{
+    clear_download();
+    http_fakes_request_t request = { .uri = uri, .method = HTTP_GET };
+    return http_fakes_call(&request);
+}
+
 static esp_err_t get_trace(void)
 {
-    http_fakes_request_t request = { .uri = "/api/workout/trace", .method = HTTP_GET };
-    return http_fakes_call(&request);
+    return get_trace_at(TRACE_URI);
+}
+
+static void assert_trace_downloaded(const char *uri, const char *expected)
+{
+    esp_err_t result = get_trace_at(uri);
+
+    TEST_ASSERT_EQUAL_INT_MESSAGE(ESP_OK, result, uri);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("200 OK", http_fakes_status(), uri);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(expected, s_download, uri);
+    TEST_ASSERT_TRUE_MESSAGE(s_download_ended, uri);
 }
 
 static void record_trace_rows(uint16_t row_count)
@@ -202,14 +232,14 @@ static void test_body_in_parts_is_joined(void)
     assert_armed();
 }
 
-static void test_body_of_4096_bytes_is_accepted(void)
+static void test_body_of_6144_bytes_is_accepted(void)
 {
-    post_padded_example(4096);
+    post_padded_example(6144);
     assert_armed();
 
     harness_reset();
-    post_padded_example(4097);
-    assert_response("413 Content Too Large", "{\"error\":\"body_too_large\"}", "4097 bytes");
+    post_padded_example(6145);
+    assert_response("413 Content Too Large", "{\"error\":\"body_too_large\"}", "6145 bytes");
     TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, harness_status().state);
     TEST_ASSERT_EQUAL_size_t(0, http_fakes_read_calls());
 }
@@ -292,6 +322,50 @@ static void test_status_holds_workout_id(void)
     cJSON_Delete(status);
 }
 
+static void test_plan_without_workout_is_not_found(void)
+{
+    http_fakes_get("/api/workout/plan");
+
+    http_fakes_assert_response("404 Not Found", "{\"error\":\"no_workout\"}");
+}
+
+static void test_plan_of_started_workout_is_sent(void)
+{
+    post_start(PLAN(STEP(115, 138, 420) "," STEP(138, 148, 480)));
+    assert_armed();
+    s_workout_id = 0xaa;
+
+    http_fakes_get("/api/workout/plan");
+
+    http_fakes_assert_response("200 OK",
+                               "{\"id\":\"00000000000000aa\",\"steps\":["
+                               "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":null},"
+                               "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":null}]}");
+}
+
+static void test_plan_of_started_workout_keeps_step_kinds(void)
+{
+    post_start(PLAN(KIND_STEP(115, 138, 420, "warmup") ","
+                    "{\"repeat\":2,\"steps\":[" KIND_STEP(138, 148, 480, "interval") ","
+                    KIND_STEP(107, 122, 60, "rest") "]},"
+                    KIND_STEP(115, 138, 180, "recovery") "," KIND_STEP(115, 138, 600, "cooldown")));
+    assert_armed();
+    s_workout_id = 0xaa;
+
+    http_fakes_get("/api/workout/plan");
+
+    http_fakes_assert_response(
+        "200 OK",
+        "{\"id\":\"00000000000000aa\",\"steps\":["
+        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":\"warmup\"},"
+        "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":\"interval\"},"
+        "{\"hr_low\":107,\"hr_high\":122,\"duration_s\":60,\"kind\":\"rest\"},"
+        "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":\"interval\"},"
+        "{\"hr_low\":107,\"hr_high\":122,\"duration_s\":60,\"kind\":\"rest\"},"
+        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":180,\"kind\":\"recovery\"},"
+        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":600,\"kind\":\"cooldown\"}]}");
+}
+
 static void test_trace_download_holds_every_row(void)
 {
     static char expected[sizeof(s_download)];
@@ -302,11 +376,53 @@ static void test_trace_download_holds_every_row(void)
     }
     record_trace_rows(100);
 
-    esp_err_t result = get_trace();
+    assert_trace_downloaded(TRACE_URI, expected);
+    assert_trace_downloaded(TRACE_URI "?from=0", expected);
+}
 
-    TEST_ASSERT_EQUAL_INT(ESP_OK, result);
-    TEST_ASSERT_EQUAL_STRING(expected, s_download);
-    TEST_ASSERT_TRUE(s_download_ended);
+static void test_trace_from_row_holds_that_row_and_later(void)
+{
+    record_trace_rows(100);
+
+    assert_trace_downloaded(TRACE_URI "?from=98",
+                            TRACE_HEADER
+                            "495,running,124,,0.00,,115,138,,,1,\n"
+                            "500,running,124,,0.00,,115,138,,,1,\n");
+}
+
+static void test_trace_from_past_last_row_holds_header_only(void)
+{
+    record_trace_rows(100);
+
+    assert_trace_downloaded(TRACE_URI "?from=100", TRACE_HEADER);
+    assert_trace_downloaded(TRACE_URI "?from=65535", TRACE_HEADER);
+}
+
+static void test_invalid_trace_query_is_refused(void)
+{
+    static const char *const uris[] = {
+        TRACE_URI "?from=abc",
+        TRACE_URI "?from=-1",
+        TRACE_URI "?from=65536",
+        TRACE_URI "?from=",
+        TRACE_URI "?from",
+        TRACE_URI "?from=1.5",
+        TRACE_URI "?from=1xyz",
+        TRACE_URI "?from=000001",
+        TRACE_URI "?from=2&from=5",
+        TRACE_URI "?from&from=5",
+        TRACE_URI "?from=2&x=1",
+        TRACE_URI "?x=1",
+    };
+    record_trace_rows(100);
+
+    for (size_t i = 0; i < COUNT(uris); i++) {
+        get_trace_at(uris[i]);
+
+        assert_response("400 Bad Request", "{\"error\":\"invalid_from\"}", uris[i]);
+        TEST_ASSERT_EQUAL_size_t_MESSAGE(0, s_sendstr_calls, uris[i]);
+        TEST_ASSERT_FALSE_MESSAGE(s_download_ended, uris[i]);
+    }
 }
 
 static void test_empty_trace_download_holds_header_only(void)
@@ -346,14 +462,20 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_valid_body_arms_workout);
     RUN_TEST(test_body_in_parts_is_joined);
-    RUN_TEST(test_body_of_4096_bytes_is_accepted);
+    RUN_TEST(test_body_of_6144_bytes_is_accepted);
     RUN_TEST(test_empty_body_is_invalid_workout);
     RUN_TEST(test_cut_body_starts_nothing);
     RUN_TEST(test_repeated_timeouts_reject_body);
     RUN_TEST(test_invalid_ranges_are_refused_when_idle);
     RUN_TEST(test_error_order);
     RUN_TEST(test_status_holds_workout_id);
+    RUN_TEST(test_plan_without_workout_is_not_found);
+    RUN_TEST(test_plan_of_started_workout_is_sent);
+    RUN_TEST(test_plan_of_started_workout_keeps_step_kinds);
     RUN_TEST(test_trace_download_holds_every_row);
+    RUN_TEST(test_trace_from_row_holds_that_row_and_later);
+    RUN_TEST(test_trace_from_past_last_row_holds_header_only);
+    RUN_TEST(test_invalid_trace_query_is_refused);
     RUN_TEST(test_empty_trace_download_holds_header_only);
     RUN_TEST(test_trace_read_without_rows_aborts_download);
     RUN_TEST(test_failed_chunk_send_aborts_download);

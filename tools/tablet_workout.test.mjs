@@ -636,7 +636,7 @@ function installEndButtonControls() {
 
   // null when the page does not show the button
   window.readEndButtonLabel = () => {
-    const button = document.querySelector('main button');
+    const button = document.querySelector('main .end-button');
     return button && isVisible(button) ? shownText(button) : null;
   };
 
@@ -658,9 +658,9 @@ function installLayoutReader() {
   };
 }
 
-// Its text changes, so it is found as the only button of the workout screen
+// Its text changes and the workout screen has two buttons, so it is found by class
 function findEndButton() {
-  const button = document.querySelector('main button');
+  const button = document.querySelector('main .end-button');
   if (!button || !isVisible(button)) throw new Error('The workout screen has no end button');
   return button;
 }

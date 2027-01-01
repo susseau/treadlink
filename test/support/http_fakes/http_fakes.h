@@ -10,7 +10,7 @@
 #define COUNT(items) (sizeof(items) / sizeof((items)[0]))
 
 typedef struct {
-    const char *uri;
+    const char *uri;        // with the query, if any
     httpd_method_t method;
     const char *body;       // NULL = no body
     size_t content_len;
@@ -20,7 +20,8 @@ typedef struct {
 
 // Forgets routes, failing routes, response, read and restart counts and the last log entry
 void http_fakes_reset(void);
-// Sends a request to its registered route and returns the handler result; an unknown route fails the test.
+// Sends a request to the route registered for its uri up to "?" and returns the handler result; an
+// unknown route fails the test.
 // Past the last of reads the client has closed the connection.
 esp_err_t http_fakes_call(const http_fakes_request_t *request);
 // POST of the whole body, given in reads as long as the handler asks for

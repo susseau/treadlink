@@ -29,7 +29,7 @@ export function substituteFetch(replies) {
 
 export function createEndpoints({ replies, ...otherReplies }) {
   const { stopReplies, configReplies, todayReplies, startReplies } = otherReplies;
-  const { scanReplies, scanResultsReplies, connectReplies } = otherReplies;
+  const { scanReplies, scanResultsReplies, connectReplies, planReplies, traceReplies } = otherReplies;
   return {
     status: { replies, requests: [] },
     config: { replies: configReplies, requests: [] },
@@ -39,6 +39,8 @@ export function createEndpoints({ replies, ...otherReplies }) {
     scan: { replies: scanReplies, requests: [] },
     scanResults: { replies: scanResultsReplies, requests: [] },
     connect: { replies: connectReplies, requests: [] },
+    plan: { replies: planReplies, requests: [] },
+    trace: { replies: traceReplies, requests: [] },
   };
 }
 
@@ -58,6 +60,8 @@ export function publishRequests(endpoints) {
   window.harness.scanRequests = endpoints.scan.requests;
   window.harness.scanResultsRequests = endpoints.scanResults.requests;
   window.harness.connectRequests = endpoints.connect.requests;
+  window.harness.planRequests = endpoints.plan.requests;
+  window.harness.traceRequests = endpoints.trace.requests;
 }
 
 export function findEndpoint(endpoints, method, url) {
@@ -71,6 +75,8 @@ export function findEndpoint(endpoints, method, url) {
       'POST /api/scan': endpoints.scan,
       'GET /api/scan/results': endpoints.scanResults,
       'POST /api/connect': endpoints.connect,
+      'GET /api/workout/plan': endpoints.plan,
+      'GET /api/workout/trace': endpoints.trace,
     };
     return deviceEndpoints[`${method} ${pathname}`];
   }
@@ -78,14 +84,14 @@ export function findEndpoint(endpoints, method, url) {
   return isTodayWorkout ? endpoints.today : undefined;
 }
 
-export function delayedAnswer(reply, signal, recordEnd) {
-  const REPLY_DELAY_MS = 20;
+export function delayedAnswer(listedReply, signal, recordEnd) {
+  const { reply, delayMs } = listedReply?.late ?? { reply: listedReply, delayMs: 20 };
   return new Promise((resolve, reject) => {
     const answer = setTimeout(() => {
       if (reply === 'hang') return;
       recordEnd();
       settleWith(reply, resolve, reject);
-    }, REPLY_DELAY_MS);
+    }, delayMs);
     signal?.addEventListener('abort', () => {
       clearTimeout(answer);
       recordEnd();
@@ -98,6 +104,7 @@ export function settleWith(reply, resolve, reject) {
   if (reply === 'offline') reject(new TypeError('Failed to fetch'));
   else if (reply === 'error') resolve(new Response('', { status: 500 }));
   else if (reply === 'not-json') resolve(new Response('<html>'));
+  else if (reply?.text !== undefined) resolve(new Response(reply.text));
   else if (reply?.refusal) resolve(Response.json(reply.refusal.body, { status: reply.refusal.status }));
   else resolve(Response.json(reply));
 }
@@ -193,6 +200,8 @@ export function scenarioInterface(frame) {
     get scanRequests() { return frame.contentWindow.harness.scanRequests; },
     get scanResultsRequests() { return frame.contentWindow.harness.scanResultsRequests; },
     get connectRequests() { return frame.contentWindow.harness.connectRequests; },
+    get planRequests() { return frame.contentWindow.harness.planRequests; },
+    get traceRequests() { return frame.contentWindow.harness.traceRequests; },
     get errors() { return frame.contentWindow.harness.errors; },
     setClock: (time, dayOffset) => frame.contentWindow.harness.setClock(time, dayOffset),
     setHidden: (hidden) => frame.contentWindow.harness.setHidden(hidden),

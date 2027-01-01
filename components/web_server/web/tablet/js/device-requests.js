@@ -1,11 +1,23 @@
 const DEVICE_TIMEOUT_MS = 3000;
 
 // Returns null when the request fails
-async function readFromDevice(path) {
+function readFromDevice(path) {
+  return readAnswerFromDevice(path, (response) => response.json());
+}
+
+// The same for an answer that is not JSON
+function readTextFromDevice(path) {
+  return readAnswerFromDevice(path, (response) => response.text());
+}
+
+async function readAnswerFromDevice(path, readBody) {
   try {
     return await withTimeout(DEVICE_TIMEOUT_MS, async (signal) => {
       const response = await fetch(path, { signal });
-      return response.ok ? await response.json() : null;
+      if (response.ok) return await readBody(response);
+
+      console.warn(`Reading ${path} failed with status ${response.status}`);
+      return null;
     });
   } catch (error) {
     console.warn(`Reading ${path} failed`, error);

@@ -1,6 +1,7 @@
-// Tests fetching today's Garmin workout into the steps preview without the kind of a step, its
-// refusal messages and the service address saved on the device in the panel from components/web_server/web: index.html with the js/
-// scripts from app.js.list. Nothing to clean up: the panel runs on a fake DOM.
+// Tests fetching today's Garmin workout into the steps preview together with the kinds of its steps, its
+// refusal messages and the service address saved on the device in the panel from
+// components/web_server/web: index.html with the js/ scripts from app.js.list. Nothing to clean up: the
+// panel runs on a fake DOM.
 // Run: node --test tools/panel_garmin.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -192,7 +193,7 @@ test('pobrany trening jest w podglądzie i nie startuje', async () => {
   assert.equal(requests.filter(({ url }) => url === '/api/workout/start').length, 0);
 });
 
-test('rodzaj kroku nie trafia do tekstu treningu', async () => {
+test('rodzaj kroku trafia do tekstu treningu', async () => {
   const workout = {
     name: 'Tempo',
     date: '2026-12-26',
@@ -212,20 +213,9 @@ test('rodzaj kroku nie trafia do tekstu treningu', async () => {
 
   await panel.context.fetchGarminWorkout();
 
-  assert.deepEqual(JSON.parse(panel.getElementById('wk-steps-json').value), {
-    name: 'Tempo',
-    date: '2026-12-26',
-    steps: [
-      { hr_low: 115, hr_high: 138, duration_s: 600 },
-      {
-        repeat: 3,
-        steps: [
-          { hr_low: 138, hr_high: 148, duration_s: 480 },
-          { hr_low: 107, hr_high: 122, duration_s: 180 },
-        ],
-      },
-    ],
-  });
+  const text = panel.getElementById('wk-steps-json').value;
+  assert.deepEqual(JSON.parse(text), workout);
+  assert.doesNotMatch(text, /\n|[{,:[] /, 'the text has indentation');
 });
 
 test('podgląd pokazuje nazwę i datę, które są', () => {
