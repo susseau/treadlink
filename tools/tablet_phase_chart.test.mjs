@@ -434,6 +434,8 @@ test('każde tempo omija ikonę', async () => {
 test('drugie dotknięcie wraca', async () => {
   const { before, afterFirst, afterSecond } = await openPage([withTraceRows(2)], async (page) => {
     await page.reply(1);
+    // A font that comes between the readings would change the width of a text
+    await Promise.all([...page.window.document.fonts].map((font) => font.load()));
     const atStart = page.window.readScreen();
     page.window.tapSwapButton();
     await page.wait(100);
