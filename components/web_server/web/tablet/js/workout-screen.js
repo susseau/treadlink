@@ -16,14 +16,7 @@ class WorkoutScreen extends preact.Component {
       <main class="workout">
         <${PhaseChart} steps=${record.steps} rows=${record.rows} status=${status} isPaceMain=${isPaceMain} />
         <${PlanStrip} steps=${record.steps} workout=${status.workout} />
-        <div class="workout-strip">
-          <${StripNumber} label="Od startu" Icon=${TimerIcon} value=${`${values.sinceStart} / ${values.planDuration}`} />
-          <${StripNumber} label="Do końca treningu" Icon=${FlagIcon} value=${values.remaining} />
-          <${StripNumber} label="Dystans" Icon=${RouteIcon} value=${values.distanceKm} unit="km">
-            <${KilometerMarker} full=${values.fullKilometers} progress=${values.kilometerProgress} />
-          <//>
-          <${StripNumber} ...${stripMeasure} />
-        </div>
+        <${WorkoutStrip} values=${values} lastMeasure=${stripMeasure} />
         <${MainNumber} label=${mainMeasure.label} value=${mainMeasure.value} />
         <${StepRemaining} value=${values.stepRemaining} />
         <${CornerNumber} side="left" label="Nachylenie" Icon=${TrendingUpIcon} value=${values.incline} unit="%" />
@@ -36,6 +29,19 @@ class WorkoutScreen extends preact.Component {
   swapMeasures() {
     this.setState(({ isPaceMain }) => ({ isPaceMain: !isPaceMain }));
   }
+}
+
+// lastMeasure is the pace, or the heart rate after the swap
+function WorkoutStrip({ values, lastMeasure }) {
+  return html`
+    <div class="workout-strip">
+      <${StripNumber} label="Od startu" Icon=${TimerIcon} value=${`${values.sinceStart} / ${values.planDuration}`} />
+      <${StripNumber} label="Do końca treningu" Icon=${FlagIcon} value=${values.remaining} />
+      <${StripNumber} label="Dystans" Icon=${RouteIcon} value=${values.distanceKm} unit="km">
+        <${KilometerMarker} full=${values.fullKilometers} progress=${values.kilometerProgress} />
+      <//>
+      <${StripNumber} ...${lastMeasure} />
+    </div>`;
 }
 
 function StripNumber({ label, Icon, value, unit, children }) {
