@@ -25,6 +25,7 @@
 #define WORKOUT_ACTIVE "{\"error\":\"workout_active\"}"
 #define TRACE_HEADER \
     "t_s,state,hr_bpm,hr_avg_bpm,speed_kmh,target_kmh,hr_low,hr_high,dv_p_kmh,dv_i_kmh,step,phase\n"
+#define TRACE_URI "/api/workout/trace"
 
 // --- Chunked download fake ---
 
@@ -34,6 +35,14 @@ static size_t s_download_length;
 static bool s_download_ended;
 static size_t s_sendstr_calls;
 static size_t s_failing_sendstr_call;  // 1-based, 0 = none fails
+
+static void clear_download(void)
+{
+    s_download[0] = '\0';
+    s_download_length = 0;
+    s_download_ended = false;
+    s_sendstr_calls = 0;
+}
 
 static void receive_chunk(const char *text, size_t length)
 {
@@ -124,10 +133,7 @@ void setUp(void)
     s_workout_id = 0;
     workout_trace_clear(&s_trace);
     s_trace_read_gives_nothing = false;
-    s_download[0] = '\0';
-    s_download_length = 0;
-    s_download_ended = false;
-    s_sendstr_calls = 0;
+    clear_download();
     s_failing_sendstr_call = 0;
     workout_api_register(NULL);
 }
@@ -176,10 +182,26 @@ static void assert_rejected_in_idle(void)
     TEST_ASSERT_EQUAL_INT(WORKOUT_IDLE, harness_status().state);
 }
 
+static esp_err_t get_trace_at(const char *uri)
+{
+    clear_download();
+    http_fakes_request_t request = { .uri = uri, .method = HTTP_GET };
+    return http_fakes_call(&request);
+}
+
 static esp_err_t get_trace(void)
 {
-    http_fakes_request_t request = { .uri = "/api/workout/trace", .method = HTTP_GET };
-    return http_fakes_call(&request);
+    return get_trace_at(TRACE_URI);
+}
+
+static void assert_trace_downloaded(const char *uri, const char *expected)
+{
+    esp_err_t result = get_trace_at(uri);
+
+    TEST_ASSERT_EQUAL_INT_MESSAGE(ESP_OK, result, uri);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("200 OK", http_fakes_status(), uri);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(expected, s_download, uri);
+    TEST_ASSERT_TRUE_MESSAGE(s_download_ended, uri);
 }
 
 static void record_trace_rows(uint16_t row_count)
@@ -354,11 +376,53 @@ static void test_trace_download_holds_every_row(void)
     }
     record_trace_rows(100);
 
-    esp_err_t result = get_trace();
+    assert_trace_downloaded(TRACE_URI, expected);
+    assert_trace_downloaded(TRACE_URI "?from=0", expected);
+}
 
-    TEST_ASSERT_EQUAL_INT(ESP_OK, result);
-    TEST_ASSERT_EQUAL_STRING(expected, s_download);
-    TEST_ASSERT_TRUE(s_download_ended);
+static void test_trace_from_row_holds_that_row_and_later(void)
+{
+    record_trace_rows(100);
+
+    assert_trace_downloaded(TRACE_URI "?from=98",
+                            TRACE_HEADER
+                            "495,running,124,,0.00,,115,138,,,1,\n"
+                            "500,running,124,,0.00,,115,138,,,1,\n");
+}
+
+static void test_trace_from_past_last_row_holds_header_only(void)
+{
+    record_trace_rows(100);
+
+    assert_trace_downloaded(TRACE_URI "?from=100", TRACE_HEADER);
+    assert_trace_downloaded(TRACE_URI "?from=65535", TRACE_HEADER);
+}
+
+static void test_invalid_trace_query_is_refused(void)
+{
+    static const char *const uris[] = {
+        TRACE_URI "?from=abc",
+        TRACE_URI "?from=-1",
+        TRACE_URI "?from=65536",
+        TRACE_URI "?from=",
+        TRACE_URI "?from",
+        TRACE_URI "?from=1.5",
+        TRACE_URI "?from=1xyz",
+        TRACE_URI "?from=000001",
+        TRACE_URI "?from=2&from=5",
+        TRACE_URI "?from&from=5",
+        TRACE_URI "?from=2&x=1",
+        TRACE_URI "?x=1",
+    };
+    record_trace_rows(100);
+
+    for (size_t i = 0; i < COUNT(uris); i++) {
+        get_trace_at(uris[i]);
+
+        assert_response("400 Bad Request", "{\"error\":\"invalid_from\"}", uris[i]);
+        TEST_ASSERT_EQUAL_size_t_MESSAGE(0, s_sendstr_calls, uris[i]);
+        TEST_ASSERT_FALSE_MESSAGE(s_download_ended, uris[i]);
+    }
 }
 
 static void test_empty_trace_download_holds_header_only(void)
@@ -409,6 +473,9 @@ int main(void)
     RUN_TEST(test_plan_of_started_workout_is_sent);
     RUN_TEST(test_plan_of_started_workout_keeps_step_kinds);
     RUN_TEST(test_trace_download_holds_every_row);
+    RUN_TEST(test_trace_from_row_holds_that_row_and_later);
+    RUN_TEST(test_trace_from_past_last_row_holds_header_only);
+    RUN_TEST(test_invalid_trace_query_is_refused);
     RUN_TEST(test_empty_trace_download_holds_header_only);
     RUN_TEST(test_trace_read_without_rows_aborts_download);
     RUN_TEST(test_failed_chunk_send_aborts_download);

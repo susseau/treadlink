@@ -6,9 +6,10 @@
 // Run: node --test tools/tablet_phase_chart.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertBox, boxOf, isVisible, pageSetup, shownText, withTabletPage } from './tablet_harness.mjs';
+import { assertBox, boxOf, isVisible, late, pageSetup, shownText, withTabletPage } from './tablet_harness.mjs';
 
 const WORKOUT_ID = '00000000000000aa';
+const NEXT_WORKOUT_ID = '00000000000000bb';
 const STEPS = [
   { hr_low: 115, hr_high: 138, duration_s: 420, kind: 'warmup' },
   { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
@@ -19,6 +20,7 @@ const STEPS = [
   { hr_low: 115, hr_high: 138, duration_s: 600, kind: 'cooldown' },
 ];
 const PLAN = { id: WORKOUT_ID, steps: STEPS };
+const NEXT_PLAN = { id: NEXT_WORKOUT_ID, steps: STEPS };
 // Step 4 starts 1080 s after the start and the present moment is 1278 s after it
 const RUNNING_IN_STEP_4 = {
   wifi_state: 'connected',
@@ -115,8 +117,73 @@ test('przebieg pobiera się po nowym wierszu', async () => {
   const requests = await openPage(replies, async (page) => {
     await page.reply(3);
     return page.traceRequests.length;
-  }, { traceReplies: [traceOf('1100,130,9.4'), TWO_ROWS] });
+  }, { traceReplies: [traceOf('1100,130,9.4'), traceOf('1180,143,9.4')] });
   assert.equal(requests, 2);
+});
+
+test('tablet dociąga tylko nowe wiersze', async () => {
+  const { urls, lines } = await openPage([withTraceRows(2), withTraceRows(3)], async (page) => {
+    await page.reply(2);
+    return { urls: page.traceRequests.map(({ url }) => url), lines: page.window.readChart().lines };
+  }, { traceReplies: [TWO_ROWS, traceOf('1200,138,9.4')] });
+  assert.deepEqual(urls, ['/api/workout/trace?from=0', '/api/workout/trace?from=2']);
+  assert.equal(lines.length, 1);
+  const expected = [{ x: 137, y: 240 }, { x: 255, y: 191 }, { x: 284, y: 210 }, { x: 398, y: 191 }];
+  assertPoints(lines[0].points, expected, 'line');
+});
+
+test('nowy trening zaczyna przebieg od zera', async () => {
+  const replies = [withTraceRows(2), withWorkout({ id: NEXT_WORKOUT_ID, trace_rows: 1 })];
+  const { urls, lines } = await openPage(replies, async (page) => {
+    await page.reply(2);
+    return { urls: page.traceRequests.map(({ url }) => url), lines: page.window.readChart().lines };
+  }, { planReplies: [PLAN, NEXT_PLAN], traceReplies: [TWO_ROWS, traceOf('1200,138,9.4')] });
+  assert.deepEqual(urls, ['/api/workout/trace?from=0', '/api/workout/trace?from=0']);
+  assert.equal(lines.length, 1);
+  assertPoints(lines[0].points, [{ x: 284, y: 210 }, { x: 398, y: 191 }], 'line');
+});
+
+test('spóźniona odpowiedź starego treningu przepada', async () => {
+  const replies = [withTraceRows(2), withWorkout({ id: NEXT_WORKOUT_ID, trace_rows: 1 })];
+  const shown = await openPage(replies, async (page) => {
+    await page.reply(2);
+    const beforeOldAnswer = page.window.readChart().lines;
+    while (page.traceRequests[0].endedAt === undefined) await page.wait(10);
+    // Time for drawing the old rows, if the page took them
+    await page.wait(100);
+    const [oldRequest, newRequest] = page.traceRequests;
+    return {
+      isNewRequestSentBeforeOldEnds: newRequest?.startedAt < oldRequest.endedAt,
+      beforeOldAnswer,
+      afterOldAnswer: page.window.readChart().lines,
+    };
+  }, {
+    planReplies: [PLAN, NEXT_PLAN],
+    traceReplies: [late(TWO_ROWS, 2000), traceOf('1200,138,9.4')],
+  });
+  assert.equal(shown.isNewRequestSentBeforeOldEnds, true);
+  assert.equal(shown.beforeOldAnswer.length, 1);
+  assertPoints(shown.beforeOldAnswer[0].points, [{ x: 284, y: 210 }, { x: 398, y: 191 }], 'line');
+  assert.deepEqual(shown.afterOldAnswer, shown.beforeOldAnswer);
+});
+
+test('wadliwy wiersz nie przesuwa indeksu', async () => {
+  const traceReplies = [
+    traceOf('1100,130,9.4', '1105,130,9.4'),
+    traceOf('1110,x,6.0', '1115,140,6.0'),
+    traceOf('1110,140,6.0', '1115,140,6.0'),
+  ];
+  const { urls, lines } = await openPage([withTraceRows(2), withTraceRows(4)], async (page) => {
+    await page.reply(3);
+    return { urls: page.traceRequests.map(({ url }) => url), lines: page.window.readChart().lines };
+  }, { traceReplies });
+  assert.deepEqual(urls, [
+    '/api/workout/trace?from=0', '/api/workout/trace?from=2', '/api/workout/trace?from=2',
+  ]);
+  assert.equal(lines.length, 1);
+  assertPoints(lines[0].points, [
+    { x: 137, y: 240 }, { x: 145, y: 240 }, { x: 152, y: 202 }, { x: 159, y: 202 }, { x: 398, y: 191 },
+  ], 'line');
 });
 
 test('bez planu nie ma wykresu', async () => {
@@ -178,7 +245,7 @@ function withWorkout(changes) {
   return { ...RUNNING_IN_STEP_4, workout: { ...RUNNING_IN_STEP_4.workout, ...changes } };
 }
 
-// The device counts as many rows as the answer of /api/workout/trace has
+// The device counts as many rows as all the answers of /api/workout/trace up to this status have
 function withTraceRows(trace_rows) {
   return withWorkout({ trace_rows });
 }
