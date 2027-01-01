@@ -3,8 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#define DEFAULT_CADENCE_FACTOR 1.4f
-#define DEFAULT_CADENCE_OFFSET 120.0f
+#define DEFAULT_CADENCE_FACTOR 1.8f
+#define DEFAULT_CADENCE_OFFSET 136.0f
 #define DEFAULT_SPEED_MAX_KMH 11.0f
 #define DEFAULT_SPEED_MIN_KMH 1.6f
 #define DEFAULT_HR_MAX_BPM 175
