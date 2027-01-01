@@ -113,7 +113,9 @@ test('długa faza jest mniejsza i zostaje na środku wysokości pola', async () 
 });
 
 test('cyfry mają stałą szerokość', async () => {
-  const widths = await openPage({ replies: [RUNNING] }, async (page) => {
+  // The times of a finished workout stand still, so their texts are known after the wait
+  const finished = { ...RUNNING, workout: { ...RUNNING.workout, state: 'finished' } };
+  const widths = await openPage({ replies: [finished] }, async (page) => {
     await page.reply(1);
     page.setClock('18:42');
     await page.wait(1100);

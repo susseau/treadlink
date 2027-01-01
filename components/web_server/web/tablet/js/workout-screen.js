@@ -7,8 +7,8 @@ class WorkoutScreen extends preact.Component {
     this.swapMeasures = this.swapMeasures.bind(this);
   }
 
-  render({ status, record }, { isPaceMain }) {
-    const values = workoutValues(status);
+  render({ status, times, record }, { isPaceMain }) {
+    const values = workoutValues(status, times);
     const heartRate = { label: 'Tętno', Icon: HeartIcon, value: values.heartRate, unit: 'bpm' };
     const pace = { label: 'Tempo', Icon: FootprintsIcon, value: values.pace, unit: 'min/km' };
     const [mainMeasure, stripMeasure] = isPaceMain ? [pace, heartRate] : [heartRate, pace];

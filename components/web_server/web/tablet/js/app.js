@@ -3,6 +3,7 @@ const NO_STATUS = {};
 // Outside the screens, because connecting the treadmill can begin during a workout and last after it
 const treadmillFinder = new TreadmillFinder();
 const workoutRecord = new WorkoutRecord(renderApp);
+const workoutClock = new WorkoutClock(renderApp);
 
 let lastStatus = NO_STATUS;
 // Whether the status before the last one still showed the workout screen
@@ -17,17 +18,19 @@ startStatusPolling({ onStatus: showStatus, onSilence: showSilence });
 setInterval(updateClock, CLOCK_CHECK_MS);
 document.addEventListener('fullscreenchange', renderApp);
 
-function showStatus(status) {
+function showStatus(status, askedAtMs) {
   wasWorkoutShown = isWorkoutShown(lastStatus);
   lastStatus = status;
   treadmillFinder.followStatus(status);
   workoutRecord.followStatus(status);
+  workoutClock.followStatus(status, askedAtMs);
   connections = connectionStates(status);
   renderApp();
 }
 
 function showSilence() {
   connections = silentDeviceStates(connections);
+  workoutClock.stop();
   renderApp();
 }
 
@@ -74,7 +77,7 @@ function currentScreen() {
   if (lastStatus === NO_STATUS) return null;
 
   if (isWorkoutShown(lastStatus)) {
-    return html`<${WorkoutScreen} status=${lastStatus} record=${workoutRecord} />`;
+    return html`<${WorkoutScreen} status=${lastStatus} times=${workoutClock.times} record=${workoutRecord} />`;
   }
   return html`
     <${BeforeWorkout}
