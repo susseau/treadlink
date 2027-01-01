@@ -396,6 +396,32 @@ test('dotknięcie zamienia liczby', async () => {
   assertBox({ middle: middleY(after.heartRate.box) }, { middle: TOP_STRIP_MIDDLE_Y }, 'Tętno in the strip');
 });
 
+test('dotknięcie każdej z dużych liczb zamienia miary', async () => {
+  const { afterLeft, afterRight } = await openPage([withTraceRows(2)], async (page) => {
+    await page.reply(1);
+    // The middle of the heart rate
+    page.window.touchInWorkout(296, 392);
+    await page.wait(100);
+    const swapped = page.window.readScreen();
+    // Inside the remaining time of the phase
+    page.window.touchInWorkout(728, 392);
+    await page.wait(100);
+    return { afterLeft: swapped, afterRight: page.window.readScreen() };
+  });
+  assertPaceIsBig(afterLeft, '6:23');
+  assert.equal(afterRight.heartRate.text, '143');
+  assertBox(afterRight.heartRate.box, BIG_NUMBER_BOX, 'Tętno after the second touch');
+});
+
+test('przycisk zamiany leży nad obiema dużymi liczbami', async () => {
+  const { button, icon } = await openPage([withTraceRows(2)], async (page) => {
+    await page.reply(1);
+    return { button: page.window.readSwapButtonBox(), icon: page.window.readSwapIconBox() };
+  });
+  assertBox(button, { x: 100, y: 328, width: 824, height: 128 }, 'button');
+  assertBox(icon, { x: 100, y: 338, width: 24, height: 24 }, 'icon');
+});
+
 test('dotknięcie zamienia linie', async () => {
   const { before, after } = await swapFor(withTraceRows(2));
   assert.equal(after.lines.length, 1);
@@ -418,6 +444,7 @@ test('każde tempo omija ikonę', async () => {
   for (const { speed_kmh, pace } of [{ speed_kmh: 9.4, pace: '6:23' }, { speed_kmh: 6, pace: '10:00' }]) {
     const { number, icon } = await openPage([{ ...RUNNING_IN_STEP_4, speed_kmh }], async (page) => {
       await page.reply(1);
+      await page.window.loadFonts();
       page.window.tapSwapButton();
       await page.wait(100);
       return { number: page.window.readNumber('Tempo'), icon: page.window.readSwapIconBox() };
@@ -434,8 +461,7 @@ test('każde tempo omija ikonę', async () => {
 test('drugie dotknięcie wraca', async () => {
   const { before, afterFirst, afterSecond } = await openPage([withTraceRows(2)], async (page) => {
     await page.reply(1);
-    // A font that comes between the readings would change the width of a text
-    await Promise.all([...page.window.document.fonts].map((font) => font.load()));
+    await page.window.loadFonts();
     const atStart = page.window.readScreen();
     page.window.tapSwapButton();
     await page.wait(100);
@@ -536,6 +562,7 @@ function descriptionOfOnlyStep({ duration_s, remaining_s }) {
 function swapFor(status) {
   return openPage([status], async (page) => {
     await page.reply(1);
+    await page.window.loadFonts();
     const before = page.window.readScreen();
     page.window.tapSwapButton();
     await page.wait(100);
@@ -550,6 +577,7 @@ function openPage(replies, runScenario, options = {}) {
   ];
   const installers = [
     installChartReader, installDescriptionReader, installNumberReader, installScreenReader, installSwapControls,
+    installFontLoader,
   ];
   const beforeLoad = pageSetup(helpers, installers);
   return withTabletPage({ replies, planReplies: [PLAN], beforeLoad, ...options }, runScenario);
@@ -655,11 +683,24 @@ function installScreenReader() {
 function installSwapControls() {
   window.tapSwapButton = () => findSwapButton().click();
 
+  // Like a finger, reaches only the topmost element at this place
+  window.touchInWorkout = (x, y) => {
+    const workout = boxOf(document.querySelector('main.workout'));
+    document.elementFromPoint(workout.x + x, workout.y + y)?.click();
+  };
+
+  window.readSwapButtonBox = () => boxInWorkout(findSwapButton());
+
   window.readSwapIconBox = () => {
     const icon = findSwapButton().querySelector('svg');
     if (!icon || !isVisible(icon)) throw new Error('The button "Zamień tętno i tempo" has no icon');
     return boxInWorkout(icon);
   };
+}
+
+// A font that comes between two readings, or after the only one, would change the width of a text
+function installFontLoader() {
+  window.loadFonts = () => Promise.all([...document.fonts].map((font) => font.load()));
 }
 
 function findSwapButton() {
