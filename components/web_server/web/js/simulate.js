@@ -7,7 +7,7 @@ function simDisplayKmh() { return simSpeedKmh; }
 function simEstCadence() {
   // Mirror treadmill_telemetry cadence estimation for display
   if (simSpeedKmh < 0.1) return 0;
-  return Math.min(254, Math.max(0, Math.round(simSpeedKmh * 1.8 + 136)));
+  return Math.min(254, Math.max(0, Math.trunc(simSpeedKmh * 1.8 + 136)));
 }
 
 function simSetupSlider() {

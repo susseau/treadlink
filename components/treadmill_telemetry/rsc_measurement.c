@@ -16,7 +16,7 @@ size_t rsc_measurement_encode(const rsc_data_t *data, uint8_t out[RSC_MEASUREMEN
     out[offset++] = data->speed_256ths_mps & 0xFF;
     out[offset++] = (data->speed_256ths_mps >> 8) & 0xFF;
 
-    // Garmin watches double the received cadence, although RSC defines it as steps per minute
+    // RSC counts the steps of one foot, the one with the sensor; cadence_spm counts both feet
     out[offset++] = halve_rounding_up(data->cadence_spm);
 
     out[offset++] = data->total_distance_dm & 0xFF;

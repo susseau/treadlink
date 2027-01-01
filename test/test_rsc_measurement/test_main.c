@@ -1,3 +1,5 @@
+// Encoding of the RSC Measurement frame; pure function, nothing to clean up.
+// Run: pio test -e native -f test_rsc_measurement
 #include <unity.h>
 #include "rsc_measurement.h"
 
