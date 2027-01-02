@@ -385,8 +385,9 @@ plan ze złą prędkością daje wykres.
 - `workout_jump_usual_speed_kmh` liczy po kolei: środek zakresu z istniejącego
   `step_center_bpm`, z ułamkiem; najbliższy punkt z `hr_speed_memory_find` tylko
   w `w->memory`, nigdy w `w->step_points`; przeliczenie na środek przez
-  `speed_jump_speed_at`; na końcu `hr_reg_round_speed` z `w->limits`. Bez punktu
-  zwraca 0.
+  `speed_jump_speed_at`; na końcu `hr_reg_round_speed` z `hr_reg_speed_limits_t`
+  złożonym z `w->limits.speed_min_kmh` i `w->limits.speed_max_kmh`, jak w
+  `components/workout/speed_jump.c:23`. Bez punktu zwraca 0.
 - `workout_t` trzyma `usual_speeds_kmh` obok `plan`. `workout_start` liczy je po
   przypisaniu pamięci, planu i granic, tylko dla `plan->step_count` kroków;
   pozostałe zostają 0 po `workout_init`. Nic innego ich nie zmienia.
@@ -613,7 +614,8 @@ pomiarów, a plan z odwróconymi granicami daje wykres.
 - `workout_copy_started_plan` kopiuje `limits` zapisane przez `workout_start`;
   trasa i usługa nie czytają ustawień przy odpowiedzi.
 - Granice zapisuje ta sama funkcja co `usual_speed_kmh`, z jednym miejscem po
-  przecinku.
+  przecinku. Komentarz `workout_plan_json_write` w `workout_plan_json.h`
+  dopisuje oba pola i to, że pochodzą ze startu treningu.
 - Tablet przyjmuje plan, gdy obie granice są liczbami skończonymi i
   `speed_min_kmh <= speed_max_kmh`. Odrzucony plan nie zostawia ani kroków, ani
   granic.
@@ -627,9 +629,9 @@ pomiarów, a plan z odwróconymi granicami daje wykres.
   `speedLimits` przez `linearY(minKmh, maxKmh)` i obcina do y 146 i 312. Przy
   równych granicach `linearY` dzieliłoby przez zero, więc ta prędkość dostaje y
   234, wolniejsza 312, a szybsza 146.
-- Usuń `speedScale`, `MIN_SPEED_RANGE_KMH` i komentarz o skali „the highest and
-  the lowest speed” (linie 8-9); opisz tam, że na tych y leżą też granice
-  prędkości, gdy krok nie ma zwykłej prędkości.
+- Usuń `speedScale`, `MIN_SPEED_RANGE_KMH` razem z jej komentarzem (linia 15) i
+  komentarz o skali „the highest and the lowest speed” (linie 8-9); opisz tam,
+  że na tych y leżą też granice prędkości, gdy krok nie ma zwykłej prędkości.
 
 README, opis wykresu: po zdaniu o zwykłym tempie dopisz
 
