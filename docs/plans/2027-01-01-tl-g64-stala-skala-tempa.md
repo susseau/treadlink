@@ -65,9 +65,11 @@ te wartości, a tablet liczy z nich skalę bez patrzenia na pomiary.
   kroków; zależy od: `components/workout/include/workout.h`,
   `components/workout/workout.c`
 - `test/test_workout_service/test_main.c` — sprawdza usługę treningu; zależy od:
-  `components/workout_service/include/workout_service.h`
+  `components/workout_service/include/workout_service.h`,
+  `components/workout_service/workout_service.c`
 - `test/test_workout_plan_json/test_main.c` — sprawdza format JSON planu; zależy
-  od: `components/api_json/include/workout_plan_json.h`
+  od: `components/api_json/include/workout_plan_json.h`,
+  `components/api_json/workout_plan_json.c`
 - `test/support/http_fakes/http_fakes.c` — zastępuje serwer HTTP w testach;
   zależy od: brak
 - `test/test_workout_api/test_main.c` — sprawdza trasy HTTP treningu; zależy od:
@@ -278,6 +280,8 @@ nowego treningu i nic więcej nie trzeba sprzątać, komenda `Run:`.
   11,0; punkt 143 i 1,0 daje 1,6
 - `test_center_of_range_keeps_its_half` — krok 138–147 (środek 142,5); punkt 140
   i 9,06 daje 9,6 (9,56 przed zaokrągleniem); środek obcięty do 142 dałby 9,5
+- `test_nearest_point_is_used` — krok 138–148; punkty 135 i 7,0 oraz 145 i 10,0
+  w jednej pamięci; wynik: 9,6 z bliższego punktu (dalszy dałby 8,6)
 - `test_next_start_uses_new_memory` — pamięć 140 i 9,0, krok 138–148 przez 180 s
   przebiegnięty do końca przy 9,5 km/h i 142 uderzeniach: po końcu nadal 9,6, a
   po `workout_stop` i nowym starcie 9,7
@@ -326,8 +330,9 @@ istniejących testach:
   191), (398, 172) w kolorze `PACE`; pierwszy punkt należy do poprzedniej fazy
 - `nowy pomiar nie przesuwa linii` — najpierw wiersze `1100,130,8.4` i
   `1180,143,9.4`, status 9,4, potem dochodzą `1200,143,4` i `1210,143,13`;
-  wynik: dwa pierwsze punkty identyczne w obu odczytach, a cała druga linia to
-  (137, 210), (255, 191), (284, 292), (299, 146), (398, 191)
+  odpowiedzi: statusy z `trace_rows` 2 i 4, a drugi `traceOf` ma tylko nowe
+  wiersze; wynik: dwa pierwsze punkty identyczne w obu odczytach, a cała druga
+  linia to (137, 210), (255, 191), (284, 292), (299, 146), (398, 191)
 - `odświeżenie nie przesuwa linii` — wiersze `1100,130,8.4` i `1180,143,9.4`,
   status 9,4; odczyt przed `page.reload()` i po nim; wynik: oba odczyty
   identyczne: (137, 210), (255, 191), (398, 191)
@@ -565,11 +570,14 @@ Plik `tools/tablet_pace_line.test.mjs`, krok 4, wszystkie kroki z
 - `bez zwykłego tempa skalę dają granice` (zastępuje `cienka linia tempa`) —
   granice 1,6 i 11; wiersze `1100,130,1.6`, `1150,140,6.3`, `1180,143,11`,
   prędkość w statusie 0; wynik: (137, 296), (211, 234), (255, 172), (398, 312)
-- `skala z granic nie zmienia się` — granice, wiersze i status jak wyżej; potem
-  dochodzą wiersze `1200,143,0` i `1210,143,13`, a na końcu `page.reload()`;
-  wynik: trzy pierwsze punkty mają w każdym z trzech odczytów y 296, 234 i 172,
-  a cała linia po dopisaniu wierszy i po odświeżeniu to (137, 296), (211, 234),
-  (255, 172), (284, 312), (299, 146), (398, 312)
+- `skala z granic nie zmienia się` — granice i prędkość w statusie jak wyżej.
+  Odpowiedzi: dwa statusy, z `trace_rows` 3 i 5; dwa przebiegi, `traceOf` z
+  trzema wierszami jak wyżej i `traceOf` tylko z nowymi `1200,143,0` i
+  `1210,143,13`. Odczyty: po pierwszym statusie, po drugim, a potem po
+  `page.reload()` i znowu drugim statusie, bo atrapa po odświeżeniu podaje
+  odpowiedzi od początku. Wynik: pierwszy odczyt (137, 296), (211, 234), (255,
+  172), (398, 312); drugi i trzeci (137, 296), (211, 234), (255, 172), (284,
+  312), (299, 146), (398, 312)
 - `równe granice też dają wykres` — obie granice 2; wiersze `1100,130,1.9`,
   `1150,140,2`, `1180,143,2.1`, status 2; wynik: y 312, 234, 146, 234 i 1 pasmo
   celu
