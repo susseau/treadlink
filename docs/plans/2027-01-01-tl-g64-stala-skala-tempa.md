@@ -69,7 +69,8 @@ te wartości, a tablet liczy z nich skalę bez patrzenia na pomiary.
 - `test/support/http_fakes/http_fakes.c` — zastępuje serwer HTTP w testach;
   zależy od: brak
 - `test/test_workout_api/test_main.c` — sprawdza trasy HTTP treningu; zależy od:
-  `components/web_server/workout_api.c`, `test/support/http_fakes/http_fakes.c`
+  `components/web_server/workout_api.c`, `components/workout/include/workout.h`,
+  `components/workout/workout.c`, `test/support/http_fakes/http_fakes.c`
 - `tools/tablet_chart_harness.mjs` (nowy) — otwiera stronę z wykresem dla
   testów; zależy od: brak
 - `tools/tablet_phase_chart.test.mjs` — sprawdza wykres fazy; ponad progiem: 799
@@ -271,6 +272,8 @@ nowego treningu i nic więcej nie trzeba sprzątać, komenda `Run:`.
   daje 7,0; punkt 154 i 9,0 daje 0; pusta pamięć daje 0
 - `test_usual_speed_stays_within_limits` — krok 138–148; punkt 143 i 12,0 daje
   11,0; punkt 143 i 1,0 daje 1,6
+- `test_center_of_range_keeps_its_half` — krok 138–147 (środek 142,5); punkt 140
+  i 9,06 daje 9,6 (9,56 przed zaokrągleniem); środek obcięty do 142 dałby 9,5
 - `test_next_start_uses_new_memory` — pamięć 140 i 9,0, krok 138–148 przez 180 s
   przebiegnięty do końca przy 9,5 km/h i 142 uderzeniach: po końcu nadal 9,6, a
   po `workout_stop` i nowym starcie 9,7
@@ -370,8 +373,11 @@ plan ze złą prędkością daje wykres.
 
 - `wanted_speed_kmh` w `speed_jump.c` liczy przez `speed_jump_speed_at`;
   ograniczenie szacunku do +1 km/h zostaje w niej.
-- `workout_jump_usual_speed_kmh` bierze punkt tylko z `w->memory`, nigdy z
-  `w->step_points`, a granice z `w->limits`.
+- `workout_jump_usual_speed_kmh` liczy po kolei: środek zakresu z istniejącego
+  `step_center_bpm`, z ułamkiem; najbliższy punkt z `hr_speed_memory_find` tylko
+  w `w->memory`, nigdy w `w->step_points`; przeliczenie na środek przez
+  `speed_jump_speed_at`; na końcu `hr_reg_round_speed` z `w->limits`. Bez punktu
+  zwraca 0.
 - `workout_t` trzyma `usual_speeds_kmh` obok `plan`. `workout_start` liczy je po
   przypisaniu pamięci, planu i granic, tylko dla `plan->step_count` kroków;
   pozostałe zostają 0 po `workout_init`. Nic innego ich nie zmienia.
@@ -486,7 +492,8 @@ ma stałą skalę z tych granic. Skala z pomiarów znika.
 - Produkuje:
   - pole `workout_limits_t limits` w `workout_started_plan_t`
   - odpowiedź `{"id":"…","speed_min_kmh":1.6,"speed_max_kmh":11.0,"steps":[…]}`
-  - `WorkoutRecord.speedLimits` — `{ minKmh, maxKmh }` albo `null` przed planem
+  - `WorkoutRecord.speedLimits` — `{ minKmh, maxKmh }`, przed planem obie 0, tak
+    jak `steps` jest wtedy puste
   - `paceScale(phase, yOf, speedLimits)` zamiast `speeds`
   - `phaseChart({ steps, speedLimits, rows, status, isPaceMain })`, a
     `PhaseChart` dostaje `speedLimits` od `WorkoutScreen`
@@ -556,9 +563,11 @@ Plik `tools/tablet_pace_line.test.mjs`, krok 4, wszystkie kroki z
 
 Plik `tools/tablet_phase_chart.test.mjs`:
 
-- `plan ze złą prędkością nie daje wykresu` — dochodzą plany ze
-  `speed_min_kmh: 12` przy `speed_max_kmh: 11`, z `speed_min_kmh: '1.6'` i bez
-  `speed_max_kmh`; oczekiwania jak dla pozostałych planów w tym teście
+- `plan ze złą prędkością nie daje wykresu` — dochodzą trzy plany, każdy to
+  poprawny `PLAN` z jedną zmianą: `speed_min_kmh: 12` (przy
+  `speed_max_kmh: 11`), `speed_min_kmh: '1.6'`, brak `speed_max_kmh`. Dla
+  każdego po pierwszym statusie 0 pasm i dokładnie 1 ostrzeżenie `console.warn`,
+  a po drugim statusie, z poprawnym `PLAN`, 1 pasmo i nadal 1 ostrzeżenie
 
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
@@ -586,7 +595,8 @@ pomiarów, a plan z odwróconymi granicami daje wykres.
   `speed_min_kmh <= speed_max_kmh`. Odrzucony plan nie zostawia ani kroków, ani
   granic.
 - `fetchPlan` zapisuje granice przyjętego planu w `this.workout` razem z
-  krokami, a nowy trening zaczyna z `null`. Getter `speedLimits` je oddaje.
+  krokami, a nowy trening zaczyna z obiema równymi 0. Getter `speedLimits`
+  oddaje te same wartości także bez treningu.
 - `WorkoutScreen` podaje `record.speedLimits` do `PhaseChart`, ten do
   `phaseChart`, a ten do `paceScale`. Bez planu `phaseChart` zwraca `NO_CHART`,
   zanim użyje granic.
