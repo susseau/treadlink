@@ -19,7 +19,7 @@ static const char *TAG = "workout_api";
 // Static, not on the 6 KB server stack; the server runs one handler at a time.
 // s_plan_json is the body of a start or the response with the plan
 static char s_plan_json[START_BODY_MAX_LENGTH + 1];
-static workout_plan_t s_plan;
+static workout_started_plan_t s_started_plan;
 static char s_trace_text[TRACE_TEXT_SIZE];
 
 static esp_err_t handler_workout_start(httpd_req_t *req)
@@ -28,11 +28,12 @@ static esp_err_t handler_workout_start(httpd_req_t *req)
     if (body == HTTP_API_BODY_TOO_LARGE) {
         return http_api_send_body_error(req, body);
     }
-    if (body != HTTP_API_BODY_OK || !workout_plan_json_parse(s_plan_json, req->content_len, &s_plan)) {
+    if (body != HTTP_API_BODY_OK
+        || !workout_plan_json_parse(s_plan_json, req->content_len, &s_started_plan.plan)) {
         return http_api_send(req, "400 Bad Request", "{\"error\":\"invalid_workout\"}");
     }
 
-    switch (workout_service_start(&s_plan)) {
+    switch (workout_service_start(&s_started_plan.plan)) {
     case WORKOUT_START_OK:
         return http_api_send(req, "200 OK", "{\"status\":\"armed\"}");
     case WORKOUT_START_NO_CONTROL:
@@ -53,12 +54,12 @@ static esp_err_t handler_workout_stop(httpd_req_t *req)
 
 static esp_err_t handler_workout_plan(httpd_req_t *req)
 {
-    uint64_t workout_id = workout_service_copy_plan(&s_plan);
+    uint64_t workout_id = workout_service_copy_plan(&s_started_plan);
     if (workout_id == 0) {
         return http_api_send(req, "404 Not Found", "{\"error\":\"no_workout\"}");
     }
-    if (workout_plan_json_write(&s_plan, workout_id, s_plan_json, sizeof(s_plan_json)) == 0) {
-        ESP_LOGE(TAG, "Plan of %d steps does not fit in the response", (int)s_plan.step_count);
+    if (workout_plan_json_write(&s_started_plan, workout_id, s_plan_json, sizeof(s_plan_json)) == 0) {
+        ESP_LOGE(TAG, "Plan of %d steps does not fit in the response", (int)s_started_plan.plan.step_count);
         return http_api_send(req, "500 Internal Server Error", "{\"error\":\"plan_too_long\"}");
     }
     return http_api_send(req, "200 OK", s_plan_json);

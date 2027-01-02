@@ -127,3 +127,14 @@ void workout_jump_cancel(workout_t *w)
     speed_jump_cancel(&w->jump);
     hr_reg_resync(&w->regulator);
 }
+
+float workout_jump_usual_speed_kmh(const workout_t *w,
+                                   const workout_step_t *step)
+{
+    float center_bpm = step_center_bpm(step);
+    speed_point_t remembered;
+    if (!hr_speed_memory_find(&w->memory, center_bpm, &remembered)) return 0;
+
+    hr_reg_speed_limits_t limits = { .min_kmh = w->limits.speed_min_kmh, .max_kmh = w->limits.speed_max_kmh };
+    return hr_reg_round_speed(speed_jump_speed_at(remembered, center_bpm), limits);
+}

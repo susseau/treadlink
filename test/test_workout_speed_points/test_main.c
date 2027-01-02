@@ -316,13 +316,6 @@ static void test_later_step_replaces_point_in_memory(void)
     assert_nearest_point(&memory, 141.0f, 142.0f, 9.5f);
 }
 
-static void load_memory_point(float hr_bpm, float speed_kmh)
-{
-    hr_speed_memory_t memory = { 0 };
-    hr_speed_memory_put(&memory, (speed_point_t){ .hr_bpm = hr_bpm, .speed_kmh = speed_kmh });
-    workout_load_memory(&harness.workout, &memory);
-}
-
 static void run_workout_a_to_end(void)
 {
     harness_start_running(&PLAN_A, FAST_KMH);
@@ -387,7 +380,7 @@ static void test_next_workout_uses_memory(void)
 
 static void test_previous_step_beats_memory(void)
 {
-    load_memory_point(143.0f, 8.0f);
+    harness_load_memory_point((speed_point_t){ .hr_bpm = 143.0f, .speed_kmh = 8.0f });
     harness_start_running(&BASE_PLAN, FAST_KMH);
     feed_step_a();
     feed_step_b();
@@ -401,7 +394,7 @@ static void test_memory_is_fixed_during_workout(void)
 {
     workout_plan_t plan = BASE_PLAN;
     plan.steps[2].hr_low = 139;
-    load_memory_point(142.0f, 8.0f);
+    harness_load_memory_point((speed_point_t){ .hr_bpm = 142.0f, .speed_kmh = 8.0f });
     harness_start_running(&plan, FAST_KMH);
     feed_step_a();
     feed_step_b();

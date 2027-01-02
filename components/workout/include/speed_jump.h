@@ -61,3 +61,5 @@ speed_jump_phase_t speed_jump_phase(const speed_jump_t *jump);
 // Speed of the current phase
 float speed_jump_speed_kmh(const speed_jump_t *jump);
 float speed_jump_target_kmh(const speed_jump_t *jump);
+// km/h from the point moved to another heart rate, not rounded
+float speed_jump_speed_at(speed_point_t reference, float hr_bpm);

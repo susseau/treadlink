@@ -1,5 +1,5 @@
 // Workout through the service: which treadmill command is left waiting after a stop, the distance and
-// the copy of the plan.
+// the copy of the plan with its usual speeds and speed limits.
 // setUp resets the fakes and starts the service anew, nothing else to clean up.
 // Run: pio test -e native -f test_workout_service
 #include <setjmp.h>
@@ -12,6 +12,7 @@
 #include "ftms_cp.h"
 #include "ftms_parse.h"
 #include "hr_regulator.h"
+#include "hr_speed_memory.h"
 #include "settings.h"
 #include "treadmill_telemetry.h"
 #include "workout.h"
@@ -122,20 +123,27 @@ const char *esp_err_to_name(esp_err_t code)
 static uint32_t s_now_ms;
 static int s_error_count;
 static char s_last_error[LOG_TEXT_SIZE];
+// The only point of the stored speed memory; NULL = nothing stored
+static const speed_point_t *s_stored_point;
+static treadlink_config_t s_settings;
 
 treadlink_config_t settings_get(void)
 {
-    return (treadlink_config_t){ .speed_max_kmh = 11.0f, .speed_min_kmh = 1.6f, .hr_max_bpm = 175 };
+    return s_settings;
 }
 
 settings_io_status_t nvs_blob_get(void *ctx, const char *key, void *buf, size_t cap, size_t *len)
 {
     (void)ctx;
-    (void)key;
-    (void)buf;
-    (void)cap;
-    (void)len;
-    return SETTINGS_IO_NOT_FOUND;
+    TEST_ASSERT_EQUAL_STRING("hr_speed", key);
+    if (s_stored_point == NULL) return SETTINGS_IO_NOT_FOUND;
+    TEST_ASSERT_TRUE(cap >= HR_SPEED_MEMORY_BLOB_SIZE);
+
+    hr_speed_memory_t memory = { 0 };
+    hr_speed_memory_put(&memory, *s_stored_point);
+    hr_speed_memory_encode(&memory, buf);
+    *len = HR_SPEED_MEMORY_BLOB_SIZE;
+    return SETTINGS_IO_OK;
 }
 
 settings_io_status_t nvs_blob_set(void *ctx, const char *key, const void *buf, size_t len)
@@ -214,6 +222,7 @@ static void reset_service(void)
     s_is_command_waiting = false;
     s_set_speed_result = ESP_OK;
     s_tick_task = NULL;
+    s_settings = (treadlink_config_t){ .speed_max_kmh = 11.0f, .speed_min_kmh = 1.6f, .hr_max_bpm = 175 };
     // The service sets it only on a start; on the device a restart clears it
     s_workout_id = 0;
     TEST_ASSERT_EQUAL_INT(ESP_OK, workout_service_init());
@@ -221,6 +230,7 @@ static void reset_service(void)
 
 void setUp(void)
 {
+    s_stored_point = NULL;
     reset_service();
 }
 
@@ -369,26 +379,28 @@ static void test_stop_without_control_logs_refusal(void)
 
 static void test_copy_plan_before_first_start_gives_nothing(void)
 {
-    workout_plan_t plan = ONE_MINUTE_PLAN;
+    workout_started_plan_t started;
+    workout_started_plan_t untouched;
+    memset(&started, 0x5a, sizeof(started));
+    memset(&untouched, 0x5a, sizeof(untouched));
 
-    TEST_ASSERT_EQUAL_UINT64(0, workout_service_copy_plan(&plan));
+    TEST_ASSERT_EQUAL_UINT64(0, workout_service_copy_plan(&started));
 
-    TEST_ASSERT_EQUAL_INT(1, plan.step_count);
-    TEST_ASSERT_EQUAL_INT(60, plan.steps[0].duration_s);
+    TEST_ASSERT_EQUAL_MEMORY(&untouched, &started, sizeof(started));
 }
 
 static void assert_copy_of_ten_minute_plan(const char *moment)
 {
-    workout_plan_t plan = { 0 };
+    workout_started_plan_t started = { 0 };
 
-    uint64_t id = workout_service_copy_plan(&plan);
+    uint64_t id = workout_service_copy_plan(&started);
 
     TEST_ASSERT_TRUE_MESSAGE(id != 0, moment);
     TEST_ASSERT_EQUAL_UINT64_MESSAGE(workout_service_workout_id(), id, moment);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, plan.step_count, moment);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(117, plan.steps[0].hr_low, moment);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(137, plan.steps[0].hr_high, moment);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(600, plan.steps[0].duration_s, moment);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, started.plan.step_count, moment);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(117, started.plan.steps[0].hr_low, moment);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(137, started.plan.steps[0].hr_high, moment);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(600, started.plan.steps[0].duration_s, moment);
 }
 
 static void test_copy_plan_gives_last_started_plan(void)
@@ -399,6 +411,53 @@ static void test_copy_plan_gives_last_started_plan(void)
     workout_service_stop();
 
     assert_copy_of_ten_minute_plan("after the stop");
+}
+
+static void assert_copied_usual_speed(float expected_kmh, const char *moment)
+{
+    workout_started_plan_t started = { 0 };
+
+    workout_service_copy_plan(&started);
+
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(FLOAT_TOLERANCE, expected_kmh, started.usual_speeds_kmh[0], moment);
+}
+
+// The point is in the middle of the 117-137 range, so its speed is the usual one
+static void test_copy_plan_gives_usual_speed_from_stored_memory(void)
+{
+    static const speed_point_t stored_point = { .hr_bpm = 127.0f, .speed_kmh = 8.0f };
+    s_stored_point = &stored_point;
+    reset_service();
+
+    TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, workout_service_start(&TEN_MINUTE_PLAN));
+    assert_copied_usual_speed(8.0f, "after the start");
+
+    workout_service_stop();
+
+    assert_copied_usual_speed(8.0f, "after the stop");
+}
+
+static void assert_copied_limits_from_start(const char *moment)
+{
+    workout_started_plan_t started = { 0 };
+
+    workout_service_copy_plan(&started);
+
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(FLOAT_TOLERANCE, 1.6f, started.limits.speed_min_kmh, moment);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(FLOAT_TOLERANCE, 11.0f, started.limits.speed_max_kmh, moment);
+}
+
+static void test_copy_plan_keeps_limits_from_start(void)
+{
+    TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, workout_service_start(&TEN_MINUTE_PLAN));
+
+    s_settings.speed_min_kmh = 2.0f;
+    s_settings.speed_max_kmh = 9.0f;
+    assert_copied_limits_from_start("after the change of the settings");
+
+    workout_service_stop();
+
+    assert_copied_limits_from_start("after the stop");
 }
 
 int main(void)
@@ -413,5 +472,7 @@ int main(void)
     RUN_TEST(test_stop_without_control_logs_refusal);
     RUN_TEST(test_copy_plan_before_first_start_gives_nothing);
     RUN_TEST(test_copy_plan_gives_last_started_plan);
+    RUN_TEST(test_copy_plan_gives_usual_speed_from_stored_memory);
+    RUN_TEST(test_copy_plan_keeps_limits_from_start);
     return UNITY_END();
 }

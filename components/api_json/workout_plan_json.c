@@ -1,4 +1,5 @@
 #include "workout_plan_json.h"
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -26,7 +27,11 @@ static bool append_group(const cJSON *json, const cJSON *repeat, workout_plan_t 
 static bool append_step(const cJSON *json, workout_plan_t *plan);
 static bool read_integer(const cJSON *json, const char *key, int *value);
 static workout_step_kind_t read_kind(const cJSON *json);
-static bool append_step_text(json_text_t *json, const workout_step_t *step);
+static bool append_limits(json_text_t *json, const workout_limits_t *limits);
+static bool append_step_text(json_text_t *json, const workout_step_t *step, float usual_speed_kmh);
+static bool append_kind(json_text_t *json, uint8_t kind);
+static bool append_usual_speed(json_text_t *json, float speed_kmh);
+static bool append_speed(json_text_t *json, const char *key, float speed_kmh);
 static bool append_text(json_text_t *json, const char *format, ...) __attribute__((format(printf, 2, 3)));
 
 bool workout_plan_json_parse(const char *text, size_t length, workout_plan_t *plan)
@@ -174,28 +179,59 @@ static workout_step_kind_t read_kind(const cJSON *json)
     return cJSON_IsString(item) ? workout_step_kind_from_name(item->valuestring) : WORKOUT_STEP_NONE;
 }
 
-size_t workout_plan_json_write(const workout_plan_t *plan, uint64_t id, char *buf, size_t size)
+size_t workout_plan_json_write(const workout_started_plan_t *started,
+                               uint64_t id, char *buf, size_t size)
 {
+    const workout_plan_t *plan = &started->plan;
     json_text_t json = { .buf = buf, .size = size };
     char id_text[WORKOUT_ID_TEXT_SIZE];
     write_workout_id_text(id, id_text);
-    if (!append_text(&json, "{\"id\":\"%s\",\"steps\":[", id_text)) return 0;
+    if (!append_text(&json, "{\"id\":\"%s\",", id_text)) return 0;
+    if (!append_limits(&json, &started->limits)) return 0;
+    if (!append_text(&json, "\"steps\":[")) return 0;
 
     for (int i = 0; i < plan->step_count; i++) {
         if (i > 0 && !append_text(&json, ",")) return 0;
-        if (!append_step_text(&json, &plan->steps[i])) return 0;
+        if (!append_step_text(&json, &plan->steps[i], started->usual_speeds_kmh[i])) return 0;
     }
     return append_text(&json, "]}") ? json.length : 0;
 }
 
-static bool append_step_text(json_text_t *json, const workout_step_t *step)
+static bool append_limits(json_text_t *json, const workout_limits_t *limits)
 {
-    if (!append_text(json, "{\"hr_low\":%d,\"hr_high\":%d,\"duration_s\":%d,",
-                     step->hr_low, step->hr_high, step->duration_s)) {
-        return false;
-    }
-    const char *kind = workout_step_kind_name((workout_step_kind_t)step->kind);
-    return kind ? append_text(json, "\"kind\":\"%s\"}", kind) : append_text(json, "\"kind\":null}");
+    return append_speed(json, "speed_min_kmh", limits->speed_min_kmh)
+        && append_text(json, ",")
+        && append_speed(json, "speed_max_kmh", limits->speed_max_kmh)
+        && append_text(json, ",");
+}
+
+static bool append_step_text(json_text_t *json, const workout_step_t *step, float usual_speed_kmh)
+{
+    return append_text(json, "{\"hr_low\":%d,\"hr_high\":%d,\"duration_s\":%d,",
+                       step->hr_low, step->hr_high, step->duration_s)
+        && append_kind(json, step->kind)
+        && append_usual_speed(json, usual_speed_kmh)
+        && append_text(json, "}");
+}
+
+static bool append_kind(json_text_t *json, uint8_t kind)
+{
+    const char *name = workout_step_kind_name((workout_step_kind_t)kind);
+    return name ? append_text(json, "\"kind\":\"%s\",", name) : append_text(json, "\"kind\":null,");
+}
+
+static bool append_usual_speed(json_text_t *json, float speed_kmh)
+{
+    if (speed_kmh == 0) return append_text(json, "\"usual_speed_kmh\":null");
+
+    return append_speed(json, "usual_speed_kmh", speed_kmh);
+}
+
+// Written as two integers, because printf may take heap memory for %f
+static bool append_speed(json_text_t *json, const char *key, float speed_kmh)
+{
+    long tenths = lroundf(speed_kmh * 10);
+    return append_text(json, "\"%s\":%ld.%ld", key, tenths / 10, tenths % 10);
 }
 
 // false when the text does not fit; the buffer then holds only a part of it

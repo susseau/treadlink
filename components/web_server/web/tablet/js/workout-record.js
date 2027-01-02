@@ -6,19 +6,27 @@ const TRACE_FIELDS = [
   { name: 'speedKmh', column: 'speed_kmh', pattern: /^\d+(\.\d+)?$/ },
 ];
 
+const NO_SPEED_LIMITS = { minKmh: 0, maxKmh: 0 };
+
 // Keeps what the device recorded about the shown workout, so that a refreshed page has it too. steps is
 // the plan with its groups expanded and rows are the measurements as { tS, hrBpm, speedKmh }, both empty
-// until they come. onChange() is called when they come.
+// until they come. speedLimits come with the plan as { minKmh, maxKmh }, both 0 before it. onChange() is
+// called when the plan or the rows come.
 class WorkoutRecord {
   constructor(onChange) {
     this.onChange = onChange;
-    // The workout from the last status, as { id, steps, rows, isFetchingTrace }, or null without one
+    // The workout from the last status, as { id, steps, speedLimits, rows, isFetchingTrace }, or null
+    // without one
     this.workout = null;
     this.isFetchingPlan = false;
   }
 
   get steps() {
     return this.workout?.steps ?? [];
+  }
+
+  get speedLimits() {
+    return this.workout?.speedLimits ?? NO_SPEED_LIMITS;
   }
 
   get rows() {
@@ -33,7 +41,7 @@ class WorkoutRecord {
       return;
     }
     if (this.workout?.id !== id) {
-      this.workout = { id, steps: [], rows: [], isFetchingTrace: false };
+      this.workout = { id, steps: [], speedLimits: NO_SPEED_LIMITS, rows: [], isFetchingTrace: false };
     }
     if (!isWorkoutShown(status)) return;
 
@@ -49,11 +57,12 @@ class WorkoutRecord {
     // Another workout can start before the answer comes
     if (!plan || this.workout !== workout || plan.id !== workout.id) return;
 
-    if (!areStepsValid(plan.steps)) {
+    if (!areStepsValid(plan.steps) || !areSpeedLimitsValid(plan)) {
       console.warn('Workout plan rejected', plan);
       return;
     }
     workout.steps = plan.steps;
+    workout.speedLimits = { minKmh: plan.speed_min_kmh, maxKmh: plan.speed_max_kmh };
     this.onChange();
   }
 
@@ -84,7 +93,20 @@ function isStepValid(step) {
     && Number.isInteger(step.hr_high)
     && Number.isInteger(step.duration_s)
     && step.duration_s > 0
-    && step.hr_low < step.hr_high;
+    && step.hr_low < step.hr_high
+    && isUsualSpeedValid(step.usual_speed_kmh);
+}
+
+// null is a step without a remembered speed
+function isUsualSpeedValid(speedKmh) {
+  return speedKmh === null || Number.isFinite(speedKmh);
+}
+
+// Equal limits are valid: the device sends 2.0 twice for 2.0 and 2.04
+function areSpeedLimitsValid({ speed_min_kmh, speed_max_kmh }) {
+  return Number.isFinite(speed_min_kmh)
+    && Number.isFinite(speed_max_kmh)
+    && speed_min_kmh <= speed_max_kmh;
 }
 
 // The rows of the CSV under its header. Throws when a read column is missing or a row has another text

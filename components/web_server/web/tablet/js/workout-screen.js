@@ -14,7 +14,13 @@ class WorkoutScreen extends preact.Component {
     const [mainMeasure, stripMeasure] = isPaceMain ? [pace, heartRate] : [heartRate, pace];
     return html`
       <main class="workout">
-        <${PhaseChart} steps=${record.steps} rows=${record.rows} status=${status} isPaceMain=${isPaceMain} />
+        <${PhaseChart}
+          steps=${record.steps}
+          speedLimits=${record.speedLimits}
+          rows=${record.rows}
+          status=${status}
+          isPaceMain=${isPaceMain}
+        />
         <${PlanStrip} steps=${record.steps} workout=${status.workout} />
         <${WorkoutStrip} values=${values} lastMeasure=${stripMeasure} />
         <${MainNumber} label=${mainMeasure.label} value=${mainMeasure.value} />

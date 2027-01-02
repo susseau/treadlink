@@ -10,15 +10,15 @@ import { assertBox, boxOf, isVisible, pageSetup, shownText, withTabletPage } fro
 const WORKOUT_ID = '00000000000000aa';
 const OTHER_WORKOUT_ID = '00000000000000bb';
 const STEPS = [
-  { hr_low: 115, hr_high: 138, duration_s: 420, kind: 'warmup' },
-  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery' },
-  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery' },
-  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-  { hr_low: 115, hr_high: 138, duration_s: 600, kind: 'cooldown' },
+  { hr_low: 115, hr_high: 138, duration_s: 420, kind: 'warmup', usual_speed_kmh: null },
+  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval', usual_speed_kmh: null },
+  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery', usual_speed_kmh: null },
+  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval', usual_speed_kmh: null },
+  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery', usual_speed_kmh: null },
+  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval', usual_speed_kmh: null },
+  { hr_low: 115, hr_high: 138, duration_s: 600, kind: 'cooldown', usual_speed_kmh: null },
 ];
-const PLAN = { id: WORKOUT_ID, steps: STEPS };
+const PLAN = { id: WORKOUT_ID, speed_min_kmh: 1.6, speed_max_kmh: 11, steps: STEPS };
 const RUNNING_IN_STEP_4 = {
   wifi_state: 'connected',
   treadmill_connected: true,
@@ -84,7 +84,7 @@ test('plan bez rodzajów ma równe bloki', async () => {
   const boxes = await openPage([RUNNING_IN_STEP_4], async (page) => {
     await page.reply(1);
     return page.window.readBlockBoxes();
-  }, { planReplies: [{ id: WORKOUT_ID, steps }] });
+  }, { planReplies: [{ ...PLAN, steps }] });
   assert.equal(boxes.length, 7);
   boxes.forEach((box, index) => assertBox(box, { y: 82, height: 14 }, `block ${index + 1}`));
 });
@@ -133,7 +133,7 @@ test('plan pobiera się raz na trening', async () => {
     const inFirstWorkout = page.planRequests.length;
     await page.reply(4);
     return { inFirstWorkout, afterNextWorkout: page.planRequests.length };
-  }, { planReplies: [PLAN, { id: OTHER_WORKOUT_ID, steps: STEPS }] });
+  }, { planReplies: [PLAN, { ...PLAN, id: OTHER_WORKOUT_ID }] });
   assert.deepEqual(requests, { inFirstWorkout: 1, afterNextWorkout: 2 });
 });
 
@@ -182,7 +182,7 @@ test('plan nowego treningu czeka na koniec poprzedniego pobrania', async () => {
       whilePending,
       afterTimeout: { requests: page.planRequests.length, blocks: page.window.countBlocks() },
     };
-  }, { planReplies: ['hang', { id: OTHER_WORKOUT_ID, steps: STEPS }] });
+  }, { planReplies: ['hang', { ...PLAN, id: OTHER_WORKOUT_ID }] });
   assert.deepEqual(shown, {
     whilePending: { isPending: true, requests: 1, blocks: 0 },
     afterTimeout: { requests: 2, blocks: 7 },
@@ -198,14 +198,14 @@ test('plan innego treningu nie trafia na pasek', async () => {
       blocks: page.window.countBlocks(),
       errors: page.errors,
     };
-  }, { planReplies: [{ id: OTHER_WORKOUT_ID, steps: STEPS }] });
+  }, { planReplies: [{ ...PLAN, id: OTHER_WORKOUT_ID }] });
   assert.deepEqual(shown, { requests: 1, blocks: 0, errors: [] });
 });
 
 test('błędny plan nie trafia na pasek', async () => {
   const planReplies = [
-    { id: WORKOUT_ID, steps: [{ hr_low: 115, hr_high: 138, duration_s: 0 }] },
-    { id: WORKOUT_ID, steps: [{ hr_low: 148, hr_high: 138, duration_s: 420 }] },
+    { ...PLAN, steps: [{ hr_low: 115, hr_high: 138, duration_s: 0, usual_speed_kmh: null }] },
+    { ...PLAN, steps: [{ hr_low: 148, hr_high: 138, duration_s: 420, usual_speed_kmh: null }] },
     PLAN,
   ];
   const shown = await openPage([RUNNING_IN_STEP_4], async (page) => {

@@ -41,9 +41,11 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
   plan: one block per phase with its minutes, filled up to the present moment.
   Behind the numbers a chart shows the target heart rate of the current phase as
   a band and the measured heart rate as a line that ends in a dot at the present
-  moment; a thin line shows the pace. The chart also gives the name of the
-  phase, its target range, a ruler of the time left in it, the average heart
-  rate since its start, and the target range and length of the next phase.
+  moment; a thin line shows the pace, which inside the band is your usual pace
+  for that heart rate range. Without a remembered speed for the range, the
+  height of the line comes from the speed limits. The chart also gives the name
+  of the phase, its target range, a ruler of the time left in it, the average
+  heart rate since its start, and the target range and length of the next phase.
   Touching the big numbers swaps the heart rate and the pace, both in the
   numbers and in the lines, until the next touch or a page refresh. The strip
   and the chart come back after the page is refreshed.
@@ -391,11 +393,26 @@ The web interface provides:
   ```json
   {
     "id": "00000000000000aa",
+    "speed_min_kmh": 1.6,
+    "speed_max_kmh": 11.0,
     "steps": [
-      { "hr_low": 115, "hr_high": 138, "duration_s": 420, "kind": "warmup" }
+      {
+        "hr_low": 115,
+        "hr_high": 138,
+        "duration_s": 420,
+        "kind": "warmup",
+        "usual_speed_kmh": 6.5
+      }
     ]
   }
   ```
+
+  `speed_min_kmh` and `speed_max_kmh` are the speed limits of that workout in
+  km/h, taken at its start.
+
+  `usual_speed_kmh` is the speed in km/h remembered from earlier workouts for
+  the middle of the heart rate range, or `null` when there is none. It stays as
+  it was at the start of the workout.
 
   Before the first workout it answers 404 with `{"error":"no_workout"}`.
 
@@ -564,11 +581,14 @@ tools/
 ├── mobile_chrome.mjs    # The same in a Chrome that acts like the one on a tablet
 ├── tablet_harness.mjs   # Opens the tablet page in Chrome with a substituted status
 ├── tablet_harness_page.mjs # The part of the harness that runs in the browser
+├── tablet_chart_harness.mjs # Opens the workout screen with its chart for the tests
 ├── tablet_page.test.mjs # Tests: node --test tools/tablet_page.test.mjs
 ├── tablet_workout.test.mjs # Tests of the workout screen
 ├── tablet_workout_clock.test.mjs # Tests of the workout times between two statuses
 ├── tablet_plan_strip.test.mjs # Tests of the plan strip above the workout numbers
 ├── tablet_phase_chart.test.mjs # Tests of the chart of the current phase
+├── tablet_measure_swap.test.mjs # Tests of swapping the heart rate and the pace
+├── tablet_pace_line.test.mjs # Tests of the scale of the pace line
 ├── tablet_before_workout.test.mjs # Tests of fetching and starting a workout
 ├── tablet_plan.test.mjs # Tests of the plan: phases, limits, start, wait
 ├── tablet_treadmill_search.test.mjs # Tests of finding and connecting the treadmill

@@ -30,8 +30,9 @@ bool workout_service_is_idle(void);
 // Random id of the workout whose trace is in memory, kept after its end; 0 before
 // the first start
 uint64_t workout_service_workout_id(void);
-// Copies the plan of that workout and returns its id; 0 before the first start, with *plan unchanged
-uint64_t workout_service_copy_plan(workout_plan_t *plan);
+// Copies that workout as it was started and returns its id; 0 before the first start, with *started
+// unchanged
+uint64_t workout_service_copy_plan(workout_started_plan_t *started);
 uint16_t workout_service_trace_rows(void);
 // See workout_trace_write_csv. The text is built under the workout lock, so size
 // bounds how long the lock is held
