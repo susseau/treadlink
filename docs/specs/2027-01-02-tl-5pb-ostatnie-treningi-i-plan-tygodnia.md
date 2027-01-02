@@ -36,8 +36,9 @@ przed nim: 3 ostatnie treningi, dzisiejszy trening i plan na 6 kolejnych dni.
 - `GET /api/workout/today` i `GET /api/health` usługi odpowiadają tak jak dotąd.
 - Token, adresy z identyfikatorami i treść odpowiedzi Garmina nie trafiają do
   dziennika usługi.
-- Kolory strony tabletu pochodzą tylko z `theme.css`, a elementy nie mają
-  zaokrągleń.
+- Wygląd ekranu trzyma się zasad z `DESIGN.md`: między innymi kolory tylko z
+  `theme.css` i brak zaokrągleń. Nowe rozmiary i role tekstów ekranu są dopisane
+  do `DESIGN.md`.
 - Teksty ekranu są po polsku; kod, komentarze i README po angielsku.
 
 ## Podejścia
