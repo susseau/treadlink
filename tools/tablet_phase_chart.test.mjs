@@ -1,62 +1,23 @@
 // Proves the chart of the current phase on the workout screen in components/web_server/web/tablet: the
-// bands of the target heart rate with their texts, the time ruler, the heart rate line and the thin pace
-// line drawn from the rows of the device, the average of the phase, the dot of the present moment, when the
-// page asks the device for the rows, and the touch that swaps the heart rate and the pace in the numbers and
-// the lines, in a headless Chrome with a substituted /api/status, /api/workout/plan and /api/workout/trace.
-// The harness removes its temporary directory after each page.
+// bands of the target heart rate with their texts, the time ruler, the heart rate line drawn from the rows of
+// the device, the average of the phase, the dot of the present moment, the order of the layers, and when the
+// page asks the device for the rows, in a headless Chrome with a substituted /api/status, /api/workout/plan
+// and /api/workout/trace. The harness removes its temporary directory after each page.
 // Run: node --test tools/tablet_phase_chart.test.mjs (CHROME_BIN replaces google-chrome)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertBox, boxOf, isVisible, late, pageSetup, shownText, withTabletPage } from './tablet_harness.mjs';
+import {
+  LINE_OF_TWO_ROWS, PLAN, RUNNING_IN_STEP_4, STEPS, TWO_ROWS, assertPoints, descriptionFor, openPage, textsOf,
+  traceOf, withTraceRows, withWorkout,
+} from './tablet_chart_harness.mjs';
+import { assertBox, late } from './tablet_harness.mjs';
 
-const WORKOUT_ID = '00000000000000aa';
 const NEXT_WORKOUT_ID = '00000000000000bb';
-const STEPS = [
-  { hr_low: 115, hr_high: 138, duration_s: 420, kind: 'warmup' },
-  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery' },
-  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery' },
-  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-  { hr_low: 115, hr_high: 138, duration_s: 600, kind: 'cooldown' },
-];
-const PLAN = { id: WORKOUT_ID, steps: STEPS };
-const NEXT_PLAN = { id: NEXT_WORKOUT_ID, steps: STEPS };
-// Step 4 starts 1080 s after the start and the present moment is 1278 s after it
-const RUNNING_IN_STEP_4 = {
-  wifi_state: 'connected',
-  treadmill_connected: true,
-  reconnecting: false,
-  garmin_connected: true,
-  hr_bpm: 143,
-  speed_kmh: 9.4,
-  incline_pct: 1,
-  belt_stopped: false,
-  workout: {
-    id: WORKOUT_ID,
-    state: 'running',
-    step: 4,
-    step_count: 7,
-    remaining_s: 1542,
-    duration_s: 2820,
-    distance_m: 2950,
-    step_remaining_s: 282,
-    trace_rows: 0,
-  },
-};
-const TWO_ROWS = traceOf('1100,130,9.4', '1180,143,9.4');
-// The rows of TWO_ROWS and then the present moment
-const LINE_OF_TWO_ROWS = [{ x: 137, y: 240 }, { x: 255, y: 191 }, { x: 398, y: 191 }];
-// The heart rates of TWO_ROWS with a changing pace
-const ROWS_WITH_CHANGING_PACE = traceOf('1100,130,6', '1180,143,9.4');
-
-const BIG_NUMBER_BOX = { x: 100, y: 328, width: 392, height: 128 };
-const TOP_STRIP_MIDDLE_Y = 106;
+const NEXT_PLAN = { ...PLAN, id: NEXT_WORKOUT_ID };
 
 const TARGET_BAND = 'rgb(195, 224, 221)';
 const NEIGHBOUR_BAND = 'rgb(221, 235, 234)';
 const HEART_RATE = 'rgb(207, 63, 27)';
-const PACE = 'rgb(83, 97, 102)';
 
 test('pasmo celu bieżącej fazy', async () => {
   const { bands } = await chartFor(RUNNING_IN_STEP_4);
@@ -359,25 +320,6 @@ test('bez pomiaru nie ma średniej', async () => {
   assert.deepEqual(textsOf(shown.withMeasurement.averageLabels), ['ø 139']);
 });
 
-test('cienka linia tempa', async () => {
-  const changing = await descriptionFor({ ...withTraceRows(2), speed_kmh: 10 }, {
-    traceReplies: [traceOf('1100,130,6', '1180,143,10')],
-  });
-  assert.equal(changing.thinLines.length, 1);
-  assertPoints(changing.thinLines[0].points, [
-    { x: 137, y: 296 }, { x: 255, y: 172 }, { x: 398, y: 172 },
-  ], 'changing pace');
-  assert.equal(changing.thinLines[0].color, PACE);
-
-  const steady = await descriptionFor({ ...withTraceRows(2), speed_kmh: 9 }, {
-    traceReplies: [traceOf('1100,130,9', '1180,143,9')],
-  });
-  assert.equal(steady.thinLines.length, 1);
-  assertPoints(steady.thinLines[0].points, [
-    { x: 137, y: 234 }, { x: 255, y: 234 }, { x: 398, y: 234 },
-  ], 'steady pace');
-});
-
 test('opis stoi na miejscach z projektu', async () => {
   const shown = await descriptionFor(withTraceRows(2), { traceReplies: [TWO_ROWS] });
   // The band goes from y 172 to y 210 and the average heart rate is at y 214
@@ -407,154 +349,6 @@ test('ważniejsze części wykresu leżą na wierzchu', async () => {
   ]);
 });
 
-test('dotknięcie zamienia liczby', async () => {
-  const { before, after } = await swapFor(withTraceRows(2));
-  assert.equal(before.heartRate.text, '143');
-  assertBox(before.heartRate.box, BIG_NUMBER_BOX, 'Tętno before the touch');
-  assertPaceIsBig(after, '6:23');
-  assert.equal(after.heartRate.text, '143 bpm');
-  assertBox({ middle: middleY(after.heartRate.box) }, { middle: TOP_STRIP_MIDDLE_Y }, 'Tętno in the strip');
-});
-
-test('dotknięcie każdej z dużych liczb zamienia miary', async () => {
-  const { afterLeft, afterRight } = await openPage([withTraceRows(2)], async (page) => {
-    await page.reply(1);
-    // The middle of the heart rate
-    page.window.touchInWorkout(296, 392);
-    await page.wait(100);
-    const swapped = page.window.readScreen();
-    // Inside the remaining time of the phase
-    page.window.touchInWorkout(728, 392);
-    await page.wait(100);
-    return { afterLeft: swapped, afterRight: page.window.readScreen() };
-  });
-  assertPaceIsBig(afterLeft, '6:23');
-  assert.equal(afterRight.heartRate.text, '143');
-  assertBox(afterRight.heartRate.box, BIG_NUMBER_BOX, 'Tętno after the second touch');
-});
-
-test('przycisk zamiany leży nad obiema dużymi liczbami', async () => {
-  const { button, icon } = await openPage([withTraceRows(2)], async (page) => {
-    await page.reply(1);
-    return { button: page.window.readSwapButtonBox(), icon: page.window.readSwapIconBox() };
-  });
-  assertBox(button, { x: 100, y: 328, width: 824, height: 128 }, 'button');
-  assertBox(icon, { x: 100, y: 338, width: 24, height: 24 }, 'icon');
-});
-
-test('dotknięcie zamienia linie', async () => {
-  const { before, after } = await swapFor(withTraceRows(2));
-  assert.equal(after.lines.length, 1);
-  assertPoints(after.lines[0].points, [
-    { x: 137, y: 296 }, { x: 255, y: 172 }, { x: 398, y: 172 },
-  ], 'main line');
-  assert.equal(after.dots.length, 1);
-  assertPoints([after.dots[0].center], [{ x: 398, y: 172 }], 'dot');
-  assert.equal(after.thinLines.length, 1);
-  assertPoints(after.thinLines[0].points, LINE_OF_TWO_ROWS, 'thin line');
-
-  assert.deepEqual(textsOf(after.targetRanges), ['138–148']);
-  assert.deepEqual(textsOf(after.averageLabels), ['ø 137']);
-  for (const part of ['bands', 'targetRanges', 'averageLines', 'averageLabels']) {
-    assert.deepEqual(after[part], before[part], part);
-  }
-});
-
-test('każde tempo omija ikonę', async () => {
-  for (const { speed_kmh, pace } of [{ speed_kmh: 9.4, pace: '6:23' }, { speed_kmh: 6, pace: '10:00' }]) {
-    const { number, icon } = await openPage([{ ...RUNNING_IN_STEP_4, speed_kmh }], async (page) => {
-      await page.reply(1);
-      await page.window.loadFonts();
-      page.window.tapSwapButton();
-      await page.wait(100);
-      return { number: page.window.readNumber('Tempo'), icon: page.window.readSwapIconBox() };
-    });
-    assert.equal(number.text, pace);
-    const { textBox } = number;
-    const isInPlace = textBox.x >= 100 && textBox.x + textBox.width <= 492;
-    assert.ok(isInPlace, `${pace} is outside x 100–492: ${JSON.stringify(textBox)}`);
-    const places = `${JSON.stringify(textBox)} and ${JSON.stringify(icon)}`;
-    assert.equal(areOverlapping(textBox, icon), false, `${pace} runs into the icon: ${places}`);
-  }
-});
-
-test('drugie dotknięcie wraca', async () => {
-  const { before, afterFirst, afterSecond } = await openPage([withTraceRows(2)], async (page) => {
-    await page.reply(1);
-    await page.window.loadFonts();
-    const atStart = page.window.readScreen();
-    page.window.tapSwapButton();
-    await page.wait(100);
-    const swapped = page.window.readScreen();
-    page.window.tapSwapButton();
-    await page.wait(100);
-    return { before: atStart, afterFirst: swapped, afterSecond: page.window.readScreen() };
-  }, { traceReplies: [ROWS_WITH_CHANGING_PACE] });
-  // Without the first swap the same screen would prove nothing
-  assertPaceIsBig(afterFirst, '6:23');
-  assert.deepEqual(afterSecond, before);
-});
-
-test('następny status nie cofa zamiany', async () => {
-  const replies = [withTraceRows(2), { ...withTraceRows(2), speed_kmh: 10 }];
-  const screen = await openPage(replies, async (page) => {
-    await page.reply(1);
-    page.window.tapSwapButton();
-    await page.reply(2);
-    return page.window.readScreen();
-  }, { traceReplies: [ROWS_WITH_CHANGING_PACE] });
-  assertPaceIsBig(screen, '6:00');
-});
-
-test('po odświeżeniu duże jest tętno', async () => {
-  const { beforeReload, afterReload } = await openPage([withTraceRows(2)], async (page) => {
-    await page.reply(1);
-    page.window.tapSwapButton();
-    await page.wait(100);
-    const swapped = page.window.readScreen();
-    await page.reload();
-    await page.reply(1);
-    return { beforeReload: swapped, afterReload: page.window.readScreen() };
-  }, { traceReplies: [ROWS_WITH_CHANGING_PACE] });
-  assertPaceIsBig(beforeReload, '6:23');
-  assert.equal(afterReload.heartRate.text, '143');
-  assertBox(afterReload.heartRate.box, BIG_NUMBER_BOX, 'Tętno after the reload');
-});
-
-test('zamiana działa po końcu treningu', async () => {
-  const { after } = await swapFor(withWorkout({
-    state: 'finished', step: 7, step_remaining_s: 0, remaining_s: 0, trace_rows: 2,
-  }));
-  assertPaceIsBig(after, '6:23');
-  assert.equal(after.heartRate.text, '143 bpm');
-});
-
-test('stojący pas daje kreskę', async () => {
-  const { after } = await swapFor({ ...withTraceRows(2), belt_stopped: true });
-  assertPaceIsBig(after, '–');
-  assert.equal(after.pace.color, 'rgb(83, 97, 102)');
-  assert.equal(after.lines.length, 1);
-  assertPoints(after.lines[0].points, [
-    { x: 137, y: 217 }, { x: 255, y: 172 }, { x: 398, y: 296 },
-  ], 'main line');
-  assert.equal(after.dots.length, 1);
-  assertPoints([after.dots[0].center], [{ x: 398, y: 296 }], 'dot');
-});
-
-// The answer of /api/workout/trace with the columns that the chart reads
-function traceOf(...rows) {
-  return { text: `${['t_s,hr_bpm,speed_kmh', ...rows].join('\n')}\n` };
-}
-
-function withWorkout(changes) {
-  return { ...RUNNING_IN_STEP_4, workout: { ...RUNNING_IN_STEP_4.workout, ...changes } };
-}
-
-// trace_rows is how many rows the device has recorded up to this status
-function withTraceRows(trace_rows) {
-  return withWorkout({ trace_rows });
-}
-
 function chartFor(status, traceReplies = ['error']) {
   return openPage([status], async (page) => {
     await page.reply(1);
@@ -570,13 +364,6 @@ function traceUrlsAndLines(replies, options) {
   }, options);
 }
 
-function descriptionFor(status, { steps = STEPS, traceReplies = ['error'] } = {}) {
-  return openPage([status], async (page) => {
-    await page.reply(1);
-    return page.window.readDescription();
-  }, { planReplies: [{ id: WORKOUT_ID, steps }], traceReplies });
-}
-
 // The only step of the plan lasts as long as the whole workout
 function descriptionOfOnlyStep({ duration_s, remaining_s }) {
   const steps = [{ hr_low: 138, hr_high: 148, duration_s, kind: 'interval' }];
@@ -586,51 +373,8 @@ function descriptionOfOnlyStep({ duration_s, remaining_s }) {
   return descriptionFor(status, { steps });
 }
 
-// The screen before and after a touch of the big numbers
-function swapFor(status) {
-  return openPage([status], async (page) => {
-    await page.reply(1);
-    await page.window.loadFonts();
-    const before = page.window.readScreen();
-    page.window.tapSwapButton();
-    await page.wait(100);
-    return { before, after: page.window.readScreen() };
-  }, { traceReplies: [ROWS_WITH_CHANGING_PACE] });
-}
-
-function openPage(replies, runScenario, options = {}) {
-  const helpers = [
-    boxOf, isVisible, shownText, visibleParts, boxInWorkout, pointInWorkout, pointsOf, centerOf, drawnTexts,
-    drawnLines, findSwapButton,
-  ];
-  const installers = [
-    installChartReader, installDescriptionReader, installNumberReader, installScreenReader, installSwapControls,
-    installFontLoader, installLayerReader,
-  ];
-  const beforeLoad = pageSetup(helpers, installers);
-  return withTabletPage({ replies, planReplies: [PLAN], beforeLoad, ...options }, runScenario);
-}
-
-function textsOf(parts) {
-  return parts.map(({ text }) => text);
-}
-
 function middleX({ x, width }) {
   return x + width / 2;
-}
-
-function middleY({ y, height }) {
-  return y + height / 2;
-}
-
-function areOverlapping(one, other) {
-  return one.x < other.x + other.width && other.x < one.x + one.width
-    && one.y < other.y + other.height && other.y < one.y + one.height;
-}
-
-function assertPaceIsBig({ pace }, text) {
-  assert.equal(pace.text, text);
-  assertBox(pace.box, BIG_NUMBER_BOX, 'Tempo');
 }
 
 // A line drawn from rows has at least a row and one more point, while the present moment alone has one
@@ -641,159 +385,4 @@ function linesOfRows({ lines }) {
 // The box of a text is higher than its letters by up to 8 px on each side
 function assertNear(actual, expected, label) {
   assert.ok(Math.abs(actual - expected) <= 8, `${label} is at y ${actual} instead of ${expected}`);
-}
-
-// Compares the points in order, to within 1 px
-function assertPoints(points, expected, label) {
-  assert.equal(points.length, expected.length, `${label}: ${JSON.stringify(points)}`);
-  expected.forEach((point, index) => assertBox(points[index], point, `${label}, point ${index + 1}`));
-}
-
-// The functions from here on run in the page before its scripts, so they can use only the browser and
-// each other. The parts of the chart have no role or label, so they are found by class. Every place is
-// counted from the corner of main.workout, like in the design.
-
-function installChartReader() {
-  window.readChart = () => ({
-    bands: visibleParts('.phase-band-active').map((band) => ({
-      box: boxInWorkout(band),
-      color: getComputedStyle(band).fill,
-    })),
-    lines: drawnLines('polyline.main-line'),
-    dots: visibleParts('circle.now-dot').map((dot) => ({
-      center: centerOf(dot),
-      color: getComputedStyle(dot).fill,
-    })),
-  });
-}
-
-// The neighbours go from the left, the ticks and labels of the ruler from the right, where the phase ends
-function installDescriptionReader() {
-  window.readDescription = () => ({
-    neighbourBands: visibleParts('.phase-band:not(.phase-band-active)')
-      .map((band) => ({ box: boxInWorkout(band), color: getComputedStyle(band).fill }))
-      .sort((one, other) => one.box.x - other.box.x),
-    name: drawnTexts('.phase-name').map(({ text }) => text).join(' '),
-    nameBox: drawnTexts('.phase-name')[0]?.box,
-    targetRanges: drawnTexts('.target-range'),
-    next: {
-      high: drawnTexts('.next-high'),
-      low: drawnTexts('.next-low'),
-      duration: drawnTexts('.next-duration'),
-    },
-    ticks: visibleParts('.ruler-tick').map(boxInWorkout).sort((one, other) => other.x - one.x),
-    labels: drawnTexts('.ruler-label').sort((one, other) => other.box.x - one.box.x),
-    averageLines: visibleParts('.average-line').map(boxInWorkout),
-    averageLabels: drawnTexts('.average-label'),
-    thinLines: drawnLines('polyline.thin-line'),
-  });
-}
-
-// The kinds of the parts from the lowest one, each where its first part is drawn
-function installLayerReader() {
-  window.readLayers = () => {
-    const kinds = ['phase-band', 'ruler-tick', 'thin-line', 'average-line', 'main-line', 'now-dot', 'phase-name'];
-    const parts = [...document.querySelectorAll('.phase-chart *')];
-    const drawnKinds = parts.map(({ classList }) => kinds.find((kind) => classList.contains(kind)));
-    return [...new Set(drawnKinds.filter(Boolean))];
-  };
-}
-
-function installNumberReader() {
-  window.readNumber = (label) => {
-    const [number] = visibleParts(`[role="group"][aria-label="${label}"]`);
-    if (!number) throw new Error(`The page has no number labeled "${label}"`);
-    // The box of a big number is wider than its text
-    const text = document.createRange();
-    text.selectNodeContents(number);
-    return {
-      text: shownText(number),
-      box: boxInWorkout(number),
-      textBox: boxInWorkout(text),
-      color: getComputedStyle(number).color,
-    };
-  };
-}
-
-function installScreenReader() {
-  window.readScreen = () => ({
-    heartRate: window.readNumber('Tętno'),
-    pace: window.readNumber('Tempo'),
-    ...window.readChart(),
-    ...window.readDescription(),
-  });
-}
-
-function installSwapControls() {
-  window.tapSwapButton = () => findSwapButton().click();
-
-  // Like a finger, reaches only the topmost element at this place
-  window.touchInWorkout = (x, y) => {
-    const workout = boxOf(document.querySelector('main.workout'));
-    document.elementFromPoint(workout.x + x, workout.y + y)?.click();
-  };
-
-  window.readSwapButtonBox = () => boxInWorkout(findSwapButton());
-
-  window.readSwapIconBox = () => {
-    const icon = findSwapButton().querySelector('svg');
-    if (!icon || !isVisible(icon)) throw new Error('The button "Zamień tętno i tempo" has no icon');
-    return boxInWorkout(icon);
-  };
-}
-
-// A font that comes between two readings, or after the only one, would change the width of a text
-function installFontLoader() {
-  window.loadFonts = () => Promise.all([...document.fonts].map((font) => font.load()));
-}
-
-function findSwapButton() {
-  const [button] = visibleParts('main button[aria-label="Zamień tętno i tempo"]');
-  if (!button) throw new Error('The page has no button "Zamień tętno i tempo"');
-  return button;
-}
-
-function visibleParts(selector) {
-  return [...document.querySelectorAll(selector)].filter(isVisible);
-}
-
-// An SVG text has no innerText, which shownText reads
-function drawnTexts(selector) {
-  return visibleParts(selector).map((element) => ({
-    text: element.textContent.trim().replace(/\s+/g, ' '),
-    box: boxInWorkout(element),
-  }));
-}
-
-function drawnLines(selector) {
-  return visibleParts(selector).map((line) => ({
-    points: pointsOf(line),
-    color: getComputedStyle(line).stroke,
-  }));
-}
-
-// Takes a Range too
-function boxInWorkout(element) {
-  const box = boxOf(element);
-  const workout = boxOf(document.querySelector('main.workout'));
-  return { ...box, x: box.x - workout.x, y: box.y - workout.y };
-}
-
-function pointsOf(line) {
-  const { points } = line;
-  return Array.from({ length: points.numberOfItems }, (_, index) => {
-    const { x, y } = points.getItem(index);
-    return pointInWorkout(line, x, y);
-  });
-}
-
-function centerOf(circle) {
-  return pointInWorkout(circle, circle.cx.baseVal.value, circle.cy.baseVal.value);
-}
-
-// x and y are in the units of the drawing, which need not be the pixels of the page
-function pointInWorkout(shape, x, y) {
-  const onPage = new DOMPoint(x, y).matrixTransform(shape.getScreenCTM());
-  const workout = boxOf(document.querySelector('main.workout'));
-  return { x: onPage.x - workout.x, y: onPage.y - workout.y };
 }
