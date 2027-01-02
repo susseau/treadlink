@@ -369,26 +369,28 @@ static void test_stop_without_control_logs_refusal(void)
 
 static void test_copy_plan_before_first_start_gives_nothing(void)
 {
-    workout_plan_t plan = ONE_MINUTE_PLAN;
+    workout_started_plan_t started;
+    workout_started_plan_t untouched;
+    memset(&started, 0x5a, sizeof(started));
+    memset(&untouched, 0x5a, sizeof(untouched));
 
-    TEST_ASSERT_EQUAL_UINT64(0, workout_service_copy_plan(&plan));
+    TEST_ASSERT_EQUAL_UINT64(0, workout_service_copy_plan(&started));
 
-    TEST_ASSERT_EQUAL_INT(1, plan.step_count);
-    TEST_ASSERT_EQUAL_INT(60, plan.steps[0].duration_s);
+    TEST_ASSERT_EQUAL_MEMORY(&untouched, &started, sizeof(started));
 }
 
 static void assert_copy_of_ten_minute_plan(const char *moment)
 {
-    workout_plan_t plan = { 0 };
+    workout_started_plan_t started = { 0 };
 
-    uint64_t id = workout_service_copy_plan(&plan);
+    uint64_t id = workout_service_copy_plan(&started);
 
     TEST_ASSERT_TRUE_MESSAGE(id != 0, moment);
     TEST_ASSERT_EQUAL_UINT64_MESSAGE(workout_service_workout_id(), id, moment);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, plan.step_count, moment);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(117, plan.steps[0].hr_low, moment);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(137, plan.steps[0].hr_high, moment);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(600, plan.steps[0].duration_s, moment);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, started.plan.step_count, moment);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(117, started.plan.steps[0].hr_low, moment);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(137, started.plan.steps[0].hr_high, moment);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(600, started.plan.steps[0].duration_s, moment);
 }
 
 static void test_copy_plan_gives_last_started_plan(void)

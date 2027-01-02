@@ -165,6 +165,25 @@ test('bez planu nie ma wykresu', async () => {
   });
 });
 
+test('plan ze złą prędkością nie daje wykresu', async () => {
+  // JSON leaves out a field that is undefined
+  for (const usual_speed_kmh of ['9.4', undefined]) {
+    const steps = STEPS.map((step, index) => (index === 3 ? { ...step, usual_speed_kmh } : step));
+    const shown = await openPage([RUNNING_IN_STEP_4], async (page) => {
+      const readings = [];
+      for (const number of [1, 2]) {
+        await page.reply(number);
+        readings.push({
+          bands: page.window.readChart().bands.length, warnings: page.window.countWarnings(),
+        });
+      }
+      return readings;
+    }, { planReplies: [{ ...PLAN, steps }, PLAN] });
+    const label = `usual_speed_kmh: ${JSON.stringify(usual_speed_kmh)}`;
+    assert.deepEqual(shown, [{ bands: 0, warnings: 1 }, { bands: 1, warnings: 1 }], label);
+  }
+});
+
 test('uszkodzony przebieg zostawia pasmo', async () => {
   const shown = await openPage([withTraceRows(2)], async (page) => {
     await page.reply(1);
@@ -220,9 +239,9 @@ test('obok widać sąsiednie fazy', async () => {
 
 test('krótka sąsiednia faza też sięga krawędzi', async () => {
   const steps = [
-    { hr_low: 115, hr_high: 138, duration_s: 60, kind: 'warmup' },
-    { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-    { hr_low: 115, hr_high: 138, duration_s: 30, kind: 'cooldown' },
+    { hr_low: 115, hr_high: 138, duration_s: 60, kind: 'warmup', usual_speed_kmh: 6.5 },
+    { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval', usual_speed_kmh: 9.4 },
+    { hr_low: 115, hr_high: 138, duration_s: 30, kind: 'cooldown', usual_speed_kmh: 6.5 },
   ];
   const status = withWorkout({
     step: 2, step_count: 3, duration_s: 570, remaining_s: 312, step_remaining_s: 282,
@@ -366,7 +385,7 @@ function traceUrlsAndLines(replies, options) {
 
 // The only step of the plan lasts as long as the whole workout
 function descriptionOfOnlyStep({ duration_s, remaining_s }) {
-  const steps = [{ hr_low: 138, hr_high: 148, duration_s, kind: 'interval' }];
+  const steps = [{ hr_low: 138, hr_high: 148, duration_s, kind: 'interval', usual_speed_kmh: 9.4 }];
   const status = withWorkout({
     step: 1, step_count: 1, duration_s, remaining_s, step_remaining_s: remaining_s,
   });

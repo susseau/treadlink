@@ -88,6 +88,13 @@ void harness_reset(void)
     workout_init(&harness.workout, &harness_io, &HR_REG_DEFAULT_PARAMS);
 }
 
+void harness_load_memory_point(speed_point_t point)
+{
+    hr_speed_memory_t memory = { 0 };
+    hr_speed_memory_put(&memory, point);
+    workout_load_memory(&harness.workout, &memory);
+}
+
 workout_start_result_t harness_start_workout(const workout_plan_t *plan)
 {
     return workout_start(&harness.workout, plan, &HARNESS_LIMITS, true, harness.now_ms);

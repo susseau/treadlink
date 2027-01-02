@@ -42,6 +42,7 @@ extern const workout_plan_t HARNESS_ONE_MINUTE_PLAN;
 
 workout_plan_t harness_one_step_plan(int hr_low, int hr_high, int duration_s);
 void harness_reset(void);
+void harness_load_memory_point(speed_point_t point);  // the only point in the memory
 workout_start_result_t harness_start_workout(const workout_plan_t *plan);
 workout_status_t harness_status(void);
 void harness_feed_moving(float speed_kmh, uint8_t hr_bpm);

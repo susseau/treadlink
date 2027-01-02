@@ -55,10 +55,12 @@ test('dotknięcie zamienia linie', async () => {
   const { before, after } = await swapFor(withTraceRows(2));
   assert.equal(after.lines.length, 1);
   assertPoints(after.lines[0].points, [
-    { x: 137, y: 296 }, { x: 255, y: 172 }, { x: 398, y: 172 },
+    { x: 137, y: 255 }, { x: 255, y: 191 }, { x: 398, y: 191 },
   ], 'main line');
+  assert.equal(before.thinLines.length, 1);
+  assert.deepEqual(after.lines[0].points, before.thinLines[0].points);
   assert.equal(after.dots.length, 1);
-  assertPoints([after.dots[0].center], [{ x: 398, y: 172 }], 'dot');
+  assertPoints([after.dots[0].center], [{ x: 398, y: 191 }], 'dot');
   assert.equal(after.thinLines.length, 1);
   assertPoints(after.thinLines[0].points, LINE_OF_TWO_ROWS, 'thin line');
 
@@ -144,10 +146,10 @@ test('stojący pas daje kreskę', async () => {
   assert.equal(after.pace.color, 'rgb(83, 97, 102)');
   assert.equal(after.lines.length, 1);
   assertPoints(after.lines[0].points, [
-    { x: 137, y: 217 }, { x: 255, y: 172 }, { x: 398, y: 296 },
+    { x: 137, y: 255 }, { x: 255, y: 191 }, { x: 398, y: 312 },
   ], 'main line');
   assert.equal(after.dots.length, 1);
-  assertPoints([after.dots[0].center], [{ x: 398, y: 296 }], 'dot');
+  assertPoints([after.dots[0].center], [{ x: 398, y: 312 }], 'dot');
 });
 
 // The screen before and after a touch of the big numbers

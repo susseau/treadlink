@@ -10,13 +10,13 @@ import { assertBox, boxOf, isVisible, pageSetup, shownText, withTabletPage } fro
 const WORKOUT_ID = '00000000000000aa';
 const OTHER_WORKOUT_ID = '00000000000000bb';
 const STEPS = [
-  { hr_low: 115, hr_high: 138, duration_s: 420, kind: 'warmup' },
-  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery' },
-  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery' },
-  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-  { hr_low: 115, hr_high: 138, duration_s: 600, kind: 'cooldown' },
+  { hr_low: 115, hr_high: 138, duration_s: 420, kind: 'warmup', usual_speed_kmh: null },
+  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval', usual_speed_kmh: null },
+  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery', usual_speed_kmh: null },
+  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval', usual_speed_kmh: null },
+  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery', usual_speed_kmh: null },
+  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval', usual_speed_kmh: null },
+  { hr_low: 115, hr_high: 138, duration_s: 600, kind: 'cooldown', usual_speed_kmh: null },
 ];
 const PLAN = { id: WORKOUT_ID, steps: STEPS };
 const RUNNING_IN_STEP_4 = {
@@ -204,8 +204,8 @@ test('plan innego treningu nie trafia na pasek', async () => {
 
 test('błędny plan nie trafia na pasek', async () => {
   const planReplies = [
-    { id: WORKOUT_ID, steps: [{ hr_low: 115, hr_high: 138, duration_s: 0 }] },
-    { id: WORKOUT_ID, steps: [{ hr_low: 148, hr_high: 138, duration_s: 420 }] },
+    { id: WORKOUT_ID, steps: [{ hr_low: 115, hr_high: 138, duration_s: 0, usual_speed_kmh: null }] },
+    { id: WORKOUT_ID, steps: [{ hr_low: 148, hr_high: 138, duration_s: 420, usual_speed_kmh: null }] },
     PLAN,
   ];
   const shown = await openPage([RUNNING_IN_STEP_4], async (page) => {

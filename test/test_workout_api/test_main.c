@@ -102,9 +102,9 @@ uint64_t workout_service_workout_id(void)
     return s_workout_id;
 }
 
-uint64_t workout_service_copy_plan(workout_plan_t *plan)
+uint64_t workout_service_copy_plan(workout_started_plan_t *started)
 {
-    if (s_workout_id != 0) *plan = harness.workout.plan;
+    if (s_workout_id != 0) workout_copy_started_plan(&harness.workout, started);
     return s_workout_id;
 }
 
@@ -337,10 +337,11 @@ static void test_plan_of_started_workout_is_sent(void)
 
     http_fakes_get("/api/workout/plan");
 
-    http_fakes_assert_response("200 OK",
-                               "{\"id\":\"00000000000000aa\",\"steps\":["
-                               "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":null},"
-                               "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":null}]}");
+    http_fakes_assert_response(
+        "200 OK",
+        "{\"id\":\"00000000000000aa\",\"steps\":["
+        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":null,\"usual_speed_kmh\":null},"
+        "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":null,\"usual_speed_kmh\":null}]}");
 }
 
 static void test_plan_of_started_workout_keeps_step_kinds(void)
@@ -357,13 +358,39 @@ static void test_plan_of_started_workout_keeps_step_kinds(void)
     http_fakes_assert_response(
         "200 OK",
         "{\"id\":\"00000000000000aa\",\"steps\":["
-        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":\"warmup\"},"
-        "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":\"interval\"},"
-        "{\"hr_low\":107,\"hr_high\":122,\"duration_s\":60,\"kind\":\"rest\"},"
-        "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":\"interval\"},"
-        "{\"hr_low\":107,\"hr_high\":122,\"duration_s\":60,\"kind\":\"rest\"},"
-        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":180,\"kind\":\"recovery\"},"
-        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":600,\"kind\":\"cooldown\"}]}");
+        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":\"warmup\",\"usual_speed_kmh\":null},"
+        "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":\"interval\",\"usual_speed_kmh\":null},"
+        "{\"hr_low\":107,\"hr_high\":122,\"duration_s\":60,\"kind\":\"rest\",\"usual_speed_kmh\":null},"
+        "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":\"interval\",\"usual_speed_kmh\":null},"
+        "{\"hr_low\":107,\"hr_high\":122,\"duration_s\":60,\"kind\":\"rest\",\"usual_speed_kmh\":null},"
+        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":180,\"kind\":\"recovery\",\"usual_speed_kmh\":null},"
+        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":600,\"kind\":\"cooldown\",\"usual_speed_kmh\":null}]}");
+}
+
+static void test_plan_response_is_the_same_after_workout_end(void)
+{
+    static const char expected[] =
+        "{\"id\":\"00000000000000aa\",\"steps\":["
+        "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":180,\"kind\":null,\"usual_speed_kmh\":9.6}]}";
+    harness_load_memory_point((speed_point_t){ .hr_bpm = 140.0f, .speed_kmh = 9.0f });
+    post_start(PLAN(STEP(138, 148, 180)));
+    assert_armed();
+    s_workout_id = 0xaa;
+    harness_feed_standing(9.5f, 0);
+    harness_feed_moving(9.5f, 0);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_RUNNING, harness_status().state);
+
+    http_fakes_get("/api/workout/plan");
+    http_fakes_assert_response("200 OK", expected);
+
+    for (int second = 0; second < 180; second++) harness_feed_moving(9.5f, 142);
+    TEST_ASSERT_EQUAL_INT(WORKOUT_FINISHED, harness_status().state);
+
+    http_fakes_get("/api/workout/plan");
+    http_fakes_assert_response("200 OK", expected);
+    // Without a new point in the memory the same response would prove nothing
+    hr_speed_memory_t memory;
+    TEST_ASSERT_TRUE(workout_take_unsaved_memory(&harness.workout, &memory));
 }
 
 static void test_trace_download_holds_every_row(void)
@@ -472,6 +499,7 @@ int main(void)
     RUN_TEST(test_plan_without_workout_is_not_found);
     RUN_TEST(test_plan_of_started_workout_is_sent);
     RUN_TEST(test_plan_of_started_workout_keeps_step_kinds);
+    RUN_TEST(test_plan_response_is_the_same_after_workout_end);
     RUN_TEST(test_trace_download_holds_every_row);
     RUN_TEST(test_trace_from_row_holds_that_row_and_later);
     RUN_TEST(test_trace_from_past_last_row_holds_header_only);

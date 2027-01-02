@@ -232,17 +232,20 @@ static void test_step_kind_is_kept_in_each_repetition(void)
     TEST_ASSERT_EQUAL_INT(WORKOUT_STEP_INTERVAL, s_plan.steps[1].kind);
 }
 
-static const workout_plan_t TWO_STEP_PLAN = {
-    .steps = {
-        { .hr_low = 115, .hr_high = 138, .duration_s = 420 },
-        { .hr_low = 138, .hr_high = 148, .duration_s = 480 },
+static const workout_started_plan_t TWO_STEP_PLAN = {
+    .plan = {
+        .steps = {
+            { .hr_low = 115, .hr_high = 138, .duration_s = 420 },
+            { .hr_low = 138, .hr_high = 148, .duration_s = 480 },
+        },
+        .step_count = 2,
     },
-    .step_count = 2,
+    .usual_speeds_kmh = { 0.0f, 9.6f },
 };
 static const char TWO_STEP_TEXT[] =
     "{\"id\":\"00000000000000aa\",\"steps\":["
-    "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":null},"
-    "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":null}]}";
+    "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":null,\"usual_speed_kmh\":null},"
+    "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":null,\"usual_speed_kmh\":9.6}]}";
 
 static void test_plan_is_written_with_its_id(void)
 {
@@ -263,41 +266,45 @@ static void test_plan_without_room_for_nul_is_not_written(void)
 
 static void test_step_kinds_are_written(void)
 {
-    static const workout_plan_t plan = {
-        .steps = {
-            { .hr_low = 138, .hr_high = 148, .duration_s = 480, .kind = WORKOUT_STEP_INTERVAL },
-            { .hr_low = 115, .hr_high = 138, .duration_s = 180, .kind = WORKOUT_STEP_NONE },
-            { .hr_low = 115, .hr_high = 138, .duration_s = 600, .kind = 255 },
+    static const workout_started_plan_t started = {
+        .plan = {
+            .steps = {
+                { .hr_low = 138, .hr_high = 148, .duration_s = 480, .kind = WORKOUT_STEP_INTERVAL },
+                { .hr_low = 115, .hr_high = 138, .duration_s = 180, .kind = WORKOUT_STEP_NONE },
+                { .hr_low = 115, .hr_high = 138, .duration_s = 600, .kind = 255 },
+            },
+            .step_count = 3,
         },
-        .step_count = 3,
     };
     char text[512];
 
-    TEST_ASSERT_GREATER_THAN(0, workout_plan_json_write(&plan, 0xaa, text, sizeof(text)));
+    TEST_ASSERT_GREATER_THAN(0, workout_plan_json_write(&started, 0xaa, text, sizeof(text)));
 
-    TEST_ASSERT_EQUAL_STRING("{\"id\":\"00000000000000aa\",\"steps\":["
-                             "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":\"interval\"},"
-                             "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":180,\"kind\":null},"
-                             "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":600,\"kind\":null}]}",
-                             text);
+    TEST_ASSERT_EQUAL_STRING(
+        "{\"id\":\"00000000000000aa\",\"steps\":["
+        "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":\"interval\",\"usual_speed_kmh\":null},"
+        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":180,\"kind\":null,\"usual_speed_kmh\":null},"
+        "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":600,\"kind\":null,\"usual_speed_kmh\":null}]}",
+        text);
 }
 
 // 6145 B is the buffer of the web server: a body of 6144 B and the NUL
 static void test_64_steps_with_kinds_fit_in_response(void)
 {
     static char text[6145];
-    s_plan.step_count = 64;
+    workout_started_plan_t started = { .plan = { .step_count = 64 } };
     for (int i = 0; i < 64; i++) {
-        s_plan.steps[i] = (workout_step_t){
+        started.plan.steps[i] = (workout_step_t){
             .hr_low = 138, .hr_high = 148, .duration_s = 1800, .kind = WORKOUT_STEP_RECOVERY,
         };
+        started.usual_speeds_kmh[i] = 11.0f;
     }
 
-    size_t length = workout_plan_json_write(&s_plan, 0xaa, text, sizeof(text));
+    size_t length = workout_plan_json_write(&started, 0xaa, text, sizeof(text));
 
-    // 64 steps of 64 B, 63 commas, 34 B before the steps and 2 B after them
-    TEST_ASSERT_EQUAL_size_t(4195, length);
-    TEST_ASSERT_EQUAL_size_t(4195, strlen(text));
+    // 64 steps of 87 B, 63 commas, 34 B before the steps and 2 B after them
+    TEST_ASSERT_EQUAL_size_t(5667, length);
+    TEST_ASSERT_EQUAL_size_t(5667, strlen(text));
 }
 
 int main(void)
