@@ -5,11 +5,12 @@ const PHASE_START_X = 108;
 const PHASE_END_X = 812;
 const NEXT_PHASE_START_X = 816;
 const DRAWING_END_X = 1024;
-// Of the highest and the lowest target of the previous, the current and the next phase, and of the
-// highest and the lowest speed
+// Of the highest and the lowest target of the previous, the current and the next phase, and in a phase
+// without a usual speed also of the highest and the lowest speed
 const HIGHEST_VALUE_Y = 172;
 const LOWEST_VALUE_Y = 296;
-// A heart rate outside the targets is drawn on the edge
+// A heart rate further from the targets is drawn on the edge, and so is a pace placed on the heart rate
+// scale by the usual speed
 const CHART_TOP_Y = 146;
 const CHART_BOTTOM_Y = 312;
 // Smaller changes of the speed are not stretched to the whole height
