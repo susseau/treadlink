@@ -41,7 +41,8 @@ te wartości, a tablet liczy z nich skalę bez patrzenia na pomiary.
 - `components/workout_service/include/workout_service.h` — deklaruje trening za
   blokadą; zależy od: `components/workout/include/workout.h`
 - `components/workout_service/workout_service.c` — udostępnia trening wątkom
-  urządzenia; zależy od: `components/workout_service/include/workout_service.h`
+  urządzenia; zależy od: `components/workout_service/include/workout_service.h`,
+  `components/workout/workout.c`
 - `components/api_json/include/workout_plan_json.h` — deklaruje format JSON
   planu; zależy od: `components/workout/include/workout.h`
 - `components/api_json/workout_plan_json.c` — zamienia plan na JSON w obie
@@ -61,7 +62,8 @@ te wartości, a tablet liczy z nich skalę bez patrzenia na pomiary.
   treningu; zależy od: `components/web_server/web/tablet/js/phase-chart.js`,
   `components/web_server/web/tablet/js/workout-record.js`
 - `test/test_workout_usual_speed/test_main.c` (nowy) — sprawdza zwykłą prędkość
-  kroków; zależy od: `components/workout/include/workout.h`
+  kroków; zależy od: `components/workout/include/workout.h`,
+  `components/workout/workout.c`
 - `test/test_workout_service/test_main.c` — sprawdza usługę treningu; zależy od:
   `components/workout_service/include/workout_service.h`
 - `test/test_workout_plan_json/test_main.c` — sprawdza format JSON planu; zależy
@@ -87,7 +89,9 @@ te wartości, a tablet liczy z nich skalę bez patrzenia na pomiary.
   `tools/tablet_measure_swap.test.mjs`, `tools/tablet_pace_line.test.mjs`
 - `.github/workflows/build.yml` — uruchamia testy w CI; zależy od:
   `tools/tablet_measure_swap.test.mjs`, `tools/tablet_pace_line.test.mjs`
-- `README.md` — opisuje projekt użytkownikowi; zależy od: brak
+- `README.md` — opisuje projekt użytkownikowi; zależy od:
+  `tools/tablet_chart_harness.mjs`, `tools/tablet_measure_swap.test.mjs`,
+  `tools/tablet_pace_line.test.mjs`
 
 ---
 
@@ -356,11 +360,11 @@ Plik `tools/tablet_plan_strip.test.mjs`:
 - [ ] **Krok 4: Uruchom, potwierdź fail**
 
 ```bash
-pio test -e native -f test_workout_usual_speed
+pio test -e native -ftest_workout_{usual_speed,service,plan_json,api}
 ```
 
-Oczekiwany wynik: kod niezerowy, bo nie ma `workout_started_plan_t` i
-`workout_copy_started_plan`.
+Oczekiwany wynik: kod niezerowy, wszystkie cztery katalogi testów się nie
+kompilują, bo nie ma `workout_started_plan_t` i `workout_copy_started_plan`.
 
 ```bash
 node --test tools/tablet_{pace_line,measure_swap,phase_chart}.test.mjs
@@ -381,8 +385,10 @@ plan ze złą prędkością daje wykres.
 - `workout_t` trzyma `usual_speeds_kmh` obok `plan`. `workout_start` liczy je po
   przypisaniu pamięci, planu i granic, tylko dla `plan->step_count` kroków;
   pozostałe zostają 0 po `workout_init`. Nic innego ich nie zmienia.
-- `workout_service_copy_plan` kopiuje plan, prędkości i id pod jednym zajęciem
-  `s_mutex`.
+- `workout_copy_started_plan` w `workout.c` kopiuje `plan` i `usual_speeds_kmh`
+  z `workout_t` do `*started`; niczego nie liczy.
+- `workout_service_copy_plan` pod jednym zajęciem `s_mutex` czyta id i, gdy nie
+  jest 0, woła `workout_copy_started_plan`.
 - W `workout_api.c` statyczny `s_plan` zmienia się w
   `static workout_started_plan_t s_started_plan`; start parsuje do jego pola
   `plan`. Drugiej statycznej kopii planu nie ma.
@@ -543,9 +549,11 @@ Plik `test/test_workout_api/test_main.c`:
 - wszystkie teksty odpowiedzi z planem mają po `id` ten sam fragment z granicami
 - `test_plan_of_64_steps_is_sent` — `s_workout_id` 0xaa przed GET; pamięć 140
   uderzeń i 9,0 km/h; start grupy z `repeat` 64 i krokiem 138–148, 100 s,
-  `recovery`; wynik: 200, tekst kończy się `]}`, a
-  `"kind":"recovery","usual_speed_kmh":9.6` występuje 64 razy. Atrapa HTTP
-  dostaje na odpowiedź 8192 B, bo ta nie mieści się w dzisiejszych 4096 B
+  `recovery`; wynik: 200, tekst zaczyna się od
+  `{"id":"00000000000000aa","speed_min_kmh":1.6,"speed_max_kmh":11.0,"steps":[`,
+  kończy się `]}`, a `"kind":"recovery","usual_speed_kmh":9.6` występuje 64
+  razy. Atrapa HTTP dostaje na odpowiedź 8192 B, bo ta nie mieści się w
+  dzisiejszych 4096 B
 
 Plik `tools/tablet_chart_harness.mjs`: `PLAN` dostaje `speed_min_kmh: 1.6` i
 `speed_max_kmh: 11`; tak samo plany w `tools/tablet_plan_strip.test.mjs`, także
@@ -557,6 +565,11 @@ Plik `tools/tablet_pace_line.test.mjs`, krok 4, wszystkie kroki z
 - `bez zwykłego tempa skalę dają granice` (zastępuje `cienka linia tempa`) —
   granice 1,6 i 11; wiersze `1100,130,1.6`, `1150,140,6.3`, `1180,143,11`,
   prędkość w statusie 0; wynik: (137, 296), (211, 234), (255, 172), (398, 312)
+- `skala z granic nie zmienia się` — granice, wiersze i status jak wyżej; potem
+  dochodzą wiersze `1200,143,0` i `1210,143,13`, a na końcu `page.reload()`;
+  wynik: trzy pierwsze punkty mają w każdym z trzech odczytów y 296, 234 i 172,
+  a cała linia po dopisaniu wierszy i po odświeżeniu to (137, 296), (211, 234),
+  (255, 172), (284, 312), (299, 146), (398, 312)
 - `równe granice też dają wykres` — obie granice 2; wiersze `1100,130,1.9`,
   `1150,140,2`, `1180,143,2.1`, status 2; wynik: y 312, 234, 146, 234 i 1 pasmo
   celu
@@ -572,11 +585,13 @@ Plik `tools/tablet_phase_chart.test.mjs`:
 - [ ] **Krok 2: Uruchom, potwierdź fail**
 
 ```bash
-pio test -e native -f test_workout_plan_json
+pio test -e native -ftest_workout_{service,plan_json,api}
 ```
 
-Oczekiwany wynik: kod niezerowy, bo `workout_started_plan_t` nie ma pola
-`limits`.
+Oczekiwany wynik: kod niezerowy. `test_workout_service` i
+`test_workout_plan_json` się nie kompilują, bo `workout_started_plan_t` nie ma
+pola `limits`; w `test_workout_api` nie przechodzą testy odpowiedzi z planem,
+także z 64 krokami, bo odpowiedź nie ma granic.
 
 ```bash
 node --test tools/tablet_pace_line.test.mjs tools/tablet_phase_chart.test.mjs
