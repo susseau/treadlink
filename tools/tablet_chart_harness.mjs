@@ -5,13 +5,13 @@ import { assertBox, boxOf, isVisible, pageSetup, shownText, withTabletPage } fro
 
 export const WORKOUT_ID = '00000000000000aa';
 export const STEPS = [
-  { hr_low: 115, hr_high: 138, duration_s: 420, kind: 'warmup' },
-  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery' },
-  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery' },
-  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval' },
-  { hr_low: 115, hr_high: 138, duration_s: 600, kind: 'cooldown' },
+  { hr_low: 115, hr_high: 138, duration_s: 420, kind: 'warmup', usual_speed_kmh: 6.5 },
+  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval', usual_speed_kmh: 9.4 },
+  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery', usual_speed_kmh: 6.5 },
+  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval', usual_speed_kmh: 9.4 },
+  { hr_low: 115, hr_high: 138, duration_s: 180, kind: 'recovery', usual_speed_kmh: 6.5 },
+  { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval', usual_speed_kmh: 9.4 },
+  { hr_low: 115, hr_high: 138, duration_s: 600, kind: 'cooldown', usual_speed_kmh: 6.5 },
 ];
 export const PLAN = { id: WORKOUT_ID, steps: STEPS };
 // Step 4 starts 1080 s after the start and the present moment is 1278 s after it
@@ -68,7 +68,7 @@ export function openPage(replies, runScenario, options = {}) {
   ];
   const installers = [
     installChartReader, installDescriptionReader, installNumberReader, installScreenReader, installSwapControls,
-    installFontLoader, installLayerReader,
+    installFontLoader, installLayerReader, installWarningCounter,
   ];
   const beforeLoad = pageSetup(helpers, installers);
   return withTabletPage({ replies, planReplies: [PLAN], beforeLoad, ...options }, runScenario);
@@ -180,6 +180,12 @@ function installSwapControls() {
 // A font that comes between two readings, or after the only one, would change the width of a text
 function installFontLoader() {
   window.loadFonts = () => Promise.all([...document.fonts].map((font) => font.load()));
+}
+
+function installWarningCounter() {
+  let warningCount = 0;
+  console.warn = () => { warningCount += 1; };
+  window.countWarnings = () => warningCount;
 }
 
 function findSwapButton() {
