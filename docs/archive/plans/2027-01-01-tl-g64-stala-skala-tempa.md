@@ -10,7 +10,7 @@ te wartości, a tablet liczy z nich skalę bez patrzenia na pomiary.
 **Stack:** C11 (ESP-IDF, Unity w PlatformIO native), Preact bez bundlera,
 `node --test` z headless Chrome
 
-**Spec:** docs/specs/2027-01-01-tl-g64-stala-skala-tempa.md
+**Spec:** docs/archive/specs/2027-01-01-tl-g64-stala-skala-tempa.md
 
 **Waga review:** solo — T1: nie (wszystkie użycia `workout_service_copy_plan`,
 `workout_plan_json_write` i `phaseChart` są w plikach planu); T1z: nie
