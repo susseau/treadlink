@@ -162,8 +162,9 @@ tempa na wykresie. Krok bez niej ma `null` i dotychczasową skalę z pomiarów.
 
   - pole kroku w odpowiedzi, po `kind`: `"usual_speed_kmh":9.6` albo
     `"usual_speed_kmh":null`
-  - `phase-chart-values.js`: `chartScale(steps, status.workout)` zwraca też
-    `speedYOf`, funkcję z km/h na y, albo `null` dla kroku bez zwykłej prędkości
+  - `phase-chart-values.js`: `paceScale(phase, yOf, speeds)` zwraca funkcję z
+    km/h na y; `phase` to bieżący krok planu, `yOf` przelicza tętno na y, a
+    `speeds` to prędkości pomiarów dla kroku bez zwykłej prędkości
   - `tablet_chart_harness.mjs` eksportuje `WORKOUT_ID`, `STEPS`, `PLAN`,
     `RUNNING_IN_STEP_4`, `TWO_ROWS`, `LINE_OF_TWO_ROWS`, `traceOf(...rows)`,
     `withWorkout(changes)`, `withTraceRows(trace_rows)`,
@@ -176,8 +177,6 @@ tempa na wykresie. Krok bez niej ma `null` i dotychczasową skalę z pomiarów.
 - `tools/tablet_harness.mjs` - moduł pomocniczy testów: eksporty, komentarz w
   nagłówku, funkcje strony przekazywane przez `pageSetup`
 - `components/workout/workout_report.c` - odczyt stanu `const workout_t *`
-- `components/workout_trace/workout_trace.c:134` - liczby z przecinkiem zapisane
-  bez `%f`
 - `components/web_server/web/tablet/js/today-workout.js:3-4` - komentarz stałej
   skopiowanej z firmware
 - `test/test_workout_speed_points/test_main.c:319-331` - wczytanie punktu do
@@ -207,6 +206,15 @@ ze wzorcami w repo.
 
 - [ ] **Krok 1: Podziel plik testu wykresu bez zmiany zachowania**
 
+Najpierw sprawdź stan wyjściowy:
+
+```bash
+node --test tools/tablet_phase_chart.test.mjs &&
+  bash tools/quick_test.test.sh
+```
+
+Oczekiwany wynik: kod 0, 37 testów wykresu, bo kod jest jeszcze niezmieniony.
+
 Przenieś z `tools/tablet_phase_chart.test.mjs`, bez zmiany oczekiwanych
 wartości:
 
@@ -222,7 +230,8 @@ wartości:
 Reszta zostaje na miejscu. `descriptionFor` buduje plan jako
 `{ ...PLAN, steps }`, żeby pola całego planu stały tylko w `PLAN`; tak samo
 `NEXT_PLAN` w `tools/tablet_phase_chart.test.mjs`. Nagłówek każdego pliku
-opisuje tylko jego testy i podaje jego komendę `Run:`.
+opisuje tylko jego testy, zostawia zdanie o usuwaniu katalogu tymczasowego przez
+harness i podaje jego komendę `Run:`.
 
 Dopisz oba nowe testy po `tablet_phase_chart`: w `gates.check`
 (`.aby/settings.json`), w kroku „Test scripts” (`.github/workflows/build.yml`) i
@@ -251,7 +260,9 @@ plikach.
 - [ ] **Krok 3: Napisz failing testy**
 
 Plik `test/test_workout_usual_speed/test_main.c`, granice 1,6–11 km/h z
-`HARNESS_LIMITS`, odczyt przez `workout_copy_started_plan`:
+`HARNESS_LIMITS`, odczyt przez `workout_copy_started_plan`. Nagłówek jak w
+`test/test_workout_service/test_main.c`: zakres, `setUp` zaczyna każdy test od
+nowego treningu i nic więcej nie trzeba sprzątać, komenda `Run:`.
 
 - `test_usual_speed_comes_from_memory` — pamięć: 140 uderzeń i 9,0 km/h; plan:
   138–148 i 115–138; wynik: 9,6 i 0 (środek drugiego kroku jest 13,5 uderzenia
@@ -286,16 +297,19 @@ Plik `test/test_workout_api/test_main.c` (atrapa usługi kopiuje przez
 
 - dwa istniejące testy odpowiedzi z planem — każdy krok kończy się
   `,"usual_speed_kmh":null}`
-- `test_plan_response_is_the_same_after_workout_end` — pamięć 140 i 9,0; start
-  planu z krokiem 138–148, 180 s; odpowiedź w trakcie i po stanie
-  `WORKOUT_FINISHED` (bieg 9,5 km/h, 142 uderzenia) to ten sam literał z
-  `"usual_speed_kmh":9.6`. Test sprawdza też, że `workout_take_unsaved_memory`
-  zwraca `true`: bez nowego punktu niczego by nie dowodził
+- `test_plan_response_is_the_same_after_workout_end` — `s_workout_id` 0xaa przed
+  pierwszym GET, bez zmian do końca testu; pamięć 140 i 9,0; start planu z
+  krokiem 138–148, 180 s; odpowiedź w trakcie i po stanie `WORKOUT_FINISHED`
+  (bieg 9,5 km/h, 142 uderzenia) to ten sam literał z `"usual_speed_kmh":9.6`.
+  Test sprawdza też, że `workout_take_unsaved_memory` zwraca `true`: bez nowego
+  punktu niczego by nie dowodził
 
 Plik `tools/tablet_chart_harness.mjs`: w `STEPS` kroki 138–148 mają
-`usual_speed_kmh: 9.4`, a kroki 115–138 `usual_speed_kmh: 6.5`. Własne listy
-kroków w `tools/tablet_phase_chart.test.mjs` i `STEPS` w
-`tools/tablet_plan_strip.test.mjs` też dostają to pole.
+`usual_speed_kmh: 9.4`, a kroki 115–138 `usual_speed_kmh: 6.5`. Te same wartości
+dla tych samych zakresów dostają `steps` i `descriptionOfOnlyStep` w
+`tools/tablet_phase_chart.test.mjs`. W `STEPS` z
+`tools/tablet_plan_strip.test.mjs` każdy krok ma `usual_speed_kmh: null`, bo
+pasek nie pokazuje prędkości.
 
 Plik `tools/tablet_pace_line.test.mjs`, krok 4 (138–148), y ±1 px, x jak w
 istniejących testach:
@@ -304,11 +318,12 @@ istniejących testach:
   `1180,143,9.4`, prędkość w statusie 10,4; wynik: (93, 210), (137, 210), (255,
   191), (398, 172) w kolorze `PACE`; pierwszy punkt należy do poprzedniej fazy
 - `nowy pomiar nie przesuwa linii` — najpierw wiersze `1100,130,8.4` i
-  `1180,143,9.4`, potem dochodzą `1200,143,4` i `1210,143,13`; wynik: dwa
-  pierwsze punkty identyczne w obu odczytach, a cała druga linia to (137, 210),
-  (255, 191), (284, 292), (299, 146), (398, 191)
-- `odświeżenie nie przesuwa linii` — te same dwa wiersze przed `page.reload()` i
-  po nim; wynik: identyczne 3 punkty, pierwszy na y 210
+  `1180,143,9.4`, status 9,4, potem dochodzą `1200,143,4` i `1210,143,13`;
+  wynik: dwa pierwsze punkty identyczne w obu odczytach, a cała druga linia to
+  (137, 210), (255, 191), (284, 292), (299, 146), (398, 191)
+- `odświeżenie nie przesuwa linii` — wiersze `1100,130,8.4` i `1180,143,9.4`,
+  status 9,4; odczyt przed `page.reload()` i po nim; wynik: oba odczyty
+  identyczne: (137, 210), (255, 191), (398, 191)
 - `tempo poza skalą zostaje na krawędzi` — wiersze `1100,130,1.7` i
   `1180,143,13`, status 9,4; wynik: y 312, 146, 191
 - `cienka linia tempa` — zostaje z dotychczasowymi wartościami, ale wszystkie
@@ -372,9 +387,10 @@ plan ze złą prędkością daje wykres.
   całkowite. Prędkość 0 to `null`. Komentarz nagłówka opisuje nowe pole.
 - Tablet przyjmuje `usual_speed_kmh` tylko jako `null` albo liczbę skończoną;
   brak pola odrzuca plan.
-- `speedYOf` przelicza prędkość na tętno `środek + (prędkość − zwykła) × 5` i
-  oddaje je `yOf` z tej samej skali, która już obcina do y 146 i 312. Gdy
-  `speedYOf` to `null`, `paceGraph` używa dotychczasowego `speedScale`.
+- `paceScale` przelicza prędkość na tętno `środek + (prędkość − zwykła) × 5` i
+  oddaje je `yOf` ze skali tętna, która już obcina do y 146 i 312. Dla kroku z
+  `usual_speed_kmh: null` zwraca dotychczasowe `speedScale(speeds)`. `paceGraph`
+  rysuje linię funkcją z `paceScale`.
 
 README, opis wykresu: zdanie „a thin line shows the pace” zastąp tekstem
 
@@ -416,6 +432,9 @@ Oczekiwany wynik: kod 0; firmware się buduje.
 git add components test tools README.md &&
   git commit -m "tl-g64: pasmo celu pokazuje zwykłe tempo z pamięci"
 ```
+
+Oczekiwany wynik: kod 0; powstaje jeden commit ze wszystkimi zmianami od
+poprzedniego commitu tego planu.
 
 ## Task 2: Bez zapamiętanej prędkości skalę dają granice ze startu
 
@@ -459,14 +478,16 @@ ma stałą skalę z tych granic. Skala z pomiarów znika.
                                    uint64_t id, char *buf, size_t size);
     ```
 
-  - `chartScale(steps, status.workout)` z `speedYOf`, równym `null` bez zwykłej
-    prędkości
+  - `phase-chart-values.js`: `paceScale(phase, yOf, speeds)` zwraca funkcję z
+    km/h na y, którą `paceGraph` rysuje linię; bez zwykłej prędkości liczy z
+    `speeds` przez `speedScale`
   - z `tools/tablet_chart_harness.mjs`: `STEPS` i `PLAN`; `descriptionFor` i
     `NEXT_PLAN` rozszerzają `PLAN`
 - Produkuje:
   - pole `workout_limits_t limits` w `workout_started_plan_t`
   - odpowiedź `{"id":"…","speed_min_kmh":1.6,"speed_max_kmh":11.0,"steps":[…]}`
   - `WorkoutRecord.speedLimits` — `{ minKmh, maxKmh }` albo `null` przed planem
+  - `paceScale(phase, yOf, speedLimits)` zamiast `speeds`
   - `phaseChart({ steps, speedLimits, rows, status, isPaceMain })`, a
     `PhaseChart` dostaje `speedLimits` od `WorkoutScreen`
 
@@ -481,8 +502,8 @@ ma stałą skalę z tych granic. Skala z pomiarów znika.
 
 - `pokayoke-walidacja-wejscia` — granice sprawdza `WorkoutRecord`, zanim trafią
   do wykresu.
-- `zero-martwego-kodu` — `speedScale`, `MIN_SPEED_RANGE_KMH` i gałąź `null` w
-  `paceGraph` znikają.
+- `zero-martwego-kodu` — `speedScale`, `MIN_SPEED_RANGE_KMH` i argument `speeds`
+  znikają.
 - `test-straznik-obie-strony` — równe granice są przyjęte, odwrócone odrzucone.
 - `tdd-oczekiwane-literalem` — y i teksty odpowiedzi są literałami ze specu.
 - `dok-ten-sam-commit` — README zmienia się razem z odpowiedzią i wykresem.
@@ -513,10 +534,11 @@ Plik `test/test_workout_plan_json/test_main.c`, granice 1,6 i 11,0:
 Plik `test/test_workout_api/test_main.c`:
 
 - wszystkie teksty odpowiedzi z planem mają po `id` ten sam fragment z granicami
-- `test_plan_of_64_steps_is_sent` — pamięć 140 uderzeń i 9,0 km/h; start grupy z
-  `repeat` 64 i krokiem 138–148, 100 s, `recovery`; wynik: 200, tekst kończy się
-  `]}`, a `"kind":"recovery","usual_speed_kmh":9.6` występuje 64 razy. Atrapa
-  HTTP dostaje na odpowiedź 8192 B, bo ta nie mieści się w dzisiejszych 4096 B
+- `test_plan_of_64_steps_is_sent` — `s_workout_id` 0xaa przed GET; pamięć 140
+  uderzeń i 9,0 km/h; start grupy z `repeat` 64 i krokiem 138–148, 100 s,
+  `recovery`; wynik: 200, tekst kończy się `]}`, a
+  `"kind":"recovery","usual_speed_kmh":9.6` występuje 64 razy. Atrapa HTTP
+  dostaje na odpowiedź 8192 B, bo ta nie mieści się w dzisiejszych 4096 B
 
 Plik `tools/tablet_chart_harness.mjs`: `PLAN` dostaje `speed_min_kmh: 1.6` i
 `speed_max_kmh: 11`; tak samo plany w `tools/tablet_plan_strip.test.mjs`, także
@@ -563,9 +585,15 @@ pomiarów, a plan z odwróconymi granicami daje wykres.
 - Tablet przyjmuje plan, gdy obie granice są liczbami skończonymi i
   `speed_min_kmh <= speed_max_kmh`. Odrzucony plan nie zostawia ani kroków, ani
   granic.
-- `chartScale` zawsze daje `speedYOf`: ze zwykłą prędkością bez zmian, bez niej
-  z granic, obcięte do y 146 i 312. Przy równych granicach `linearY` dzieliłoby
-  przez zero, więc ta prędkość dostaje y 234, wolniejsza 312, a szybsza 146.
+- `fetchPlan` zapisuje granice przyjętego planu w `this.workout` razem z
+  krokami, a nowy trening zaczyna z `null`. Getter `speedLimits` je oddaje.
+- `WorkoutScreen` podaje `record.speedLimits` do `PhaseChart`, ten do
+  `phaseChart`, a ten do `paceScale`. Bez planu `phaseChart` zwraca `NO_CHART`,
+  zanim użyje granic.
+- `paceScale` ze zwykłą prędkością działa bez zmian, a bez niej liczy z
+  `speedLimits` przez `linearY(minKmh, maxKmh)` i obcina do y 146 i 312. Przy
+  równych granicach `linearY` dzieliłoby przez zero, więc ta prędkość dostaje y
+  234, wolniejsza 312, a szybsza 146.
 - Usuń `speedScale`, `MIN_SPEED_RANGE_KMH` i komentarz o skali „the highest and
   the lowest speed” (linie 8-9); opisz tam, że na tych y leżą też granice
   prędkości, gdy krok nie ma zwykłej prędkości.
@@ -624,3 +652,6 @@ Oczekiwany wynik: kod 0; README opisuje nowe pola i linię tempa.
 git add components test tools README.md &&
   git commit -m "tl-g64: bez zapamiętanej prędkości skalę tempa dają granice"
 ```
+
+Oczekiwany wynik: kod 0; powstaje jeden commit ze wszystkimi zmianami od
+poprzedniego commitu tego planu.
