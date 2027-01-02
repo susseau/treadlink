@@ -104,9 +104,9 @@ część ma błąd `login_required`, a przy innym błędzie tokenu `garmin_error
   samoczynna próba jest godzinę po końcu tej nieudanej, także gdy w tym czasie
   minie 9:00. Po przerwie usługa pobiera tylko część, która jest nieaktualna.
   Przerwę kończy wcześniej udane ręczne odświeżenie albo restart usługi.
-  Pobieranie, które trwa o 9:00, dobiega końca; po sukcesie usługa pobiera tę
-  część ponownie najpóźniej minutę po jego końcu, a po błędzie obowiązuje
-  godzina przerwy.
+  Pobieranie zaczęte przed 9:00, które o 9:00 jeszcze trwa, dobiega końca; po
+  sukcesie usługa pobiera tę część ponownie najpóźniej minutę po jego końcu, a
+  po błędzie obowiązuje godzina przerwy.
 - Każda część ma w danej chwili najwyżej jedno pobieranie. Żądanie odświeżenia w
   jego trakcie czeka na jego wynik, zamiast zaczynać drugie, a drugą część
   pobiera od nowa. Historia i plan mogą się pobierać równocześnie.
@@ -240,8 +240,9 @@ wielokropkiem.
 ### Odświeżanie na tablecie
 
 - Strona czyta `GET /api/overview` przy każdym pojawieniu się kafelków i co 15
-  min, dopóki je widać. Nie blokuje to żadnego przycisku. Nieudany odczyt
-  zostawia dane i nie pokazuje komunikatu.
+  min, dopóki je widać. Przed każdym odczytem i odświeżeniem bierze adres usługi
+  na nowo z ustawień urządzenia. Nie blokuje to żadnego przycisku. Nieudany
+  odczyt zostawia dane i nie pokazuje komunikatu.
 - Ostatnią poprawną odpowiedź pamięta przeglądarka. Po przeładowaniu strony
   widać ją od razu, przed odczytem ustawień i także gdy NAS nie odpowiada.
   Zastępuje ją tylko następna poprawna odpowiedź, również po zmianie adresu
@@ -307,8 +308,8 @@ nowe adresy, w tym 502 i późniejszy częściowy wynik `GET`.
   zaczęło się przed ostatnią 9:00 w Warszawie i nie trwa jej przerwa po błędzie,
   to usługa pobiera tę część sama w ciągu minuty, a gdy zaczęło się o 9:00 lub
   później, nie pyta o nią Garmina, także gdy druga część jest nieaktualna; po
-  pobraniu trwającym o 9:00 minuta liczy się od jego końca; działa to także po
-  zmianie czasu.
+  pobraniu zaczętym przed 9:00 i skończonym po niej minuta liczy się od jego
+  końca; działa to także po zmianie czasu.
 - **KA-4:** gdy pobranie nieaktualnej części się nie uda, a nie ma restartu ani
   udanego ręcznego odświeżenia, to następna samoczynna próba tej części jest
   godzinę po końcu nieudanej, także gdy w tym czasie minie 9:00; aktualna druga
@@ -327,9 +328,9 @@ nowe adresy, w tym 502 i późniejszy częściowy wynik `GET`.
   obie; oba żądania dostają ten sam wynik, jeśli pobierania skończą się przed
   wcześniejszym z ich limitów, a w przeciwnym razie każde według swojego.
 - **KA-8:** gdy klient rozłączy się w trakcie odświeżania, które się uda, to
-  `GET /api/overview` po jego końcu oddaje nowe dane. Gdy klient czeka, a
-  pobieranie jednej części trwa ponad 15 s, to dostaje 502, `GET /api/overview`
-  od razu oddaje nowe dane drugiej, a po końcu pobierania obu.
+  `GET /api/overview` po jego końcu oddaje nowe dane. Gdy klient czeka, jedna
+  część uda się przed upływem 15 s, a druga po nim, to dostaje 502, a
+  `GET /api/overview` oddaje nowe dane pierwszej, a po końcu drugiej obu.
 - **KA-9:** gdy `Origin` żądania `POST` jest spoza `PANEL_ORIGINS`, to odpowiedź
   to 403, a Garmin nie dostaje pytania; z adresem z `PANEL_ORIGINS` i bez
   `Origin` żądanie działa.
@@ -349,15 +350,16 @@ nowe adresy, w tym 502 i późniejszy częściowy wynik `GET`.
   dane z usługi, a „Pobierz trening” da się w tym czasie dotknąć.
 - **KA-14:** gdy usługa nie odpowiada po przeładowaniu strony, to kafelki
   pokazują ostatnie zapamiętane dane z chwilą ich pobrania; tak samo po zmianie
-  adresu usługi, do pierwszej poprawnej odpowiedzi spod nowego adresu.
+  adresu usługi, do pierwszej poprawnej odpowiedzi spod nowego adresu, o którą
+  otwarta strona pyta przy następnym odczycie albo odświeżeniu.
 - **KA-15:** gdy użytkownik dotknie przycisku odświeżenia, to jest on nieaktywny
   do odpowiedzi, a bez niej przez 20 s; potem widać nowe dane albo pierwszy
   pasujący komunikat z listy wyników. Gdy udała się jedna część, widać jej nowe
   dane i komunikat, a po 502 także drugą, jeśli zdążyła przed odczytem.
   Komunikat znika po następnym dotknięciu. Odświeżenie usuwa odmowę „Pobierz
   trening” tylko wtedy, gdy dotknięto go po niej, a odpowiedź to 200 z planem
-  bez błędu. Spóźniona odpowiedź ze starszymi danymi nie zmienia ekranu ani
-  pamięci przeglądarki.
+  bez błędu. Ze spóźnionej odpowiedzi ekran i pamięć przeglądarki biorą tylko
+  części wygrywające według reguły `fetched_at`, także przy remisie i `null`.
 - **KA-16:** gdy ekran ma najdłuższe treści (3 treningi, 6 dni, długie nazwy,
   komunikat), to w 1024 × 640 px żadne elementy się nie nakładają ani nie
   wychodzą poza ekran.
@@ -377,9 +379,7 @@ nowe adresy, w tym 502 i późniejszy częściowy wynik `GET`.
   tabletu, by zerwane Wi-Fi nie traciło wyniku.
 - 60 aktywności — jogi i krótkie próby odpadają, a zapas wystarcza na 3 biegi.
 - Wpis dnia według dzisiejszej reguły — zgadza się z „Pobierz trening”.
-- Dni wybierane po dacie — dane z wczoraj zaczynają się od wczoraj.
 - Historia od najstarszego do najnowszego — czas biegnie w prawo, jak w planie.
-- Nazwa i czas dzisiejszego treningu przed pobraniem — dane są już na NAS.
 - Plik na NAS i pamięć przeglądarki — kafelki są od razu po restarcie.
 - Dane zostają po zmianie adresu usługi — to zwykle ten sam NAS i konto.
 - Starsza z dwóch chwil na przycisku — dane nie wyglądają na świeższe, niż są.
