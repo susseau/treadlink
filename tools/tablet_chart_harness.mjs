@@ -13,7 +13,7 @@ export const STEPS = [
   { hr_low: 138, hr_high: 148, duration_s: 480, kind: 'interval', usual_speed_kmh: 9.4 },
   { hr_low: 115, hr_high: 138, duration_s: 600, kind: 'cooldown', usual_speed_kmh: 6.5 },
 ];
-export const PLAN = { id: WORKOUT_ID, steps: STEPS };
+export const PLAN = { id: WORKOUT_ID, speed_min_kmh: 1.6, speed_max_kmh: 11, steps: STEPS };
 // Step 4 starts 1080 s after the start and the present moment is 1278 s after it
 export const RUNNING_IN_STEP_4 = {
   wifi_state: 'connected',
