@@ -68,16 +68,17 @@ samym serwerze co plan. Zostają aktywności, które spełniają oba warunki:
 - `duration` co najmniej 1200 s.
 
 Z nich usługa bierze 3 o najpóźniejszym `startTimeLocal`. Gdy jest ich mniej,
-oddaje tyle, ile jest.
+oddaje tyle, ile jest. Starszych aktywności niż te 60 nie szuka.
 
 **Plan:** to samo zapytanie o plan, którego używa dzisiejszy trening, z
 dzisiejszą datą w Warszawie. Garmin zwraca dni od tej daty. Dla każdej daty z
 odpowiedzi powstaje jeden dzień z polem `kind`:
 
-- `run`: jest bieg (`workoutType` równe `running`); nazwa i czas z pierwszego
-  biegu,
-- `rest`: jest tylko odpoczynek; nazwa i czas `null`,
-- `none`: są inne sporty, bez biegu; nazwa i czas `null`.
+- `run`: jest bieg, czyli wpis z `workoutType` równym `running` i bez flagi
+  `isRestDay`; nazwa i czas z pierwszego takiego wpisu,
+- `rest`: wszystkie wpisy mają flagę `isRestDay`; nazwa i czas `null`,
+- `none`: biegu nie ma, a jest inny sport, także obok odpoczynku; nazwa i czas
+  `null`.
 
 To ta sama reguła, według której usługa wybiera dzisiejszy trening. Daty bez
 wpisu w odpowiedzi nie ma.
@@ -90,13 +91,15 @@ przy historii to zwykły błąd Garmina i nie blokuje „Pobierz trening”.
 
 - Część danych jest nieaktualna, gdy jej ostatnie udane pobranie jest sprzed
   ostatniej godziny 9:00 w strefie `Europe/Warsaw` albo gdy nie było żadnego.
+  Pobranie dokładnie o 9:00 jest już aktualne.
 - Usługa pobiera nieaktualną część najpóźniej minutę po tym, jak stała się
-  nieaktualna, także zaraz po starcie.
-- Po nieudanym pobraniu części następna samoczynna próba jest godzinę po tej
-  nieudanej.
+  nieaktualna, a po starcie najpóźniej w minutę.
+- Wyjątek: po nieudanym pobraniu części, samoczynnym albo ręcznym, następna
+  samoczynna próba jest godzinę po tej nieudanej, także gdy w tym czasie minie
+  9:00. Przerwę kończy wcześniej udane ręczne odświeżenie albo restart usługi.
 - Każda część ma w danej chwili najwyżej jedno pobieranie. Żądanie odświeżenia w
   jego trakcie czeka na jego wynik, zamiast zaczynać drugie, a drugą część
-  pobiera od nowa.
+  pobiera od nowa. Historia i plan mogą się pobierać równocześnie.
 - Pobieranie trwa najwyżej 60 s i nie przerywa go rozłączenie tabletu.
 - Dane leżą w `/data/overview.json` i są dostępne po restarcie usługi. Brak
   pliku albo plik uszkodzony znaczy brak danych. Nieudany zapis trafia do
@@ -143,8 +146,8 @@ przy historii to zwykły błąd Garmina i nie blokuje „Pobierz trening”.
 ```
 
 - `workouts` jest od najstarszego do najnowszego, `days` rosnąco po dacie.
-- `date` w historii to dzień z `startTimeLocal`. Czas, dystans i tętno są
-  zaokrąglone do liczb całkowitych.
+- `date` w historii to dzień z `startTimeLocal`. Czas i dystans są obcięte do
+  liczb całkowitych, a tętno zaokrąglone.
 - Wartość, której Garmin nie podał, to `null`; dotyczy to `name`, `distance_m`,
   `hr_avg_bpm` i `duration_s` w planie.
 - `fetched_at` to chwila ostatniego udanego pobrania części albo `null`, gdy go
@@ -158,10 +161,13 @@ odpowiada:
 
 - pobieranie się skończyło, także z błędem części: 200 i treść jak w
   `GET /api/overview`,
-- pobieranie trwa dłużej niż 15 s: 502 `{"error":"garmin_error"}`, a pobieranie
-  trwa dalej,
+- od przyjścia tego żądania minęło 15 s, a choć jedna część jeszcze się pobiera:
+  502 `{"error":"garmin_error"}`, a pobieranie trwa dalej,
 - nagłówek `Origin` jest spoza `PANEL_ORIGINS`: 403
-  `{"error":"forbidden_origin"}`.
+  `{"error":"forbidden_origin"}`. Żądanie bez `Origin` jest przyjmowane.
+
+Wynik każdej części widać w `GET /api/overview` od razu po jej pobraniu, także
+gdy druga część jeszcze trwa.
 
 Odpowiedzi obu adresów czytają w przeglądarce tylko adresy z `PANEL_ORIGINS`,
 jak dotąd.
@@ -196,17 +202,22 @@ niż trzy, widać tylko istniejące kafelki. Bez żadnego wiersz ma tekst
 Wiersz ma tytuł, opis i przycisk. Dzisiejszy dzień wybiera data na zegarze
 tabletu. Treść ustala pierwszy pasujący stan:
 
-1. Ostatnie „Pobierz trening” nie dało treningu: dzisiejsze teksty odmowy i
-   przycisk, bez zmian.
+1. Ostatnie „Pobierz trening” nie dało treningu. Teksty są takie jak dziś:
+   - w planie nie ma biegu: tytuł `Dziś bez treningu`, opis
+     `W Garminie nie ma planu na dziś. Sprawdzono o 8:55.` z godziną odpowiedzi,
+     przycisk `Sprawdź ponownie`; ten stan kończy się o północy,
+   - inny błąd: tytuł `Nie udało się pobrać`, opis to przyczyna, przycisk
+     `Spróbuj ponownie`; ten stan trwa do następnego pobrania.
 2. Dziś `run`: tytuł to nazwa (bez nazwy `Trening`), opis to czas, np. `50 min`.
 3. Dziś `rest`: tytuł `Dziś wolne`, opis `Plan z Garmina nie ma dziś biegu`.
 4. Dziś `none`: tytuł `Dziś bez biegu`, opis `Plan z Garmina nie ma dziś biegu`.
 5. Brak danych o dziś: tytuł `Gotowy do pobrania`, opis
    `Dzisiejszy trening z Garmina`.
 
-W stanach 2-5 przycisk to `Pobierz trening`. Bez czasu z Garmina opis dnia `run`
-to `Dzisiejszy trening z Garmina`. Przycisk działa tak jak dotąd i nie zależy od
-odświeżania kafelków.
+W stanach 2-5 przycisk to `Pobierz trening`. W każdym stanie w trakcie
+pobierania treningu ma tekst `Pobieranie…` i jest nieaktywny, jak dziś. Bez
+czasu z Garmina opis dnia `run` to `Dzisiejszy trening z Garmina`. Przycisk
+działa tak jak dotąd i nie zależy od odświeżania kafelków.
 
 ### Dolny wiersz: kolejne dni
 
@@ -219,8 +230,8 @@ ma dzień tygodnia i datę, a pod nimi:
 - `none`: `Bez biegu`,
 - brak daty w danych: `Brak danych`.
 
-Po północy kafelki przesuwają się o dzień bez przeładowania strony. Do pobrania
-o 9:00 ostatni z nich ma wtedy `Brak danych`.
+Po północy kafelki przesuwają się o dzień bez przeładowania strony. Ostatni z
+nich ma `Brak danych`, dopóki nowe dane nie przyniosą jego daty.
 
 Nazwa, która nie mieści się w kafelku historii, planu albo w tytule, jest ucięta
 wielokropkiem.
@@ -231,7 +242,9 @@ wielokropkiem.
   min, dopóki je widać. Nie blokuje to żadnego przycisku. Nieudany odczyt
   zostawia dane i nie pokazuje komunikatu.
 - Ostatnią poprawną odpowiedź pamięta przeglądarka. Po przeładowaniu strony
-  widać ją od razu, także gdy NAS nie odpowiada.
+  widać ją od razu, przed odczytem ustawień i także gdy NAS nie odpowiada.
+  Zastępuje ją tylko następna poprawna odpowiedź, również po zmianie adresu
+  usługi. Odpowiedź na starsze żądanie nie zastępuje odpowiedzi na nowsze.
 - Odpowiedź o nieznanym kształcie jest traktowana jak brak odpowiedzi.
 - Przycisk odświeżenia ma tekst z chwilą pobrania: `Z Garmina, dziś o 9:00`,
   `Z Garmina, wczoraj o 9:00` albo `Z Garmina, 28.12 o 9:00`. Przy różnych
@@ -246,7 +259,8 @@ wielokropkiem.
   1. Urządzenie nie podało ustawień: `Brak połączenia z TreadLink.`
   2. Adres usługi jest pusty:
      `Wpisz adres usługi Garmin w ustawieniach starego panelu.`
-  3. Brak odpowiedzi albo nieznany kształt:
+  3. Brak odpowiedzi, nieznany kształt albo odmowa `forbidden_origin`, której
+     przeglądarka nie daje stronie odczytać:
      `Usługa treningów nie odpowiada. Sprawdź, czy NAS jest włączony.`
   4. Błąd `login_required` którejkolwiek części:
      `Zaloguj się ponownie do Garmina na komputerze`
@@ -273,40 +287,51 @@ dzisiejsze testy ekranu przed treningiem.
 
 - **KA-1:** gdy lista aktywności ma jogę, spacer, biegi krótsze niż 1200 s i co
   najmniej 3 dłuższe, to `GET /api/overview` oddaje 3 najnowsze z dłuższych
-  biegów, od najstarszego.
-- **KA-2:** gdy plan ma dni z biegiem, z samym odpoczynkiem i z innym sportem,
-  to `days` ma dla nich `run` z nazwą i czasem, `rest` i `none`.
+  biegów, od najstarszego; bieg 1859,8 s i 3329,8 m ma na kafelku `30 min` i
+  `3,32 km`.
+- **KA-2:** gdy plan ma dni z biegiem, z samym odpoczynkiem, z innym sportem i z
+  odpoczynkiem obok innego sportu, to `days` ma dla nich `run` z nazwą i czasem,
+  `rest`, `none` i `none`; wpis `running` z flagą odpoczynku nie jest biegiem.
 - **KA-3:** gdy udane pobranie jest sprzed ostatniej 9:00 w Warszawie, to usługa
   pobiera dane sama w ciągu minuty, a gdy jest późniejsze, nie pyta Garmina;
   działa to także po zmianie czasu.
-- **KA-4:** gdy samoczynne pobranie części się nie uda, to następna próba tej
-  części jest po godzinie, a druga część nie jest pobierana ponownie.
+- **KA-4:** gdy pobranie części się nie uda, to następna samoczynna próba tej
+  części jest po godzinie, także gdy w tym czasie minie 9:00, a aktualna druga
+  część nie jest z tego powodu pobierana ponownie.
 - **KA-5:** gdy usługa startuje ponownie, to `GET /api/overview` oddaje dane
   sprzed restartu, a z uszkodzonym plikiem oddaje puste listy z `fetched_at`
   `null` i pobiera dane.
 - **KA-6:** gdy Garmin dwa razy odpowie 401 na pytanie o historię, to plan się
   odświeża, `/api/health` podaje `ok`, a `GET /api/workout/today` działa.
-- **KA-7:** gdy dwa żądania odświeżenia przyjdą naraz, to Garmin dostaje jedno
-  pytanie o historię i jedno o plan, a oba żądania dostają ten sam wynik.
+- **KA-7:** gdy dwa żądania odświeżenia przyjdą naraz, a Garmin odpowie przed
+  ich limitem, to dostaje on jedno pytanie o historię i jedno o plan, a oba
+  żądania dostają ten sam wynik.
 - **KA-8:** gdy klient rozłączy się w trakcie odświeżania, to
   `GET /api/overview` po jego końcu oddaje nowe dane; gdy trwa ono ponad 15 s,
-  `POST` odpowiada 502.
+  `POST` odpowiada 502, a część już pobrana jest w `GET /api/overview`.
 - **KA-9:** gdy `Origin` żądania `POST` jest spoza `PANEL_ORIGINS`, to odpowiedź
-  to 403, a Garmin nie dostaje pytania.
-- **KA-10:** gdy tablet nie ma planu na dziś, to ekran pokazuje kafelki
-  historii, dzisiejszy dzień z „Pobierz trening” i 6 kolejnych dni, z treścią
-  według sekcji „Projekt”; tak samo w dniu bez treningu i po błędzie pobrania.
+  to 403, a Garmin nie dostaje pytania; z adresem z `PANEL_ORIGINS` i bez
+  `Origin` żądanie działa.
+- **KA-10:** gdy tablet nie ma planu na dziś, a urządzenie nie czeka na pas, to
+  ekran pokazuje kafelki historii, dzisiejszy dzień z przyciskiem i 6 kolejnych
+  dni, z treścią i przyciskiem według stanu z sekcji „Projekt”, także w dniu bez
+  treningu i po błędzie pobrania; po pobraniu planu i w czasie czekania na pas
+  kafelków nie ma.
 - **KA-11:** gdy historia ma mniej niż 3 treningi albo brakuje nazwy, dystansu,
   tętna lub dnia planu, to ekran pokazuje teksty zastępcze z sekcji „Projekt” i
   żadnego `null` ani `NaN`.
 - **KA-12:** gdy zegar tabletu przejdzie przez północ, to dolny wiersz zaczyna
-  się od nowego jutra, a środkowy pokazuje nowe dziś.
+  się od nowego jutra, a środkowy pokazuje nowe dziś; ostatni dzień ma
+  `Brak danych`, a po odświeżeniu z jego datą, także przed 9:00, swoją treść.
 - **KA-13:** gdy kafelki się pojawiają albo widać je od 15 min, to strona czyta
   dane z usługi, a „Pobierz trening” da się w tym czasie dotknąć.
 - **KA-14:** gdy usługa nie odpowiada po przeładowaniu strony, to kafelki
-  pokazują ostatnie zapamiętane dane z chwilą ich pobrania.
+  pokazują ostatnie zapamiętane dane z chwilą ich pobrania; tak samo po zmianie
+  adresu usługi, do pierwszej poprawnej odpowiedzi.
 - **KA-15:** gdy użytkownik dotknie przycisku odświeżenia, to jest on nieaktywny
-  do odpowiedzi, a potem widać nowe dane albo komunikat z listy wyników.
+  do odpowiedzi, a bez niej przez 20 s; potem widać nowe dane, pierwszy pasujący
+  komunikat z listy wyników albo, gdy udała się jedna część, jej nowe dane, stare
+  dane drugiej i komunikat. Komunikat znika po następnym dotknięciu.
 - **KA-16:** gdy ekran ma najdłuższe treści (3 treningi, 6 dni, długie nazwy,
   komunikat), to w 1024 × 640 px żadne elementy się nie nakładają ani nie
   wychodzą poza ekran.
@@ -325,7 +350,8 @@ dzisiejsze testy ekranu przed treningiem.
   którego zmiana nie może zepsuć planu ani „Pobierz trening”.
 - Jedno pobieranie części naraz, niezależne od żądania — zerwane Wi-Fi nie traci
   gotowego wyniku.
-- 60 aktywności w zapytaniu — jogi i krótkie próby odpadają dopiero po pobraniu.
+- 60 aktywności w jednym zapytaniu — jogi i krótkie próby odpadają dopiero po
+  pobraniu, a przy regularnym bieganiu taki zapas wystarcza na 3 biegi.
 - Wpis dnia według reguły dzisiejszego treningu — kafelek nie przeczy wynikowi
   „Pobierz trening”.
 - Dni wybierane po dacie, a brak danych odróżniony od dnia wolnego — dane z
@@ -335,6 +361,18 @@ dzisiejsze testy ekranu przed treningiem.
   wierszu.
 - Nazwa i czas dzisiejszego treningu przed pobraniem — dane są już na NAS, więc
   nie wymaga to pytania do Garmina, które było powodem ich braku w tl-bua.3.
+- Plik na NAS i pamięć przeglądarki — kafelki są od razu po restarcie usługi i
+  po przeładowaniu strony.
+- Zapamiętane dane zostają po zmianie adresu usługi — nowy adres to zwykle ten
+  sam NAS i to samo konto Garmina.
+- Starsza z dwóch chwil na przycisku — dane nie wyglądają na świeższe, niż są.
+- Limity 15 i 20 s — takie same ma dziś „Pobierz trening”; 60 s na pobieranie
+  mieści odnowienie tokenu i powolnego Garmina.
+- Cichy błąd samoczynnego odczytu — użytkownik o nic nie prosił, a wiek danych
+  widać na przycisku.
+- Odmowa „Pobierz trening” przed planem z NAS — jest świeższa niż plan z 9:00.
+- Akceptacja projektu graficznego przed kodem — układ trzech wierszy trudno
+  ocenić z opisu, a poprawka rysunku jest tańsza niż kodu.
 - Odmowa `POST` z obcego `Origin` — obca strona w przeglądarce nie może
   wywoływać pytań do Garmina.
 
