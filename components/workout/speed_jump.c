@@ -36,11 +36,15 @@ void speed_jump_start(speed_jump_t *jump, const speed_jump_start_t *start,
 
 static float wanted_speed_kmh(const speed_jump_start_t *start)
 {
-    float speed_kmh = start->reference.speed_kmh +
-                      (start->center_bpm - start->reference.hr_bpm) / BPM_PER_KMH;
+    float speed_kmh = speed_jump_speed_at(start->reference, start->center_bpm);
     if (!start->is_estimated) return speed_kmh;
 
     return fminf(speed_kmh, start->current.speed_kmh + MAX_ESTIMATED_RISE_KMH);
+}
+
+float speed_jump_speed_at(speed_point_t reference, float hr_bpm)
+{
+    return reference.speed_kmh + (hr_bpm - reference.hr_bpm) / BPM_PER_KMH;
 }
 
 // Without a distance to the center there is nothing to approach

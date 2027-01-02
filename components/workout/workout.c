@@ -11,6 +11,7 @@
 #define BELT_STOP_MS 10000
 #define TRACE_PERIOD_MS 5000
 
+static void set_usual_speeds(workout_t *w);
 static void note_elapsed(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
 static void enter_running(workout_t *w, const workout_telemetry_t *t, uint32_t now_ms);
 static void begin_step_point(workout_t *w);
@@ -81,11 +82,27 @@ workout_start_result_t workout_start(workout_t *w, const workout_plan_t *plan,
     w->has_unsaved_memory = has_unsaved_memory;
     w->plan = *plan;
     w->limits = *limits;
+    set_usual_speeds(w);
     w->floor_kmh = limits->speed_min_kmh;
     const workout_step_t *first_step = &plan->steps[0];
     hr_reg_init(&w->regulator, &w->params, (uint8_t)first_step->hr_low, (uint8_t)first_step->hr_high);
     w->state = WORKOUT_ARMED;
     return WORKOUT_START_OK;
+}
+
+// Only at start, because the end of the workout changes the memory
+static void set_usual_speeds(workout_t *w)
+{
+    for (int i = 0; i < w->plan.step_count; i++) {
+        w->usual_speeds_kmh[i] = workout_jump_usual_speed_kmh(w, &w->plan.steps[i]);
+    }
+}
+
+void workout_copy_started_plan(const workout_t *w,
+                               workout_started_plan_t *started)
+{
+    started->plan = w->plan;
+    memcpy(started->usual_speeds_kmh, w->usual_speeds_kmh, sizeof(started->usual_speeds_kmh));
 }
 
 void workout_stop(workout_t *w)

@@ -14,6 +14,8 @@ const CHART_TOP_Y = 146;
 const CHART_BOTTOM_Y = 312;
 // Smaller changes of the speed are not stretched to the whole height
 const MIN_SPEED_RANGE_KMH = 1;
+// The same as BPM_PER_KMH in speed_jump.c of the firmware
+const BPM_PER_KMH = 5;
 // The ruler of the first entry that is long enough for the phase
 const RULERS = [
   { longestPhaseS: 15 * 60, tickS: 30, longTickS: 60 },
@@ -46,7 +48,7 @@ function phaseChart({ steps, rows, status, isPaceMain }) {
   const scale = chartScale(steps, status.workout);
   const measurements = shownMeasurements(rows, status, scale);
   const heartRate = heartRateGraph(measurements, scale);
-  const pace = paceGraph(measurements, scale);
+  const pace = paceGraph(measurements, phase, scale);
   const [main, thin] = isPaceMain ? [pace, heartRate] : [heartRate, pace];
   return {
     bands: phaseBands(steps, step, scale),
@@ -173,9 +175,19 @@ function unbrokenRuns(measurements) {
 }
 
 // Drawn from the speed, so a faster pace is higher
-function paceGraph(measurements, { xOf }) {
-  const speedY = speedScale(measurements.map(({ speedKmh }) => speedKmh));
+function paceGraph(measurements, phase, { xOf, yOf }) {
+  const speedY = paceScale(phase, yOf, measurements.map(({ speedKmh }) => speedKmh));
   return graphOf([measurements.map(({ tS, speedKmh }) => ({ x: xOf(tS), y: speedY(speedKmh) }))]);
+}
+
+// The usual speed of the phase is in the middle of its band and the other speeds are at the heart rates
+// expected from them, so the band is the usual pace. Without a usual speed the scale comes from the speeds.
+function paceScale(phase, yOf, speeds) {
+  const { hr_low, hr_high, usual_speed_kmh } = phase;
+  if (usual_speed_kmh === null) return speedScale(speeds);
+
+  const centerBpm = (hr_low + hr_high) / 2;
+  return (speedKmh) => yOf(centerBpm + (speedKmh - usual_speed_kmh) * BPM_PER_KMH);
 }
 
 function speedScale(speeds) {

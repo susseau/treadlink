@@ -200,11 +200,11 @@ uint64_t workout_service_workout_id(void)
 }
 
 // One lock, so no start puts the plan of one workout next to the id of another
-uint64_t workout_service_copy_plan(workout_plan_t *plan)
+uint64_t workout_service_copy_plan(workout_started_plan_t *started)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     uint64_t id = s_workout_id;
-    if (id != 0) *plan = s_workout.plan;
+    if (id != 0) workout_copy_started_plan(&s_workout, started);
     xSemaphoreGive(s_mutex);
     return id;
 }

@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "workout_plan.h"
+#include "workout.h"
 
 // Parses the POST /api/workout/start body {"name", "jump", "steps":[<step or group>, ...]} and
 // expands its groups. A step is {"hr_low","hr_high","duration_s","kind"}, a group
@@ -13,7 +13,10 @@
 // WORKOUT_STEP_NONE and never reject the workout. No ESP-IDF dependency.
 bool workout_plan_json_parse(const char *text, size_t length, workout_plan_t *plan);
 
-// Writes the GET /api/workout/plan response {"id", "steps":[{"hr_low","hr_high","duration_s","kind"}, ...]}
-// with the groups already expanded; "kind" is null for WORKOUT_STEP_NONE. Returns the length without the
-// NUL, or 0 when the text with its NUL does not fit in size. Uses no heap.
-size_t workout_plan_json_write(const workout_plan_t *plan, uint64_t id, char *buf, size_t size);
+// Writes the GET /api/workout/plan response
+// {"id", "steps":[{"hr_low","hr_high","duration_s","kind","usual_speed_kmh"}, ...]} with the groups
+// already expanded; "kind" is null for WORKOUT_STEP_NONE. "usual_speed_kmh" has one decimal place and is
+// null for a step without a usual speed. Returns the length without the NUL, or 0 when the text with its
+// NUL does not fit in size. Uses no heap.
+size_t workout_plan_json_write(const workout_started_plan_t *started,
+                               uint64_t id, char *buf, size_t size);

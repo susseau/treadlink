@@ -6,7 +6,7 @@
 
 // HTTP API of the heart rate workout: POST /api/workout/start with a body
 // of up to 6144 bytes (format in workout_plan_json.h), POST /api/workout/stop,
-// GET /api/workout/plan (steps and id of the last workout, 404 before the first one; format in
+// GET /api/workout/plan (the last workout as it was started, 404 before the first one; format in
 // workout_plan_json.h), GET /api/workout/trace (CSV of the last workout; the optional ?from=N, 0–65535,
 // leaves out the rows before index N counted from 0, so past the last row only the header comes; any
 // other query gives 400 invalid_from)

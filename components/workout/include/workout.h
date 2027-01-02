@@ -68,6 +68,12 @@ typedef struct {
     bool has_target;      // true after the first set_speed or adopted manual change
 } workout_status_t;
 
+// The plan with what was known about its steps at the start of the workout
+typedef struct {
+    workout_plan_t plan;
+    float usual_speeds_kmh[WORKOUT_MAX_STEPS]; // 0 = no usual speed
+} workout_started_plan_t;
+
 // A command replaced before the belt confirmed it may still be executed
 typedef struct {
     bool active;
@@ -83,6 +89,7 @@ typedef struct {
     hr_reg_t regulator;
     workout_state_t state;
     workout_plan_t plan;
+    float usual_speeds_kmh[WORKOUT_MAX_STEPS]; // of plan.steps, 0 = none; set only at start
     uint8_t step_index;           // current step in plan.steps
     workout_limits_t limits;      // copied at start: locked until the workout ends
     uint32_t running_since_ms;
@@ -132,4 +139,7 @@ void workout_on_telemetry(workout_t *w, const workout_telemetry_t *t, uint32_t n
 void workout_on_disconnect(workout_t *w);
 void workout_tick(workout_t *w, uint32_t now_ms);   // called every ~1 s
 workout_status_t workout_get_status(const workout_t *w, uint32_t now_ms);
+// The plan of the last workout as it was started, also after its end
+void workout_copy_started_plan(const workout_t *w,
+                               workout_started_plan_t *started);
 const char *workout_state_name(workout_state_t state);  // "idle", "armed", "running", "hr_lost", "hr_high", "stopped", "finished"

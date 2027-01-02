@@ -84,7 +84,13 @@ function isStepValid(step) {
     && Number.isInteger(step.hr_high)
     && Number.isInteger(step.duration_s)
     && step.duration_s > 0
-    && step.hr_low < step.hr_high;
+    && step.hr_low < step.hr_high
+    && isUsualSpeedValid(step.usual_speed_kmh);
+}
+
+// null is a step without a remembered speed
+function isUsualSpeedValid(speedKmh) {
+  return speedKmh === null || Number.isFinite(speedKmh);
 }
 
 // The rows of the CSV under its header. Throws when a read column is missing or a row has another text
