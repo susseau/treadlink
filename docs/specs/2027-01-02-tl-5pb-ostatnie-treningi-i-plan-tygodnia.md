@@ -104,15 +104,18 @@ część ma błąd `login_required`, a przy innym błędzie tokenu `garmin_error
   samoczynna próba jest godzinę po końcu tej nieudanej, także gdy w tym czasie
   minie 9:00. Po przerwie usługa pobiera tylko część, która jest nieaktualna.
   Przerwę kończy wcześniej udane ręczne odświeżenie albo restart usługi.
+  Pobieranie, które trwa o 9:00, dobiega końca; po sukcesie usługa pobiera tę
+  część ponownie najpóźniej minutę po jego końcu, a po błędzie obowiązuje
+  godzina przerwy.
 - Każda część ma w danej chwili najwyżej jedno pobieranie. Żądanie odświeżenia w
   jego trakcie czeka na jego wynik, zamiast zaczynać drugie, a drugą część
   pobiera od nowa. Historia i plan mogą się pobierać równocześnie.
 - Pobieranie trwa najwyżej 60 s i nie przerywa go rozłączenie tabletu.
 - Dane leżą w `/data/overview.json` i są dostępne po restarcie usługi. Brak
-  pliku albo plik uszkodzony znaczy brak danych. Nieudany zapis trafia do
-  dziennika, a usługa oddaje nowe dane z pamięci; po restarcie wraca wtedy
-  ostatni udany zapis. Zapis jednej części nigdy nie cofa zapisanej drugiej,
-  także gdy obie kończą się naraz albo zapis jednej się nie udał.
+  pliku albo plik uszkodzony znaczy brak danych. Każdy zapis obejmuje obie
+  części w najnowszym stanie z pamięci. Nieudany zapis trafia do dziennika i
+  zostawia poprzedni plik, a usługa oddaje nowe dane z pamięci; utrwala je
+  następny udany zapis, także drugiej części.
 
 ### API usługi
 
@@ -244,9 +247,12 @@ wielokropkiem.
   Zastępuje ją tylko następna poprawna odpowiedź, również po zmianie adresu
   usługi. Odpowiedź spod adresu innego niż w ostatnio odczytanych ustawieniach
   jest pomijana.
-- Gdy odczyt i odświeżenie spod tego samego adresu się nakładają, dla każdej
-  części zostają dane z późniejszym `fetched_at`, niezależnie od kolejności
-  odpowiedzi. Komunikat wynika tylko z odpowiedzi na odświeżenie.
+- Z odpowiedzi spod tego samego adresu, na odczyt i na odświeżenie, dla każdej
+  części zostaje w całości stan z późniejszym `fetched_at`, niezależnie od
+  kolejności odpowiedzi. `null` jest najwcześniejszy, a przy równych zostaje
+  odpowiedź na później wysłane żądanie. Ta sama reguła dotyczy pamięci
+  przeglądarki. Komunikat wynika tylko z odpowiedzi na odświeżenie i nie
+  zasłania nowych danych.
 - Odpowiedź o nieznanym kształcie jest traktowana jak brak odpowiedzi.
 - Przycisk odświeżenia ma tekst z chwilą pobrania: `Z Garmina, dziś o 9:00`,
   `Z Garmina, wczoraj o 9:00` albo `Z Garmina, 28.12 o 9:00`. Przy różnych
@@ -274,8 +280,6 @@ wielokropkiem.
   6. Błąd samej historii: `Nie udało się odświeżyć historii`
   7. Błąd samego planu: `Nie udało się odświeżyć planu`
 
-Nowe dane części, która się udała, widać mimo komunikatu.
-
 ### Projekt graficzny
 
 W `docs/prototypes/ekran-treningu.pen` powstaje ekran z trzema wierszami w
@@ -302,16 +306,18 @@ nowe adresy, w tym 502 i późniejszy częściowy wynik `GET`.
 - **KA-3:** ocena jest osobna dla historii i planu: gdy udane pobranie części
   zaczęło się przed ostatnią 9:00 w Warszawie i nie trwa jej przerwa po błędzie,
   to usługa pobiera tę część sama w ciągu minuty, a gdy zaczęło się o 9:00 lub
-  później, nie pyta o nią Garmina, także gdy druga część jest nieaktualna;
-  działa to także po zmianie czasu.
+  później, nie pyta o nią Garmina, także gdy druga część jest nieaktualna; po
+  pobraniu trwającym o 9:00 minuta liczy się od jego końca; działa to także po
+  zmianie czasu.
 - **KA-4:** gdy pobranie nieaktualnej części się nie uda, a nie ma restartu ani
   udanego ręcznego odświeżenia, to następna samoczynna próba tej części jest
   godzinę po końcu nieudanej, także gdy w tym czasie minie 9:00; aktualna druga
   część nie jest z tego powodu pobierana ponownie.
 - **KA-5:** gdy usługa startuje ponownie, to `GET /api/overview` oddaje dane z
-  ostatniego udanego zapisu, a bez pliku albo z uszkodzonym plikiem oddaje puste
-  listy z `fetched_at` `null` i pobiera dane; po równoczesnym udanym pobraniu
-  obu części restart zachowuje obie.
+  ostatniego udanego zapisu, a bez pliku albo z uszkodzonym plikiem puste listy
+  z `fetched_at` `null`, i pobiera dane; restart zachowuje obie części po ich
+  równoczesnym pobraniu oraz gdy zapis jednej się nie udał, a późniejszy zapis
+  drugiej tak.
 - **KA-6:** gdy odnowienie tokenu działa, a Garmin dwa razy odpowie 401 na
   pytanie o historię, to plan się odświeża, `/api/health` podaje `ok`, a
   `GET /api/workout/today` działa.
@@ -320,9 +326,10 @@ nowe adresy, w tym 502 i późniejszy częściowy wynik `GET`.
   401 najwyżej jedno ponowienie każdej odrzuconej części, także gdy odrzucił
   obie; oba żądania dostają ten sam wynik, jeśli pobierania skończą się przed
   wcześniejszym z ich limitów, a w przeciwnym razie każde według swojego.
-- **KA-8:** gdy klient rozłączy się w trakcie odświeżania, to
-  `GET /api/overview` po jego końcu oddaje nowe dane; gdy trwa ono ponad 15 s,
-  `POST` odpowiada 502, a część już pobrana jest w `GET /api/overview`.
+- **KA-8:** gdy klient rozłączy się w trakcie odświeżania, które się uda, to
+  `GET /api/overview` po jego końcu oddaje nowe dane. Gdy klient czeka, a
+  pobieranie jednej części trwa ponad 15 s, to dostaje 502, `GET /api/overview`
+  od razu oddaje nowe dane drugiej, a po końcu pobierania obu.
 - **KA-9:** gdy `Origin` żądania `POST` jest spoza `PANEL_ORIGINS`, to odpowiedź
   to 403, a Garmin nie dostaje pytania; z adresem z `PANEL_ORIGINS` i bez
   `Origin` żądanie działa.
@@ -344,13 +351,13 @@ nowe adresy, w tym 502 i późniejszy częściowy wynik `GET`.
   pokazują ostatnie zapamiętane dane z chwilą ich pobrania; tak samo po zmianie
   adresu usługi, do pierwszej poprawnej odpowiedzi spod nowego adresu.
 - **KA-15:** gdy użytkownik dotknie przycisku odświeżenia, to jest on nieaktywny
-  do odpowiedzi, a bez niej przez 20 s; potem widać nowe dane, pierwszy pasujący
-  komunikat z listy wyników albo, gdy udała się jedna część, jej nowe dane,
-  stare dane drugiej i komunikat, także gdy druga część przekroczy limit.
+  do odpowiedzi, a bez niej przez 20 s; potem widać nowe dane albo pierwszy
+  pasujący komunikat z listy wyników. Gdy udała się jedna część, widać jej nowe
+  dane i komunikat, a po 502 także drugą, jeśli zdążyła przed odczytem.
   Komunikat znika po następnym dotknięciu. Odświeżenie usuwa odmowę „Pobierz
   trening” tylko wtedy, gdy dotknięto go po niej, a odpowiedź to 200 z planem
-  bez błędu. Odczyt ze starszymi danymi w trakcie odświeżania nie zasłania
-  nowych.
+  bez błędu. Spóźniona odpowiedź ze starszymi danymi nie zmienia ekranu ani
+  pamięci przeglądarki.
 - **KA-16:** gdy ekran ma najdłuższe treści (3 treningi, 6 dni, długie nazwy,
   komunikat), to w 1024 × 640 px żadne elementy się nie nakładają ani nie
   wychodzą poza ekran.
@@ -366,28 +373,22 @@ nowe adresy, w tym 502 i późniejszy częściowy wynik `GET`.
 - Odczyt z NAS co 15 min — ekran bywa otwarty bez przerwy.
 - Rozdzielone historia i plan — lista aktywności to nieoficjalne zapytanie,
   którego zmiana nie może zepsuć planu ani „Pobierz trening”.
-- Jedno pobieranie części naraz — zerwane Wi-Fi nie traci gotowego wyniku.
-- 60 aktywności w jednym zapytaniu — jogi i krótkie próby odpadają dopiero po
-  pobraniu, a przy regularnym bieganiu taki zapas wystarcza na 3 biegi.
+- Jedno pobieranie części naraz — mniej pytań do Garmina. Trwa po rozłączeniu
+  tabletu, by zerwane Wi-Fi nie traciło wyniku.
+- 60 aktywności — jogi i krótkie próby odpadają, a zapas wystarcza na 3 biegi.
 - Wpis dnia według dzisiejszej reguły — zgadza się z „Pobierz trening”.
-- Dni wybierane po dacie, a brak danych odróżniony od dnia wolnego — dane z
-  wczoraj zaczynają się od wczoraj.
+- Dni wybierane po dacie — dane z wczoraj zaczynają się od wczoraj.
 - Historia od najstarszego do najnowszego — czas biegnie w prawo, jak w planie.
 - Nazwa i czas dzisiejszego treningu przed pobraniem — dane są już na NAS.
 - Plik na NAS i pamięć przeglądarki — kafelki są od razu po restarcie.
-- Zapamiętane dane zostają po zmianie adresu usługi — nowy adres to zwykle ten
-  sam NAS i to samo konto Garmina.
+- Dane zostają po zmianie adresu usługi — to zwykle ten sam NAS i konto.
 - Starsza z dwóch chwil na przycisku — dane nie wyglądają na świeższe, niż są.
   Część nigdy niepobrana się nie liczy, bo jej wiersz sam ma `Brak danych`.
-- Limity 15 i 20 s — takie same ma dziś „Pobierz trening”; 60 s na pobieranie
-  mieści odnowienie tokenu i powolnego Garmina.
+- Limity 15 i 20 s — jak „Pobierz trening”; 60 s mieści odnowienie tokenu.
 - Cichy błąd samoczynnego odczytu — wiek danych i tak widać na przycisku.
-- Odmowa „Pobierz trening” przed planem z NAS — jest świeższa, dopóki użytkownik
-  nie odświeży planu albo nie zmieni się dzień.
-- Akceptacja projektu graficznego przed kodem — układ trzech wierszy trudno
-  ocenić z opisu, a poprawka rysunku jest tańsza niż kodu.
-- Odmowa `POST` z obcego `Origin` — obca strona w przeglądarce nie może
-  wywoływać pytań do Garmina.
+- Odmowa „Pobierz trening” przed planem z NAS — jest od niego świeższa.
+- Akceptacja projektu graficznego przed kodem — poprawka rysunku jest tańsza.
+- Odmowa `POST` z obcego `Origin` — obca strona nie wywoła pytań do Garmina.
 
 ## Do rozstrzygnięcia w planie
 
@@ -396,5 +397,4 @@ nowe adresy, w tym 502 i późniejszy częściowy wynik `GET`.
 - Wspólny trwały zapis pliku z tokenem i zapisem treningów (tl-eav) albo osobny.
 - Podział skryptów i stylów nowego ekranu wobec limitu 500 linii i ticketu
   tl-2fr.
-- Wymiary i rozmiary liter trzech wierszy według zaakceptowanego projektu
-  graficznego.
+- Wymiary i rozmiary liter według zaakceptowanego projektu graficznego.
