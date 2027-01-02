@@ -18,7 +18,8 @@ przed nim: 3 ostatnie treningi, dzisiejszy trening i plan na 6 kolejnych dni.
   kolejne dni.
 - Ekran ma ręczne odświeżenie i pokazuje, z kiedy są dane.
 - Projekt tego ekranu w `docs/prototypes/ekran-treningu.pen`.
-- README opisuje nowy ekran i codzienne pobieranie.
+- README opisuje nowy ekran i codzienne pobieranie, a `DESIGN.md` rozmiary i
+  role jego tekstów.
 
 ## Poza zakresem
 
@@ -77,33 +78,38 @@ odpowiedzi powstaje jeden dzień z polem `kind`:
 - `run`: jest bieg, czyli wpis z `workoutType` równym `running` i bez flagi
   `isRestDay`; nazwa i czas z pierwszego takiego wpisu,
 - `rest`: wszystkie wpisy mają flagę `isRestDay`; nazwa i czas `null`,
-- `none`: biegu nie ma, a jest inny sport, także obok odpoczynku; nazwa i czas
-  `null`.
+- `none`: biegu nie ma, a choć jeden wpis nie ma flagi `isRestDay`, także z
+  pustym albo nieznanym sportem; nazwa i czas `null`.
 
 To ta sama reguła, według której usługa wybiera dzisiejszy trening. Daty bez
 wpisu w odpowiedzi nie ma.
 
 Odrzucenie tokenu (401) usługa obsługuje ponowieniem z odnowionym tokenem.
 Drugie 401 przy planie znaczy, jak dziś, że potrzebne jest logowanie. Drugie 401
-przy historii to zwykły błąd Garmina i nie blokuje „Pobierz trening”.
+przy historii to zwykły błąd Garmina i nie blokuje „Pobierz trening”. Gdy już
+samo uzyskanie albo odnowienie tokenu kończy się potrzebą logowania, pobierana
+część ma błąd `login_required`, a przy innym błędzie tokenu `garmin_error`.
 
 ### Codzienne pobieranie
 
 - Część danych jest nieaktualna, gdy jej ostatnie udane pobranie jest sprzed
   ostatniej godziny 9:00 w strefie `Europe/Warsaw` albo gdy nie było żadnego.
-  Pobranie dokładnie o 9:00 jest już aktualne.
+  Liczy się chwila rozpoczęcia pobrania, a pobranie zaczęte dokładnie o 9:00
+  jest już aktualne.
 - Usługa pobiera nieaktualną część najpóźniej minutę po tym, jak stała się
   nieaktualna, a po starcie najpóźniej w minutę.
 - Wyjątek: po nieudanym pobraniu części, samoczynnym albo ręcznym, następna
   samoczynna próba jest godzinę po tej nieudanej, także gdy w tym czasie minie
-  9:00. Przerwę kończy wcześniej udane ręczne odświeżenie albo restart usługi.
+  9:00. Po przerwie usługa pobiera tylko część, która jest nieaktualna. Przerwę
+  kończy wcześniej udane ręczne odświeżenie albo restart usługi.
 - Każda część ma w danej chwili najwyżej jedno pobieranie. Żądanie odświeżenia w
   jego trakcie czeka na jego wynik, zamiast zaczynać drugie, a drugą część
   pobiera od nowa. Historia i plan mogą się pobierać równocześnie.
 - Pobieranie trwa najwyżej 60 s i nie przerywa go rozłączenie tabletu.
 - Dane leżą w `/data/overview.json` i są dostępne po restarcie usługi. Brak
   pliku albo plik uszkodzony znaczy brak danych. Nieudany zapis trafia do
-  dziennika, a usługa oddaje nowe dane z pamięci.
+  dziennika, a usługa oddaje nowe dane z pamięci; po restarcie wraca wtedy
+  ostatni udany zapis.
 
 ### API usługi
 
@@ -115,31 +121,16 @@ przy historii to zwykły błąd Garmina i nie blokuje „Pobierz trening”.
     "fetched_at": "2027-01-02T09:00:12+01:00",
     "error": null,
     "workouts": [
-      {
-        "date": "2026-12-31",
-        "name": "Baza",
-        "duration_s": 1813,
-        "distance_m": 3326,
-        "hr_avg_bpm": 124
-      }
+      {"date": "2026-12-31", "name": "Baza", "duration_s": 1813,
+       "distance_m": 3326, "hr_avg_bpm": 124}
     ]
   },
   "plan": {
     "fetched_at": "2027-01-02T09:00:12+01:00",
     "error": null,
     "days": [
-      {
-        "date": "2027-01-02",
-        "kind": "run",
-        "name": "Tempo",
-        "duration_s": 3000
-      },
-      {
-        "date": "2027-01-03",
-        "kind": "rest",
-        "name": null,
-        "duration_s": null
-      }
+      {"date": "2027-01-02", "kind": "run", "name": "Baza", "duration_s": 3000},
+      {"date": "2027-01-03", "kind": "rest", "name": null, "duration_s": null}
     ]
   }
 }
@@ -150,8 +141,8 @@ przy historii to zwykły błąd Garmina i nie blokuje „Pobierz trening”.
   liczb całkowitych, a tętno zaokrąglone.
 - Wartość, której Garmin nie podał, to `null`; dotyczy to `name`, `distance_m`,
   `hr_avg_bpm` i `duration_s` w planie.
-- `fetched_at` to chwila ostatniego udanego pobrania części albo `null`, gdy go
-  nie było; wtedy lista jest pusta.
+- `fetched_at` to chwila rozpoczęcia ostatniego udanego pobrania części albo
+  `null`, gdy go nie było; wtedy lista jest pusta.
 - `error` to wynik ostatniej próby od startu usługi: `null`, `login_required`
   albo `garmin_error`. Po błędzie lista i `fetched_at` zostają z ostatniego
   udanego pobrania.
@@ -205,9 +196,12 @@ tabletu. Treść ustala pierwszy pasujący stan:
 1. Ostatnie „Pobierz trening” nie dało treningu. Teksty są takie jak dziś:
    - w planie nie ma biegu: tytuł `Dziś bez treningu`, opis
      `W Garminie nie ma planu na dziś. Sprawdzono o 8:55.` z godziną odpowiedzi,
-     przycisk `Sprawdź ponownie`; ten stan kończy się o północy,
+     przycisk `Sprawdź ponownie`,
    - inny błąd: tytuł `Nie udało się pobrać`, opis to przyczyna, przycisk
-     `Spróbuj ponownie`; ten stan trwa do następnego pobrania.
+     `Spróbuj ponownie`.
+
+   Ten stan kończy się o północy, przy następnym „Pobierz trening” albo gdy
+   ręczne odświeżenie pobierze plan bez błędu.
 2. Dziś `run`: tytuł to nazwa (bez nazwy `Trening`), opis to czas, np. `50 min`.
 3. Dziś `rest`: tytuł `Dziś wolne`, opis `Plan z Garmina nie ma dziś biegu`.
 4. Dziś `none`: tytuł `Dziś bez biegu`, opis `Plan z Garmina nie ma dziś biegu`.
@@ -231,7 +225,7 @@ ma dzień tygodnia i datę, a pod nimi:
 - brak daty w danych: `Brak danych`.
 
 Po północy kafelki przesuwają się o dzień bez przeładowania strony. Ostatni z
-nich ma `Brak danych`, dopóki nowe dane nie przyniosą jego daty.
+nich ma `Brak danych` tylko wtedy, gdy danych nie ma dla jego daty.
 
 Nazwa, która nie mieści się w kafelku historii, planu albo w tytule, jest ucięta
 wielokropkiem.
@@ -244,7 +238,9 @@ wielokropkiem.
 - Ostatnią poprawną odpowiedź pamięta przeglądarka. Po przeładowaniu strony
   widać ją od razu, przed odczytem ustawień i także gdy NAS nie odpowiada.
   Zastępuje ją tylko następna poprawna odpowiedź, również po zmianie adresu
-  usługi. Odpowiedź na starsze żądanie nie zastępuje odpowiedzi na nowsze.
+  usługi. Odpowiedź na starsze żądanie nie zastępuje odpowiedzi na nowsze, a
+  odpowiedź spod adresu innego niż w ostatnio odczytanych ustawieniach jest
+  pomijana.
 - Odpowiedź o nieznanym kształcie jest traktowana jak brak odpowiedzi.
 - Przycisk odświeżenia ma tekst z chwilą pobrania: `Z Garmina, dziś o 9:00`,
   `Z Garmina, wczoraj o 9:00` albo `Z Garmina, 28.12 o 9:00`. Przy różnych
@@ -252,6 +248,9 @@ wielokropkiem.
   Bez żadnej tekst to `Odśwież dane z Garmina`.
 - Dotknięcie wysyła `POST /api/overview/refresh`. Do odpowiedzi, najwyżej 20 s,
   przycisk jest nieaktywny i ma tekst `Odświeżanie…`.
+- Po odpowiedzi 502 albo braku odpowiedzi przez 20 s strona od razu czyta
+  `GET /api/overview`, więc widać część już pobraną. Część pobraną później widać
+  po następnym odczycie. Ten odczyt nie zmienia komunikatu.
 - Po nieudanym ręcznym odświeżeniu widać jeden komunikat, do następnego
   dotknięcia tego przycisku albo zniknięcia kafelków. Wygrywa pierwszy pasujący
   wynik:
@@ -259,8 +258,8 @@ wielokropkiem.
   1. Urządzenie nie podało ustawień: `Brak połączenia z TreadLink.`
   2. Adres usługi jest pusty:
      `Wpisz adres usługi Garmin w ustawieniach starego panelu.`
-  3. Brak odpowiedzi, nieznany kształt albo odmowa `forbidden_origin`, której
-     przeglądarka nie daje stronie odczytać:
+  3. Brak odpowiedzi albo odpowiedź inna niż dane i `garmin_error`, także
+     `forbidden_origin`:
      `Usługa treningów nie odpowiada. Sprawdź, czy NAS jest włączony.`
   4. Błąd `login_required` którejkolwiek części:
      `Zaloguj się ponownie do Garmina na komputerze`
@@ -291,21 +290,25 @@ dzisiejsze testy ekranu przed treningiem.
   `3,32 km`.
 - **KA-2:** gdy plan ma dni z biegiem, z samym odpoczynkiem, z innym sportem i z
   odpoczynkiem obok innego sportu, to `days` ma dla nich `run` z nazwą i czasem,
-  `rest`, `none` i `none`; wpis `running` z flagą odpoczynku nie jest biegiem.
-- **KA-3:** gdy udane pobranie jest sprzed ostatniej 9:00 w Warszawie, to usługa
-  pobiera dane sama w ciągu minuty, a gdy jest późniejsze, nie pyta Garmina;
-  działa to także po zmianie czasu.
-- **KA-4:** gdy pobranie części się nie uda, to następna samoczynna próba tej
-  części jest po godzinie, także gdy w tym czasie minie 9:00, a aktualna druga
-  część nie jest z tego powodu pobierana ponownie.
+  `rest`, `none` i `none`; wpis `running` z flagą odpoczynku nie jest biegiem, a
+  dzień z wpisem bez sportu i bez tej flagi to `none`.
+- **KA-3:** gdy udane pobranie zaczęło się przed ostatnią 9:00 w Warszawie i nie
+  trwa przerwa po błędzie, to usługa pobiera dane sama w ciągu minuty, a gdy
+  zaczęło się o 9:00 lub później, nie pyta Garmina; działa to także po zmianie
+  czasu.
+- **KA-4:** gdy pobranie nieaktualnej części się nie uda, a nie ma restartu ani
+  udanego ręcznego odświeżenia, to następna samoczynna próba tej części jest po
+  godzinie, także gdy w tym czasie minie 9:00; aktualna druga część nie jest z
+  tego powodu pobierana ponownie.
 - **KA-5:** gdy usługa startuje ponownie, to `GET /api/overview` oddaje dane
-  sprzed restartu, a z uszkodzonym plikiem oddaje puste listy z `fetched_at`
-  `null` i pobiera dane.
-- **KA-6:** gdy Garmin dwa razy odpowie 401 na pytanie o historię, to plan się
-  odświeża, `/api/health` podaje `ok`, a `GET /api/workout/today` działa.
+  z ostatniego udanego zapisu, a bez pliku albo z uszkodzonym plikiem oddaje
+  puste listy z `fetched_at` `null` i pobiera dane.
+- **KA-6:** gdy odnowienie tokenu działa, a Garmin dwa razy odpowie 401 na
+  pytanie o historię, to plan się odświeża, `/api/health` podaje `ok`, a
+  `GET /api/workout/today` działa.
 - **KA-7:** gdy dwa żądania odświeżenia przyjdą naraz, a Garmin odpowie przed
-  ich limitem, to dostaje on jedno pytanie o historię i jedno o plan, a oba
-  żądania dostają ten sam wynik.
+  ich limitem, to dostaje on jedno pytanie o historię i jedno o plan, a po 401
+  jedno wspólne ponowienie; oba żądania dostają ten sam wynik.
 - **KA-8:** gdy klient rozłączy się w trakcie odświeżania, to
   `GET /api/overview` po jego końcu oddaje nowe dane; gdy trwa ono ponad 15 s,
   `POST` odpowiada 502, a część już pobrana jest w `GET /api/overview`.
@@ -321,24 +324,28 @@ dzisiejsze testy ekranu przed treningiem.
   tętna lub dnia planu, to ekran pokazuje teksty zastępcze z sekcji „Projekt” i
   żadnego `null` ani `NaN`.
 - **KA-12:** gdy zegar tabletu przejdzie przez północ, to dolny wiersz zaczyna
-  się od nowego jutra, a środkowy pokazuje nowe dziś; ostatni dzień ma
-  `Brak danych`, a po odświeżeniu z jego datą, także przed 9:00, swoją treść.
+  się od nowego jutra, a środkowy pokazuje nowe dziś, także po wczorajszej
+  odmowie; ostatni dzień ma swoją treść, gdy dane mają jego datę, a bez niej
+  `Brak danych` do odświeżenia, które ją przyniesie, także przed 9:00.
 - **KA-13:** gdy kafelki się pojawiają albo widać je od 15 min, to strona czyta
   dane z usługi, a „Pobierz trening” da się w tym czasie dotknąć.
 - **KA-14:** gdy usługa nie odpowiada po przeładowaniu strony, to kafelki
   pokazują ostatnie zapamiętane dane z chwilą ich pobrania; tak samo po zmianie
-  adresu usługi, do pierwszej poprawnej odpowiedzi.
+  adresu usługi, do pierwszej poprawnej odpowiedzi spod nowego adresu.
 - **KA-15:** gdy użytkownik dotknie przycisku odświeżenia, to jest on nieaktywny
   do odpowiedzi, a bez niej przez 20 s; potem widać nowe dane, pierwszy pasujący
   komunikat z listy wyników albo, gdy udała się jedna część, jej nowe dane, stare
-  dane drugiej i komunikat. Komunikat znika po następnym dotknięciu.
+  dane drugiej i komunikat, także gdy druga część przekroczy limit. Komunikat
+  znika po następnym dotknięciu. Udane odświeżenie planu usuwa odmowę „Pobierz
+  trening”.
 - **KA-16:** gdy ekran ma najdłuższe treści (3 treningi, 6 dni, długie nazwy,
   komunikat), to w 1024 × 640 px żadne elementy się nie nakładają ani nie
   wychodzą poza ekran.
 - **KA-17:** `docs/prototypes/ekran-treningu.pen` ma ekran z trzema wierszami w
   obu motywach i stan z brakami danych.
 - **KA-18:** README opisuje trzy wiersze ekranu, pobieranie o 9:00, ręczne
-  odświeżenie i plik danych na NAS.
+  odświeżenie i plik danych na NAS, a `DESIGN.md` ma rozmiary i role tekstów
+  zgodne ze stylami nowego ekranu.
 
 ## Decyzje autora
 
@@ -366,11 +373,14 @@ dzisiejsze testy ekranu przed treningiem.
 - Zapamiętane dane zostają po zmianie adresu usługi — nowy adres to zwykle ten
   sam NAS i to samo konto Garmina.
 - Starsza z dwóch chwil na przycisku — dane nie wyglądają na świeższe, niż są.
+  Część nigdy niepobrana się nie liczy, bo jej wiersz sam ma `Brak danych`.
 - Limity 15 i 20 s — takie same ma dziś „Pobierz trening”; 60 s na pobieranie
   mieści odnowienie tokenu i powolnego Garmina.
 - Cichy błąd samoczynnego odczytu — użytkownik o nic nie prosił, a wiek danych
   widać na przycisku.
-- Odmowa „Pobierz trening” przed planem z NAS — jest świeższa niż plan z 9:00.
+- Odmowa „Pobierz trening” przed planem z NAS — jest świeższa niż plan z 9:00;
+  znika, gdy świeższy staje się plan z ręcznego odświeżenia albo zmienia się
+  dzień.
 - Akceptacja projektu graficznego przed kodem — układ trzech wierszy trudno
   ocenić z opisu, a poprawka rysunku jest tańsza niż kodu.
 - Odmowa `POST` z obcego `Origin` — obca strona w przeglądarce nie może
