@@ -339,7 +339,7 @@ static void test_plan_of_started_workout_is_sent(void)
 
     http_fakes_assert_response(
         "200 OK",
-        "{\"id\":\"00000000000000aa\",\"steps\":["
+        "{\"id\":\"00000000000000aa\",\"speed_min_kmh\":1.6,\"speed_max_kmh\":11.0,\"steps\":["
         "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":null,\"usual_speed_kmh\":null},"
         "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":null,\"usual_speed_kmh\":null}]}");
 }
@@ -357,7 +357,7 @@ static void test_plan_of_started_workout_keeps_step_kinds(void)
 
     http_fakes_assert_response(
         "200 OK",
-        "{\"id\":\"00000000000000aa\",\"steps\":["
+        "{\"id\":\"00000000000000aa\",\"speed_min_kmh\":1.6,\"speed_max_kmh\":11.0,\"steps\":["
         "{\"hr_low\":115,\"hr_high\":138,\"duration_s\":420,\"kind\":\"warmup\",\"usual_speed_kmh\":null},"
         "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":480,\"kind\":\"interval\",\"usual_speed_kmh\":null},"
         "{\"hr_low\":107,\"hr_high\":122,\"duration_s\":60,\"kind\":\"rest\",\"usual_speed_kmh\":null},"
@@ -370,7 +370,7 @@ static void test_plan_of_started_workout_keeps_step_kinds(void)
 static void test_plan_response_is_the_same_after_workout_end(void)
 {
     static const char expected[] =
-        "{\"id\":\"00000000000000aa\",\"steps\":["
+        "{\"id\":\"00000000000000aa\",\"speed_min_kmh\":1.6,\"speed_max_kmh\":11.0,\"steps\":["
         "{\"hr_low\":138,\"hr_high\":148,\"duration_s\":180,\"kind\":null,\"usual_speed_kmh\":9.6}]}";
     harness_load_memory_point((speed_point_t){ .hr_bpm = 140.0f, .speed_kmh = 9.0f });
     post_start(PLAN(STEP(138, 148, 180)));
@@ -391,6 +391,33 @@ static void test_plan_response_is_the_same_after_workout_end(void)
     // Without a new point in the memory the same response would prove nothing
     hr_speed_memory_t memory;
     TEST_ASSERT_TRUE(workout_take_unsaved_memory(&harness.workout, &memory));
+}
+
+static int count_occurrences(const char *text, const char *fragment)
+{
+    int count = 0;
+    for (const char *found = strstr(text, fragment); found; found = strstr(found + strlen(fragment), fragment)) {
+        count++;
+    }
+    return count;
+}
+
+static void test_plan_of_64_steps_is_sent(void)
+{
+    static const char expected_start[] =
+        "{\"id\":\"00000000000000aa\",\"speed_min_kmh\":1.6,\"speed_max_kmh\":11.0,\"steps\":[";
+    harness_load_memory_point((speed_point_t){ .hr_bpm = 140.0f, .speed_kmh = 9.0f });
+    post_start(PLAN("{\"repeat\":64,\"steps\":[" KIND_STEP(138, 148, 100, "recovery") "]}"));
+    assert_armed();
+    s_workout_id = 0xaa;
+
+    http_fakes_get("/api/workout/plan");
+
+    TEST_ASSERT_EQUAL_STRING("200 OK", http_fakes_status());
+    const char *body = http_fakes_body();
+    TEST_ASSERT_EQUAL_STRING_LEN(expected_start, body, strlen(expected_start));
+    TEST_ASSERT_EQUAL_STRING("]}", body + strlen(body) - 2);
+    TEST_ASSERT_EQUAL_INT(64, count_occurrences(body, "\"kind\":\"recovery\",\"usual_speed_kmh\":9.6"));
 }
 
 static void test_trace_download_holds_every_row(void)
@@ -500,6 +527,7 @@ int main(void)
     RUN_TEST(test_plan_of_started_workout_is_sent);
     RUN_TEST(test_plan_of_started_workout_keeps_step_kinds);
     RUN_TEST(test_plan_response_is_the_same_after_workout_end);
+    RUN_TEST(test_plan_of_64_steps_is_sent);
     RUN_TEST(test_trace_download_holds_every_row);
     RUN_TEST(test_trace_from_row_holds_that_row_and_later);
     RUN_TEST(test_trace_from_past_last_row_holds_header_only);

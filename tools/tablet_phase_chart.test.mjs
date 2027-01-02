@@ -167,8 +167,14 @@ test('bez planu nie ma wykresu', async () => {
 
 test('plan ze złą prędkością nie daje wykresu', async () => {
   // JSON leaves out a field that is undefined
-  for (const usual_speed_kmh of ['9.4', undefined]) {
-    const steps = STEPS.map((step, index) => (index === 3 ? { ...step, usual_speed_kmh } : step));
+  const faultyPlans = [
+    { label: 'text as the usual speed', plan: planWithUsualSpeed('9.4') },
+    { label: 'no usual speed', plan: planWithUsualSpeed(undefined) },
+    { label: 'minimum over the maximum', plan: { ...PLAN, speed_min_kmh: 12 } },
+    { label: 'text as the minimum', plan: { ...PLAN, speed_min_kmh: '1.6' } },
+    { label: 'no maximum', plan: { ...PLAN, speed_max_kmh: undefined } },
+  ];
+  for (const { label, plan } of faultyPlans) {
     const shown = await openPage([RUNNING_IN_STEP_4], async (page) => {
       const readings = [];
       for (const number of [1, 2]) {
@@ -178,8 +184,7 @@ test('plan ze złą prędkością nie daje wykresu', async () => {
         });
       }
       return readings;
-    }, { planReplies: [{ ...PLAN, steps }, PLAN] });
-    const label = `usual_speed_kmh: ${JSON.stringify(usual_speed_kmh)}`;
+    }, { planReplies: [plan, PLAN] });
     assert.deepEqual(shown, [{ bands: 0, warnings: 1 }, { bands: 1, warnings: 1 }], label);
   }
 });
@@ -367,6 +372,11 @@ test('ważniejsze części wykresu leżą na wierzchu', async () => {
     'phase-band', 'ruler-tick', 'thin-line', 'average-line', 'main-line', 'now-dot', 'phase-name',
   ]);
 });
+
+// Only the current step has the given speed
+function planWithUsualSpeed(usual_speed_kmh) {
+  return { ...PLAN, steps: STEPS.map((step, index) => (index === 3 ? { ...step, usual_speed_kmh } : step)) };
+}
 
 function chartFor(status, traceReplies = ['error']) {
   return openPage([status], async (page) => {

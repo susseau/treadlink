@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  STEPS, assertPoints, descriptionFor, openPage, traceOf, withTraceRows,
+  PLAN, STEPS, assertPoints, descriptionFor, openPage, traceOf, withTraceRows,
 } from './tablet_chart_harness.mjs';
 
 const PACE = 'rgb(83, 97, 102)';
@@ -59,23 +59,62 @@ test('tempo poza skalą zostaje na krawędzi', async () => {
   assertPoints(thinLines[0].points, [{ x: 137, y: 312 }, { x: 255, y: 146 }, { x: 398, y: 191 }], 'pace');
 });
 
-test('cienka linia tempa', async () => {
-  const changing = await descriptionFor({ ...withTraceRows(2), speed_kmh: 10 }, {
+test('bez zwykłego tempa skalę dają granice', async () => {
+  const { thinLines } = await descriptionFor({ ...withTraceRows(3), speed_kmh: 0 }, {
     steps: STEPS_WITHOUT_USUAL_SPEED,
-    traceReplies: [traceOf('1100,130,6', '1180,143,10')],
+    traceReplies: [traceOf('1100,130,1.6', '1150,140,6.3', '1180,143,11')],
   });
-  assert.equal(changing.thinLines.length, 1);
-  assertPoints(changing.thinLines[0].points, [
-    { x: 137, y: 296 }, { x: 255, y: 172 }, { x: 398, y: 172 },
-  ], 'changing pace');
-  assert.equal(changing.thinLines[0].color, PACE);
+  assert.equal(thinLines.length, 1);
+  assertPoints(thinLines[0].points, [
+    { x: 137, y: 296 }, { x: 211, y: 234 }, { x: 255, y: 172 }, { x: 398, y: 312 },
+  ], 'pace');
+});
 
-  const steady = await descriptionFor({ ...withTraceRows(2), speed_kmh: 9 }, {
-    steps: STEPS_WITHOUT_USUAL_SPEED,
-    traceReplies: [traceOf('1100,130,9', '1180,143,9')],
+test('skala z granic nie zmienia się', async () => {
+  const replies = [{ ...withTraceRows(3), speed_kmh: 0 }, { ...withTraceRows(5), speed_kmh: 0 }];
+  const { withThreeRows, withFiveRows, afterReload } = await openPage(replies, async (page) => {
+    await page.reply(1);
+    const firstLines = page.window.readDescription().thinLines;
+    await page.reply(2);
+    const secondLines = page.window.readDescription().thinLines;
+    await page.reload();
+    await page.reply(2);
+    return {
+      withThreeRows: firstLines,
+      withFiveRows: secondLines,
+      afterReload: page.window.readDescription().thinLines,
+    };
+  }, {
+    planReplies: [{ ...PLAN, steps: STEPS_WITHOUT_USUAL_SPEED }],
+    traceReplies: [
+      traceOf('1100,130,1.6', '1150,140,6.3', '1180,143,11'),
+      traceOf('1200,143,0', '1210,143,13'),
+    ],
   });
-  assert.equal(steady.thinLines.length, 1);
-  assertPoints(steady.thinLines[0].points, [
-    { x: 137, y: 234 }, { x: 255, y: 234 }, { x: 398, y: 234 },
-  ], 'steady pace');
+  assert.equal(withThreeRows.length, 1);
+  assertPoints(withThreeRows[0].points, [
+    { x: 137, y: 296 }, { x: 211, y: 234 }, { x: 255, y: 172 }, { x: 398, y: 312 },
+  ], 'pace with three rows');
+  for (const [label, lines] of [['with five rows', withFiveRows], ['after the reload', afterReload]]) {
+    assert.equal(lines.length, 1, label);
+    assertPoints(lines[0].points, [
+      { x: 137, y: 296 }, { x: 211, y: 234 }, { x: 255, y: 172 }, { x: 284, y: 312 }, { x: 299, y: 146 },
+      { x: 398, y: 312 },
+    ], `pace ${label}`);
+  }
+});
+
+test('równe granice też dają wykres', async () => {
+  const { bands, thinLines } = await openPage([{ ...withTraceRows(3), speed_kmh: 2 }], async (page) => {
+    await page.reply(1);
+    return { bands: page.window.readChart().bands, thinLines: page.window.readDescription().thinLines };
+  }, {
+    planReplies: [{ ...PLAN, speed_min_kmh: 2, speed_max_kmh: 2, steps: STEPS_WITHOUT_USUAL_SPEED }],
+    traceReplies: [traceOf('1100,130,1.9', '1150,140,2', '1180,143,2.1')],
+  });
+  assert.equal(bands.length, 1);
+  assert.equal(thinLines.length, 1);
+  assertPoints(thinLines[0].points, [
+    { x: 137, y: 312 }, { x: 211, y: 234 }, { x: 255, y: 146 }, { x: 398, y: 234 },
+  ], 'pace');
 });

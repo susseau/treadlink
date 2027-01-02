@@ -1,5 +1,5 @@
 // Workout through the service: which treadmill command is left waiting after a stop, the distance and
-// the copy of the plan with its usual speeds.
+// the copy of the plan with its usual speeds and speed limits.
 // setUp resets the fakes and starts the service anew, nothing else to clean up.
 // Run: pio test -e native -f test_workout_service
 #include <setjmp.h>
@@ -125,10 +125,11 @@ static int s_error_count;
 static char s_last_error[LOG_TEXT_SIZE];
 // The only point of the stored speed memory; NULL = nothing stored
 static const speed_point_t *s_stored_point;
+static treadlink_config_t s_settings;
 
 treadlink_config_t settings_get(void)
 {
-    return (treadlink_config_t){ .speed_max_kmh = 11.0f, .speed_min_kmh = 1.6f, .hr_max_bpm = 175 };
+    return s_settings;
 }
 
 settings_io_status_t nvs_blob_get(void *ctx, const char *key, void *buf, size_t cap, size_t *len)
@@ -221,6 +222,7 @@ static void reset_service(void)
     s_is_command_waiting = false;
     s_set_speed_result = ESP_OK;
     s_tick_task = NULL;
+    s_settings = (treadlink_config_t){ .speed_max_kmh = 11.0f, .speed_min_kmh = 1.6f, .hr_max_bpm = 175 };
     // The service sets it only on a start; on the device a restart clears it
     s_workout_id = 0;
     TEST_ASSERT_EQUAL_INT(ESP_OK, workout_service_init());
@@ -435,6 +437,29 @@ static void test_copy_plan_gives_usual_speed_from_stored_memory(void)
     assert_copied_usual_speed(8.0f, "after the stop");
 }
 
+static void assert_copied_limits_from_start(const char *moment)
+{
+    workout_started_plan_t started = { 0 };
+
+    workout_service_copy_plan(&started);
+
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(FLOAT_TOLERANCE, 1.6f, started.limits.speed_min_kmh, moment);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(FLOAT_TOLERANCE, 11.0f, started.limits.speed_max_kmh, moment);
+}
+
+static void test_copy_plan_keeps_limits_from_start(void)
+{
+    TEST_ASSERT_EQUAL_INT(WORKOUT_START_OK, workout_service_start(&TEN_MINUTE_PLAN));
+
+    s_settings.speed_min_kmh = 2.0f;
+    s_settings.speed_max_kmh = 9.0f;
+    assert_copied_limits_from_start("after the change of the settings");
+
+    workout_service_stop();
+
+    assert_copied_limits_from_start("after the stop");
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -448,5 +473,6 @@ int main(void)
     RUN_TEST(test_copy_plan_before_first_start_gives_nothing);
     RUN_TEST(test_copy_plan_gives_last_started_plan);
     RUN_TEST(test_copy_plan_gives_usual_speed_from_stored_memory);
+    RUN_TEST(test_copy_plan_keeps_limits_from_start);
     return UNITY_END();
 }

@@ -30,7 +30,7 @@ static struct {
     char content_type[64];
     header_t headers[MAX_HEADERS];
     size_t header_count;
-    char body[4096];
+    char body[8192];
     bool response_sent;
     int restarts;
     char last_log[256];
