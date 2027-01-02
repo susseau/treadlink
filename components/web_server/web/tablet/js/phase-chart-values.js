@@ -6,15 +6,12 @@ const PHASE_END_X = 812;
 const NEXT_PHASE_START_X = 816;
 const DRAWING_END_X = 1024;
 // Of the highest and the lowest target of the previous, the current and the next phase, and in a phase
-// without a usual speed also of the highest and the lowest speed
+// without a usual speed also of the speed limits
 const HIGHEST_VALUE_Y = 172;
 const LOWEST_VALUE_Y = 296;
-// A heart rate further from the targets is drawn on the edge, and so is a pace placed on the heart rate
-// scale by the usual speed
+// A heart rate further from the targets is drawn on the edge, and so is a pace further from its scale
 const CHART_TOP_Y = 146;
 const CHART_BOTTOM_Y = 312;
-// Smaller changes of the speed are not stretched to the whole height
-const MIN_SPEED_RANGE_KMH = 1;
 // The same as BPM_PER_KMH in speed_jump.c of the firmware
 const BPM_PER_KMH = 5;
 // The ruler of the first entry that is long enough for the phase
@@ -41,7 +38,7 @@ const NO_CHART = {
 // rate as { x, y }, or null without one; thinLines are of the pace. With isPaceMain the two measures change
 // places. next is null in the last phase and average is null without a measured heart rate. Without the plan
 // or with the step outside it there is nothing to draw.
-function phaseChart({ steps, rows, status, isPaceMain }) {
+function phaseChart({ steps, speedLimits, rows, status, isPaceMain }) {
   const { step } = status.workout;
   const phase = steps[step - 1];
   if (!phase) return NO_CHART;
@@ -49,7 +46,7 @@ function phaseChart({ steps, rows, status, isPaceMain }) {
   const scale = chartScale(steps, status.workout);
   const measurements = shownMeasurements(rows, status, scale);
   const heartRate = heartRateGraph(measurements, scale);
-  const pace = paceGraph(measurements, phase, scale);
+  const pace = paceGraph(measurements, paceScale(phase, scale.yOf, speedLimits), scale);
   const [main, thin] = isPaceMain ? [pace, heartRate] : [heartRate, pace];
   return {
     bands: phaseBands(steps, step, scale),
@@ -82,12 +79,16 @@ function heartRateScale(steps, step) {
   const highestBpm = Math.max(...shownPhases.map(({ hr_high }) => hr_high));
   const lowestBpm = Math.min(...shownPhases.map(({ hr_low }) => hr_low));
   const heartRateY = linearY(lowestBpm, highestBpm);
-  return (bpm) => Math.min(Math.max(heartRateY(bpm), CHART_TOP_Y), CHART_BOTTOM_Y);
+  return (bpm) => limitToChart(heartRateY(bpm));
 }
 
 function linearY(lowest, highest) {
   const pxPerUnit = (LOWEST_VALUE_Y - HIGHEST_VALUE_Y) / (highest - lowest);
   return (value) => HIGHEST_VALUE_Y + (highest - value) * pxPerUnit;
+}
+
+function limitToChart(y) {
+  return Math.min(Math.max(y, CHART_TOP_Y), CHART_BOTTOM_Y);
 }
 
 // The rows that fit on the drawing up to the present moment, then the present values of the status
@@ -176,28 +177,35 @@ function unbrokenRuns(measurements) {
 }
 
 // Drawn from the speed, so a faster pace is higher
-function paceGraph(measurements, phase, { xOf, yOf }) {
-  const speedY = paceScale(phase, yOf, measurements.map(({ speedKmh }) => speedKmh));
+function paceGraph(measurements, speedY, { xOf }) {
   return graphOf([measurements.map(({ tS, speedKmh }) => ({ x: xOf(tS), y: speedY(speedKmh) }))]);
 }
 
 // The usual speed of the phase is in the middle of its band and the other speeds are at the heart rates
-// expected from them, so the band is the usual pace. Without a usual speed the scale comes from the speeds.
-function paceScale(phase, yOf, speeds) {
+// expected from them, so the band is the usual pace. Without a usual speed the scale comes from the
+// speed limits.
+function paceScale(phase, yOf, speedLimits) {
   const { hr_low, hr_high, usual_speed_kmh } = phase;
-  if (usual_speed_kmh === null) return speedScale(speeds);
+  if (usual_speed_kmh === null) return speedLimitsScale(speedLimits);
 
   const centerBpm = (hr_low + hr_high) / 2;
   return (speedKmh) => yOf(centerBpm + (speedKmh - usual_speed_kmh) * BPM_PER_KMH);
 }
 
-function speedScale(speeds) {
-  const slowest = Math.min(...speeds);
-  const fastest = Math.max(...speeds);
-  if (fastest - slowest >= MIN_SPEED_RANGE_KMH) return linearY(slowest, fastest);
+function speedLimitsScale({ minKmh, maxKmh }) {
+  if (minKmh === maxKmh) return singleSpeedScale(minKmh);
 
-  const middle = (slowest + fastest) / 2;
-  return linearY(middle - MIN_SPEED_RANGE_KMH / 2, middle + MIN_SPEED_RANGE_KMH / 2);
+  const speedY = linearY(minKmh, maxKmh);
+  return (speedKmh) => limitToChart(speedY(speedKmh));
+}
+
+// linearY would divide by zero for equal limits
+function singleSpeedScale(limitKmh) {
+  return (speedKmh) => {
+    if (speedKmh === limitKmh) return (HIGHEST_VALUE_Y + LOWEST_VALUE_Y) / 2;
+
+    return speedKmh < limitKmh ? CHART_BOTTOM_Y : CHART_TOP_Y;
+  };
 }
 
 // The last run ends at the present moment, so it is empty when the present measurement is missing

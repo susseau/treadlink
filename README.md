@@ -42,9 +42,10 @@ Treadmill ──BLE FTMS──> TreadLink ──BLE RSC──> Garmin Watch
   Behind the numbers a chart shows the target heart rate of the current phase as
   a band and the measured heart rate as a line that ends in a dot at the present
   moment; a thin line shows the pace, which inside the band is your usual pace
-  for that heart rate range. The chart also gives the name of the phase, its
-  target range, a ruler of the time left in it, the average heart rate since its
-  start, and the target range and length of the next phase.
+  for that heart rate range. Without a remembered speed for the range, the
+  height of the line comes from the speed limits. The chart also gives the name
+  of the phase, its target range, a ruler of the time left in it, the average
+  heart rate since its start, and the target range and length of the next phase.
   Touching the big numbers swaps the heart rate and the pace, both in the
   numbers and in the lines, until the next touch or a page refresh. The strip
   and the chart come back after the page is refreshed.
@@ -392,6 +393,8 @@ The web interface provides:
   ```json
   {
     "id": "00000000000000aa",
+    "speed_min_kmh": 1.6,
+    "speed_max_kmh": 11.0,
     "steps": [
       {
         "hr_low": 115,
@@ -403,6 +406,9 @@ The web interface provides:
     ]
   }
   ```
+
+  `speed_min_kmh` and `speed_max_kmh` are the speed limits of that workout in
+  km/h, taken at its start.
 
   `usual_speed_kmh` is the speed in km/h remembered from earlier workouts for
   the middle of the heart rate range, or `null` when there is none. It stays as

@@ -6,8 +6,8 @@ const AVERAGE_LINE_END_X = 716;
 // The target heart rate of the current phase and its neighbours with the measured heart rate and pace
 // drawn over it, the main one of them as the thick line. It fills the whole .workout, so its units are the
 // pixels of the design. Later parts cover the earlier ones.
-function PhaseChart({ steps, rows, status, isPaceMain }) {
-  const chart = phaseChart({ steps, rows, status, isPaceMain });
+function PhaseChart({ steps, speedLimits, rows, status, isPaceMain }) {
+  const chart = phaseChart({ steps, speedLimits, rows, status, isPaceMain });
   const { bands, ruler, average } = chart;
   if (bands.length === 0) return null;
 

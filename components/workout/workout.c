@@ -102,6 +102,7 @@ void workout_copy_started_plan(const workout_t *w,
                                workout_started_plan_t *started)
 {
     started->plan = w->plan;
+    started->limits = w->limits;
     memcpy(started->usual_speeds_kmh, w->usual_speeds_kmh, sizeof(started->usual_speeds_kmh));
 }
 

@@ -68,9 +68,10 @@ typedef struct {
     bool has_target;      // true after the first set_speed or adopted manual change
 } workout_status_t;
 
-// The plan with what was known about its steps at the start of the workout
+// The plan with what was known about its steps and the limits at the start of the workout
 typedef struct {
     workout_plan_t plan;
+    workout_limits_t limits;
     float usual_speeds_kmh[WORKOUT_MAX_STEPS]; // 0 = no usual speed
 } workout_started_plan_t;
 
