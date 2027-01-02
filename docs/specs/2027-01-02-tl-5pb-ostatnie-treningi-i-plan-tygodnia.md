@@ -28,6 +28,8 @@ przed nim: 3 ostatnie treningi, dzisiejszy trening i plan na 6 kolejnych dni.
 - Stary panel pod `/` — działa bez zmian do domknięcia epiku tl-bua.
 - Zmiana `GET /api/workout/today` — „Pobierz trening” nadal pyta Garmina po
   dotknięciu.
+- Dodatkowe pobranie planu po północy — decyzja użytkownika: do 9:00 ostatni
+  kafelek bez wpisu dla swojej daty ma `Brak danych`.
 - Dane z zapisów treningów na NAS — nie mają nazw i zawierają krótkie próby.
 
 ## Global constraints
@@ -99,9 +101,9 @@ część ma błąd `login_required`, a przy innym błędzie tokenu `garmin_error
 - Usługa pobiera nieaktualną część najpóźniej minutę po tym, jak stała się
   nieaktualna, a po starcie najpóźniej w minutę.
 - Wyjątek: po nieudanym pobraniu części, samoczynnym albo ręcznym, następna
-  samoczynna próba jest godzinę po tej nieudanej, także gdy w tym czasie minie
-  9:00. Po przerwie usługa pobiera tylko część, która jest nieaktualna. Przerwę
-  kończy wcześniej udane ręczne odświeżenie albo restart usługi.
+  samoczynna próba jest godzinę po końcu tej nieudanej, także gdy w tym czasie
+  minie 9:00. Po przerwie usługa pobiera tylko część, która jest nieaktualna.
+  Przerwę kończy wcześniej udane ręczne odświeżenie albo restart usługi.
 - Każda część ma w danej chwili najwyżej jedno pobieranie. Żądanie odświeżenia w
   jego trakcie czeka na jego wynik, zamiast zaczynać drugie, a drugą część
   pobiera od nowa. Historia i plan mogą się pobierać równocześnie.
@@ -109,7 +111,8 @@ część ma błąd `login_required`, a przy innym błędzie tokenu `garmin_error
 - Dane leżą w `/data/overview.json` i są dostępne po restarcie usługi. Brak
   pliku albo plik uszkodzony znaczy brak danych. Nieudany zapis trafia do
   dziennika, a usługa oddaje nowe dane z pamięci; po restarcie wraca wtedy
-  ostatni udany zapis.
+  ostatni udany zapis. Zapis jednej części nigdy nie cofa zapisanej drugiej,
+  także gdy obie kończą się naraz albo zapis jednej się nie udał.
 
 ### API usługi
 
@@ -239,9 +242,11 @@ wielokropkiem.
 - Ostatnią poprawną odpowiedź pamięta przeglądarka. Po przeładowaniu strony
   widać ją od razu, przed odczytem ustawień i także gdy NAS nie odpowiada.
   Zastępuje ją tylko następna poprawna odpowiedź, również po zmianie adresu
-  usługi. Odpowiedź na starsze żądanie nie zastępuje odpowiedzi na nowsze, a
-  odpowiedź spod adresu innego niż w ostatnio odczytanych ustawieniach jest
-  pomijana.
+  usługi. Odpowiedź spod adresu innego niż w ostatnio odczytanych ustawieniach
+  jest pomijana.
+- Gdy odczyt i odświeżenie spod tego samego adresu się nakładają, dla każdej
+  części zostają dane z późniejszym `fetched_at`, niezależnie od kolejności
+  odpowiedzi. Komunikat wynika tylko z odpowiedzi na odświeżenie.
 - Odpowiedź o nieznanym kształcie jest traktowana jak brak odpowiedzi.
 - Przycisk odświeżenia ma tekst z chwilą pobrania: `Z Garmina, dziś o 9:00`,
   `Z Garmina, wczoraj o 9:00` albo `Z Garmina, 28.12 o 9:00`. Przy różnych
@@ -300,19 +305,21 @@ nowe adresy, w tym 502 i późniejszy częściowy wynik `GET`.
   później, nie pyta o nią Garmina, także gdy druga część jest nieaktualna;
   działa to także po zmianie czasu.
 - **KA-4:** gdy pobranie nieaktualnej części się nie uda, a nie ma restartu ani
-  udanego ręcznego odświeżenia, to następna samoczynna próba tej części jest po
-  godzinie, także gdy w tym czasie minie 9:00; aktualna druga część nie jest z
-  tego powodu pobierana ponownie.
-- **KA-5:** gdy usługa startuje ponownie, to `GET /api/overview` oddaje dane
-  z ostatniego udanego zapisu, a bez pliku albo z uszkodzonym plikiem oddaje
-  puste listy z `fetched_at` `null` i pobiera dane.
+  udanego ręcznego odświeżenia, to następna samoczynna próba tej części jest
+  godzinę po końcu nieudanej, także gdy w tym czasie minie 9:00; aktualna druga
+  część nie jest z tego powodu pobierana ponownie.
+- **KA-5:** gdy usługa startuje ponownie, to `GET /api/overview` oddaje dane z
+  ostatniego udanego zapisu, a bez pliku albo z uszkodzonym plikiem oddaje puste
+  listy z `fetched_at` `null` i pobiera dane; po równoczesnym udanym pobraniu
+  obu części restart zachowuje obie.
 - **KA-6:** gdy odnowienie tokenu działa, a Garmin dwa razy odpowie 401 na
   pytanie o historię, to plan się odświeża, `/api/health` podaje `ok`, a
   `GET /api/workout/today` działa.
-- **KA-7:** gdy dwa żądania odświeżenia przyjdą naraz, a Garmin odpowie przed
-  ich limitem, to dostaje on jedno pytanie o historię i jedno o plan, a po 401
-  najwyżej jedno ponowienie każdej odrzuconej części, także gdy odrzucił obie;
-  oba żądania dostają ten sam wynik.
+- **KA-7:** gdy drugie żądanie odświeżenia przyjdzie w trakcie obu pobierań
+  pierwszego, to Garmin dostaje jedno pytanie o historię i jedno o plan, a po
+  401 najwyżej jedno ponowienie każdej odrzuconej części, także gdy odrzucił
+  obie; oba żądania dostają ten sam wynik, jeśli pobierania skończą się przed
+  wcześniejszym z ich limitów, a w przeciwnym razie każde według swojego.
 - **KA-8:** gdy klient rozłączy się w trakcie odświeżania, to
   `GET /api/overview` po jego końcu oddaje nowe dane; gdy trwa ono ponad 15 s,
   `POST` odpowiada 502, a część już pobrana jest w `GET /api/overview`.
@@ -338,10 +345,12 @@ nowe adresy, w tym 502 i późniejszy częściowy wynik `GET`.
   adresu usługi, do pierwszej poprawnej odpowiedzi spod nowego adresu.
 - **KA-15:** gdy użytkownik dotknie przycisku odświeżenia, to jest on nieaktywny
   do odpowiedzi, a bez niej przez 20 s; potem widać nowe dane, pierwszy pasujący
-  komunikat z listy wyników albo, gdy udała się jedna część, jej nowe dane, stare
-  dane drugiej i komunikat, także gdy druga część przekroczy limit. Komunikat
-  znika po następnym dotknięciu. Odmowę „Pobierz trening” usuwa tylko
-  odświeżenie dotknięte po niej, z odpowiedzią 200 i planem bez błędu.
+  komunikat z listy wyników albo, gdy udała się jedna część, jej nowe dane,
+  stare dane drugiej i komunikat, także gdy druga część przekroczy limit.
+  Komunikat znika po następnym dotknięciu. Odświeżenie usuwa odmowę „Pobierz
+  trening” tylko wtedy, gdy dotknięto go po niej, a odpowiedź to 200 z planem
+  bez błędu. Odczyt ze starszymi danymi w trakcie odświeżania nie zasłania
+  nowych.
 - **KA-16:** gdy ekran ma najdłuższe treści (3 treningi, 6 dni, długie nazwy,
   komunikat), to w 1024 × 640 px żadne elementy się nie nakładają ani nie
   wychodzą poza ekran.
@@ -353,28 +362,19 @@ nowe adresy, w tym 502 i późniejszy częściowy wynik `GET`.
 
 ## Decyzje autora
 
-- Ponowienie co godzinę po nieudanym pobraniu — jeden błąd rano nie może zabrać
-  danych na cały dzień.
-- Tablet czyta dane z NAS co 15 min — ekran bywa otwarty bez przerwy, a odczyt
-  nie pyta Garmina.
+- Ponowienie co godzinę — jeden błąd rano nie zabiera danych na cały dzień.
+- Odczyt z NAS co 15 min — ekran bywa otwarty bez przerwy.
 - Rozdzielone historia i plan — lista aktywności to nieoficjalne zapytanie,
   którego zmiana nie może zepsuć planu ani „Pobierz trening”.
-- Jedno pobieranie części naraz, niezależne od żądania — zerwane Wi-Fi nie traci
-  gotowego wyniku.
+- Jedno pobieranie części naraz — zerwane Wi-Fi nie traci gotowego wyniku.
 - 60 aktywności w jednym zapytaniu — jogi i krótkie próby odpadają dopiero po
   pobraniu, a przy regularnym bieganiu taki zapas wystarcza na 3 biegi.
-- Wpis dnia według reguły dzisiejszego treningu — kafelek nie przeczy wynikowi
-  „Pobierz trening”.
+- Wpis dnia według dzisiejszej reguły — zgadza się z „Pobierz trening”.
 - Dni wybierane po dacie, a brak danych odróżniony od dnia wolnego — dane z
   wczoraj zaczynają się od wczoraj.
-- Ostatni dzień bez danych od północy do 9:00 — użytkownik to przyjął, a ręczne
-  odświeżenie uzupełnia go wcześniej.
-- Ekran z pobranym planem bez kafelków — brak miejsca.
 - Historia od najstarszego do najnowszego — czas biegnie w prawo, jak w planie.
-- Nazwa i czas dzisiejszego treningu przed pobraniem — dane są już na NAS, więc
-  nie wymaga to pytania do Garmina, które było powodem ich braku w tl-bua.3.
-- Plik na NAS i pamięć przeglądarki — kafelki są od razu po restarcie usługi i
-  po przeładowaniu strony.
+- Nazwa i czas dzisiejszego treningu przed pobraniem — dane są już na NAS.
+- Plik na NAS i pamięć przeglądarki — kafelki są od razu po restarcie.
 - Zapamiętane dane zostają po zmianie adresu usługi — nowy adres to zwykle ten
   sam NAS i to samo konto Garmina.
 - Starsza z dwóch chwil na przycisku — dane nie wyglądają na świeższe, niż są.
